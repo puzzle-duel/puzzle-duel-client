@@ -33,8 +33,8 @@ void main() {
       tr.guestTournamentBody,
       'Turnuvaya katılmak için Apple veya Google hesabınla oturum aç.',
     );
-    expect(en.guestTournamentHeadline, "Join today's tournament");
-    expect(tr.guestTournamentHeadline, 'Günün turnuvasına katıl');
+    expect(en.guestTournamentHeadline, 'Join tournament');
+    expect(tr.guestTournamentHeadline, 'Turnuvaya katıl');
   });
 
   test('auth gate copy map resolves RANKED_AUTH_REQUIRED to new strings', () {
@@ -48,5 +48,28 @@ void main() {
       tr.forTournamentRefreshError('RANKED_AUTH_REQUIRED'),
       tr.rankedAuthRequired,
     );
+  });
+
+  test('IDLE_EXPIRED and HARD_CUTOFF_EXPIRED TR/EN preserve progress', () {
+    final en = TournamentCopy(const Locale('en'));
+    final tr = TournamentCopy(const Locale('tr'));
+    expect(
+      en.forTournamentRefreshError('IDLE_EXPIRED'),
+      contains('progress is preserved'),
+    );
+    expect(
+      tr.forTournamentRefreshError('IDLE_EXPIRED'),
+      contains('ilerlemen korunuyor'),
+    );
+    expect(
+      en.forTournamentRefreshError('HARD_CUTOFF_EXPIRED'),
+      contains('progress is preserved'),
+    );
+    expect(
+      tr.forTournamentRefreshError('HARD_CUTOFF_EXPIRED'),
+      contains('İlerlemen korunuyor'),
+    );
+    expect(en.forError('IDLE_EXPIRED'), contains('progress is preserved'));
+    expect(tr.forError('HARD_CUTOFF_EXPIRED'), contains('İlerlemen korunuyor'));
   });
 }

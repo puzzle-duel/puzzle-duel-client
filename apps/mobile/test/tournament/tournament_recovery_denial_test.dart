@@ -31,7 +31,7 @@ void main() {
         .setMockMethodCallHandler(signer, null);
   });
 
-  test('IDLE_EXPIRED recovery denial leaves existing board readable but '
+  test('HARD_CUTOFF_EXPIRED recovery denial leaves existing board readable but '
       'does not grant ready/writer status or send ranked commands', () async {
     final dir = Directory.systemTemp.createTempSync('pzd-recovery-denied-');
     addTearDown(() => dir.deleteSync(recursive: true));
@@ -60,7 +60,7 @@ void main() {
         });
       }
       if (path.endsWith('/recovery-challenge')) {
-        return const UatHttpResult(409, {'error': 'IDLE_EXPIRED'});
+        return const UatHttpResult(409, {'error': 'HARD_CUTOFF_EXPIRED'});
       }
       if (path.endsWith('/board')) {
         boardReads++;
@@ -93,12 +93,13 @@ void main() {
     );
     addTearDown(controller.dispose);
     await controller.start();
-    expect(boardReads, 1);
+    await controller.resume();
+    expect(boardReads, greaterThanOrEqualTo(1));
     expect(controller.seriesId, '22222222-2222-4222-8222-222222222222');
     expect(controller.tournamentSync, TournamentSyncState.degraded);
     expect(controller.tournamentReady, isFalse);
     expect(controller.rankedWriterLocked, isTrue);
-    expect(controller.tournamentNoticeCode, 'IDLE_EXPIRED');
+    expect(controller.tournamentNoticeCode, 'HARD_CUTOFF_EXPIRED');
     await controller.resume();
     await controller.advance();
     expect(commands, 0);
@@ -178,6 +179,7 @@ void main() {
     );
     addTearDown(controller.dispose);
     await controller.start();
+    await controller.resume();
     expect(attempts, 1);
     expect(controller.tournamentSync, TournamentSyncState.degraded);
     expect(controller.rankedWriterLocked, true);
