@@ -6,7 +6,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:puzzle_duel_mobile/application/game_session.dart';
 import 'package:puzzle_duel_mobile/tournament/practice_identity.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_controller.dart';
-import 'package:puzzle_duel_mobile/tournament/tournament_nav.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_prediction_config.dart';
 import 'package:puzzle_duel_mobile/tournament/uat_api.dart';
 import 'package:puzzle_duel_rules/puzzle_duel_rules.dart';
@@ -177,7 +176,6 @@ void main() {
   test('single move prediction arms animation before HTTP returns', () async {
     TournamentPredictionConfig.debugOverride = true;
     final document = _fixture('V3-02-single-wave.json');
-    final initial = parseGameState(document['initialState']);
     final expectedFinal =
         (document['expected']! as Map)['finalState'];
     final directory = Directory.systemTemp.createTempSync('pzd57-pred-one');
