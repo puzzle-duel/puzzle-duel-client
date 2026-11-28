@@ -1739,12 +1739,15 @@ final class _PlayScreen extends StatelessWidget {
                         listenable: controller.session,
                         builder: (context, _) {
                           final live = controller.session.view;
-                          final locked =
-                              !live.acceptsInput ||
-                              controller.hasPendingCommand ||
-                              controller.moveInFlight ||
+                          // Prediction ON: allow next select after animation
+                          // while FIFO HTTP drains, until queue capacity.
+                          final locked = !live.acceptsInput ||
                               controller.rankedWriterLocked ||
-                              controller.session.authoritativeOutcomeUnknown;
+                              controller.session.authoritativeOutcomeUnknown ||
+                              (controller.predictionPipelineEnabled
+                                  ? controller.predictionInputPaused
+                                  : (controller.hasPendingCommand ||
+                                      controller.moveInFlight));
                           return OfferTray(
                             offers:
                                 live.canonicalState?.offers ??

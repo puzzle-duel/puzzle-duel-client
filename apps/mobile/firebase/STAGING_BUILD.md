@@ -32,6 +32,16 @@ PZD_STAGING_FIREBASE=1 flutter build ios --release --no-codesign \
 
 The Runner Xcode build phase copies the staging `GoogleService-Info.plist` into the app bundle only when `PZD_STAGING_FIREBASE=1`; otherwise it removes any stale copy. The Firebase iOS bundle ID must match the Runner target's `PRODUCT_BUNDLE_IDENTIFIER`.
 
+## Optional: Tournament client prediction (PZD-57)
+
+Default **OFF**. To UAT the predict → animate → FIFO queue pipeline on staging only, add:
+
+```text
+--dart-define=PZD_TOURNAMENT_PREDICTION=true
+```
+
+Omit the define (or set `false`) to preserve RC wait-for-POST behavior. Practice is unaffected. See `docs/features/PZD-57-TOURNAMENT-CLIENT-PREDICTION.md`.
+
 ## Release gates
 
 1. Flutter 3.50.0 `pub get --enforce-lockfile`, `analyze`, and `test` pass.

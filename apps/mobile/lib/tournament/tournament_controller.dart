@@ -25,6 +25,8 @@ import 'package:puzzle_duel_mobile/tournament/tournament_nav.dart';
 import 'package:puzzle_duel_mobile/tournament/uat_api.dart';
 import 'package:puzzle_duel_mobile/tournament/guest_session_recovery.dart';
 import 'package:puzzle_duel_mobile/tournament/same_device_recovery.dart';
+import 'package:puzzle_duel_mobile/tournament/tournament_command_queue.dart';
+import 'package:puzzle_duel_mobile/tournament/tournament_prediction_config.dart';
 import 'package:puzzle_duel_mobile/tournament/weekly_tournament_overview.dart';
 import 'package:puzzle_duel_rules/puzzle_duel_rules.dart';
 
@@ -179,6 +181,9 @@ final class TournamentController extends ChangeNotifier {
   final LocalKvStore _kv;
   final File _stateFile;
   final GameSession session = GameSession();
+  final TournamentCommandQueue _commandQueue = TournamentCommandQueue();
+  late final TournamentCommandJournal _commandJournal =
+      TournamentCommandJournal(_kv);
   late final TournamentHomeSnapshotStore _homeSnapshots =
       TournamentHomeSnapshotStore(_kv);
 
@@ -322,7 +327,25 @@ final class TournamentController extends ChangeNotifier {
   int? _pendingResolutionId;
   Timer? _resolutionHold;
 
-  bool get hasPendingCommand => _pending != null;
+  bool get hasPendingCommand =>
+      _pending != null ||
+      (TournamentPredictionConfig.enabled && !_commandQueue.isEmpty);
+
+  /// Staging prediction pipeline active (compile-time / test override).
+  bool get predictionPipelineEnabled => TournamentPredictionConfig.enabled;
+
+  /// Prediction queue depth (0 when flag OFF).
+  int get predictionQueueDepth =>
+      TournamentPredictionConfig.enabled ? _commandQueue.depth : 0;
+
+  /// True when prediction input must pause (queue full or unknown outcome).
+  bool get predictionInputPaused =>
+      TournamentPredictionConfig.enabled &&
+      (_commandQueue.isFull ||
+          session.authoritativeOutcomeUnknown ||
+          _commandQueue.snapshot.any(
+            (c) => c.status == TournamentCommandStatus.unknown,
+          ));
 
   /// Ranked play fenced after WRITER_NOT_AUTHORIZED until a new writer session.
   bool rankedWriterLocked = false;
@@ -490,6 +513,7 @@ final class TournamentController extends ChangeNotifier {
     _pendingPreState = null;
     _pendingOfferIndex = null;
     _pendingTap = null;
+    _invalidatePredictionQueue(persistClear: true);
     if (resetWriterLock) {
       rankedWriterLocked = false;
     }
@@ -603,13 +627,31 @@ final class TournamentController extends ChangeNotifier {
   Future<void> beginLocal() async {
     InteractionPerf.mark('tournament.beginLocal');
     sfx.muted = !settings.sound;
-    session.onAuthoritativeTap = _submitTap;
+    _wireMoveSubmissionPath();
     await _hydrateHomeSnapshot();
+    await _restoreCommandJournalIfNeeded();
     localReady = true;
     booting = false;
     errorCode = null;
     route = const TournamentRoute();
     notifyListeners();
+  }
+
+  void _wireMoveSubmissionPath() {
+    if (TournamentPredictionConfig.enabled) {
+      session.predictionEnabled = true;
+      session.predictionQueueDepth = () => _commandQueue.depth;
+      session.predictionQueueCapacity = () =>
+          TournamentPredictionConfig.maxQueuedCommands;
+      session.onAuthoritativeTap = null;
+      session.onPredictedMove = _onPredictedMove;
+    } else {
+      session.predictionEnabled = false;
+      session.onPredictedMove = null;
+      session.predictionQueueDepth = null;
+      session.predictionQueueCapacity = null;
+      session.onAuthoritativeTap = _submitTap;
+    }
   }
 
   /// Ranked Home refresh. Failures stay in the Tournament area.
@@ -1630,11 +1672,13 @@ final class TournamentController extends ChangeNotifier {
   }
 
   Future<void> advance() async {
+    // Never cross a subgame boundary while predicted commands are unconfirmed.
     if (!tournamentReady ||
         rankedWriterLocked ||
         moveInFlight ||
         hasPendingCommand ||
-        _renewingWriter) {
+        _renewingWriter ||
+        (TournamentPredictionConfig.enabled && !_commandQueue.isEmpty)) {
       return;
     }
     final originalSeries = seriesId;
@@ -1655,6 +1699,19 @@ final class TournamentController extends ChangeNotifier {
   }
 
   Future<void> retryUnknown() async {
+    if (TournamentPredictionConfig.enabled) {
+      if (moveInFlight) return;
+      final head = _commandQueue.head;
+      if (head != null &&
+          head.status == TournamentCommandStatus.unknown) {
+        session.clearAuthoritativeUnknown();
+        noticeCode = null;
+        notifyListeners();
+        unawaited(_pumpCommandQueue());
+        return;
+      }
+      // Journal-only unknown after relaunch: fall through to legacy retry body.
+    }
     final pending = _pending;
     if (pending is! Map || moveInFlight) return;
     await _sendCommand(
@@ -1700,6 +1757,540 @@ final class TournamentController extends ChangeNotifier {
         ),
       ),
     );
+  }
+
+  void _invalidatePredictionQueue({required bool persistClear}) {
+    _commandQueue.invalidateAll();
+    if (persistClear) {
+      final scope = identity.activeScope.storageKey;
+      unawaited(_commandJournal.clear(scope));
+    }
+  }
+
+  Future<void> _restoreCommandJournalIfNeeded() async {
+    if (!TournamentPredictionConfig.enabled) return;
+    final scope = identity.activeScope.storageKey;
+    final journal = await _commandJournal.read(scope);
+    if (journal == null) return;
+    final key = journal['idempotencyKey'];
+    final series = journal['seriesId'];
+    final ordinal = journal['ordinal'];
+    final revision = journal['expectedBoardRevision'];
+    final writer = journal['writerGeneration'];
+    final offer = journal['offerIndex'];
+    final row = journal['tapRow'];
+    final col = journal['tapColumn'];
+    if (key is! String ||
+        series is! String ||
+        ordinal is! int ||
+        revision is! int ||
+        writer is! int ||
+        offer is! int ||
+        row is! int ||
+        col is! int) {
+      unawaited(_commandJournal.clear(scope));
+      return;
+    }
+    // Unknown in-flight after kill/relaunch: fence input; retry uses same key.
+    session.markAuthoritativeUnknown();
+    noticeCode = 'outcome_unknown';
+    _pendingKey = key;
+    _pending = {
+      'commandType': 'move',
+      'idempotencyKey': key,
+      'move': {
+        'offerIndex': offer,
+        'tap': [row, col],
+        'expectedBoardRevision': revision,
+        'writerGeneration': writer,
+      },
+    };
+    _pendingOfferIndex = offer;
+    _pendingTap = Coordinate(row: row, column: col);
+    notifyListeners();
+  }
+
+  /// Animation already armed by [GameSession]; enqueue + FIFO dispatch.
+  Future<void> _onPredictedMove({
+    required int offerIndex,
+    required Coordinate tap,
+    required GameState preState,
+    required MoveApplied applied,
+  }) async {
+    if (!TournamentPredictionConfig.enabled) return;
+    if (!tournamentReady ||
+        rankedWriterLocked ||
+        _renewingWriter ||
+        session.authoritativeOutcomeUnknown) {
+      session.showAuthoritative(preState);
+      return;
+    }
+    if (route.place != TournamentPlace.playing) {
+      session.showAuthoritative(preState);
+      return;
+    }
+    final id = seriesId;
+    final ordinal = board['ordinal'];
+    final revision = board['boardRevision'];
+    final writer = board['writerGeneration'];
+    if (id == null ||
+        ordinal is! int ||
+        revision is! int ||
+        writer is! int) {
+      session.showServerRejection('STATE_CONFLICT');
+      return;
+    }
+
+    // Chain expected revision: confirmed + already-queued predictions.
+    final expectedRevision = revision + _commandQueue.depth;
+    final tracing = DiagnosticRuntime.policy.captureMemory;
+    final moveTraceId = tracing ? _newMoveTraceId() : null;
+    final moveClock = tracing ? (Stopwatch()..start()) : null;
+    if (moveTraceId != null && moveClock != null) {
+      _movePhase('move_tap_accepted', moveTraceId, moveClock);
+      _movePhase('move_prediction_completed', moveTraceId, moveClock);
+    }
+
+    final delta = applied.scoreDelta;
+    scoreDelta = delta > 0 ? delta : null;
+    // Match prior authoritative arming SFX/haptics once; confirmation must not
+    // replay (AccessibleBoard may also emit step SFX during the script).
+    if (delta > 0) {
+      sfx.play(GameSfxEvent.clear);
+      _haptic((feel) => feel.cleared());
+    } else {
+      sfx.play(GameSfxEvent.place);
+      _haptic((feel) => feel.accepted());
+    }
+
+    final key =
+        'tap-$id-$ordinal-$expectedRevision-$offerIndex-${tap.row}-${tap.column}';
+    final body = <String, Object?>{
+      'commandType': 'move',
+      'idempotencyKey': key,
+      'move': {
+        'offerIndex': offerIndex,
+        'tap': [tap.row, tap.column],
+        'expectedBoardRevision': expectedRevision,
+        'writerGeneration': writer,
+      },
+    };
+    final preHash = board['stateHash'] is String
+        ? board['stateHash'] as String
+        : null;
+    final command = TournamentQueuedCommand(
+      idempotencyKey: key,
+      expectedBoardRevision: expectedRevision,
+      writerGeneration: writer,
+      seriesId: id,
+      ordinal: ordinal,
+      accountScopeKey: identity.activeScope.storageKey,
+      accountEpoch: accountStateEpoch,
+      tournamentEpoch: _tournamentEpoch,
+      body: body,
+      preState: preState,
+      predictedPostState: applied.finalState,
+      predictedApplied: applied,
+      offerIndex: offerIndex,
+      tap: tap,
+      expectedPreStateHash: preHash,
+      moveTraceId: moveTraceId,
+      moveClock: moveClock,
+      enqueuedAtMs: DateTime.now().toUtc().millisecondsSinceEpoch,
+    );
+    if (!_commandQueue.enqueue(command)) {
+      // Capacity race: roll presentation back to pre-state.
+      session.showAuthoritative(preState);
+      if (moveTraceId != null && moveClock != null) {
+        _movePhase('move_input_unlocked', moveTraceId, moveClock);
+      }
+      notifyListeners();
+      return;
+    }
+    if (moveTraceId != null && moveClock != null) {
+      _movePhase('move_command_enqueued', moveTraceId, moveClock);
+    }
+    // Arm animation start was already logged implicitly via session; record
+    // the visible arming instant for latency (prediction path: before HTTP).
+    if (moveTraceId != null && moveClock != null) {
+      _movePhase('move_animation_arming', moveTraceId, moveClock);
+      _movePhase('move_resolution_applied', moveTraceId, moveClock);
+    }
+    notifyListeners();
+    unawaited(_pumpCommandQueue());
+  }
+
+  Future<void> _pumpCommandQueue() async {
+    if (!TournamentPredictionConfig.enabled) return;
+    if (_commandQueue.isDispatching || moveInFlight) return;
+    final next = _commandQueue.beginDispatch();
+    if (next == null) return;
+
+    if (!next.matchesScope(
+      seriesId: seriesId ?? '',
+      ordinal: board['ordinal'] is int ? board['ordinal'] as int : null,
+      accountScopeKey: identity.activeScope.storageKey,
+      accountEpoch: accountStateEpoch,
+      tournamentEpoch: _tournamentEpoch,
+    )) {
+      _commandQueue.failHeadAndInvalidateDependents(next.idempotencyKey);
+      unawaited(
+        _commandJournal.clear(identity.activeScope.storageKey),
+      );
+      session.showServerRejection('STATE_CONFLICT');
+      notifyListeners();
+      return;
+    }
+
+    // Refresh expected revision from confirmed board before POST.
+    final confirmedRevision = board['boardRevision'];
+    final confirmedWriter = board['writerGeneration'];
+    if (confirmedRevision is! int || confirmedWriter is! int) {
+      _commandQueue.markHeadUnknown(next.idempotencyKey);
+      session.markAuthoritativeUnknown();
+      notifyListeners();
+      return;
+    }
+    if (confirmedRevision != next.expectedBoardRevision) {
+      // Head expected a different base — stop and reconcile.
+      _commandQueue.failHeadAndInvalidateDependents(next.idempotencyKey);
+      unawaited(_commandJournal.clear(identity.activeScope.storageKey));
+      await _reload(reveal: true, followGameplay: false);
+      notifyListeners();
+      return;
+    }
+
+    final moveMap = next.body['move'];
+    if (moveMap is Map) {
+      moveMap['expectedBoardRevision'] = confirmedRevision;
+      moveMap['writerGeneration'] = confirmedWriter;
+    }
+
+    if (next.moveTraceId != null && next.queueWaitMs != null) {
+      _movePhase(
+        'move_queue_wait',
+        next.moveTraceId!,
+        next.moveClock ?? (Stopwatch()..start()),
+      );
+    }
+
+    final writerReady = await _ensureLiveWriterSession();
+    if (next.moveTraceId != null && next.moveClock != null) {
+      _movePhase('move_writer_checked', next.moveTraceId!, next.moveClock!);
+    }
+    if (!writerReady ||
+        !next.matchesScope(
+          seriesId: seriesId ?? '',
+          ordinal: board['ordinal'] is int ? board['ordinal'] as int : null,
+          accountScopeKey: identity.activeScope.storageKey,
+          accountEpoch: accountStateEpoch,
+          tournamentEpoch: _tournamentEpoch,
+        )) {
+      _commandQueue.failHeadAndInvalidateDependents(next.idempotencyKey);
+      unawaited(_commandJournal.clear(identity.activeScope.storageKey));
+      _commandQueue.endDispatch();
+      notifyListeners();
+      return;
+    }
+
+    await _dispatchPredictedCommand(next);
+  }
+
+  Future<void> _dispatchPredictedCommand(TournamentQueuedCommand command) async {
+    final id = command.seriesId;
+    final commandNavEpoch = _resolutionNavEpoch;
+    final accountEpoch = command.accountEpoch;
+    final tournamentEpoch = command.tournamentEpoch;
+    var drainNext = false;
+    moveInFlight = true;
+    notifyListeners();
+    unawaited(
+      _commandJournal.writeInFlight(
+        accountScopeKey: command.accountScopeKey,
+        seriesId: command.seriesId,
+        ordinal: command.ordinal,
+        idempotencyKey: command.idempotencyKey,
+        expectedBoardRevision: command.expectedBoardRevision,
+        writerGeneration: command.writerGeneration,
+        offerIndex: command.offerIndex,
+        tapRow: command.tap.row,
+        tapColumn: command.tap.column,
+      ),
+    );
+    try {
+      final traceId = command.moveTraceId;
+      final response =
+          traceId == null || !DiagnosticRuntime.policy.captureMemory
+          ? await api.post(
+              '/v1/tournament/series/$id/commands',
+              command.body,
+            )
+          : await api.postTraced(
+              '/v1/tournament/series/$id/commands',
+              command.body,
+              traceId: traceId,
+            );
+      if (!_ownsAccountPresentation(
+        tournamentEpoch: tournamentEpoch,
+        accountEpoch: accountEpoch,
+        scopeKey: command.accountScopeKey,
+      )) {
+        _commandQueue.invalidateAll();
+        return;
+      }
+      if (command.moveTraceId != null && command.moveClock != null) {
+        _movePhase(
+          'move_command_returned',
+          command.moveTraceId!,
+          command.moveClock!,
+        );
+      }
+
+      if (response.status == 0) {
+        // Timeout ≠ rejection. Keep head for idempotent retry.
+        _commandQueue.markHeadUnknown(command.idempotencyKey);
+        _pending = command.body;
+        _pendingKey = command.idempotencyKey;
+        _pendingPreState = command.preState;
+        _pendingOfferIndex = command.offerIndex;
+        _pendingTap = command.tap;
+        noticeCode = 'outcome_unknown';
+        session.markAuthoritativeUnknown();
+        if (command.moveTraceId != null && command.moveClock != null) {
+          _movePhase(
+            'move_reconciliation_unknown',
+            command.moveTraceId!,
+            command.moveClock!,
+          );
+        }
+        return;
+      }
+
+      if (response.status == 200) {
+        rankedWriterLocked = false;
+        session.clearAuthoritativeUnknown();
+        _clearPendingCommand();
+        final ok = await _adoptAuthoritativeAfterPredicted(
+          command: command,
+          response: response,
+          commandNavEpoch: commandNavEpoch,
+        );
+        if (!ok) return;
+        _commandQueue.confirmHead(command.idempotencyKey);
+        unawaited(_commandJournal.clear(command.accountScopeKey));
+        _armPostMoveNavigationIfNeeded();
+        if (command.moveTraceId != null && command.moveClock != null) {
+          _movePhase(
+            'move_authoritative_confirmed',
+            command.moveTraceId!,
+            command.moveClock!,
+          );
+          _movePhase(
+            'move_reconciliation_match',
+            command.moveTraceId!,
+            command.moveClock!,
+          );
+          _movePhase(
+            'move_input_unlocked',
+            command.moveTraceId!,
+            command.moveClock!,
+          );
+        }
+        drainNext = true;
+        return;
+      }
+
+      // Rejection / conflict: stop dispatch, drop dependents, reconcile.
+      sfx.play(GameSfxEvent.reject);
+      _cancelPendingResolutionNav();
+      _commandQueue.failHeadAndInvalidateDependents(command.idempotencyKey);
+      unawaited(_commandJournal.clear(command.accountScopeKey));
+      _clearPendingCommand();
+      if (command.moveTraceId != null && command.moveClock != null) {
+        _movePhase(
+          'move_reconciliation_reject',
+          command.moveTraceId!,
+          command.moveClock!,
+        );
+      }
+
+      if (response.status == 401) {
+        session.showServerRejection('UNAUTHENTICATED');
+        _sessionExpiresAtMs = null;
+        await refreshTournament(preserveRoute: true);
+        if (tournamentReady &&
+            seriesId == id &&
+            route.place == TournamentPlace.playing) {
+          await _reload(reveal: true, followGameplay: false);
+        }
+        _haptic((feel) => feel.rejected());
+        return;
+      }
+      if (response.error == 'WRITER_NOT_AUTHORIZED') {
+        session.showServerRejection('WRITER_NOT_AUTHORIZED');
+        rankedWriterLocked = true;
+        noticeCode = 'WRITER_NOT_AUTHORIZED';
+        tournamentNoticeCode = 'WRITER_NOT_AUTHORIZED';
+        if (_verifiedSessionId != null && api.sessionSecret != null) {
+          await refreshTournament(preserveRoute: true);
+          if (id == seriesId &&
+              route.place == TournamentPlace.playing &&
+              api.sessionSecret != null) {
+            final verified = await api.get('/v1/tournament/series/$id/board');
+            if (verified.status == 200 &&
+                verified.map['writerSessionMatches'] == true) {
+              _applyBoard(verified.map, reveal: true);
+              rankedWriterLocked = false;
+              tournamentNoticeCode = null;
+              tournamentSync = TournamentSyncState.ready;
+              noticeCode = null;
+            }
+          }
+        }
+        _haptic((feel) => feel.rejected());
+        return;
+      }
+      final reloaded = await _reload(reveal: true, followGameplay: false);
+      noticeCode = response.error;
+      if (reloaded && route.place == TournamentPlace.playing) {
+        session.showServerRejection(response.error);
+      }
+      _haptic((feel) => feel.rejected());
+    } finally {
+      if (command.moveTraceId != null && command.moveClock != null) {
+        _movePhase(
+          'move_pipeline_returned',
+          command.moveTraceId!,
+          command.moveClock!,
+        );
+      }
+      moveInFlight = false;
+      _commandQueue.endDispatch();
+      notifyListeners();
+      if (drainNext) {
+        unawaited(_pumpCommandQueue());
+      }
+    }
+  }
+
+  /// Adopts embedded/GET board; compares to THIS command's prediction only.
+  /// Matching predictions never re-arm animation/SFX/haptics.
+  Future<bool> _adoptAuthoritativeAfterPredicted({
+    required TournamentQueuedCommand command,
+    required UatHttpResult response,
+    required int commandNavEpoch,
+  }) async {
+    final id = command.seriesId;
+    final attached = response.map['authoritativeBoard'];
+    Map<String, Object?>? attachedBoard;
+    if (attached is Map) {
+      try {
+        final candidate = Map<String, Object?>.from(attached);
+        if (candidate['seriesId'] == id &&
+            candidate['boardRevision'] == response.map['boardRevision'] &&
+            candidate['stateHash'] == response.map['stateHash'] &&
+            candidate['state'] is Map &&
+            candidate['writerGeneration'] != null) {
+          parseGameState(candidate['state'] as Map);
+          attachedBoard = candidate;
+        }
+      } catch (_) {}
+    }
+    final bool ok;
+    if (attachedBoard != null) {
+      _applyBoard(attachedBoard, reveal: false);
+      if (command.moveTraceId != null && command.moveClock != null) {
+        _movePhase(
+          'move_board_embedded',
+          command.moveTraceId!,
+          command.moveClock!,
+        );
+      }
+      ok = true;
+    } else {
+      ok = await _reload(
+        reveal: false,
+        followGameplay: false,
+        moveTraceId: command.moveTraceId,
+      );
+    }
+    if (command.moveTraceId != null && command.moveClock != null) {
+      _movePhase(
+        'move_board_reloaded',
+        command.moveTraceId!,
+        command.moveClock!,
+      );
+    }
+    if (!ok ||
+        commandNavEpoch != _resolutionNavEpoch ||
+        route.place != TournamentPlace.playing ||
+        id != seriesId) {
+      return false;
+    }
+
+    final raw = board['state'];
+    if (raw is! Map) {
+      session.showServerRejection('BOARD_UNREADABLE');
+      return false;
+    }
+    late final GameState authoritative;
+    try {
+      authoritative = parseGameState(raw);
+    } catch (_) {
+      session.showServerRejection('BOARD_UNREADABLE');
+      return false;
+    }
+
+    if (authoritative != command.predictedPostState) {
+      // Hash / state mismatch: drop dependents and settle to server.
+      _commandQueue.failHeadAndInvalidateDependents(command.idempotencyKey);
+      unawaited(_commandJournal.clear(command.accountScopeKey));
+      session.showAuthoritative(authoritative);
+      if (command.moveTraceId != null && command.moveClock != null) {
+        _movePhase(
+          'move_reconciliation_mismatch',
+          command.moveTraceId!,
+          command.moveClock!,
+        );
+      }
+      return false;
+    }
+
+    // Match: preserve subsequent predictions; never replay animation.
+    session.acknowledgePredictedMatch(authoritative);
+    return true;
+  }
+
+  /// Terminal / await-advance navigation only after the queue is drained.
+  void _armPostMoveNavigationIfNeeded() {
+    if (!_commandQueue.isEmpty) return;
+    final phase = day?.phase ?? DayPhase.unknown;
+    if (phase == DayPhase.completed) {
+      final epoch = _resolutionNavEpoch;
+      final tournamentEpoch = _tournamentEpoch;
+      final currentSeries = seriesId;
+      unawaited(() async {
+        await _loadResults(
+          stillCurrent: () =>
+              epoch == _resolutionNavEpoch &&
+              tournamentEpoch == _tournamentEpoch &&
+              currentSeries == seriesId &&
+              route.place == TournamentPlace.playing,
+        );
+        if (epoch != _resolutionNavEpoch ||
+            tournamentEpoch != _tournamentEpoch ||
+            currentSeries != seriesId ||
+            route.place != TournamentPlace.playing ||
+            !_commandQueue.isEmpty) {
+          return;
+        }
+        _armPendingResolutionNav(TournamentPlace.results);
+      }());
+    } else if (day?.awaitAdvance == true) {
+      _armPendingResolutionNav(TournamentPlace.transition);
+    } else {
+      _cancelPendingResolutionNav();
+    }
   }
 
   Future<void> _submitTap(int offerIndex, Coordinate tap) async {

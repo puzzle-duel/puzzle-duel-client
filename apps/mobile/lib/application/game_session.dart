@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:puzzle_duel_mobile/application/animation_script.dart';
 import 'package:puzzle_duel_mobile/application/challenge_factory.dart';
@@ -102,6 +104,26 @@ final class GameSession extends ChangeNotifier {
   /// The callback must adopt the returned authoritative state. A different
   /// tap is ignored while a command outcome is still unknown.
   Future<void> Function(int offerIndex, Coordinate tap)? onAuthoritativeTap;
+
+  /// Staging prediction pipeline (PZD-57). When true with [onPredictedMove],
+  /// a valid tap predicts + arms [AnimationScript] immediately, then notifies
+  /// the controller to enqueue HTTP. Practice never enables this.
+  bool predictionEnabled = false;
+
+  /// Current unconfirmed command depth (including in-flight).
+  int Function()? predictionQueueDepth;
+
+  /// Max unconfirmed commands; defaults to 3 when unset.
+  int Function()? predictionQueueCapacity;
+
+  /// Called after a successful local prediction arms presentation.
+  Future<void> Function({
+    required int offerIndex,
+    required Coordinate tap,
+    required GameState preState,
+    required MoveApplied applied,
+  })?
+  onPredictedMove;
 
   bool _authoritativeBusy = false;
   bool authoritativeOutcomeUnknown = false;
@@ -278,6 +300,9 @@ final class GameSession extends ChangeNotifier {
   /// Single serialized move path. Returns false when the tap is ignored.
   bool submitTap(Coordinate tap) {
     if (!view.acceptsInput) return false;
+    if (predictionEnabled && onPredictedMove != null) {
+      return _submitPredictedTap(tap);
+    }
     if (onAuthoritativeTap != null) {
       if (_authoritativeBusy || authoritativeOutcomeUnknown) return false;
       final selected = _selectedOffer;
@@ -351,6 +376,99 @@ final class GameSession extends ChangeNotifier {
         notifyListeners();
         return true;
     }
+  }
+
+  /// Prediction path: validate + apply locally, arm animation, enqueue via hook.
+  /// Input remains gated by [acceptsInput] (not resolving) and queue capacity.
+  bool _submitPredictedTap(Coordinate tap) {
+    if (authoritativeOutcomeUnknown) return false;
+    final depth = predictionQueueDepth?.call() ?? 0;
+    final capacity = predictionQueueCapacity?.call() ?? 3;
+    if (depth >= capacity) return false;
+
+    final selected = _selectedOffer;
+    if (selected == null) {
+      _feedbackKind = MoveFeedbackKind.rejected;
+      _feedbackCode = 'select_offer_first';
+      notifyListeners();
+      return false;
+    }
+    if (_canonical == null || _canonical!.status == GameStatus.ended) {
+      return false;
+    }
+
+    final preState = _canonical!;
+    final placedPiece = preState.offers[selected].pieceOrNull;
+    if (placedPiece == null) {
+      _feedbackKind = MoveFeedbackKind.unsafe;
+      _feedbackCode = MoveSafety.offerUnavailable.wire;
+      notifyListeners();
+      return false;
+    }
+
+    final move = Move(offerIndex: selected, tap: tap);
+    applyMoveCallCount += 1;
+    final apply = applyMoveOverride ?? applyMove;
+    final result = apply(preState, move);
+    switch (result) {
+      case MoveApplied():
+        _resolutionSeq += 1;
+        _activeResolutionId = _resolutionSeq;
+        _canonical = result.finalState;
+        _selectedOffer = null;
+        _clearFeedback();
+        _script = AnimationScript(
+          generation: _generation,
+          resolutionId: _activeResolutionId,
+          preState: preState,
+          applied: result,
+          placedPiece: placedPiece,
+        );
+        _phase = GameScreenPhase.resolving;
+        notifyListeners();
+        InteractionPerf.mark('session.predictedTap.resolving');
+        final hook = onPredictedMove;
+        if (hook != null) {
+          unawaited(
+            hook(
+              offerIndex: selected,
+              tap: tap,
+              preState: preState,
+              applied: result,
+            ),
+          );
+        }
+        return true;
+      case MoveRejected(:final code):
+        _feedbackKind = MoveFeedbackKind.rejected;
+        _feedbackCode = code.wire;
+        notifyListeners();
+        return true;
+      case MoveUnsafe(:final reason):
+        _feedbackKind = MoveFeedbackKind.unsafe;
+        _feedbackCode = reason.wire;
+        notifyListeners();
+        return true;
+    }
+  }
+
+  /// After matching authoritative confirmation: keep presentation; no re-arm.
+  void acknowledgePredictedMatch(GameState authoritative) {
+    authoritativeOutcomeUnknown = false;
+    _authoritativeBusy = false;
+    // Presentation already shows the predicted final; adopt server snapshot
+    // only when equality holds (ranked score fields stay on controller board).
+    if (_canonical != authoritative) {
+      _canonical = authoritative;
+    }
+    if (_phase == GameScreenPhase.resolving) {
+      // Let the already-armed script finish; do not invalidate it.
+    } else if (_canonical?.status == GameStatus.ended) {
+      _phase = GameScreenPhase.ended;
+    } else {
+      _phase = GameScreenPhase.playing;
+    }
+    notifyListeners();
   }
 
   /// Completes presentation for a specific move resolution.
