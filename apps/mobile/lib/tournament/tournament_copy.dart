@@ -718,6 +718,14 @@ final class TournamentCopy {
         'Device recovery could not be verified. Your progress is preserved.',
         'Cihaz kurtarma doğrulanamadı. İlerlemen korunuyor.',
       ),
+      'IDLE_EXPIRED' => pick(
+        'Inactivity pause ended. Reopen the challenge to continue — your progress is preserved.',
+        'Hareketsizlik süresi doldu. Devam etmek için mücadeleyi yeniden aç — ilerlemen korunuyor.',
+      ),
+      'HARD_CUTOFF_EXPIRED' => pick(
+        'Tournament time limit has passed. Your progress is preserved.',
+        'Turnuva süresi doldu. İlerlemen korunuyor.',
+      ),
       'WEEKLY_OVERVIEW_UNAVAILABLE' ||
       'AUTH_UNAVAILABLE' => weeklyOverviewUnavailable,
       null || '' => genericFailure,
@@ -736,6 +744,14 @@ final class TournamentCopy {
       'MALFORMED_REQUEST' => couldNotRead,
       'RATE_LIMITED' => rateLimited,
       'CLAIM_WINDOW_CLOSED' => windowClosed,
+      'IDLE_EXPIRED' => pick(
+        'Inactivity pause ended. Reopen the challenge to continue — your progress is preserved.',
+        'Hareketsizlik süresi doldu. Devam etmek için mücadeleyi yeniden aç — ilerlemen korunuyor.',
+      ),
+      'HARD_CUTOFF_EXPIRED' => pick(
+        'Tournament time limit has passed. Your progress is preserved.',
+        'Turnuva süresi doldu. İlerlemen korunuyor.',
+      ),
       'outcome_unknown' => unknownCommand,
       'BOARD_UNREADABLE' => boardUnreadable,
       null || '' => genericFailure,
