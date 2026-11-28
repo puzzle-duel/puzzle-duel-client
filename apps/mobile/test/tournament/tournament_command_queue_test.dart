@@ -121,6 +121,10 @@ void main() {
       offerIndex: 0,
       tapRow: 1,
       tapColumn: 2,
+      body: const {
+        'commandType': 'move',
+        'idempotencyKey': 'tap-key',
+      },
     );
     final read = await journal.read(scope);
     expect(read?['idempotencyKey'], 'tap-key');

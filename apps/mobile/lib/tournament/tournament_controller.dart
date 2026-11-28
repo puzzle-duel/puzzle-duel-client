@@ -513,7 +513,12 @@ final class TournamentController extends ChangeNotifier {
     _pendingPreState = null;
     _pendingOfferIndex = null;
     _pendingTap = null;
-    _invalidatePredictionQueue(persistClear: true);
+    // Flag OFF must not read/write/clear the prediction journal (RC parity).
+    if (TournamentPredictionConfig.enabled) {
+      _invalidatePredictionQueue(persistClear: true);
+    } else {
+      _commandQueue.clear();
+    }
     if (resetWriterLock) {
       rankedWriterLocked = false;
     }
@@ -629,7 +634,7 @@ final class TournamentController extends ChangeNotifier {
     sfx.muted = !settings.sound;
     _wireMoveSubmissionPath();
     await _hydrateHomeSnapshot();
-    await _restoreCommandJournalIfNeeded();
+    // Journal restore waits for verified series/ordinal binding (not cold boot).
     localReady = true;
     booting = false;
     errorCode = null;
@@ -645,11 +650,19 @@ final class TournamentController extends ChangeNotifier {
           TournamentPredictionConfig.maxQueuedCommands;
       session.onAuthoritativeTap = null;
       session.onPredictedMove = _onPredictedMove;
+      session.onPredictionPhase = (phase, {required traceId, required clock}) {
+        if (traceId != null && clock != null) {
+          _movePhase(phase, traceId, clock);
+        }
+      };
     } else {
       session.predictionEnabled = false;
       session.onPredictedMove = null;
+      session.onPredictionPhase = null;
       session.predictionQueueDepth = null;
       session.predictionQueueCapacity = null;
+      session.predictionTraceId = null;
+      session.predictionClock = null;
       session.onAuthoritativeTap = _submitTap;
     }
   }
@@ -1761,52 +1774,120 @@ final class TournamentController extends ChangeNotifier {
 
   void _invalidatePredictionQueue({required bool persistClear}) {
     _commandQueue.invalidateAll();
-    if (persistClear) {
+    if (persistClear && TournamentPredictionConfig.enabled) {
       final scope = identity.activeScope.storageKey;
       unawaited(_commandJournal.clear(scope));
     }
   }
 
-  Future<void> _restoreCommandJournalIfNeeded() async {
+  bool _predictionOwns({
+    required int accountEpoch,
+    required int tournamentEpoch,
+    required String accountScopeKey,
+    required String seriesId,
+  }) {
+    return _ownsAccountPresentation(
+          tournamentEpoch: tournamentEpoch,
+          accountEpoch: accountEpoch,
+          scopeKey: accountScopeKey,
+        ) &&
+        this.seriesId == seriesId;
+  }
+
+  /// Bind journal only after verified account + exact series/ordinal match.
+  Future<void> _tryBindCommandJournal() async {
     if (!TournamentPredictionConfig.enabled) return;
+    final id = seriesId;
+    final ordinal = board['ordinal'];
+    if (id == null || ordinal is! int) return;
     final scope = identity.activeScope.storageKey;
     final journal = await _commandJournal.read(scope);
     if (journal == null) return;
     final key = journal['idempotencyKey'];
     final series = journal['seriesId'];
-    final ordinal = journal['ordinal'];
+    final journalOrdinal = journal['ordinal'];
     final revision = journal['expectedBoardRevision'];
     final writer = journal['writerGeneration'];
     final offer = journal['offerIndex'];
     final row = journal['tapRow'];
     final col = journal['tapColumn'];
+    final rawBody = journal['body'];
     if (key is! String ||
         series is! String ||
-        ordinal is! int ||
+        journalOrdinal is! int ||
         revision is! int ||
         writer is! int ||
         offer is! int ||
         row is! int ||
         col is! int) {
-      unawaited(_commandJournal.clear(scope));
+      await _commandJournal.clear(scope);
       return;
     }
-    // Unknown in-flight after kill/relaunch: fence input; retry uses same key.
+    if (series != id || journalOrdinal != ordinal) {
+      // Never retry against an unrelated currently-selected series.
+      await _commandJournal.clear(scope);
+      return;
+    }
+    final body = rawBody is Map
+        ? Map<String, Object?>.unmodifiable(
+            Map<String, Object?>.from(rawBody),
+          )
+        : Map<String, Object?>.unmodifiable({
+            'commandType': 'move',
+            'idempotencyKey': key,
+            'move': Map<String, Object?>.unmodifiable({
+              'offerIndex': offer,
+              'tap': [row, col],
+              'expectedBoardRevision': revision,
+              'writerGeneration': writer,
+            }),
+          });
     session.markAuthoritativeUnknown();
     noticeCode = 'outcome_unknown';
     _pendingKey = key;
-    _pending = {
-      'commandType': 'move',
-      'idempotencyKey': key,
-      'move': {
-        'offerIndex': offer,
-        'tap': [row, col],
-        'expectedBoardRevision': revision,
-        'writerGeneration': writer,
-      },
-    };
+    _pending = body;
     _pendingOfferIndex = offer;
     _pendingTap = Coordinate(row: row, column: col);
+    // Reconstruct unknown head with immutable original payload.
+    if (_commandQueue.isEmpty) {
+      final raw = board['state'];
+      if (raw is Map) {
+        try {
+          final state = parseGameState(raw);
+          _commandQueue.enqueue(
+            TournamentQueuedCommand(
+              idempotencyKey: key,
+              expectedBoardRevision: revision,
+              writerGeneration: writer,
+              seriesId: series,
+              ordinal: journalOrdinal,
+              accountScopeKey: scope,
+              accountEpoch: accountStateEpoch,
+              tournamentEpoch: _tournamentEpoch,
+              body: body,
+              preState: state,
+              predictedPostState: state,
+              predictedApplied: MoveApplied(
+                landing: Coordinate(row: row, column: col),
+                turnsUsed: state.turnsUsed,
+                scoreDelta: 0,
+                waves: const [],
+                finalState: state,
+              ),
+              offerIndex: offer,
+              tap: Coordinate(row: row, column: col),
+              expectedPreStateHash: board['stateHash'] is String
+                  ? board['stateHash'] as String
+                  : null,
+              animationArmed: false,
+              status: TournamentCommandStatus.unknown,
+            ),
+          );
+        } catch (_) {
+          // Keep legacy _pending retry path only.
+        }
+      }
+    }
     notifyListeners();
   }
 
@@ -1816,6 +1897,8 @@ final class TournamentController extends ChangeNotifier {
     required Coordinate tap,
     required GameState preState,
     required MoveApplied applied,
+    required String? moveTraceId,
+    required Stopwatch? moveClock,
   }) async {
     if (!TournamentPredictionConfig.enabled) return;
     if (!tournamentReady ||
@@ -1841,20 +1924,11 @@ final class TournamentController extends ChangeNotifier {
       return;
     }
 
-    // Chain expected revision: confirmed + already-queued predictions.
+    // Chain expected revision from confirmed board + already-queued depth.
     final expectedRevision = revision + _commandQueue.depth;
-    final tracing = DiagnosticRuntime.policy.captureMemory;
-    final moveTraceId = tracing ? _newMoveTraceId() : null;
-    final moveClock = tracing ? (Stopwatch()..start()) : null;
-    if (moveTraceId != null && moveClock != null) {
-      _movePhase('move_tap_accepted', moveTraceId, moveClock);
-      _movePhase('move_prediction_completed', moveTraceId, moveClock);
-    }
 
     final delta = applied.scoreDelta;
     scoreDelta = delta > 0 ? delta : null;
-    // Match prior authoritative arming SFX/haptics once; confirmation must not
-    // replay (AccessibleBoard may also emit step SFX during the script).
     if (delta > 0) {
       sfx.play(GameSfxEvent.clear);
       _haptic((feel) => feel.cleared());
@@ -1865,16 +1939,16 @@ final class TournamentController extends ChangeNotifier {
 
     final key =
         'tap-$id-$ordinal-$expectedRevision-$offerIndex-${tap.row}-${tap.column}';
-    final body = <String, Object?>{
+    final body = Map<String, Object?>.unmodifiable({
       'commandType': 'move',
       'idempotencyKey': key,
-      'move': {
+      'move': Map<String, Object?>.unmodifiable({
         'offerIndex': offerIndex,
         'tap': [tap.row, tap.column],
         'expectedBoardRevision': expectedRevision,
         'writerGeneration': writer,
-      },
-    };
+      }),
+    });
     final preHash = board['stateHash'] is String
         ? board['stateHash'] as String
         : null;
@@ -1899,7 +1973,6 @@ final class TournamentController extends ChangeNotifier {
       enqueuedAtMs: DateTime.now().toUtc().millisecondsSinceEpoch,
     );
     if (!_commandQueue.enqueue(command)) {
-      // Capacity race: roll presentation back to pre-state.
       session.showAuthoritative(preState);
       if (moveTraceId != null && moveClock != null) {
         _movePhase('move_input_unlocked', moveTraceId, moveClock);
@@ -1909,12 +1982,6 @@ final class TournamentController extends ChangeNotifier {
     }
     if (moveTraceId != null && moveClock != null) {
       _movePhase('move_command_enqueued', moveTraceId, moveClock);
-    }
-    // Arm animation start was already logged implicitly via session; record
-    // the visible arming instant for latency (prediction path: before HTTP).
-    if (moveTraceId != null && moveClock != null) {
-      _movePhase('move_animation_arming', moveTraceId, moveClock);
-      _movePhase('move_resolution_applied', moveTraceId, moveClock);
     }
     notifyListeners();
     unawaited(_pumpCommandQueue());
@@ -1933,37 +2000,29 @@ final class TournamentController extends ChangeNotifier {
       accountEpoch: accountStateEpoch,
       tournamentEpoch: _tournamentEpoch,
     )) {
-      _commandQueue.failHeadAndInvalidateDependents(next.idempotencyKey);
-      unawaited(
-        _commandJournal.clear(identity.activeScope.storageKey),
+      await _settlePredictFailure(
+        next,
+        unknown: false,
+        settlePresentation: true,
       );
-      session.showServerRejection('STATE_CONFLICT');
-      notifyListeners();
       return;
     }
 
-    // Refresh expected revision from confirmed board before POST.
     final confirmedRevision = board['boardRevision'];
     final confirmedWriter = board['writerGeneration'];
     if (confirmedRevision is! int || confirmedWriter is! int) {
-      _commandQueue.markHeadUnknown(next.idempotencyKey);
-      session.markAuthoritativeUnknown();
-      notifyListeners();
+      await _settlePredictFailure(next, unknown: true, settlePresentation: false);
       return;
     }
-    if (confirmedRevision != next.expectedBoardRevision) {
-      // Head expected a different base — stop and reconcile.
-      _commandQueue.failHeadAndInvalidateDependents(next.idempotencyKey);
-      unawaited(_commandJournal.clear(identity.activeScope.storageKey));
-      await _reload(reveal: true, followGameplay: false);
-      notifyListeners();
+    // Immutable payload: never rewrite revision/writer — only revalidate.
+    if (confirmedRevision != next.expectedBoardRevision ||
+        confirmedWriter != next.writerGeneration) {
+      await _settlePredictFailure(
+        next,
+        unknown: false,
+        settlePresentation: true,
+      );
       return;
-    }
-
-    final moveMap = next.body['move'];
-    if (moveMap is Map) {
-      moveMap['expectedBoardRevision'] = confirmedRevision;
-      moveMap['writerGeneration'] = confirmedWriter;
     }
 
     if (next.moveTraceId != null && next.queueWaitMs != null) {
@@ -1974,26 +2033,103 @@ final class TournamentController extends ChangeNotifier {
       );
     }
 
+    final accountEpoch = next.accountEpoch;
+    final tournamentEpoch = next.tournamentEpoch;
+    final scopeKey = next.accountScopeKey;
+    final series = next.seriesId;
+
     final writerReady = await _ensureLiveWriterSession();
     if (next.moveTraceId != null && next.moveClock != null) {
       _movePhase('move_writer_checked', next.moveTraceId!, next.moveClock!);
     }
-    if (!writerReady ||
-        !next.matchesScope(
-          seriesId: seriesId ?? '',
-          ordinal: board['ordinal'] is int ? board['ordinal'] as int : null,
-          accountScopeKey: identity.activeScope.storageKey,
-          accountEpoch: accountStateEpoch,
-          tournamentEpoch: _tournamentEpoch,
-        )) {
-      _commandQueue.failHeadAndInvalidateDependents(next.idempotencyKey);
-      unawaited(_commandJournal.clear(identity.activeScope.storageKey));
+    if (!_predictionOwns(
+      accountEpoch: accountEpoch,
+      tournamentEpoch: tournamentEpoch,
+      accountScopeKey: scopeKey,
+      seriesId: series,
+    )) {
+      // Stale after renewal/account switch — do not mutate the new owner's queue.
       _commandQueue.endDispatch();
-      notifyListeners();
+      return;
+    }
+    if (!writerReady) {
+      await _settlePredictFailure(
+        next,
+        unknown: false,
+        settlePresentation: true,
+      );
+      return;
+    }
+    // Revalidate writer/revision AFTER awaited renewal against immutable payload.
+    final revisionAfter = board['boardRevision'];
+    final writerAfter = board['writerGeneration'];
+    if (revisionAfter != next.expectedBoardRevision ||
+        writerAfter != next.writerGeneration) {
+      await _settlePredictFailure(
+        next,
+        unknown: false,
+        settlePresentation: true,
+      );
       return;
     }
 
     await _dispatchPredictedCommand(next);
+  }
+
+  Future<void> _settlePredictFailure(
+    TournamentQueuedCommand command, {
+    required bool unknown,
+    required bool settlePresentation,
+  }) async {
+    if (!_predictionOwns(
+      accountEpoch: command.accountEpoch,
+      tournamentEpoch: command.tournamentEpoch,
+      accountScopeKey: command.accountScopeKey,
+      seriesId: command.seriesId,
+    )) {
+      _commandQueue.endDispatch();
+      return;
+    }
+    if (unknown) {
+      _commandQueue.markHeadUnknown(command.idempotencyKey);
+      _pending = command.body;
+      _pendingKey = command.idempotencyKey;
+      _pendingPreState = command.preState;
+      _pendingOfferIndex = command.offerIndex;
+      _pendingTap = command.tap;
+      noticeCode = 'outcome_unknown';
+      session.markAuthoritativeUnknown();
+      try {
+        await _commandJournal.writeInFlight(
+          accountScopeKey: command.accountScopeKey,
+          seriesId: command.seriesId,
+          ordinal: command.ordinal,
+          idempotencyKey: command.idempotencyKey,
+          expectedBoardRevision: command.expectedBoardRevision,
+          writerGeneration: command.writerGeneration,
+          offerIndex: command.offerIndex,
+          tapRow: command.tap.row,
+          tapColumn: command.tap.column,
+          body: command.body,
+        );
+      } catch (_) {
+        // Journal failure must not leave an unrecoverable silent state.
+        noticeCode = 'outcome_unknown';
+      }
+    } else {
+      _commandQueue.failHeadAndInvalidateDependents(command.idempotencyKey);
+      _clearPendingCommand();
+      try {
+        await _commandJournal.clear(command.accountScopeKey);
+      } catch (_) {}
+      if (settlePresentation && route.place == TournamentPlace.playing) {
+        await _reload(reveal: true, followGameplay: false);
+      }
+      session.showServerRejection(noticeCode ?? 'STATE_CONFLICT');
+    }
+    moveInFlight = false;
+    _commandQueue.endDispatch();
+    notifyListeners();
   }
 
   Future<void> _dispatchPredictedCommand(TournamentQueuedCommand command) async {
@@ -2001,24 +2137,48 @@ final class TournamentController extends ChangeNotifier {
     final commandNavEpoch = _resolutionNavEpoch;
     final accountEpoch = command.accountEpoch;
     final tournamentEpoch = command.tournamentEpoch;
+    final scopeKey = command.accountScopeKey;
     var drainNext = false;
+    var ownedAtExit = true;
     moveInFlight = true;
     notifyListeners();
-    unawaited(
-      _commandJournal.writeInFlight(
-        accountScopeKey: command.accountScopeKey,
-        seriesId: command.seriesId,
-        ordinal: command.ordinal,
-        idempotencyKey: command.idempotencyKey,
-        expectedBoardRevision: command.expectedBoardRevision,
-        writerGeneration: command.writerGeneration,
-        offerIndex: command.offerIndex,
-        tapRow: command.tap.row,
-        tapColumn: command.tap.column,
-      ),
-    );
+
     try {
+      try {
+        await _commandJournal.writeInFlight(
+          accountScopeKey: command.accountScopeKey,
+          seriesId: command.seriesId,
+          ordinal: command.ordinal,
+          idempotencyKey: command.idempotencyKey,
+          expectedBoardRevision: command.expectedBoardRevision,
+          writerGeneration: command.writerGeneration,
+          offerIndex: command.offerIndex,
+          tapRow: command.tap.row,
+          tapColumn: command.tap.column,
+          body: command.body,
+        );
+      } catch (_) {
+        await _settlePredictFailure(
+          command,
+          unknown: true,
+          settlePresentation: false,
+        );
+        ownedAtExit = false;
+        return;
+      }
+
+      if (!_predictionOwns(
+        accountEpoch: accountEpoch,
+        tournamentEpoch: tournamentEpoch,
+        accountScopeKey: scopeKey,
+        seriesId: id,
+      )) {
+        ownedAtExit = false;
+        return;
+      }
+
       final traceId = command.moveTraceId;
+      // POST original immutable body — never rewrite writer/revision.
       final response =
           traceId == null || !DiagnosticRuntime.policy.captureMemory
           ? await api.post(
@@ -2030,12 +2190,14 @@ final class TournamentController extends ChangeNotifier {
               command.body,
               traceId: traceId,
             );
-      if (!_ownsAccountPresentation(
-        tournamentEpoch: tournamentEpoch,
+
+      if (!_predictionOwns(
         accountEpoch: accountEpoch,
-        scopeKey: command.accountScopeKey,
+        tournamentEpoch: tournamentEpoch,
+        accountScopeKey: scopeKey,
+        seriesId: id,
       )) {
-        _commandQueue.invalidateAll();
+        ownedAtExit = false;
         return;
       }
       if (command.moveTraceId != null && command.moveClock != null) {
@@ -2047,15 +2209,11 @@ final class TournamentController extends ChangeNotifier {
       }
 
       if (response.status == 0) {
-        // Timeout ≠ rejection. Keep head for idempotent retry.
-        _commandQueue.markHeadUnknown(command.idempotencyKey);
-        _pending = command.body;
-        _pendingKey = command.idempotencyKey;
-        _pendingPreState = command.preState;
-        _pendingOfferIndex = command.offerIndex;
-        _pendingTap = command.tap;
-        noticeCode = 'outcome_unknown';
-        session.markAuthoritativeUnknown();
+        await _settlePredictFailure(
+          command,
+          unknown: true,
+          settlePresentation: false,
+        );
         if (command.moveTraceId != null && command.moveClock != null) {
           _movePhase(
             'move_reconciliation_unknown',
@@ -2063,6 +2221,7 @@ final class TournamentController extends ChangeNotifier {
             command.moveClock!,
           );
         }
+        ownedAtExit = false;
         return;
       }
 
@@ -2075,9 +2234,34 @@ final class TournamentController extends ChangeNotifier {
           response: response,
           commandNavEpoch: commandNavEpoch,
         );
-        if (!ok) return;
+        if (!_predictionOwns(
+          accountEpoch: accountEpoch,
+          tournamentEpoch: tournamentEpoch,
+          accountScopeKey: scopeKey,
+          seriesId: id,
+        )) {
+          ownedAtExit = false;
+          return;
+        }
+        if (!ok) {
+          // adopt must have settled; ensure no stuck inFlight head.
+          final head = _commandQueue.head;
+          if (head != null &&
+              head.idempotencyKey == command.idempotencyKey &&
+              head.status == TournamentCommandStatus.inFlight) {
+            await _settlePredictFailure(
+              command,
+              unknown: false,
+              settlePresentation: true,
+            );
+          }
+          ownedAtExit = false;
+          return;
+        }
         _commandQueue.confirmHead(command.idempotencyKey);
-        unawaited(_commandJournal.clear(command.accountScopeKey));
+        try {
+          await _commandJournal.clear(command.accountScopeKey);
+        } catch (_) {}
         _armPostMoveNavigationIfNeeded();
         if (command.moveTraceId != null && command.moveClock != null) {
           _movePhase(
@@ -2090,22 +2274,14 @@ final class TournamentController extends ChangeNotifier {
             command.moveTraceId!,
             command.moveClock!,
           );
-          _movePhase(
-            'move_input_unlocked',
-            command.moveTraceId!,
-            command.moveClock!,
-          );
         }
         drainNext = true;
         return;
       }
 
-      // Rejection / conflict: stop dispatch, drop dependents, reconcile.
+      // Rejection / conflict.
       sfx.play(GameSfxEvent.reject);
       _cancelPendingResolutionNav();
-      _commandQueue.failHeadAndInvalidateDependents(command.idempotencyKey);
-      unawaited(_commandJournal.clear(command.accountScopeKey));
-      _clearPendingCommand();
       if (command.moveTraceId != null && command.moveClock != null) {
         _movePhase(
           'move_reconciliation_reject',
@@ -2115,29 +2291,56 @@ final class TournamentController extends ChangeNotifier {
       }
 
       if (response.status == 401) {
+        await _settlePredictFailure(
+          command,
+          unknown: false,
+          settlePresentation: false,
+        );
         session.showServerRejection('UNAUTHENTICATED');
         _sessionExpiresAtMs = null;
         await refreshTournament(preserveRoute: true);
-        if (tournamentReady &&
-            seriesId == id &&
+        if (_predictionOwns(
+              accountEpoch: accountEpoch,
+              tournamentEpoch: tournamentEpoch,
+              accountScopeKey: scopeKey,
+              seriesId: id,
+            ) &&
+            tournamentReady &&
             route.place == TournamentPlace.playing) {
           await _reload(reveal: true, followGameplay: false);
         }
         _haptic((feel) => feel.rejected());
+        ownedAtExit = false;
         return;
       }
       if (response.error == 'WRITER_NOT_AUTHORIZED') {
+        await _settlePredictFailure(
+          command,
+          unknown: false,
+          settlePresentation: false,
+        );
         session.showServerRejection('WRITER_NOT_AUTHORIZED');
         rankedWriterLocked = true;
         noticeCode = 'WRITER_NOT_AUTHORIZED';
         tournamentNoticeCode = 'WRITER_NOT_AUTHORIZED';
         if (_verifiedSessionId != null && api.sessionSecret != null) {
           await refreshTournament(preserveRoute: true);
-          if (id == seriesId &&
+          if (_predictionOwns(
+                accountEpoch: accountEpoch,
+                tournamentEpoch: tournamentEpoch,
+                accountScopeKey: scopeKey,
+                seriesId: id,
+              ) &&
               route.place == TournamentPlace.playing &&
               api.sessionSecret != null) {
             final verified = await api.get('/v1/tournament/series/$id/board');
-            if (verified.status == 200 &&
+            if (_predictionOwns(
+                  accountEpoch: accountEpoch,
+                  tournamentEpoch: tournamentEpoch,
+                  accountScopeKey: scopeKey,
+                  seriesId: id,
+                ) &&
+                verified.status == 200 &&
                 verified.map['writerSessionMatches'] == true) {
               _applyBoard(verified.map, reveal: true);
               rankedWriterLocked = false;
@@ -2148,39 +2351,58 @@ final class TournamentController extends ChangeNotifier {
           }
         }
         _haptic((feel) => feel.rejected());
+        ownedAtExit = false;
         return;
       }
-      final reloaded = await _reload(reveal: true, followGameplay: false);
+      await _settlePredictFailure(
+        command,
+        unknown: false,
+        settlePresentation: true,
+      );
       noticeCode = response.error;
-      if (reloaded && route.place == TournamentPlace.playing) {
-        session.showServerRejection(response.error);
-      }
       _haptic((feel) => feel.rejected());
+      ownedAtExit = false;
     } finally {
-      if (command.moveTraceId != null && command.moveClock != null) {
-        _movePhase(
-          'move_pipeline_returned',
-          command.moveTraceId!,
-          command.moveClock!,
-        );
-      }
-      moveInFlight = false;
-      _commandQueue.endDispatch();
-      notifyListeners();
-      if (drainNext) {
-        unawaited(_pumpCommandQueue());
+      if (ownedAtExit &&
+          _predictionOwns(
+            accountEpoch: accountEpoch,
+            tournamentEpoch: tournamentEpoch,
+            accountScopeKey: scopeKey,
+            seriesId: id,
+          )) {
+        if (command.moveTraceId != null && command.moveClock != null) {
+          _movePhase(
+            'move_pipeline_returned',
+            command.moveTraceId!,
+            command.moveClock!,
+          );
+        }
+        moveInFlight = false;
+        _commandQueue.endDispatch();
+        notifyListeners();
+        if (drainNext) {
+          unawaited(_pumpCommandQueue());
+        }
+      } else if (ownedAtExit) {
+        // Ownership lost mid-flight: never mutate the new account's queue.
+        moveInFlight = false;
       }
     }
   }
 
   /// Adopts embedded/GET board; compares to THIS command's prediction only.
-  /// Matching predictions never re-arm animation/SFX/haptics.
+  /// Matching predictions never re-arm animation/SFX/haptics and never clobber
+  /// later predicted presentation state.
   Future<bool> _adoptAuthoritativeAfterPredicted({
     required TournamentQueuedCommand command,
     required UatHttpResult response,
     required int commandNavEpoch,
   }) async {
     final id = command.seriesId;
+    final accountEpoch = command.accountEpoch;
+    final tournamentEpoch = command.tournamentEpoch;
+    final scopeKey = command.accountScopeKey;
+
     final attached = response.map['authoritativeBoard'];
     Map<String, Object?>? attachedBoard;
     if (attached is Map) {
@@ -2214,6 +2436,14 @@ final class TournamentController extends ChangeNotifier {
         moveTraceId: command.moveTraceId,
       );
     }
+    if (!_predictionOwns(
+      accountEpoch: accountEpoch,
+      tournamentEpoch: tournamentEpoch,
+      accountScopeKey: scopeKey,
+      seriesId: id,
+    )) {
+      return false;
+    }
     if (command.moveTraceId != null && command.moveClock != null) {
       _movePhase(
         'move_board_reloaded',
@@ -2242,9 +2472,18 @@ final class TournamentController extends ChangeNotifier {
     }
 
     if (authoritative != command.predictedPostState) {
-      // Hash / state mismatch: drop dependents and settle to server.
       _commandQueue.failHeadAndInvalidateDependents(command.idempotencyKey);
-      unawaited(_commandJournal.clear(command.accountScopeKey));
+      try {
+        await _commandJournal.clear(command.accountScopeKey);
+      } catch (_) {}
+      if (!_predictionOwns(
+        accountEpoch: accountEpoch,
+        tournamentEpoch: tournamentEpoch,
+        accountScopeKey: scopeKey,
+        seriesId: id,
+      )) {
+        return false;
+      }
       session.showAuthoritative(authoritative);
       if (command.moveTraceId != null && command.moveClock != null) {
         _movePhase(
@@ -2256,8 +2495,8 @@ final class TournamentController extends ChangeNotifier {
       return false;
     }
 
-    // Match: preserve subsequent predictions; never replay animation.
-    session.acknowledgePredictedMatch(authoritative);
+    // Match: confirmed board metadata already applied; presentation untouched.
+    session.acknowledgePredictedMatch();
     return true;
   }
 
@@ -2269,6 +2508,8 @@ final class TournamentController extends ChangeNotifier {
       final epoch = _resolutionNavEpoch;
       final tournamentEpoch = _tournamentEpoch;
       final currentSeries = seriesId;
+      final accountEpoch = accountStateEpoch;
+      final scopeKey = identity.activeScope.storageKey;
       unawaited(() async {
         await _loadResults(
           stillCurrent: () =>
@@ -2277,9 +2518,13 @@ final class TournamentController extends ChangeNotifier {
               currentSeries == seriesId &&
               route.place == TournamentPlace.playing,
         );
-        if (epoch != _resolutionNavEpoch ||
-            tournamentEpoch != _tournamentEpoch ||
-            currentSeries != seriesId ||
+        if (!_predictionOwns(
+              accountEpoch: accountEpoch,
+              tournamentEpoch: tournamentEpoch,
+              accountScopeKey: scopeKey,
+              seriesId: currentSeries ?? '',
+            ) ||
+            epoch != _resolutionNavEpoch ||
             route.place != TournamentPlace.playing ||
             !_commandQueue.isEmpty) {
           return;
@@ -2913,6 +3158,10 @@ final class TournamentController extends ChangeNotifier {
     }
     errorCode = null;
     notifyListeners();
+    if (TournamentPredictionConfig.enabled &&
+        route.place == TournamentPlace.playing) {
+      unawaited(_tryBindCommandJournal());
+    }
     return true;
   }
 

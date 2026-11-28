@@ -55,6 +55,7 @@ final class TournamentQueuedCommand {
   final String accountScopeKey;
   final int accountEpoch;
   final int tournamentEpoch;
+  /// Immutable command envelope (idempotency key + move payload). Never mutate.
   final Map<String, Object?> body;
   final GameState preState;
   final GameState predictedPostState;
@@ -202,6 +203,15 @@ final class TournamentCommandJournal {
   static String fileName(String accountScopeKey) =>
       'tournament-cmd-journal-$accountScopeKey.json';
 
+  Future<void> _chain = Future<void>.value();
+
+  /// Serializes journal write/clear so persistence cannot race.
+  Future<T> _serialized<T>(Future<T> Function() op) {
+    final next = _chain.then((_) => op());
+    _chain = next.then<void>((_) {}, onError: (_) {});
+    return next;
+  }
+
   Future<void> writeInFlight({
     required String accountScopeKey,
     required String seriesId,
@@ -212,22 +222,26 @@ final class TournamentCommandJournal {
     required int offerIndex,
     required int tapRow,
     required int tapColumn,
-  }) async {
-    final payload = <String, Object?>{
-      'v': 1,
-      'scope': accountScopeKey,
-      'seriesId': seriesId,
-      'ordinal': ordinal,
-      'idempotencyKey': idempotencyKey,
-      'expectedBoardRevision': expectedBoardRevision,
-      'writerGeneration': writerGeneration,
-      'offerIndex': offerIndex,
-      'tapRow': tapRow,
-      'tapColumn': tapColumn,
-      'status': 'inFlight',
-      'updatedAtMs': DateTime.now().toUtc().millisecondsSinceEpoch,
-    };
-    await kv.writeAtomic(fileName(accountScopeKey), jsonEncode(payload));
+    required Map<String, Object?> body,
+  }) {
+    return _serialized(() async {
+      final payload = <String, Object?>{
+        'v': 1,
+        'scope': accountScopeKey,
+        'seriesId': seriesId,
+        'ordinal': ordinal,
+        'idempotencyKey': idempotencyKey,
+        'expectedBoardRevision': expectedBoardRevision,
+        'writerGeneration': writerGeneration,
+        'offerIndex': offerIndex,
+        'tapRow': tapRow,
+        'tapColumn': tapColumn,
+        'body': body,
+        'status': 'inFlight',
+        'updatedAtMs': DateTime.now().toUtc().millisecondsSinceEpoch,
+      };
+      await kv.writeAtomic(fileName(accountScopeKey), jsonEncode(payload));
+    });
   }
 
   Future<Map<String, Object?>?> read(String accountScopeKey) async {
@@ -245,7 +259,9 @@ final class TournamentCommandJournal {
     }
   }
 
-  Future<void> clear(String accountScopeKey) async {
-    await kv.writeAtomic(fileName(accountScopeKey), '');
+  Future<void> clear(String accountScopeKey) {
+    return _serialized(() async {
+      await kv.writeAtomic(fileName(accountScopeKey), '');
+    });
   }
 }

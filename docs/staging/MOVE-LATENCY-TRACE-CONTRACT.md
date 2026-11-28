@@ -24,15 +24,18 @@ When ON, additional privacy-safe phases (same `LogCode.httpCompleted` + `traceId
 
 | operation | ölçüm anı |
 | --- | --- |
-| `move_prediction_completed` | yerel motor tahmini + animasyon arm |
+| `move_prediction_completed` | yerel motor tahmini bitti |
+| `move_animation_arming` | AnimationScript arm (HTTP öncesi) |
+| `move_animation_first_frame` | AccessibleBoard `playScript` — ilk görünür kare |
+| `move_animation_finished` | `completeResolution` — animasyon bitti |
 | `move_command_enqueued` | FIFO kuyruğa alındı |
 | `move_queue_wait` | HTTP başlamadan önceki kuyruk beklemesi |
 | `move_board_embedded` | gömülü authoritativeBoard kabul |
 | `move_authoritative_confirmed` | kuyruk başı onaylandı |
 | `move_reconciliation_match` / `_mismatch` / `_reject` / `_unknown` | uzlaştırma sonucu |
-| `move_input_unlocked` | kapasite/unknown sonrası giriş serbest |
+| `move_input_unlocked` | resolution bitişi / giriş serbest |
 
-Prediction ON: `move_animation_arming` HTTP dönüşünden **önce** gelir. Normal başarılı hamlede ekstra GET `/board` olmamalı (embedded board).
+Prediction ON: `move_tap_accepted` motor tahmininden **önce** başlar; `move_animation_arming` HTTP’den önce gelir. Faz adları `^[a-zA-Z0-9_-]{1,64}$` ile backend report-store ile uyumludur.
 
 Staging'de `UatApi` POST command ve GET board HTTP complete olayları, aynı `traceId` ile iki farklı `requestId` içerir. Bunların `durationMs` değerleri **her ayrı HTTP request'in client toplam süresidir**. Backend Oracle `http-diagnostics.log` aynı `requestId` için backend `durationMs` ölçer.
 

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:puzzle_duel_mobile/application/animation_script.dart';
@@ -122,8 +123,18 @@ final class GameSession extends ChangeNotifier {
     required Coordinate tap,
     required GameState preState,
     required MoveApplied applied,
+    required String? moveTraceId,
+    required Stopwatch? moveClock,
   })?
   onPredictedMove;
+
+  /// Privacy-safe prediction latency phases (controller wires `_movePhase`).
+  void Function(String phase, {required String? traceId, required Stopwatch? clock})?
+  onPredictionPhase;
+
+  /// Active prediction trace for animation first-frame / finish correlation.
+  String? predictionTraceId;
+  Stopwatch? predictionClock;
 
   bool _authoritativeBusy = false;
   bool authoritativeOutcomeUnknown = false;
@@ -397,6 +408,18 @@ final class GameSession extends ChangeNotifier {
       return false;
     }
 
+    // Monotonic trace starts BEFORE engine prediction (latency contract).
+    final tracing = onPredictionPhase != null;
+    final moveTraceId = tracing ? _newPredictionTraceId() : null;
+    final moveClock = tracing ? (Stopwatch()..start()) : null;
+    predictionTraceId = moveTraceId;
+    predictionClock = moveClock;
+    onPredictionPhase?.call(
+      'move_tap_accepted',
+      traceId: moveTraceId,
+      clock: moveClock,
+    );
+
     final preState = _canonical!;
     final placedPiece = preState.offers[selected].pieceOrNull;
     if (placedPiece == null) {
@@ -412,8 +435,14 @@ final class GameSession extends ChangeNotifier {
     final result = apply(preState, move);
     switch (result) {
       case MoveApplied():
+        onPredictionPhase?.call(
+          'move_prediction_completed',
+          traceId: moveTraceId,
+          clock: moveClock,
+        );
         _resolutionSeq += 1;
         _activeResolutionId = _resolutionSeq;
+        // Presentation state only — confirmed authority lives on the controller.
         _canonical = result.finalState;
         _selectedOffer = null;
         _clearFeedback();
@@ -426,6 +455,11 @@ final class GameSession extends ChangeNotifier {
         );
         _phase = GameScreenPhase.resolving;
         notifyListeners();
+        onPredictionPhase?.call(
+          'move_animation_arming',
+          traceId: moveTraceId,
+          clock: moveClock,
+        );
         InteractionPerf.mark('session.predictedTap.resolving');
         final hook = onPredictedMove;
         if (hook != null) {
@@ -435,6 +469,8 @@ final class GameSession extends ChangeNotifier {
               tap: tap,
               preState: preState,
               applied: result,
+              moveTraceId: moveTraceId,
+              moveClock: moveClock,
             ),
           );
         }
@@ -452,23 +488,30 @@ final class GameSession extends ChangeNotifier {
     }
   }
 
-  /// After matching authoritative confirmation: keep presentation; no re-arm.
-  void acknowledgePredictedMatch(GameState authoritative) {
+  static String _newPredictionTraceId() {
+    final random = Random.secure();
+    return List<int>.generate(
+      16,
+      (_) => random.nextInt(256),
+    ).map((byte) => byte.toRadixString(16).padLeft(2, '0')).join();
+  }
+
+  /// ACK of a matched prediction: never overwrite presentation with an earlier
+  /// confirmed snapshot while later predictions / animations remain active.
+  void acknowledgePredictedMatch() {
     authoritativeOutcomeUnknown = false;
     _authoritativeBusy = false;
-    // Presentation already shows the predicted final; adopt server snapshot
-    // only when equality holds (ranked score fields stay on controller board).
-    if (_canonical != authoritative) {
-      _canonical = authoritative;
-    }
-    if (_phase == GameScreenPhase.resolving) {
-      // Let the already-armed script finish; do not invalidate it.
-    } else if (_canonical?.status == GameStatus.ended) {
-      _phase = GameScreenPhase.ended;
-    } else {
-      _phase = GameScreenPhase.playing;
-    }
     notifyListeners();
+  }
+
+  /// Emits first visible animation frame phase (wired from AccessibleBoard).
+  void notePredictionAnimationFirstFrame() {
+    if (!predictionEnabled) return;
+    onPredictionPhase?.call(
+      'move_animation_first_frame',
+      traceId: predictionTraceId,
+      clock: predictionClock,
+    );
   }
 
   /// Completes presentation for a specific move resolution.
@@ -490,6 +533,20 @@ final class GameSession extends ChangeNotifier {
     _phase = _canonical?.status == GameStatus.ended
         ? GameScreenPhase.ended
         : GameScreenPhase.playing;
+    if (predictionEnabled) {
+      onPredictionPhase?.call(
+        'move_animation_finished',
+        traceId: predictionTraceId,
+        clock: predictionClock,
+      );
+      if (_phase == GameScreenPhase.playing) {
+        onPredictionPhase?.call(
+          'move_input_unlocked',
+          traceId: predictionTraceId,
+          clock: predictionClock,
+        );
+      }
+    }
     notifyListeners();
   }
 
