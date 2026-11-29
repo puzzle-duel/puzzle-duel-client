@@ -20,7 +20,7 @@ until owner approval and native environment parity validation.
 
 | Placement | iOS demo suffix | Android demo suffix |
 |---|---|---|
-| Home / Leaderboard adaptive | 2435281174 | 9214589741 |
+| Home / Leaderboard / Tournament Results adaptive | 2435281174 | 9214589741 |
 | Practice Selection fixed MREC | 2934735716 | 6300978111 |
 | Interstitial | 4411468910 | 1033173712 |
 
@@ -33,6 +33,7 @@ publisher `ca-app-pub-2182941611607413`.
 | Home (/) | 4444879449 | 8655587193 |
 | Practice MREC (/) | 9038730574 | 9552193904 |
 | Leaderboard (/) | 6120602396 | 6029423853 |
+| Tournament Results (/) | Pending owner-created separate unit | Pending owner-created separate unit |
 | Interstitial (/) | 8555194046 | 2149567799 |
 
 Android mapping follows creation order, verify with owner before activation.
@@ -71,6 +72,10 @@ deduplication history; future migration must preserve valid state.
 - Home: compact adaptive banner below scrolling actions, minimum 24dp gap.
 - Practice: fixed 300×250 MREC in remaining safe space, no extra ad-only scroll.
 - Leaderboard: fixed bottom adaptive banner outside independently scrolling ranks.
+- Tournament Results: compact adaptive banner after the Return Home action,
+  24dp separation, existing 20dp list side padding, published results only.
+  On small screens scroll naturally; no ad or extra gap if unavailable.
+  Dedicated production unit IDs are not assigned yet; production remains locked.
 - Only persisted Practice completion and authoritative accepted Tournament move
   paths record a boundary. Never record on start, abort or result-screen reopen.
   Practice session ID and Tournament series+ordinal are domain-separated hashes.
@@ -108,6 +113,7 @@ activation + live updates are handled without blocking application startup.
 | pzd_ads_home_banner_enabled | true |
 | pzd_ads_practice_mrec_enabled | true |
 | pzd_ads_leaderboard_banner_enabled | true |
+| pzd_ads_tournament_results_banner_enabled | true |
 | pzd_ads_interstitial_enabled | true |
 | pzd_ads_interstitial_first_game | 10 |
 | pzd_ads_interstitial_second_gap | 8 |

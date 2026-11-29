@@ -4,6 +4,7 @@ enum PzdAdPlacement {
   homeBanner,
   practiceSelection,
   leaderboardBanner,
+  tournamentResultsBanner,
   gameInterstitial,
 }
 
@@ -57,11 +58,13 @@ final class PzdAdConfiguration {
     if (environment != PzdAdEnvironment.testOnly) return null;
     final suffix = switch ((platform, placement)) {
       (PzdAdPlatform.ios, PzdAdPlacement.homeBanner) ||
-      (PzdAdPlatform.ios, PzdAdPlacement.leaderboardBanner) => '2435281174',
+      (PzdAdPlatform.ios, PzdAdPlacement.leaderboardBanner) ||
+      (PzdAdPlatform.ios, PzdAdPlacement.tournamentResultsBanner) => '2435281174',
       (PzdAdPlatform.ios, PzdAdPlacement.practiceSelection) => '2934735716',
       (PzdAdPlatform.ios, PzdAdPlacement.gameInterstitial) => '4411468910',
       (PzdAdPlatform.android, PzdAdPlacement.homeBanner) ||
-      (PzdAdPlatform.android, PzdAdPlacement.leaderboardBanner) => '9214589741',
+      (PzdAdPlatform.android, PzdAdPlacement.leaderboardBanner) ||
+      (PzdAdPlatform.android, PzdAdPlacement.tournamentResultsBanner) => '9214589741',
       (PzdAdPlatform.android, PzdAdPlacement.practiceSelection) => '6300978111',
       (PzdAdPlatform.android, PzdAdPlacement.gameInterstitial) => '1033173712',
       (PzdAdPlatform.unsupported, _) => null,

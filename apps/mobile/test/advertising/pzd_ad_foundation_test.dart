@@ -79,10 +79,12 @@ void main() {
       final android = config(PzdAdPlatform.android, env: 'staging');
       expect(ios.unitId(PzdAdPlacement.homeBanner), endsWith('/2435281174'));
       expect(ios.unitId(PzdAdPlacement.leaderboardBanner), endsWith('/2435281174'));
+      expect(ios.unitId(PzdAdPlacement.tournamentResultsBanner), endsWith('/2435281174'));
       expect(ios.unitId(PzdAdPlacement.practiceSelection), endsWith('/2934735716'));
       expect(ios.unitId(PzdAdPlacement.gameInterstitial), endsWith('/4411468910'));
       expect(android.unitId(PzdAdPlacement.homeBanner), endsWith('/9214589741'));
       expect(android.unitId(PzdAdPlacement.leaderboardBanner), endsWith('/9214589741'));
+      expect(android.unitId(PzdAdPlacement.tournamentResultsBanner), endsWith('/9214589741'));
       expect(android.unitId(PzdAdPlacement.practiceSelection), endsWith('/6300978111'));
       expect(android.unitId(PzdAdPlacement.gameInterstitial), endsWith('/1033173712'));
       for (var disabled = 0; disabled < 5; disabled++) {

@@ -2079,6 +2079,13 @@ final class _ResultsScreen extends StatelessWidget {
             )),
             child: Text(copy.returnHome),
           ),
+          if (published && controller.resultsError == null)
+            const PzdAdSlot(
+              key: Key('tournament-results-adaptive-banner'),
+              placement: PzdAdPlacement.tournamentResultsBanner,
+              topGap: 24,
+              horizontalPadding: 0,
+            ),
         ],
       ),
     );

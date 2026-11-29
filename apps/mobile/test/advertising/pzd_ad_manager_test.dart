@@ -363,4 +363,52 @@ void main() {
     manager.dispose();
   });
 
+  testWidgets('results banner uses an independent placement switch and collapses when disabled',
+      (tester) async {
+    final sdk = _Sdk();
+    final manager = _manager(sdk, PzdAdFrequencyController(MemoryKvStore()));
+    await manager.initializeIfSafe(() => true);
+    const slotKey = Key('results-slot-test');
+    await tester.pumpWidget(MaterialApp(
+      home: PzdAdScope(
+        manager: manager,
+        child: TournamentLocale(
+          locale: const Locale('en'),
+          child: Scaffold(
+            body: Center(
+              child: SizedBox(
+                width: 340,
+                child: const PzdAdSlot(
+                  key: slotKey,
+                  placement: PzdAdPlacement.tournamentResultsBanner,
+                  topGap: 24,
+                  horizontalPadding: 0,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ));
+    await tester.pump();
+    await tester.pump();
+    expect(find.byKey(const Key('fake-ad')), findsOneWidget);
+    expect(tester.getSize(find.byKey(slotKey)).height, greaterThan(74));
+    manager.updatePolicy(
+      masterEnabled: true,
+      flags: {
+        for (final placement in PzdAdPlacement.values)
+          placement: placement != PzdAdPlacement.tournamentResultsBanner,
+      },
+      cadence: const PzdAdCadence(),
+    );
+    await tester.pump();
+    expect(find.byKey(const Key('fake-ad')), findsNothing);
+    expect(tester.getSize(find.byKey(slotKey)).height, 0);
+    expect(manager.unitId(PzdAdPlacement.homeBanner), isNotNull);
+    expect(manager.unitId(PzdAdPlacement.leaderboardBanner), isNotNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    manager.dispose();
+  });
+
 }

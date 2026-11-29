@@ -12,6 +12,9 @@ without seed for actual 10/8/6 and restart/account continuity.
   on small height/width, large text, consent failure or no-fill.
 - [ ] Leaderboard test banner stays fixed; scroll to last row, change weekly/
   daily, date, difficulty and paginate without reloading the active banner.
+- [ ] Published Tournament Results: compact adaptive banner below Return Home,
+  24dp separation, no change to verified score, buttons, badges or interstitial
+  cadence; no banner on pending/error results, no gap on no-fill, dedicated RC switch.
 - [ ] No banners on game board, authentication, profile, badges, settings or
   tournament selection; no startup interstitial.
 - [ ] Normal count first nine exempt, #10 eligible, subsequent #18 #24 #30.

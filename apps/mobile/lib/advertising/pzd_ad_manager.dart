@@ -150,6 +150,7 @@ final class PzdAdManager extends ChangeNotifier with WidgetsBindingObserver {
     PzdAdPlacement.homeBanner: 'pzd_ads_home_banner_enabled',
     PzdAdPlacement.practiceSelection: 'pzd_ads_practice_mrec_enabled',
     PzdAdPlacement.leaderboardBanner: 'pzd_ads_leaderboard_banner_enabled',
+    PzdAdPlacement.tournamentResultsBanner: 'pzd_ads_tournament_results_banner_enabled',
     PzdAdPlacement.gameInterstitial: 'pzd_ads_interstitial_enabled',
   };
 

@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:puzzle_duel_mobile/advertising/pzd_ad_configuration.dart';
+import 'package:puzzle_duel_mobile/advertising/pzd_ad_slot.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_uat_app.dart';
 import 'package:puzzle_duel_mobile/tournament/uat_api.dart';
 
@@ -137,17 +139,26 @@ void main() {
 
     expect(find.byKey(const Key('home-title')), findsOneWidget);
     expect(find.text('Tournament complete'), findsNothing);
+    expect(find.byKey(const Key('tournament-results-adaptive-banner')), findsNothing);
     expect(find.textContaining('900'), findsWidgets);
     expect(api.claimPosts, 0);
 
     await tester.tap(find.byKey(const Key('primary-action')));
     await _pumpFrames(tester);
     expect(find.byKey(const Key('results-score')), findsOneWidget);
+    final resultSlot = find.byKey(const Key('tournament-results-adaptive-banner'));
+    expect(resultSlot, findsOneWidget);
+    final slot = tester.widget<PzdAdSlot>(resultSlot);
+    expect(slot.placement, PzdAdPlacement.tournamentResultsBanner);
+    expect(slot.topGap, 24);
+    expect(slot.horizontalPadding, 0);
+    expect(tester.getSize(resultSlot).height, 0); // No SDK in this test.
     expect(api.claimPosts, 0);
 
     await tester.tap(find.byKey(const Key('leaderboard')));
     await _pumpFrames(tester);
     expect(find.byKey(const Key('board-weekly')), findsOneWidget);
+    expect(resultSlot, findsNothing);
     expect(find.text('Provisional'), findsOneWidget);
     final weeklyPeriod = tester.getRect(find.byKey(const Key('period-row')));
     final weeklyRank = tester.getTopLeft(find.byKey(const Key('self-rank')));
