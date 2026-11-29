@@ -1,4 +1,6 @@
 import 'package:flutter/services.dart';
+
+import '../advertising/pzd_ad_manager.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:puzzle_duel_mobile/badges/presentation/badge_evolution_studio.dart';
 import 'package:puzzle_duel_mobile/diagnostics/crash_reporter.dart';
@@ -36,6 +38,7 @@ final class _TournamentSettingsScreenState
     final copy = TournamentCopy.of(context);
     final controller = widget.controller;
     final crashReporter = widget.crashReporter;
+    final ads = PzdAdScope.of(context);
     return Scaffold(
       body: ArcadeBackdrop(
         child: SafeArea(
@@ -78,6 +81,15 @@ final class _TournamentSettingsScreenState
                     onChanged: controller.setHaptics,
                     switchKey: const Key('settings-haptics'),
                   ),
+                  if (ads != null && ads.privacyRequired) ...[
+                    const SizedBox(height: 12),
+                    ListTile(
+                      key: const Key('settings-ad-privacy'),
+                      leading: const Icon(Icons.privacy_tip_outlined),
+                      title: Text(copy.pick('Ad privacy options', 'Reklam gizlilik seçenekleri')),
+                      onTap: ads.showPrivacyOptions,
+                    ),
+                  ],
                   if (DiagnosticRuntime.policy.manualReportEnabled) ...[
                     const SizedBox(height: 12),
                     ListTile(

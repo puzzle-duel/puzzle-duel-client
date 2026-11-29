@@ -1,5 +1,9 @@
 import 'dart:async';
 
+import '../advertising/pzd_ad_configuration.dart';
+import '../advertising/pzd_ad_manager.dart';
+import '../advertising/pzd_ad_slot.dart';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:puzzle_duel_mobile/application/game_constants.dart';
 import 'package:puzzle_duel_mobile/application/game_session.dart';
@@ -39,6 +43,8 @@ final class _PracticeFlowState extends State<PracticeFlow> {
   int _seenResolution = 0;
   MoveFeedbackKind? _seenFeedback;
   Timer? _resultHold;
+  int? _adCompletionBoundary;
+  int _adRound = 0;
 
   @override
   void initState() {
@@ -110,6 +116,8 @@ final class _PracticeFlowState extends State<PracticeFlow> {
     bool replay = false,
   }) async {
     _resultHold?.cancel();
+    _adCompletionBoundary = null;
+    _adRound++;
     _store = widget.controller.practiceStore();
     final issued = seed ?? await _store.nextSeed();
     final started = _session.startRound(profile: profile, seed: issued);
@@ -140,8 +148,10 @@ final class _PracticeFlowState extends State<PracticeFlow> {
     }
     _recorded = true;
     _finished = state;
+    final adRound = _adRound;
+    final recordStore = _store;
     final when = DateTime.now().toUtc().toIso8601String();
-    final priorBest = await _store.bestScore(
+    final priorBest = await recordStore.bestScore(
       profile.wire,
       rulesVersion: state.rulesVersion.id,
       generatorVersion: GeneratorVersion.gen001V1.id,
@@ -157,7 +167,17 @@ final class _PracticeFlowState extends State<PracticeFlow> {
       completedAt: when,
       moveCount: state.turnsUsed,
     );
-    await _store.append(record);
+    final appended = await recordStore.append(record);
+    final manager = widget.controller.ads;
+    if (appended && manager != null) {
+      unawaited(manager.recordCompletion(
+        'practice', '${recordStore.scope.storageKey}:${record.sessionId}',
+      ).then((boundary) {
+        if (mounted && adRound == _adRound && boundary != null) {
+          _adCompletionBoundary = boundary;
+        }
+      }));
+    }
     final improved = priorBest == null || state.score > priorBest;
     unawaited(widget.controller.personalRecords.notifyLocalPracticeBest(
       record: record,
@@ -177,7 +197,7 @@ final class _PracticeFlowState extends State<PracticeFlow> {
           )
           .then((_) => widget.controller.badgeSync.scheduleSyncIfNeeded()),
     );
-    final best = await _store.bestScore(
+    final best = await recordStore.bestScore(
       profile.wire,
       rulesVersion: state.rulesVersion.id,
       generatorVersion: GeneratorVersion.gen001V1.id,
@@ -189,6 +209,8 @@ final class _PracticeFlowState extends State<PracticeFlow> {
   }
 
   void _openDifficultyPicker() {
+    _adRound++;
+    _adCompletionBoundary = null;
     _resultHold?.cancel();
     _session.returnToMenu();
     setState(() {
@@ -274,6 +296,21 @@ final class _PracticeFlowState extends State<PracticeFlow> {
     _openDifficultyPicker();
   }
 
+  Future<void> _continueResult(FutureOr<void> Function() action) async {
+    final manager = widget.controller.ads;
+    final round = _adRound;
+    bool current() => mounted && _adRound == round &&
+        _revealResults && (ModalRoute.of(context)?.isCurrent ?? true);
+    if (manager == null) {
+      if (current()) await action();
+      return;
+    }
+    await manager.continueAfterResult(
+      boundary: _review ? null : _adCompletionBoundary,
+      stillCurrent: current, action: action,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final copy = TournamentCopy.of(context);
@@ -304,10 +341,12 @@ final class _PracticeFlowState extends State<PracticeFlow> {
         copy: copy,
         state: resultState,
         profile: _profile!,
-        onReplay: () => _start(_profile!, seed: _seed, replay: true),
-        onNew: () => _start(_profile!),
-        onDifficulty: _openDifficultyPicker,
-        onHome: () => Navigator.pop(context),
+        onReplay: () => unawaited(_continueResult(
+          () => _start(_profile!, seed: _seed, replay: true),
+        )),
+        onNew: () => unawaited(_continueResult(() => _start(_profile!))),
+        onDifficulty: () => unawaited(_continueResult(_openDifficultyPicker)),
+        onHome: () => unawaited(_continueResult(() => Navigator.pop(context))),
         deviceBest: _deviceBest,
       );
     }
@@ -347,63 +386,92 @@ final class _PracticePicker extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final children = <Widget>[
+      SizedBox(
+        height: 52,
+        child: Row(
+          children: [
+            IconButton(
+              key: const Key('nav-back'),
+              tooltip: copy.back,
+              onPressed: onClose,
+              icon: const Icon(Icons.arrow_back),
+            ),
+            const SizedBox(width: 4),
+            Expanded(
+              child: Text(
+                copy.practiceTitle,
+                key: const Key('practice-title'),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.headlineSmall
+                    ?.copyWith(fontWeight: FontWeight.w800),
+              ),
+            ),
+          ],
+        ),
+      ),
+      const SizedBox(height: 8),
+      Text(copy.practiceBlurb),
+      const SizedBox(height: 18),
+      Text(
+        copy.chooseDifficulty,
+        style: const TextStyle(fontWeight: FontWeight.w800),
+      ),
+      const SizedBox(height: 12),
+      _DifficultyButton(
+        keyName: 'practice-easy',
+        label: copy.easy,
+        detail: copy.budgetLine(5, 15),
+        onPressed: () => onPick(DifficultyProfile.easy),
+      ),
+      _DifficultyButton(
+        keyName: 'practice-medium',
+        label: copy.medium,
+        detail: copy.budgetLine(6, 12),
+        onPressed: () => onPick(DifficultyProfile.medium),
+      ),
+      _DifficultyButton(
+        keyName: 'practice-hard',
+        label: copy.hard,
+        detail: copy.budgetLine(7, 10),
+        onPressed: () => onPick(DifficultyProfile.hard),
+      ),
+    ];
+    final ads = PzdAdScope.of(context);
     return Scaffold(
       backgroundColor: GameTokens.bgDeep,
       body: ArcadeBackdrop(
         child: SafeArea(
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
-            children: [
-              SizedBox(
-                height: 52,
-                child: Row(
-                  children: [
-                    IconButton(
-                      key: const Key('nav-back'),
-                      tooltip: copy.back,
-                      onPressed: onClose,
-                      icon: const Icon(Icons.arrow_back),
-                    ),
-                    const SizedBox(width: 4),
-                    Expanded(
-                      child: Text(
-                        copy.practiceTitle,
-                        key: const Key('practice-title'),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.headlineSmall
-                            ?.copyWith(fontWeight: FontWeight.w800),
+          child: ads == null
+              ? ListView(
+                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+                  children: children,
+                )
+              : CustomScrollView(
+            slivers: [
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+                sliver: SliverList.list(children: children),
+              ),
+              SliverLayoutBuilder(builder: (context, constraints) {
+                final remaining = constraints.viewportMainAxisExtent -
+                    constraints.precedingScrollExtent;
+                if (remaining < 274 || constraints.crossAxisExtent < 340) {
+                  return const SliverToBoxAdapter(child: SizedBox.shrink());
+                }
+                return SliverToBoxAdapter(
+                  child: SizedBox(
+                    height: remaining,
+                    child: const Center(
+                      child: PzdAdSlot(
+                        key: Key('practice-mrec'),
+                        placement: PzdAdPlacement.practiceSelection,
                       ),
                     ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(copy.practiceBlurb),
-              const SizedBox(height: 18),
-              Text(
-                copy.chooseDifficulty,
-                style: const TextStyle(fontWeight: FontWeight.w800),
-              ),
-              const SizedBox(height: 12),
-              _DifficultyButton(
-                keyName: 'practice-easy',
-                label: copy.easy,
-                detail: copy.budgetLine(5, 15),
-                onPressed: () => onPick(DifficultyProfile.easy),
-              ),
-              _DifficultyButton(
-                keyName: 'practice-medium',
-                label: copy.medium,
-                detail: copy.budgetLine(6, 12),
-                onPressed: () => onPick(DifficultyProfile.medium),
-              ),
-              _DifficultyButton(
-                keyName: 'practice-hard',
-                label: copy.hard,
-                detail: copy.budgetLine(7, 10),
-                onPressed: () => onPick(DifficultyProfile.hard),
-              ),
+                  ),
+                );
+              }),
             ],
           ),
         ),

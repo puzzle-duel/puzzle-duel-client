@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+import '../advertising/pzd_ad_manager.dart';
+
 import 'package:flutter/foundation.dart';
 import 'package:puzzle_duel_mobile/diagnostics/diagnostic_runtime.dart';
 import 'package:puzzle_duel_mobile/diagnostics/puzzle_duel_logger.dart';
@@ -182,6 +184,9 @@ final class TournamentController extends ChangeNotifier {
   final LocalKvStore _kv;
   final File _stateFile;
   final GameSession session = GameSession();
+  PzdAdManager? ads;
+  int? adCompletionBoundary;
+  int _adCompletionEpoch = 0;
   final TournamentCommandQueue _commandQueue = TournamentCommandQueue();
   late final TournamentCommandJournal _commandJournal =
       TournamentCommandJournal(_kv);
@@ -3243,6 +3248,27 @@ final class TournamentController extends ChangeNotifier {
   }
 
   void _armPendingResolutionNav(TournamentPlace place) {
+    // Called only by an accepted authoritative move path, not by restoring or
+    // opening an already completed result. Never count a predicted state.
+    final id = seriesId;
+    final ordinal = day?.ordinal;
+    final raw = board['state'];
+    if (ads != null && id != null && ordinal != null && raw is Map) {
+      try {
+        if (parseGameState(raw).status == GameStatus.ended) {
+          final manager = ads!;
+          final epoch = _adCompletionEpoch;
+          unawaited(manager.recordCompletion('tournament', '$id:$ordinal').then((boundary) {
+            if (!_disposed && _adCompletionEpoch == epoch &&
+                seriesId == id && day?.ordinal == ordinal && boundary != null) {
+              adCompletionBoundary = boundary;
+            }
+          }));
+        }
+      } catch (_) {
+        // Advertising is not authoritative game state and must fail open.
+      }
+    }
     _resolutionHold?.cancel();
     final script = session.view.activeScript;
     _pendingResolutionId = script?.resolutionId;
@@ -3253,6 +3279,8 @@ final class TournamentController extends ChangeNotifier {
   }
 
   void _cancelPendingResolutionNav() {
+    _adCompletionEpoch++;
+    adCompletionBoundary = null;
     _resolutionNavEpoch += 1;
     _pendingResolutionId = null;
     _resolutionHold?.cancel();

@@ -112,6 +112,11 @@ class UatApi {
     final sqlState = RegExp(r'^AUTH_SQLSTATE_\d{5}$');
     return selected.map((event) {
       final json = event.toJson();
+      // Keep deployed server event-code allowlist unchanged. Advertising
+      // breadcrumbs retain operation and severity; only local code differs.
+      if (event.code == LogCode.adLifecycle) {
+        json['code'] = LogCode.diagnosticFailure.name;
+      }
       final error = event.errorCode;
       if (error != null &&
           !_reportErrorCodes.contains(error) &&
