@@ -1,20 +1,35 @@
 import 'dart:async';
 import 'dart:io';
 
+import '../advertising/pzd_ad_configuration.dart';
+import '../advertising/pzd_ad_manager.dart';
+import '../advertising/pzd_ad_slot.dart';
+
 import 'package:material_ui/material_ui.dart';
+import 'package:puzzle_duel_mobile/diagnostics/crash_reporter.dart';
+import 'package:puzzle_duel_mobile/diagnostics/diagnostic_runtime.dart';
+import 'package:puzzle_duel_mobile/diagnostics/puzzle_duel_logger.dart';
 import 'package:puzzle_duel_mobile/diagnostics/screen_breadcrumb_observer.dart';
 import 'package:puzzle_duel_mobile/presentation/audio/game_sfx.dart';
 import 'package:puzzle_duel_mobile/presentation/audio/game_sfx_scope.dart';
+import 'package:puzzle_duel_mobile/presentation/feedback/app_feedback.dart';
+import 'package:puzzle_duel_mobile/presentation/feedback/app_top_banner.dart';
 import 'package:puzzle_duel_mobile/presentation/game/board/accessible_board.dart';
 import 'package:puzzle_duel_mobile/presentation/game/offer_tray.dart';
 import 'package:puzzle_duel_mobile/presentation/widgets/arcade_backdrop.dart';
 import 'package:puzzle_duel_mobile/theme/app_theme.dart';
 import 'package:puzzle_duel_mobile/theme/game_tokens.dart';
+import 'package:puzzle_duel_mobile/tournament/auth_coordinator.dart';
+import 'package:puzzle_duel_mobile/tournament/auth_sheet.dart';
+import 'package:puzzle_duel_mobile/tournament/guest_auth.dart';
+import 'package:puzzle_duel_mobile/tournament/guest_session_recovery.dart';
 import 'package:puzzle_duel_mobile/tournament/local_settings.dart';
 import 'package:puzzle_duel_mobile/tournament/app_state_directory.dart';
 import 'package:puzzle_duel_mobile/tournament/player_profile_screen.dart';
 import 'package:puzzle_duel_mobile/tournament/practice_flow.dart';
 import 'package:puzzle_duel_mobile/tournament/practice_identity.dart';
+import 'package:puzzle_duel_mobile/tournament/practice_store.dart';
+import 'package:puzzle_duel_mobile/tournament/provider_sign_in.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_controller.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_leaderboard_view.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_page_route.dart';
@@ -22,19 +37,36 @@ import 'package:puzzle_duel_mobile/tournament/tournament_settings.dart';
 import 'package:puzzle_duel_mobile/tournament/uat_api.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_copy.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_nav.dart';
+import 'package:puzzle_duel_mobile/tournament/weekly_tournament_calendar.dart';
+import 'package:puzzle_duel_mobile/tournament/weekly_tournament_overview.dart';
 import 'package:puzzle_duel_rules/puzzle_duel_rules.dart';
 
 export 'tournament_controller.dart';
 
-Future<void> runTournamentUatApp(UatConfig config, {UatApi? api}) async {
-  final directory = await AppStateDirectory.resolve();
+Future<void> runTournamentUatApp(
+  UatConfig config, {
+  UatApi? api,
+  String stagingGuestSlot = 'legacy',
+  GuestAuthClient? sessionAuth,
+  AuthCoordinator? authCoordinator,
+  GuestSessionRecovery? sessionRecovery,
+  CrashReporter? crashReporter,
+}) async {
+  final directory = await AppStateDirectory.resolveForGuestSlot(
+    stagingGuestSlot,
+  );
   runApp(
     TournamentUatApp(
       config: config,
       api: api,
       stateDirectory: directory,
+      sessionAuth: sessionAuth,
+      authCoordinator: authCoordinator,
+      sessionRecovery: sessionRecovery,
+      crashReporter: crashReporter,
       sfx: AssetGameSfx(coupledHaptics: false),
       ownsSfx: true,
+      ads: PzdAdManager.fromBuild(),
     ),
   );
 }
@@ -45,21 +77,31 @@ final class TournamentUatApp extends StatefulWidget {
     required this.config,
     this.api,
     this.stateDirectory,
+    this.sessionAuth,
+    this.authCoordinator,
+    this.sessionRecovery,
+    this.crashReporter,
     this.haptics,
     this.sfx,
     this.ownsSfx = false,
     this.locale,
     this.textScaler,
+    this.ads,
   });
 
   final UatConfig config;
   final UatApi? api;
   final Directory? stateDirectory;
+  final GuestAuthClient? sessionAuth;
+  final AuthCoordinator? authCoordinator;
+  final GuestSessionRecovery? sessionRecovery;
+  final CrashReporter? crashReporter;
   final TournamentHaptics? haptics;
   final GameSfx? sfx;
   final bool ownsSfx;
   final Locale? locale;
   final TextScaler? textScaler;
+  final PzdAdManager? ads;
 
   @override
   State<TournamentUatApp> createState() => _TournamentUatAppState();
@@ -68,6 +110,7 @@ final class TournamentUatApp extends StatefulWidget {
 final class _TournamentUatAppState extends State<TournamentUatApp>
     with WidgetsBindingObserver {
   late final GameSfx _sfx = widget.sfx ?? SilentGameSfx();
+  final GlobalKey<NavigatorState> _navKey = GlobalKey<NavigatorState>();
   TournamentController? _controller;
   String? _bootError;
 
@@ -75,6 +118,7 @@ final class _TournamentUatAppState extends State<TournamentUatApp>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    widget.ads?.start();
     _bootstrap();
   }
 
@@ -96,6 +140,8 @@ final class _TournamentUatAppState extends State<TournamentUatApp>
         api: widget.api,
         stateDirectory: directory,
         identity: identity,
+        sessionAuth: widget.sessionAuth,
+        initialSessionRecovery: widget.sessionRecovery,
         sfx: _sfx,
         settings: settings,
         haptics:
@@ -109,6 +155,17 @@ final class _TournamentUatAppState extends State<TournamentUatApp>
                   .reduceMotion,
             ),
       );
+      controller.ads = widget.ads;
+      controller.onRequestRankedAuth = () {
+        unawaited(
+          controller.sessionRecoveryRequired
+              ? _presentSessionRecovery(controller)
+              : _presentRankedAuth(controller),
+        );
+      };
+      controller.onRequestSignOut = () {
+        unawaited(_presentSignOut(controller));
+      };
       await controller.beginLocal();
       if (!mounted) {
         controller.session.dispose();
@@ -118,9 +175,24 @@ final class _TournamentUatAppState extends State<TournamentUatApp>
       setState(() => _controller = controller);
       // Ranked refresh never gates Practice / Profile entry.
       // Startup: silent info banners; failures still surface as red/offline.
+      // Recovery boot skips claim/writer HTTP entirely inside loadDay.
       unawaited(
         controller.refreshTournament(origin: TournamentRefreshOrigin.startup),
       );
+      final bootRecovery = controller.activeSessionRecovery;
+      if (bootRecovery != null) {
+        unawaited(
+          DiagnosticRuntime.logger.log(
+            LogEvent(
+              level: LogLevel.warning,
+              code: LogCode.sessionRestoreFailed,
+              operation: 'guest_recovery_shell_ready',
+              requestId: bootRecovery.lastRequestId,
+              errorCode: bootRecovery.code,
+            ),
+          ),
+        );
+      }
       // Audio warm-up must not delay first tap.
       unawaited(_sfx.prepare());
     } catch (error) {
@@ -128,12 +200,308 @@ final class _TournamentUatAppState extends State<TournamentUatApp>
     }
   }
 
+  Future<void> _presentRankedAuth(TournamentController controller) async {
+    final coordinator = widget.authCoordinator;
+    // Must use Navigator descendant context (same as recovery sheet) — the
+    // State.context sits above MaterialApp and cannot present a modal route.
+    final navContext = _navKey.currentContext;
+    if (coordinator == null ||
+        !mounted ||
+        navContext == null ||
+        controller.authUiBusy) {
+      unawaited(
+        DiagnosticRuntime.logger.log(
+          LogEvent(
+            level: LogLevel.warning,
+            code: LogCode.authRefreshFailed,
+            operation: 'ranked_auth_sheet_present_failed',
+            errorCode: controller.authUiBusy
+                ? 'AUTH_IN_FLIGHT'
+                : 'AUTH_SHEET_CONTEXT_MISSING',
+          ),
+        ),
+      );
+      return;
+    }
+    controller.setAuthUiBusy(true);
+    try {
+      final pendingRecovery = await coordinator
+          .consumePendingLinkRecoveryIfNeeded();
+      if (!mounted) return;
+      if (pendingRecovery != null &&
+          pendingRecovery.outcome == AuthFlowOutcome.loggedIn &&
+          pendingRecovery.access != null) {
+        controller.api.bearer = UatApi.normalizeBearer(
+          pendingRecovery.access!.accessToken,
+        );
+        await controller.completeRankedAuthAndEnter();
+        _showAuthFeedback(controller, success: true);
+        return;
+      }
+      final presentContext = _navKey.currentContext;
+      if (!mounted || presentContext == null || !presentContext.mounted) {
+        unawaited(
+          DiagnosticRuntime.logger.log(
+            LogEvent(
+              level: LogLevel.warning,
+              code: LogCode.authRefreshFailed,
+              operation: 'ranked_auth_sheet_present_failed',
+              errorCode: 'AUTH_SHEET_CONTEXT_MISSING',
+            ),
+          ),
+        );
+        return;
+      }
+      unawaited(
+        DiagnosticRuntime.logger.log(
+          LogEvent(
+            level: LogLevel.info,
+            code: LogCode.screenOpened,
+            operation: 'ranked_auth_sheet_present',
+          ),
+        ),
+      );
+      final localProgressProtected =
+          await PracticeStore.hasMeaningfulLocalProgress(
+            controller.practiceStore(),
+          );
+      final sheetContext = _navKey.currentContext;
+      if (!mounted || sheetContext == null || !sheetContext.mounted) {
+        unawaited(
+          DiagnosticRuntime.logger.log(
+            LogEvent(
+              level: LogLevel.warning,
+              code: LogCode.authRefreshFailed,
+              operation: 'ranked_auth_sheet_present_failed',
+              errorCode: 'AUTH_SHEET_CONTEXT_MISSING',
+            ),
+          ),
+        );
+        return;
+      }
+      final result = await showRankedAuthSheet(
+        context: sheetContext,
+        coordinator: coordinator,
+        localProgressProtected: localProgressProtected,
+        recoverySeed:
+            pendingRecovery?.outcome == AuthFlowOutcome.recoveryRequired
+            ? pendingRecovery
+            : null,
+      );
+      if (!mounted) return;
+      if (result == null) return;
+      if (result.outcome == AuthFlowOutcome.linked ||
+          result.outcome == AuthFlowOutcome.loggedIn) {
+        await controller.completeRankedAuthAndEnter(
+          authorizeGuestBadgeAdoption: result.outcome == AuthFlowOutcome.linked,
+        );
+        _showAuthFeedback(controller, success: true);
+      } else if (result.outcome == AuthFlowOutcome.failed) {
+        _showAuthFeedback(controller, success: false);
+      }
+    } catch (_) {
+      unawaited(
+        DiagnosticRuntime.logger.log(
+          LogEvent(
+            level: LogLevel.warning,
+            code: LogCode.authRefreshFailed,
+            operation: 'ranked_auth_sheet_present_failed',
+            errorCode: 'AUTH_SHEET_PRESENT_FAILED',
+          ),
+        ),
+      );
+      _showAuthFeedback(controller, success: false);
+    } finally {
+      if (mounted) controller.setAuthUiBusy(false);
+    }
+  }
+
+  void _showAuthFeedback(
+    TournamentController controller, {
+    required bool success,
+    bool logout = false,
+  }) {
+    final navContext = _navKey.currentContext;
+    if (navContext == null || !navContext.mounted) return;
+    final copy = TournamentCopy.of(navContext);
+    final message = logout
+        ? (success ? copy.logoutSucceeded : copy.logoutFailed)
+        : (success ? copy.loginSucceeded : copy.loginFailed);
+    controller.presentAppFeedback(
+      kind: success ? AppFeedbackKind.info : AppFeedbackKind.warning,
+      message: message,
+      semanticsKey: success
+          ? (logout ? 'auth-logout-success' : 'auth-login-success')
+          : (logout ? 'auth-logout-failure' : 'auth-login-failure'),
+    );
+  }
+
+  Future<void> _presentSessionRecovery(TournamentController controller) async {
+    final navContext = _navKey.currentContext;
+    if (!mounted || navContext == null) return;
+    // Always use the mutable controller snapshot — never stale widget seed.
+    final recovery = controller.activeSessionRecovery;
+    if (recovery == null || !controller.sessionRecoveryRequired) return;
+    unawaited(
+      DiagnosticRuntime.logger.log(
+        LogEvent(
+          level: LogLevel.info,
+          code: LogCode.screenOpened,
+          operation: 'guest_session_recovery_sheet',
+          requestId: recovery.lastRequestId,
+          errorCode: recovery.code,
+        ),
+      ),
+    );
+    await showModalBottomSheet<void>(
+      context: navContext,
+      isScrollControlled: true,
+      backgroundColor: GameTokens.surfaceHigh,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (sheetContext) => _GuestSessionRecoverySheet(
+        recovery: recovery,
+        coordinator: widget.authCoordinator,
+        crashReporter: widget.crashReporter,
+        api: controller.api,
+        sessionAuth: controller.sessionAuth,
+        onRetryNetwork: recovery.isTransientNetwork
+            ? () async {
+                await controller.refreshTournament(
+                  origin: TournamentRefreshOrigin.pullToRefresh,
+                );
+                return !controller.sessionRecoveryRequired;
+              }
+            : null,
+        onRecovered: (access) async {
+          controller.clearSessionRecoveryGate(
+            bearer: access.accessToken,
+            access: access,
+          );
+          await controller.completeRankedAuthAndEnter();
+        },
+        onExplicitNewGuest: (access) async {
+          controller.clearSessionRecoveryGate(
+            bearer: access.accessToken,
+            access: access,
+          );
+        },
+      ),
+    );
+  }
+
+  Future<void> _presentSignOut(TournamentController controller) async {
+    final coordinator = widget.authCoordinator;
+    final navContext = _navKey.currentContext;
+    if (coordinator == null ||
+        !mounted ||
+        navContext == null ||
+        !navContext.mounted ||
+        controller.authUiBusy) {
+      return;
+    }
+    unawaited(
+      DiagnosticRuntime.logger.log(
+        LogEvent(
+          level: LogLevel.info,
+          code: LogCode.screenOpened,
+          operation: 'profile_logout_tapped',
+        ),
+      ),
+    );
+    final copy = TournamentCopy.of(navContext);
+    final confirmed = await showDialog<bool>(
+      context: navContext,
+      builder: (dialogContext) => AlertDialog(
+        key: const Key('profile-sign-out-dialog'),
+        title: Text(copy.signOutConfirmTitle),
+        content: Text(copy.signOutConfirmBody),
+        actions: [
+          TextButton(
+            key: const Key('profile-sign-out-cancel'),
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: Text(copy.cancel),
+          ),
+          FilledButton(
+            key: const Key('profile-sign-out-confirm'),
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: Text(copy.signOutConfirmAction),
+          ),
+        ],
+      ),
+    );
+    if (!mounted) return;
+    if (confirmed != true) {
+      unawaited(
+        DiagnosticRuntime.logger.log(
+          LogEvent(
+            level: LogLevel.info,
+            code: LogCode.screenOpened,
+            operation: 'auth_logout_cancelled',
+          ),
+        ),
+      );
+      return;
+    }
+    controller.setAuthUiBusy(true);
+    try {
+      // Revoke server writer session while verified bearer+secret still apply.
+      await controller.revokeTournamentGameplaySession(reason: 'logout');
+      final result = await coordinator.logoutAndStartGuest();
+      if (!mounted) return;
+      if (result.outcome != AuthFlowOutcome.loggedIn || result.access == null) {
+        unawaited(
+          DiagnosticRuntime.logger.log(
+            LogEvent(
+              level: LogLevel.warning,
+              code: LogCode.authRefreshFailed,
+              operation: 'auth_logout_failed',
+              errorCode: result.errorCode ?? 'AUTH_UNAVAILABLE',
+            ),
+          ),
+        );
+        _showAuthFeedback(controller, success: false, logout: true);
+        return;
+      }
+      controller.api.bearer = UatApi.normalizeBearer(
+        result.access!.accessToken,
+      );
+      await controller.clearAuthenticatedPracticeScope();
+      controller.applyGuestSessionAfterLogout(
+        rankedAuthRequired: result.access!.isGuest,
+      );
+      // Reload public weekly calendar under the new guest scope.
+      await controller.refreshTournament(
+        origin: TournamentRefreshOrigin.background,
+      );
+      _showAuthFeedback(controller, success: true, logout: true);
+    } catch (_) {
+      unawaited(
+        DiagnosticRuntime.logger.log(
+          LogEvent(
+            level: LogLevel.warning,
+            code: LogCode.authRefreshFailed,
+            operation: 'auth_logout_failed',
+            errorCode: 'AUTH_UNAVAILABLE',
+          ),
+        ),
+      );
+      _showAuthFeedback(controller, success: false, logout: true);
+    } finally {
+      if (mounted) controller.setAuthUiBusy(false);
+    }
+  }
+
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     final controller = _controller;
+    controller?.onRequestRankedAuth = null;
+    controller?.onRequestSignOut = null;
     controller?.session.dispose();
     controller?.dispose();
+    widget.ads?.dispose();
     if (widget.ownsSfx || widget.sfx == null) _sfx.dispose();
     super.dispose();
   }
@@ -146,6 +514,7 @@ final class _TournamentUatAppState extends State<TournamentUatApp>
       child: MaterialApp(
         title: 'Puzzle Duel',
         debugShowCheckedModeBanner: false,
+        navigatorKey: _navKey,
         navigatorObservers: [ScreenBreadcrumbObserver()],
         theme: PuzzleDuelTheme.dark().copyWith(
           scaffoldBackgroundColor: GameTokens.bgDeep,
@@ -160,15 +529,55 @@ final class _TournamentUatAppState extends State<TournamentUatApp>
           final copyLocale = requested.languageCode == 'tr'
               ? const Locale('tr')
               : const Locale('en');
-          final wrapped = TournamentLocale(
-            locale: copyLocale,
-            child: child ?? const SizedBox.shrink(),
+          Widget tree = PzdAdScope(
+            manager: widget.ads,
+            child: TournamentLocale(
+              locale: copyLocale,
+              child: child ?? const SizedBox.shrink(),
+            ),
           );
           final scaler = widget.textScaler;
-          if (scaler == null) return wrapped;
-          return MediaQuery(
-            data: MediaQuery.of(context).copyWith(textScaler: scaler),
-            child: wrapped,
+          if (scaler != null) {
+            tree = MediaQuery(
+              data: MediaQuery.of(context).copyWith(textScaler: scaler),
+              child: tree,
+            );
+          }
+          final live = controller;
+          if (live == null) return tree;
+          // App-wide Top Banner above Navigator so Profile/Settings logout
+          // feedback is visible (Single Notification Presenter).
+          return ListenableBuilder(
+            listenable: live,
+            builder: (context, _) {
+              final copy = TournamentCopy.of(context);
+              final syncing =
+                  live.tournamentSync == TournamentSyncState.syncing;
+              final topInset = MediaQuery.paddingOf(context).top;
+              return Stack(
+                fit: StackFit.expand,
+                children: [
+                  tree,
+                  // Sit below typical app/header action row so Profile/Settings
+                  // remain tappable while the banner stays swipe-dismissible.
+                  Positioned(
+                    top: topInset + 56,
+                    left: 16,
+                    right: 16,
+                    child: AppTopBannerHost(
+                      key: const Key('tournament-status-host'),
+                      controller: live,
+                      copy: copy,
+                      // Play writer/auth rejections use noticeCode; Home refresh
+                      // failures use tournamentNoticeCode.
+                      notice: live.tournamentNoticeCode ?? live.noticeCode,
+                      syncing: syncing,
+                      infoBanners: live.tournamentInfoBannersEnabled,
+                    ),
+                  ),
+                ],
+              );
+            },
           );
         },
         home: controller == null
@@ -184,8 +593,10 @@ final class _TournamentUatAppState extends State<TournamentUatApp>
               )
             : ListenableBuilder(
                 listenable: controller,
-                builder: (context, _) =>
-                    _TournamentShell(controller: controller),
+                builder: (context, _) => _TournamentShell(
+                  controller: controller,
+                  crashReporter: widget.crashReporter,
+                ),
               ),
       ),
     );
@@ -207,9 +618,10 @@ final class SilentGameSfx extends GameSfx {
 }
 
 final class _TournamentShell extends StatelessWidget {
-  const _TournamentShell({required this.controller});
+  const _TournamentShell({required this.controller, this.crashReporter});
 
   final TournamentController controller;
+  final CrashReporter? crashReporter;
 
   @override
   Widget build(BuildContext context) {
@@ -244,20 +656,20 @@ final class _TournamentShell extends StatelessWidget {
       // pop reveals a stable Home backdrop instead of a second leaderboard.
       TournamentPlace.daily || TournamentPlace.weekly =>
         controller.route.leaderboardReturn == TournamentPlace.home
-            ? _HomeScreen(controller: controller)
+            ? _HomeScreen(controller: controller, crashReporter: crashReporter)
             : TournamentLeaderboardView(controller: controller),
       TournamentPlace.overview => _OverviewScreen(controller: controller),
       TournamentPlace.recovery => _RecoveryScreen(controller: controller),
-      TournamentPlace.home => _HomeScreen(controller: controller),
+      TournamentPlace.home => _HomeScreen(
+        controller: controller,
+        crashReporter: crashReporter,
+      ),
     };
   }
 }
 
 final class _PlayFeedback extends StatelessWidget {
-  const _PlayFeedback({
-    required this.controller,
-    required this.copy,
-  });
+  const _PlayFeedback({required this.controller, required this.copy});
 
   final TournamentController controller;
   final TournamentCopy copy;
@@ -276,7 +688,8 @@ final class _PlayFeedback extends StatelessWidget {
       builder: (context, _) {
         final view = controller.session.view;
         final scriptDelta = view.activeScript?.applied.scoreDelta;
-        final delta = (view.isResolving && scriptDelta != null && scriptDelta > 0)
+        final delta =
+            (view.isResolving && scriptDelta != null && scriptDelta > 0)
             ? scriptDelta
             : controller.scoreDelta;
         // Ranked notices (including WRITER_NOT_AUTHORIZED) use the floating banner.
@@ -303,10 +716,17 @@ final class _PlayFeedback extends StatelessWidget {
   }
 }
 
-void _openSettings(BuildContext context, TournamentController controller) {
+void _openSettings(
+  BuildContext context,
+  TournamentController controller, {
+  CrashReporter? crashReporter,
+}) {
   Navigator.of(context).push(
     tournamentPageRoute<void>(
-      builder: (context) => TournamentSettingsScreen(controller: controller),
+      builder: (context) => TournamentSettingsScreen(
+        controller: controller,
+        crashReporter: crashReporter,
+      ),
     ),
   );
 }
@@ -404,69 +824,340 @@ final class _Loading extends StatelessWidget {
   }
 }
 
+/// True only when live gameplay identity is the Home-selected manifest.
+///
+/// Active gameplay score/pips/ordinal may paint Home only when:
+/// - personal presentation is allowed (verified account scope),
+/// - overview is account-scoped,
+/// - active manifest date == selected date,
+/// - series identity matches selected + controller series,
+/// - [day] is non-empty (cleared on generation/epoch fence).
+@visibleForTesting
+bool activeGameplayMatchesSelection({
+  required bool hidePersonal,
+  required bool accountScoped,
+  required String? selectedDate,
+  required WeeklyTournamentDay? selected,
+  required String? activeManifestUtcDate,
+  required String? activeSeriesId,
+  required TournamentDay? day,
+}) {
+  if (hidePersonal || !accountScoped) return false;
+  if (selectedDate == null ||
+      activeManifestUtcDate == null ||
+      selectedDate != activeManifestUtcDate) {
+    return false;
+  }
+  if (day == null || day.seriesId.isEmpty) return false;
+  final selectedSeries = selected?.seriesId;
+  if (selectedSeries != null &&
+      selectedSeries.isNotEmpty &&
+      selectedSeries != day.seriesId) {
+    return false;
+  }
+  if (activeSeriesId != null &&
+      activeSeriesId.isNotEmpty &&
+      activeSeriesId != day.seriesId) {
+    return false;
+  }
+  return true;
+}
+
+// Keep a short private alias for the Home screen call site.
+bool _activeGameplayMatchesSelection({
+  required bool hidePersonal,
+  required bool accountScoped,
+  required String? selectedDate,
+  required WeeklyTournamentDay? selected,
+  required String? activeManifestUtcDate,
+  required String? activeSeriesId,
+  required TournamentDay? day,
+}) => activeGameplayMatchesSelection(
+  hidePersonal: hidePersonal,
+  accountScoped: accountScoped,
+  selectedDate: selectedDate,
+  selected: selected,
+  activeManifestUtcDate: activeManifestUtcDate,
+  activeSeriesId: activeSeriesId,
+  day: day,
+);
+
+/// Home board pips for the selected manifest.
+///
+/// [WeeklyDayStatus.completed] is authoritative: stale active gameplay cannot
+/// shrink the count or leave an active ordinal. Active gameplay may advance a
+/// non-terminal manifest only when [activeMatches] is already true. A local
+/// completed phase is not official completion evidence.
+@visibleForTesting
+final class SelectedManifestPresentation {
+  const SelectedManifestPresentation({
+    required this.boardCount,
+    required this.ordinal,
+    required this.phase,
+  });
+
+  final int? boardCount;
+  final int? ordinal;
+  final DayPhase phase;
+}
+
+@visibleForTesting
+SelectedManifestPresentation selectedManifestPresentation({
+  required bool hidePersonal,
+  required bool activeMatches,
+  required WeeklyTournamentDay? selected,
+  required TournamentDay? day,
+}) {
+  DayPhase fromStatus(WeeklyDayStatus? status) => switch (status) {
+    WeeklyDayStatus.completed => DayPhase.completed,
+    WeeklyDayStatus.inProgress => DayPhase.inProgress,
+    _ => DayPhase.ready,
+  };
+
+  if (hidePersonal) {
+    return SelectedManifestPresentation(
+      boardCount: null,
+      ordinal: null,
+      phase: fromStatus(selected?.status),
+    );
+  }
+  if (selected == null) {
+    final live = activeMatches ? day : null;
+    return SelectedManifestPresentation(
+      boardCount: live?.completedGames,
+      ordinal: live?.ordinal,
+      phase: live?.phase ?? DayPhase.ready,
+    );
+  }
+
+  final total = selected.totalBoardCount < 1 ? 6 : selected.totalBoardCount;
+  if (selected.status == WeeklyDayStatus.completed) {
+    return SelectedManifestPresentation(
+      boardCount: total,
+      ordinal: null,
+      phase: DayPhase.completed,
+    );
+  }
+
+  final confirmed = _boundedBoardCount(selected.completedBoardCount, total);
+  var shown = confirmed;
+  final live = activeMatches ? day : null;
+  if (live != null && live.phase != DayPhase.completed) {
+    final liveCount = _boundedBoardCount(live.completedGames, total);
+    if (liveCount < total && liveCount > shown) shown = liveCount;
+    return SelectedManifestPresentation(
+      boardCount: shown,
+      ordinal: _confirmedActiveOrdinal(day: live, shown: shown, total: total),
+      phase: live.phase,
+    );
+  }
+  return SelectedManifestPresentation(
+    boardCount: shown,
+    ordinal: null,
+    phase: fromStatus(selected.status),
+  );
+}
+
+int _boundedBoardCount(int value, int total) {
+  if (value < 0) return 0;
+  if (value > total) return total;
+  return value;
+}
+
+/// Active pip is the next uncompleted board, and only when gameplay confirms it.
+int? _confirmedActiveOrdinal({
+  required TournamentDay day,
+  required int shown,
+  required int total,
+}) {
+  if (shown >= total) return null;
+  if (day.phase == DayPhase.ready || day.phase == DayPhase.unknown) {
+    return null;
+  }
+  final raw = day.ordinal;
+  if (raw == null) return null;
+  final active = day.awaitAdvance ? raw + 1 : raw;
+  if (active == shown + 1 && active >= 1 && active <= total) return active;
+  return null;
+}
+
 final class _HomeScreen extends StatelessWidget {
-  const _HomeScreen({required this.controller});
+  const _HomeScreen({required this.controller, this.crashReporter});
 
   final TournamentController controller;
+  final CrashReporter? crashReporter;
 
   @override
   Widget build(BuildContext context) {
     final copy = TournamentCopy.of(context);
-    final day = controller.day;
-    final phase = day?.phase ?? DayPhase.ready;
-    final syncing =
-        controller.tournamentSync == TournamentSyncState.syncing;
-    final stale = controller.homeSnapshotStale && !controller.tournamentReady;
-    final notice = controller.tournamentNoticeCode;
+    final needsAuth = controller.rankedAuthRequired;
+    final needsRecovery = controller.sessionRecoveryRequired;
+    // Defense in depth: never paint authenticated personal tournament data
+    // under a guest / recovery scope, even if a stale field briefly remains.
+    final hidePersonalTournament = needsAuth || needsRecovery;
+    final overview = controller.weeklyOverview;
+    final overviewLoading =
+        controller.weeklyOverviewLoading ||
+        (controller.booting && overview == null);
+    final overviewFailed = controller.weeklyOverviewFailed;
+    final overviewUnavailable = overview == null && overviewFailed;
+    final overviewPending = overview == null && overviewLoading;
+    final selectedDate =
+        controller.selectedTournamentDate ?? overview?.currentTournamentDate;
+    final selected = selectedDate == null
+        ? null
+        : overview?.dayFor(selectedDate);
+    // Active gameplay may paint Home only when it is the selected manifest.
+    final activeMatchesSelected = _activeGameplayMatchesSelection(
+      hidePersonal: hidePersonalTournament,
+      accountScoped: overview?.accountScoped == true,
+      selectedDate: selectedDate,
+      selected: selected,
+      activeManifestUtcDate: controller.activeManifestUtcDate,
+      activeSeriesId: controller.seriesId,
+      day: controller.day,
+    );
+    final day = activeMatchesSelected ? controller.day : null;
+    final manifest = selectedManifestPresentation(
+      hidePersonal: hidePersonalTournament,
+      activeMatches: activeMatchesSelected,
+      selected: selected,
+      day: controller.day,
+    );
+    final phase = manifest.phase;
+    final syncing = controller.tournamentSync == TournamentSyncState.syncing;
+    final stale =
+        !hidePersonalTournament &&
+        controller.homeSnapshotStale &&
+        !controller.tournamentReady &&
+        overview != null;
     final connectivityLost = controller.tournamentConnectivityLost;
-    final verified = tournamentInt(controller.results['all']);
-    final score = phase == DayPhase.completed
-        ? verified ?? day?.seriesScore
-        : day?.seriesScore;
-    final scoreLabel = phase == DayPhase.completed && verified != null
+    final verified = activeMatchesSelected
+        ? tournamentInt(controller.results['all'])
+        : null;
+    // A local completed phase is not official completion. Do not paint its
+    // score until the selected calendar manifest is itself COMPLETED.
+    final speculativeLocalCompletion =
+        activeMatchesSelected &&
+        selected?.status != WeeklyDayStatus.completed &&
+        day?.phase == DayPhase.completed;
+    final score =
+        hidePersonalTournament || overviewUnavailable || overviewPending
+        ? null
+        : selected?.verifiedScore ??
+              (activeMatchesSelected && !speculativeLocalCompletion
+                  ? (phase == DayPhase.completed
+                        ? verified ?? day?.seriesScore
+                        : day?.seriesScore)
+                  : null);
+    final scoreLabel =
+        hidePersonalTournament || overviewUnavailable || overviewPending
+        ? copy.scoreUnavailable
+        : (selected?.status == WeeklyDayStatus.completed && score != null)
         ? copy.verifiedScore
         : score == null
         ? copy.scoreUnavailable
         : copy.currentScore;
-    final badge = phase == DayPhase.completed && controller.results.isNotEmpty
-        ? (controller.results['onTimeAwarded'] == true
-              ? copy.onTime
-              : copy.onTimeMissing)
-        : null;
-    final primary = syncing
+    final primary = needsRecovery
+        ? copy.restoreSession
+        : needsAuth
+        ? copy.guestTournamentHeadline
+        : overviewPending || (syncing && overview == null)
         ? copy.tournamentSyncing
-        : switch (phase) {
-            DayPhase.completed => copy.viewResults,
-            DayPhase.betweenGames || DayPhase.inProgress =>
-              copy.continueTournament,
-            _ => copy.playToday,
-          };
-    final headline = stale
+        : overviewUnavailable
+        ? copy.tryAgain
+        : syncing
+        ? copy.tournamentSyncing
+        : selected == null
+        ? copy.tryAgain
+        : selected.status == WeeklyDayStatus.lockedFuture ||
+              selected.status == WeeklyDayStatus.closed ||
+              selected.status == WeeklyDayStatus.unavailable ||
+              selected.status == WeeklyDayStatus.unknown
+        ? copy.notAvailableYet
+        : selected.status == WeeklyDayStatus.completed ||
+              selected.canViewResults
+        ? copy.viewResults
+        : selected.status == WeeklyDayStatus.inProgress || selected.canResume
+        ? copy.continueTournament
+        : selected.status == WeeklyDayStatus.availablePast
+        ? copy.startChallenge
+        : copy.playToday;
+    final headline = needsRecovery
+        ? copy.sessionRecoveryRequired
+        : needsAuth
+        ? copy.guestTournamentHeadline
+        : overviewPending || (syncing && overview == null)
+        ? copy.loading
+        : overviewUnavailable
+        ? copy.weeklyOverviewUnavailable
+        : stale
         ? copy.cachedTournamentHeadline
-        : switch (phase) {
-            DayPhase.completed => copy.completedHeadline,
-            DayPhase.inProgress || DayPhase.betweenGames =>
-              copy.progressHeadline,
-            _ => copy.readyHeadline,
-          };
+        : selected == null
+        ? copy.weeklyOverviewUnavailable
+        : selected.status == WeeklyDayStatus.completed && selected.isToday
+        ? copy.completedHeadline
+        : selected.status == WeeklyDayStatus.completed
+        ? copy.pastChallengeHeadline
+        : selected.status == WeeklyDayStatus.inProgress
+        ? copy.progressHeadline
+        : selected.status == WeeklyDayStatus.availablePast
+        ? copy.pastChallengeHeadline
+        : copy.readyHeadline;
+    final bodyOverride = needsAuth
+        ? copy.guestTournamentBody
+        : overviewUnavailable
+        ? null
+        : (!hidePersonalTournament &&
+              selected?.status == WeeklyDayStatus.availablePast)
+        ? copy.latePlayExplanation
+        : null;
+    final hasRankedEligibility =
+        selected != null &&
+        !needsAuth &&
+        !needsRecovery &&
+        !overviewUnavailable &&
+        !overviewPending &&
+        (selected.canStart || selected.canResume || selected.canViewResults);
+    final selectedIneligible =
+        selected != null &&
+        !needsAuth &&
+        !needsRecovery &&
+        selected.status != WeeklyDayStatus.lockedFuture &&
+        !selected.canStart &&
+        !selected.canResume &&
+        !selected.canViewResults;
     VoidCallback? onPrimary;
-    if (syncing) {
+    if (needsRecovery || needsAuth) {
+      onPrimary = () => unawaited(controller.requestRankedEntry());
+    } else if (overviewPending || (syncing && overview == null)) {
       onPrimary = null;
-    } else if (!controller.tournamentReady) {
+    } else if (overviewUnavailable || selected == null) {
+      onPrimary = () => unawaited(
+        controller.refreshTournament(
+          origin: TournamentRefreshOrigin.pullToRefresh,
+        ),
+      );
+    } else if (syncing) {
       onPrimary = null;
-    } else if (phase == DayPhase.completed) {
-      onPrimary = controller.openResults;
+    } else if (selected.status == WeeklyDayStatus.lockedFuture ||
+        selected.status == WeeklyDayStatus.closed ||
+        selected.status == WeeklyDayStatus.unavailable ||
+        selected.status == WeeklyDayStatus.unknown ||
+        selectedIneligible ||
+        !hasRankedEligibility) {
+      onPrimary = null;
     } else {
-      onPrimary = controller.resume;
+      onPrimary = () => unawaited(controller.startSelectedManifest());
     }
     return Scaffold(
       backgroundColor: GameTokens.bgDeep,
       body: ArcadeBackdrop(
         child: SafeArea(
-          child: Stack(
-            clipBehavior: Clip.none,
+          child: Column(
             children: [
-              RefreshIndicator(
+              Expanded(
+                child: RefreshIndicator(
                 key: const Key('home-refresh'),
                 color: GameTokens.accent,
                 backgroundColor: GameTokens.surfaceHigh,
@@ -474,375 +1165,100 @@ final class _HomeScreen extends StatelessWidget {
                 onRefresh: () => controller.refreshTournament(
                   origin: TournamentRefreshOrigin.pullToRefresh,
                 ),
-                child: ListView(
+                child: SingleChildScrollView(
                   key: const Key('home-scroll'),
                   physics: const AlwaysScrollableScrollPhysics(),
                   padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
-                  children: [
-                    Row(
-                      key: const Key('home-header-row'),
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                copy.appTitle.toUpperCase(),
-                                key: const Key('home-title'),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: Theme.of(context).textTheme.titleLarge
-                                    ?.copyWith(
-                                      letterSpacing: 1.6,
-                                      fontWeight: FontWeight.w800,
-                                    ),
-                              ),
-                              Text(
-                                copy.tagline,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(color: GameTokens.accent),
-                              ),
-                            ],
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        key: const Key('home-header-row'),
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  copy.appTitle.toUpperCase(),
+                                  key: const Key('home-title'),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: Theme.of(context).textTheme.titleLarge
+                                      ?.copyWith(
+                                        letterSpacing: 1.6,
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                ),
+                                Text(
+                                  copy.tagline,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    color: GameTokens.accent,
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
-                        ),
-                        IconButton(
-                          key: const Key('profile'),
-                          tooltip: copy.profile,
-                          onPressed: () => _openProfile(context, controller),
-                          icon: const Icon(Icons.person_rounded),
-                        ),
-                        IconButton(
-                          key: const Key('settings'),
-                          tooltip: copy.settingsTitle,
-                          onPressed: () => _openSettings(context, controller),
-                          icon: const Icon(Icons.settings_rounded),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    _DailyCard(
-                      key: const Key('home-daily-card'),
-                      copy: copy,
-                      day: day,
-                      score: score,
-                      scoreLabel: scoreLabel,
-                      phase: phase,
-                      badge: badge,
-                      headline: headline,
-                      action: primary,
-                      onAction: onPrimary,
-                      connectivityLost: connectivityLost,
-                    ),
-                    const SizedBox(height: 32),
-                    _HomeActions(controller: controller),
-                  ],
-                ),
-              ),
-              // Floating status: does not participate in ListView layout.
-              Positioned(
-                top: 0,
-                left: 16,
-                right: 16,
-                child: IgnorePointer(
-                  ignoring: true,
-                  child: _TournamentStatusHost(
-                    key: const Key('tournament-status-host'),
-                    controller: controller,
-                    copy: copy,
-                    notice: notice,
-                    syncing: syncing,
-                    infoBanners: controller.tournamentInfoBannersEnabled,
+                          IconButton(
+                            key: const Key('profile'),
+                            tooltip: copy.profile,
+                            onPressed: () => _openProfile(context, controller),
+                            icon: const Icon(Icons.person_rounded),
+                          ),
+                          IconButton(
+                            key: const Key('settings'),
+                            tooltip: copy.settingsTitle,
+                            onPressed: () => _openSettings(
+                              context,
+                              controller,
+                              crashReporter: crashReporter,
+                            ),
+                            icon: const Icon(Icons.settings_rounded),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      _DailyCard(
+                        key: const Key('home-daily-card'),
+                        copy: copy,
+                        day: day,
+                        score: score,
+                        scoreLabel: scoreLabel,
+                        phase: phase,
+                        headline: headline,
+                        bodyOverride: bodyOverride,
+                        action: primary,
+                        onAction: onPrimary,
+                        connectivityLost: connectivityLost,
+                        overview: overview,
+                        selectedDate: controller.selectedTournamentDate,
+                        onSelectDay: controller.selectTournamentDay,
+                        guestMode: needsAuth,
+                        completedDayCount: overview?.completedDayCount ?? 0,
+                        playablePastDayCount:
+                            overview?.playablePastDayCount ?? 0,
+                        selectedBoardCount: manifest.boardCount,
+                        selectedTotalBoards: hidePersonalTournament
+                            ? null
+                            : (selected?.totalBoardCount ?? 6),
+                        selectedOrdinal: manifest.ordinal,
+                        selectedStatus: selected?.status,
+                      ),
+                      const SizedBox(height: 32),
+                      _HomeActions(controller: controller),
+                    ],
                   ),
                 ),
+              ),
+              ),
+              const PzdAdSlot(
+                key: Key('home-adaptive-banner'),
+                placement: PzdAdPlacement.homeBanner,
+                topGap: 24,
               ),
             ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-enum _NotifyKind { info, error, success }
-
-final class _TournamentStatusHost extends StatefulWidget {
-  const _TournamentStatusHost({
-    super.key,
-    required this.controller,
-    required this.copy,
-    required this.notice,
-    required this.syncing,
-    required this.infoBanners,
-  });
-
-  final TournamentController controller;
-  final TournamentCopy copy;
-  final String? notice;
-  final bool syncing;
-
-  /// When false (startup/background), suppress blue info toasts.
-  final bool infoBanners;
-
-  @override
-  State<_TournamentStatusHost> createState() => _TournamentStatusHostState();
-}
-
-final class _TournamentStatusHostState extends State<_TournamentStatusHost>
-    with SingleTickerProviderStateMixin {
-  static const _slideIn = Duration(milliseconds: 240);
-  static const _infoHold = Duration(milliseconds: 2500);
-  static const _errorHold = Duration(milliseconds: 4000);
-  static const _slideOut = Duration(milliseconds: 280);
-
-  late final AnimationController _motion = AnimationController(
-    vsync: this,
-    duration: _slideIn,
-  );
-  late final Animation<Offset> _slide = Tween<Offset>(
-    begin: const Offset(0, -1.15),
-    end: Offset.zero,
-  ).animate(CurvedAnimation(parent: _motion, curve: Curves.easeOutCubic));
-  late final Animation<double> _fade = CurvedAnimation(
-    parent: _motion,
-    curve: Curves.easeOut,
-  );
-  Timer? _dismiss;
-  int _motionEpoch = 0;
-  _NotifyKind? _kind;
-  String? _text;
-  String? _activeSignature;
-  String? _dismissedSignature;
-  var _wasSyncing = false;
-  var _didDepend = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _wasSyncing = widget.syncing;
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (_didDepend) return;
-    _didDepend = true;
-    _apply(fromSyncEdge: false);
-  }
-
-  @override
-  void didUpdateWidget(covariant _TournamentStatusHost oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    final finishedSync =
-        (_wasSyncing && !widget.syncing && widget.notice == null) ||
-        (oldWidget.notice != null &&
-            widget.notice == null &&
-            !widget.syncing &&
-            widget.controller.tournamentReady);
-    _wasSyncing = widget.syncing;
-    _apply(fromSyncEdge: finishedSync);
-  }
-
-  @override
-  void dispose() {
-    _dismiss?.cancel();
-    _motion.dispose();
-    super.dispose();
-  }
-
-  bool get _reduceMotion {
-    final media = MediaQuery.maybeOf(context);
-    return media?.disableAnimations == true ||
-        WidgetsBinding
-            .instance
-            .platformDispatcher
-            .accessibilityFeatures
-            .reduceMotion;
-  }
-
-  Color get _accent => switch (_kind) {
-    _NotifyKind.info => GameTokens.notifyInfo,
-    _NotifyKind.error => GameTokens.notifyError,
-    _NotifyKind.success => GameTokens.notifySuccess,
-    null => GameTokens.notifyInfo,
-  };
-
-  void _clearBanner({required String? dismissedFor}) {
-    setState(() {
-      _kind = null;
-      _text = null;
-      _activeSignature = null;
-      _dismissedSignature = dismissedFor;
-    });
-  }
-
-  void _scheduleDismiss({
-    required _NotifyKind kind,
-    required String signature,
-    required bool reduceMotion,
-  }) {
-    final hold = kind == _NotifyKind.error ? _errorHold : _infoHold;
-    final epoch = ++_motionEpoch;
-    _dismiss?.cancel();
-    _dismiss = Timer(hold, () {
-      if (!mounted || epoch != _motionEpoch || _activeSignature != signature) {
-        return;
-      }
-      if (reduceMotion) {
-        _motion.value = 0;
-        _clearBanner(dismissedFor: signature);
-        return;
-      }
-      _motion.duration = _slideOut;
-      _motion.reverse().whenComplete(() {
-        if (!mounted || epoch != _motionEpoch || _activeSignature != signature) {
-          return;
-        }
-        _clearBanner(dismissedFor: signature);
-      });
-    });
-  }
-
-  void _apply({required bool fromSyncEdge}) {
-    final reduceMotion = _reduceMotion;
-    final notice = widget.notice;
-    final infoOk = widget.infoBanners;
-    _NotifyKind? nextKind;
-    String? nextText;
-
-    // A new refresh episode may re-announce the same offline copy.
-    if (widget.syncing || fromSyncEdge) {
-      _dismissedSignature = null;
-    }
-
-    // UX-11: never show blue "updating…" toast — native pull spinner covers load.
-    if (notice == 'OFFLINE') {
-      nextKind = _NotifyKind.error;
-      nextText = widget.copy.connectionUnavailable;
-    } else if (notice == 'TIMEOUT') {
-      nextKind = _NotifyKind.error;
-      nextText = widget.copy.timedOut;
-    } else if (notice == 'UNAUTHENTICATED' ||
-        notice == 'WRITER_NOT_AUTHORIZED') {
-      // Auth/writer: red notice, never treat as wifi outage.
-      nextKind = _NotifyKind.error;
-      nextText = widget.copy.forError(notice);
-    } else if (notice != null) {
-      nextKind = _NotifyKind.error;
-      nextText = widget.copy.forError(notice);
-    } else if (infoOk &&
-        fromSyncEdge &&
-        widget.controller.tournamentReady) {
-      // Pull-to-refresh completion stays info (blue), not success green.
-      nextKind = _NotifyKind.info;
-      nextText = widget.copy.tournamentRefreshSuccess;
-    } else if (widget.syncing) {
-      // In-flight refresh: no floating info toast (startup, background, or pull).
-      nextKind = null;
-      nextText = null;
-    }
-
-    if (nextKind == null || nextText == null) {
-      _dismiss?.cancel();
-      _dismiss = null;
-      if (_text != null) {
-        final epoch = ++_motionEpoch;
-        final leaving = _activeSignature;
-        if (reduceMotion) {
-          _motion.value = 0;
-          _clearBanner(dismissedFor: leaving);
-        } else {
-          _motion.duration = _slideOut;
-          _motion.reverse().whenComplete(() {
-            if (!mounted || epoch != _motionEpoch) return;
-            _clearBanner(dismissedFor: leaving);
-          });
-        }
-      }
-      return;
-    }
-
-    final signature = '${nextKind.name}|$nextText';
-    if (signature == _activeSignature) {
-      return;
-    }
-    if (signature == _dismissedSignature) {
-      return;
-    }
-
-    _dismiss?.cancel();
-    _dismiss = null;
-    final changed = nextText != _text || nextKind != _kind;
-    setState(() {
-      _kind = nextKind;
-      _text = nextText;
-      _activeSignature = signature;
-      _dismissedSignature = null;
-    });
-    if (reduceMotion) {
-      _motion.value = 1;
-    } else if (changed) {
-      _motion.duration = _slideIn;
-      _motion.forward(from: 0);
-    } else if (_motion.value < 1) {
-      _motion.forward();
-    }
-
-    // Syncing stays until replaced; info completion + errors auto-dismiss.
-    if (!widget.syncing) {
-      _scheduleDismiss(
-        kind: nextKind,
-        signature: signature,
-        reduceMotion: reduceMotion,
-      );
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final text = _text;
-    final kind = _kind;
-    if (text == null || kind == null) return const SizedBox.shrink();
-    final accent = _accent;
-    // Near-opaque tinted navy so Home header/icons cannot read through.
-    final fill = Color.alphaBlend(
-      accent.withValues(alpha: 0.42),
-      GameTokens.surface,
-    ).withValues(alpha: 0.94);
-    return SlideTransition(
-      position: _slide,
-      child: FadeTransition(
-        opacity: _fade,
-        child: Material(
-          key: Key('tournament-status-${kind.name}'),
-          color: Colors.transparent,
-          elevation: 0,
-          shadowColor: Colors.transparent,
-          child: DecoratedBox(
-            key: const Key('tournament-status'),
-            decoration: BoxDecoration(
-              color: fill,
-              borderRadius: BorderRadius.circular(GameTokens.radiusMd),
-              border: Border.all(color: accent.withValues(alpha: 0.72)),
-            ),
-            child: Semantics(
-              liveRegion: true,
-              container: true,
-              label: text,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-                child: Text(
-                  text,
-                  key: const Key('tournament-status-text'),
-                  softWrap: true,
-                  style: const TextStyle(
-                    color: GameTokens.textPrimary,
-                    fontWeight: FontWeight.w700,
-                    height: 1.25,
-                  ),
-                ),
-              ),
-            ),
           ),
         ),
       ),
@@ -973,11 +1389,21 @@ final class _DailyCard extends StatelessWidget {
     required this.score,
     required this.scoreLabel,
     required this.phase,
-    required this.badge,
     required this.headline,
+    this.bodyOverride,
     required this.action,
     required this.onAction,
     required this.connectivityLost,
+    required this.overview,
+    required this.selectedDate,
+    required this.onSelectDay,
+    required this.guestMode,
+    required this.completedDayCount,
+    required this.playablePastDayCount,
+    this.selectedBoardCount,
+    this.selectedTotalBoards,
+    this.selectedOrdinal,
+    this.selectedStatus,
   });
 
   final TournamentCopy copy;
@@ -985,24 +1411,61 @@ final class _DailyCard extends StatelessWidget {
   final int? score;
   final String scoreLabel;
   final DayPhase phase;
-  final String? badge;
   final String headline;
+  final String? bodyOverride;
   final String action;
   final VoidCallback? onAction;
   final bool connectivityLost;
+  final WeeklyTournamentOverview? overview;
+  final String? selectedDate;
+  final ValueChanged<String> onSelectDay;
+  final bool guestMode;
+  final int completedDayCount;
+  final int playablePastDayCount;
+  final int? selectedBoardCount;
+  final int? selectedTotalBoards;
+  final int? selectedOrdinal;
+  final WeeklyDayStatus? selectedStatus;
 
   @override
   Widget build(BuildContext context) {
-    final label = day?.label ?? 'E1';
-    final tone = phase == DayPhase.completed
-        ? GameTokens.success
-        : _tone(label);
-    final body = switch (phase) {
-      DayPhase.completed => copy.completedBody,
-      DayPhase.ready when day?.original == false => copy.alreadyClaimed,
-      DayPhase.inProgress || DayPhase.betweenGames => label,
-      _ => copy.readyBody,
-    };
+    final label = day?.label ?? '';
+    final tone = guestMode
+        ? GameTokens.diamondFill
+        : switch (selectedStatus) {
+            WeeklyDayStatus.completed => GameTokens.success,
+            WeeklyDayStatus.availablePast => GameTokens.scoreGlow,
+            WeeklyDayStatus.lockedFuture ||
+            WeeklyDayStatus.closed ||
+            WeeklyDayStatus.unavailable ||
+            WeeklyDayStatus.unknown => GameTokens.textMuted,
+            WeeklyDayStatus.inProgress ||
+            WeeklyDayStatus.availableToday ||
+            null => GameTokens.accent,
+          };
+    final title = guestMode
+        ? copy.weeklyTournament.toUpperCase()
+        : copy.dailyChallenge.toUpperCase();
+    final body =
+        bodyOverride ??
+        switch (selectedStatus) {
+          WeeklyDayStatus.completed => copy.completedBody,
+          WeeklyDayStatus.inProgress =>
+            label.isEmpty ? copy.progressHeadline : label,
+          WeeklyDayStatus.availablePast => copy.latePlayExplanation,
+          WeeklyDayStatus.lockedFuture => copy.notAvailableYet,
+          _ when day?.original == false => copy.alreadyClaimed,
+          _ => copy.readyBody,
+        };
+    final progressLine = guestMode || overview == null
+        ? null
+        : copy.weeklyProgressLabel(completedDayCount, 7);
+    final pastLine = guestMode || playablePastDayCount <= 0
+        ? null
+        : copy.playablePastChallenges(playablePastDayCount);
+    final pipCompleted = guestMode ? 0 : (selectedBoardCount ?? 0);
+    final showPips = !guestMode;
+    final showScore = !guestMode;
     return DecoratedBox(
       decoration: BoxDecoration(
         gradient: LinearGradient(
@@ -1031,7 +1494,7 @@ final class _DailyCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  copy.dailyChallenge.toUpperCase(),
+                  title,
                   style: TextStyle(
                     color: tone,
                     fontWeight: FontWeight.w800,
@@ -1042,35 +1505,74 @@ final class _DailyCard extends StatelessWidget {
                 Text(headline, style: Theme.of(context).textTheme.titleLarge),
                 const SizedBox(height: 6),
                 Text(body, maxLines: 3, overflow: TextOverflow.ellipsis),
-                const SizedBox(height: 14),
-                _Pips(
-                  completed: day?.completedGames ?? 0,
-                  current: phase == DayPhase.completed ? null : day?.ordinal,
-                ),
-                const SizedBox(height: 14),
-                Text(
-                  scoreLabel,
-                  style: const TextStyle(color: GameTokens.textMuted),
-                ),
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    score == null ? '—' : copy.groupedScore(score!),
-                    style: Theme.of(context).textTheme.displaySmall?.copyWith(
-                      color: GameTokens.scoreGlow,
-                      fontWeight: FontWeight.w800,
+                if (progressLine != null) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    progressLine,
+                    style: const TextStyle(
+                      color: GameTokens.success,
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
-                ),
-                if (badge != null)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 8),
+                ],
+                if (pastLine != null) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    pastLine,
+                    style: const TextStyle(color: GameTokens.textSecondary),
+                  ),
+                ],
+                if (overview != null) ...[
+                  const SizedBox(height: 14),
+                  WeeklyTournamentCalendar(
+                    overview: overview!,
+                    selectedDate: selectedDate,
+                    onSelect: onSelectDay,
+                    accountScoped: !guestMode && overview!.accountScoped,
+                  ),
+                ],
+                if (showPips) ...[
+                  const SizedBox(height: 14),
+                  _Pips(
+                    completed: pipCompleted,
+                    current:
+                        phase == DayPhase.completed ||
+                            (selectedTotalBoards != null &&
+                                pipCompleted >= (selectedTotalBoards ?? 0))
+                        ? null
+                        : selectedOrdinal,
+                    homePresentation: true,
+                  ),
+                ],
+                if (showScore) ...[
+                  const SizedBox(height: 14),
+                  Text(
+                    scoreLabel,
+                    style: TextStyle(
+                      color: scoreLabel == copy.verifiedScore
+                          ? GameTokens.scoreGlow
+                          : GameTokens.textMuted,
+                    ),
+                  ),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
                     child: Text(
-                      badge!,
-                      style: TextStyle(fontWeight: FontWeight.w800, color: tone),
+                      score == null ? '—' : copy.groupedScore(score!),
+                      style: Theme.of(context).textTheme.displaySmall?.copyWith(
+                        color: GameTokens.scoreGlow,
+                        fontWeight: FontWeight.w800,
+                      ),
                     ),
                   ),
+                ],
+                if (guestMode) ...[
+                  const SizedBox(height: 12),
+                  Text(
+                    copy.guestWeekInvite,
+                    style: const TextStyle(color: GameTokens.textSecondary),
+                  ),
+                ],
                 const SizedBox(height: 16),
                 SizedBox(
                   width: double.infinity,
@@ -1208,7 +1710,6 @@ final class _PlayScreen extends StatelessWidget {
     final size = view.canonicalState?.boardSize ?? day?.boardSize ?? 0;
     final moves = view.movesRemaining;
     final tone = _tone(day?.label);
-    final notice = controller.noticeCode;
     return Scaffold(
       body: ArcadeBackdrop(
         child: SafeArea(
@@ -1293,10 +1794,7 @@ final class _PlayScreen extends StatelessWidget {
                     key: const Key('play-feedback'),
                     height: 44,
                     child: Center(
-                      child: _PlayFeedback(
-                        controller: controller,
-                        copy: copy,
-                      ),
+                      child: _PlayFeedback(controller: controller, copy: copy),
                     ),
                   ),
                   Expanded(
@@ -1333,16 +1831,24 @@ final class _PlayScreen extends StatelessWidget {
                         listenable: controller.session,
                         builder: (context, _) {
                           final live = controller.session.view;
+                          // Prediction ON: allow next select after animation
+                          // while FIFO HTTP drains, until queue capacity.
                           final locked =
                               !live.acceptsInput ||
-                              controller.hasPendingCommand ||
-                              controller.moveInFlight ||
                               controller.rankedWriterLocked ||
-                              controller.session.authoritativeOutcomeUnknown;
+                              controller.session.authoritativeOutcomeUnknown ||
+                              (controller.predictionPipelineEnabled
+                                  ? controller.predictionInputPaused
+                                  : (controller.hasPendingCommand ||
+                                        controller.moveInFlight));
                           return OfferTray(
                             offers:
                                 live.canonicalState?.offers ??
-                                const [OfferEmpty(), OfferEmpty(), OfferEmpty()],
+                                const [
+                                  OfferEmpty(),
+                                  OfferEmpty(),
+                                  OfferEmpty(),
+                                ],
                             selectedIndex: live.selectedOfferIndex,
                             enabled: !locked,
                             selectionLabel: copy.selectPiece,
@@ -1356,22 +1862,6 @@ final class _PlayScreen extends StatelessWidget {
                     ),
                   ),
                 ],
-              ),
-              Positioned(
-                top: 0,
-                left: 16,
-                right: 16,
-                child: IgnorePointer(
-                  ignoring: true,
-                  child: _TournamentStatusHost(
-                    key: const Key('play-status-host'),
-                    controller: controller,
-                    copy: copy,
-                    notice: notice,
-                    syncing: false,
-                    infoBanners: false,
-                  ),
-                ),
               ),
             ],
           ),
@@ -1445,7 +1935,10 @@ final class _TransitionScreen extends StatelessWidget {
             key: const Key('continue-next'),
             onPressed: controller.hasPendingCommand
                 ? controller.retryUnknown
-                : controller.advance,
+                : () => unawaited(_continueTournamentResult(
+                    context, controller, controller.advance,
+                    timedContinuation: true,
+                  )),
             child: Text(
               controller.hasPendingCommand ? copy.retrySame : copy.continueNext,
             ),
@@ -1471,7 +1964,9 @@ final class _ResultsScreen extends StatelessWidget {
     final onTime = results['onTimeAwarded'] == true;
     return _Page(
       title: copy.resultsTitle,
-      onBack: controller.showHome,
+      onBack: () => unawaited(_continueTournamentResult(
+        context, controller, controller.showHome,
+      )),
       child: ListView(
         padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
         children: [
@@ -1563,25 +2058,73 @@ final class _ResultsScreen extends StatelessWidget {
           const SizedBox(height: 18),
           FilledButton(
             key: const Key('leaderboard'),
-            onPressed: () => controller.openWeekly(),
+            onPressed: () => unawaited(_continueTournamentResult(
+              context, controller, controller.openWeekly,
+            )),
             child: Text(copy.viewLeaderboard),
           ),
           const SizedBox(height: 10),
           OutlinedButton(
             key: const Key('practice'),
-            onPressed: () => _openPractice(context, controller),
+            onPressed: () => unawaited(_continueTournamentResult(
+              context, controller, () => _openPractice(context, controller),
+            )),
             child: Text(copy.practice),
           ),
           const SizedBox(height: 4),
           TextButton(
             key: const Key('return-home'),
-            onPressed: controller.showHome,
+            onPressed: () => unawaited(_continueTournamentResult(
+              context, controller, controller.showHome,
+            )),
             child: Text(copy.returnHome),
           ),
+          if (published && controller.resultsError == null)
+            const PzdAdSlot(
+              key: Key('tournament-results-adaptive-banner'),
+              placement: PzdAdPlacement.tournamentResultsBanner,
+              topGap: 24,
+              horizontalPadding: 0,
+            ),
         ],
       ),
     );
   }
+}
+
+/// Intermediate tournament boards have authoritative server cutoffs; do
+/// not delay the timed continuation unless all deadlines are verifiable.
+/// Final published results have no active board to interrupt.
+Future<void> _continueTournamentResult(
+  BuildContext context,
+  TournamentController controller,
+  FutureOr<void> Function() action, {
+  bool timedContinuation = false,
+}) async {
+  final manager = controller.ads;
+  if (manager == null) {
+    await action();
+    return;
+  }
+  final place = controller.route.place;
+  final id = controller.seriesId;
+  final ordinal = controller.day?.ordinal;
+  final accountEpoch = controller.accountStateEpoch;
+  bool current() => context.mounted &&
+      (ModalRoute.of(context)?.isCurrent ?? true) &&
+      controller.route.place == place &&
+      controller.seriesId == id &&
+      controller.day?.ordinal == ordinal &&
+      controller.accountStateEpoch == accountEpoch;
+  bool safe() => !timedContinuation &&
+      !controller.hasPendingCommand &&
+      !controller.moveInFlight;
+  await manager.continueAfterResult(
+    boundary: controller.adCompletionBoundary,
+    stillCurrent: current,
+    safeToPresent: safe,
+    action: action,
+  );
 }
 
 final class _RecoveryScreen extends StatelessWidget {
@@ -1682,11 +2225,25 @@ final class _Page extends StatelessWidget {
   }
 }
 
+Color _homeCompletionTone(int ordinal) => ordinal <= 3
+    ? GameTokens.scoreGlow
+    : ordinal <= 5
+    ? GameTokens.diamondFill
+    : GameTokens.easyAccent;
+
 final class _Pips extends StatelessWidget {
-  const _Pips({required this.completed, required this.current});
+  const _Pips({
+    required this.completed,
+    required this.current,
+    this.homePresentation = false,
+  });
 
   final int completed;
   final int? current;
+
+  /// Home-only numeric labels and owner-approved completion colors. Other screens keep
+  /// protocol ordinal labels and difficulty colors.
+  final bool homePresentation;
 
   @override
   Widget build(BuildContext context) {
@@ -1697,12 +2254,19 @@ final class _Pips extends StatelessWidget {
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 2),
               child: Column(
+                key: ValueKey(
+                  homePresentation ? 'home-pip-$i' : 'board-pip-$i',
+                ),
                 children: [
                   Text(
-                    tournamentOrdinalLabels[i] ?? '',
-                    style: const TextStyle(
+                    homePresentation
+                        ? '$i'
+                        : (tournamentOrdinalLabels[i] ?? ''),
+                    style: TextStyle(
                       fontSize: 10,
-                      color: GameTokens.textMuted,
+                      color: homePresentation && i <= completed
+                          ? _homeCompletionTone(i)
+                          : GameTokens.textMuted,
                     ),
                   ),
                   const SizedBox(height: 4),
@@ -1710,7 +2274,9 @@ final class _Pips extends StatelessWidget {
                     height: 8,
                     decoration: BoxDecoration(
                       color: i <= completed
-                          ? _tone(tournamentOrdinalLabels[i])
+                          ? (homePresentation
+                                ? _homeCompletionTone(i)
+                                : _tone(tournamentOrdinalLabels[i]))
                           : GameTokens.surfaceHigh,
                       borderRadius: BorderRadius.circular(4),
                       border: i == current
@@ -1897,4 +2463,331 @@ Color _tone(String? label) {
   if (label.startsWith('M')) return GameTokens.mediumAccent;
   if (label.startsWith('H')) return GameTokens.hardAccent;
   return GameTokens.accent;
+}
+
+final class _GuestSessionRecoverySheet extends StatefulWidget {
+  const _GuestSessionRecoverySheet({
+    required this.recovery,
+    required this.onRecovered,
+    this.onExplicitNewGuest,
+    this.onRetryNetwork,
+    this.coordinator,
+    this.sessionAuth,
+    this.crashReporter,
+    this.api,
+  });
+
+  final GuestSessionRecovery recovery;
+  final Future<void> Function(GuestAccess access) onRecovered;
+  final Future<void> Function(GuestAccess access)? onExplicitNewGuest;
+  final Future<bool> Function()? onRetryNetwork;
+  final AuthCoordinator? coordinator;
+  final GuestAuthClient? sessionAuth;
+  final CrashReporter? crashReporter;
+  final UatApi? api;
+
+  @override
+  State<_GuestSessionRecoverySheet> createState() =>
+      _GuestSessionRecoverySheetState();
+}
+
+final class _GuestSessionRecoverySheetState
+    extends State<_GuestSessionRecoverySheet> {
+  var _busy = false;
+  String? _status;
+  String? _error;
+
+  Future<void> _recover(AuthProviderKind provider) async {
+    final coordinator = widget.coordinator;
+    final expected = widget.recovery.expectedPlayerId;
+    if (coordinator == null || expected == null || _busy) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+      _status = null;
+    });
+    unawaited(
+      DiagnosticRuntime.logger.log(
+        LogEvent(
+          level: LogLevel.info,
+          code: LogCode.screenOpened,
+          operation: 'guest_recovery_provider_started',
+          requestId: widget.recovery.lastRequestId,
+          errorCode: widget.recovery.code,
+        ),
+      ),
+    );
+    final AuthFlowResult result;
+    if (widget.recovery.pendingLink != null) {
+      result = await coordinator.recoverPendingLink(provider);
+    } else {
+      result = await coordinator.recoverKnownPlayer(
+        provider: provider,
+        expectedPlayerId: expected,
+      );
+    }
+    if (!mounted) return;
+    if (result.outcome == AuthFlowOutcome.loggedIn && result.access != null) {
+      await widget.onRecovered(result.access!);
+      if (mounted) Navigator.pop(context);
+      return;
+    }
+    setState(() {
+      _busy = false;
+      _error = result.errorCode ?? 'RECOVERY_FAILED';
+    });
+  }
+
+  Future<void> _retryNetwork() async {
+    final retry = widget.onRetryNetwork;
+    if (retry == null || _busy) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+      _status = null;
+    });
+    final cleared = await retry();
+    if (!mounted) return;
+    if (cleared) {
+      Navigator.pop(context);
+      return;
+    }
+    setState(() {
+      _busy = false;
+      _error = widget.recovery.code;
+    });
+  }
+
+  Future<void> _confirmStartNewGuest() async {
+    final auth = widget.sessionAuth;
+    final onNew = widget.onExplicitNewGuest;
+    if (auth == null || onNew == null || _busy) return;
+    if (!widget.recovery.allowsExplicitNewGuest) return;
+
+    unawaited(
+      DiagnosticRuntime.logger.log(
+        LogEvent(
+          level: LogLevel.info,
+          code: LogCode.screenOpened,
+          operation: 'guest_explicit_new_prompt',
+          requestId: widget.recovery.lastRequestId,
+          errorCode: widget.recovery.code,
+        ),
+      ),
+    );
+
+    final copy = TournamentCopy.of(context);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(copy.startAsNewGuestConfirmTitle),
+        content: Text(
+          copy.startAsNewGuestConfirmBody,
+          key: const Key('guest-recovery-new-guest-confirm-body'),
+        ),
+        actions: [
+          TextButton(
+            key: const Key('guest-recovery-new-guest-cancel'),
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: Text(copy.cancel),
+          ),
+          FilledButton(
+            key: const Key('guest-recovery-new-guest-confirm'),
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: Text(copy.startAsNewGuest),
+          ),
+        ],
+      ),
+    );
+    if (!mounted) return;
+    if (confirmed != true) {
+      unawaited(
+        DiagnosticRuntime.logger.log(
+          LogEvent(
+            level: LogLevel.info,
+            code: LogCode.screenOpened,
+            operation: 'guest_explicit_new_cancelled',
+            requestId: widget.recovery.lastRequestId,
+            errorCode: widget.recovery.code,
+          ),
+        ),
+      );
+      return;
+    }
+
+    setState(() {
+      _busy = true;
+      _error = null;
+      _status = null;
+    });
+    unawaited(
+      DiagnosticRuntime.logger.log(
+        LogEvent(
+          level: LogLevel.info,
+          code: LogCode.authRefreshSucceeded,
+          operation: 'guest_explicit_new_confirmed',
+          requestId: widget.recovery.lastRequestId,
+          errorCode: widget.recovery.code,
+        ),
+      ),
+    );
+    try {
+      final access = await auth.replaceWithExplicitNewGuest();
+      await onNew(access);
+      if (mounted) Navigator.pop(context);
+    } on GuestAuthException catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _error = error.code;
+      });
+      unawaited(
+        DiagnosticRuntime.logger.log(
+          LogEvent(
+            level: LogLevel.warning,
+            code: LogCode.authRefreshFailed,
+            operation: 'guest_explicit_new_failed',
+            requestId: auth.lastAuthRequestId,
+            errorCode: error.code,
+          ),
+        ),
+      );
+    }
+  }
+
+  Future<void> _sendDiagnostics() async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _status = null;
+      _error = null;
+    });
+    final result = await sendStagingManualDiagnostics(
+      operation: 'guest_recovery_manual_report',
+      requestId: widget.recovery.lastRequestId,
+      errorCode: widget.recovery.code,
+      crashReporter: widget.crashReporter,
+      api: widget.api,
+    );
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      if (result.serverDelivered || result.crashlyticsRecorded) {
+        _status = result.userMessage;
+      } else {
+        _error = result.userMessage;
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final copy = TournamentCopy.of(context);
+    final canProvider =
+        widget.recovery.canAttemptProviderRecover && widget.coordinator != null;
+    final canNewGuest =
+        widget.recovery.allowsExplicitNewGuest &&
+        widget.sessionAuth != null &&
+        widget.onExplicitNewGuest != null;
+    final transient = widget.recovery.isTransientNetwork;
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              copy.sessionRecoveryTitle,
+              key: const Key('guest-recovery-title'),
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              transient
+                  ? copy.sessionRecoveryTransient
+                  : copy.sessionRecoveryRequired,
+              key: const Key('guest-recovery-body'),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              widget.recovery.code,
+              key: const Key('guest-recovery-code'),
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+            if (widget.recovery.lastRequestId != null) ...[
+              const SizedBox(height: 4),
+              SelectableText(
+                'requestId=${widget.recovery.lastRequestId}',
+                key: const Key('guest-recovery-request-id'),
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ],
+            const SizedBox(height: 16),
+            if (transient) ...[
+              FilledButton(
+                key: const Key('guest-recovery-retry-network'),
+                onPressed: _busy ? null : () => unawaited(_retryNetwork()),
+                child: Text(copy.retryConnection),
+              ),
+              const SizedBox(height: 8),
+            ],
+            if (canProvider) ...[
+              Text(
+                copy.recoverMyAccount,
+                key: const Key('guest-recovery-recover-label'),
+                style: Theme.of(context).textTheme.titleSmall,
+              ),
+              const SizedBox(height: 8),
+              FilledButton(
+                key: const Key('guest-recovery-google'),
+                onPressed: _busy
+                    ? null
+                    : () => unawaited(_recover(AuthProviderKind.google)),
+                child: Text(copy.continueWithGoogle),
+              ),
+              const SizedBox(height: 8),
+              FilledButton(
+                key: const Key('guest-recovery-apple'),
+                onPressed: _busy
+                    ? null
+                    : () => unawaited(_recover(AuthProviderKind.apple)),
+                child: Text(copy.continueWithApple),
+              ),
+              const SizedBox(height: 8),
+            ],
+            if (canNewGuest) ...[
+              FilledButton.tonal(
+                key: const Key('guest-recovery-new-guest'),
+                onPressed: _busy
+                    ? null
+                    : () => unawaited(_confirmStartNewGuest()),
+                child: Text(copy.startAsNewGuest),
+              ),
+              const SizedBox(height: 8),
+            ],
+            OutlinedButton(
+              key: const Key('guest-recovery-send-diagnostics'),
+              onPressed: _busy ? null : () => unawaited(_sendDiagnostics()),
+              child: Text(copy.sendDiagnosticsRecovery),
+            ),
+            const SizedBox(height: 8),
+            TextButton(
+              key: const Key('guest-recovery-practice'),
+              onPressed: _busy ? null : () => Navigator.pop(context),
+              child: Text(copy.practice),
+            ),
+            if (_status != null) ...[
+              const SizedBox(height: 8),
+              Text(_status!, key: const Key('guest-recovery-diag-status')),
+            ],
+            if (_error != null) ...[
+              const SizedBox(height: 8),
+              Text(_error!, key: const Key('guest-recovery-error')),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
 }

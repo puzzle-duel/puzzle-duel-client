@@ -1,0 +1,226 @@
+{
+  "id": "prediction-three-moves",
+  "derivedFrom": "V3-02-single-wave",
+  "initialState": {
+    "rulesVersion": "core-001.v3",
+    "boardSize": 3,
+    "moveLimit": 5,
+    "blocked": [],
+    "cells": [
+      [
+        {
+          "shape": "circle",
+          "direction": "up"
+        },
+        {
+          "shape": "circle",
+          "direction": "up"
+        },
+        null
+      ],
+      [
+        null,
+        null,
+        null
+      ],
+      [
+        null,
+        null,
+        null
+      ]
+    ],
+    "offers": [
+      {
+        "kind": "piece",
+        "shape": "circle",
+        "direction": "left"
+      },
+      {
+        "kind": "piece",
+        "shape": "diamond",
+        "direction": "down"
+      },
+      {
+        "kind": "piece",
+        "shape": "triangle",
+        "direction": "up"
+      }
+    ],
+    "futurePieces": [
+      {
+        "shape": "diamond",
+        "direction": "right"
+      }
+    ],
+    "turnsUsed": 0,
+    "score": 0,
+    "status": "in_progress",
+    "terminalReason": null
+  },
+  "moves": [
+    {
+      "offerIndex": 0,
+      "tap": [
+        0,
+        2
+      ],
+      "scoreDelta": 300
+    },
+    {
+      "offerIndex": 0,
+      "tap": [
+        0,
+        0
+      ],
+      "scoreDelta": 0
+    },
+    {
+      "offerIndex": 1,
+      "tap": [
+        0,
+        0
+      ],
+      "scoreDelta": 0
+    }
+  ],
+  "statesAfter": [
+    {
+      "rulesVersion": "core-001.v3",
+      "boardSize": 3,
+      "moveLimit": 5,
+      "blocked": [],
+      "cells": [
+        [
+          null,
+          null,
+          null
+        ],
+        [
+          null,
+          null,
+          null
+        ],
+        [
+          null,
+          null,
+          null
+        ]
+      ],
+      "offers": [
+        {
+          "kind": "piece",
+          "shape": "diamond",
+          "direction": "right"
+        },
+        {
+          "kind": "piece",
+          "shape": "diamond",
+          "direction": "down"
+        },
+        {
+          "kind": "piece",
+          "shape": "triangle",
+          "direction": "up"
+        }
+      ],
+      "futurePieces": [],
+      "turnsUsed": 1,
+      "score": 300,
+      "status": "in_progress",
+      "terminalReason": null
+    },
+    {
+      "rulesVersion": "core-001.v3",
+      "boardSize": 3,
+      "moveLimit": 5,
+      "blocked": [],
+      "cells": [
+        [
+          null,
+          {
+            "shape": "diamond",
+            "direction": "right"
+          },
+          null
+        ],
+        [
+          null,
+          null,
+          null
+        ],
+        [
+          null,
+          null,
+          null
+        ]
+      ],
+      "offers": [
+        {
+          "kind": "spent"
+        },
+        {
+          "kind": "piece",
+          "shape": "diamond",
+          "direction": "down"
+        },
+        {
+          "kind": "piece",
+          "shape": "triangle",
+          "direction": "up"
+        }
+      ],
+      "futurePieces": [],
+      "turnsUsed": 2,
+      "score": 300,
+      "status": "in_progress",
+      "terminalReason": null
+    },
+    {
+      "rulesVersion": "core-001.v3",
+      "boardSize": 3,
+      "moveLimit": 5,
+      "blocked": [],
+      "cells": [
+        [
+          null,
+          {
+            "shape": "diamond",
+            "direction": "right"
+          },
+          null
+        ],
+        [
+          {
+            "shape": "diamond",
+            "direction": "down"
+          },
+          null,
+          null
+        ],
+        [
+          null,
+          null,
+          null
+        ]
+      ],
+      "offers": [
+        {
+          "kind": "spent"
+        },
+        {
+          "kind": "spent"
+        },
+        {
+          "kind": "piece",
+          "shape": "triangle",
+          "direction": "up"
+        }
+      ],
+      "futurePieces": [],
+      "turnsUsed": 3,
+      "score": 300,
+      "status": "in_progress",
+      "terminalReason": null
+    }
+  ]
+}
