@@ -43,14 +43,46 @@ final class GooglePzdAdSdk implements PzdAdSdk {
       const Duration(seconds: 15), onTimeout: () => false,
     );
     if (!safeToPresent()) return false;
-    if (updated) {
-      final form = Completer<void>();
-      ConsentForm.loadAndShowConsentFormIfRequired((_) {
-        if (!form.isCompleted) form.complete();
-      });
-      // A displayed UMP form is controlled by the SDK; never time out and
-      // start another form over it.
-      await form.future;
+    if (updated &&
+        await ConsentInformation.instance.getConsentStatus() ==
+            ConsentStatus.required) {
+      // Load and show separately: a delayed consent load must not open over
+      // a game the player started while the SDK was fetching the form.
+      final loaded = Completer<ConsentForm?>();
+      ConsentForm.loadConsentForm(
+        (form) {
+          if (loaded.isCompleted) {
+            unawaited(form.dispose());
+          } else {
+            loaded.complete(form);
+          }
+        },
+        (_) {
+          if (!loaded.isCompleted) loaded.complete(null);
+        },
+      );
+      final form = await loaded.future.timeout(
+        const Duration(seconds: 15),
+        onTimeout: () {
+          if (!loaded.isCompleted) loaded.complete(null);
+          return null;
+        },
+      );
+      if (form == null) return false;
+      if (!safeToPresent()) {
+        await form.dispose();
+        return false;
+      }
+      try {
+        final dismissed = Completer<void>();
+        form.show((_) {
+          if (!dismissed.isCompleted) dismissed.complete();
+        });
+        // Do not re-present a consent form while a displayed form is open.
+        await dismissed.future;
+      } finally {
+        await form.dispose();
+      }
     }
     return ConsentInformation.instance.canRequestAds();
   }
@@ -63,7 +95,7 @@ final class GooglePzdAdSdk implements PzdAdSdk {
   @override
   Future<bool> showPrivacyOptions() async {
     final form = Completer<void>();
-    ConsentForm.showPrivacyOptionsForm((_) {
+    await ConsentForm.showPrivacyOptionsForm((_) {
       if (!form.isCompleted) form.complete();
     });
     await form.future;
@@ -82,9 +114,12 @@ final class GooglePzdAdSdk implements PzdAdSdk {
     required bool rectangle,
     required VoidCallback onImpression,
   }) async {
+    // Retain the compact anchored size approved by the product owner.
+    // Large anchored is a different, potentially taller creative format.
     final size = rectangle
         ? AdSize.mediumRectangle
-        : await AdSize.getLargeAnchoredAdaptiveBannerAdSize(width);
+        // ignore: deprecated_member_use
+        : await AdSize.getCurrentOrientationAnchoredAdaptiveBannerAdSize(width);
     if (size == null) return null;
     final result = Completer<PzdBannerHandle?>();
     final banner = BannerAd(

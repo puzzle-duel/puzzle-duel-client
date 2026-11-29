@@ -1256,6 +1256,7 @@ final class _HomeScreen extends StatelessWidget {
               const PzdAdSlot(
                 key: Key('home-adaptive-banner'),
                 placement: PzdAdPlacement.homeBanner,
+                topGap: 24,
               ),
             ],
           ),

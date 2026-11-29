@@ -1,0 +1,29 @@
+# PZD Monetization — staging device UAT
+Status: NOT_RUN. Run on iOS and Android. Only Google demo ads; do not click live ads.
+Build the final reviewed PR SHA with the existing staging runbook (Firebase,
+staging URL, Google OAuth, diagnostics). Optional PZD_AD_UAT_SEED_COMPLETED_GAMES=9
+uses an isolated staging ledger to exercise first interstitial after one
+actual completed board. No account/record/badge changes. Use normal build
+without seed for actual 10/8/6 and restart/account continuity.
+
+- [ ] Startup and login work even if SDK/Firebase Remote Config is unavailable.
+- [ ] Home test banner: below cards, 20dp sides, 24dp separation, SafeArea.
+- [ ] Practice MREC 300×250 centered below unchanged difficulty buttons; hide
+  on small height/width, large text, consent failure or no-fill.
+- [ ] Leaderboard test banner stays fixed; scroll to last row, change weekly/
+  daily, date, difficulty and paginate without reloading the active banner.
+- [ ] No banners on game board, authentication, profile, badges, settings or
+  tournament selection; no startup interstitial.
+- [ ] Normal count first nine exempt, #10 eligible, subsequent #18 #24 #30.
+- [ ] Complete a Practice game and see results first; tap New/Home/Difficulty,
+  observe one test interstitial if loaded, dismiss and navigate once.
+- [ ] Tournament accepted terminal board counts once, pending/retry does not
+  count; intermediate timed unsafe boundary skips, final result tap can show.
+- [ ] No-fill, offline, rapid taps, background, kill/relaunch, sign-out/login,
+  resumed game, duplicate/stale callback, consent withdrawal, kill switches.
+- [ ] No real ad traffic; all creatives marked Test Ad. Verify demo App ID and
+  sample unit IDs on both platforms. UMP may block if consent is unavailable.
+- [ ] Log Gönder succeeds HTTP 201; Inspector correlation, Crashlytics ad
+  breadcrumbs; existing records, badges, ranked state and animations unchanged.
+
+Production remains disabled. Do not merge/deploy until owner UAT approval.

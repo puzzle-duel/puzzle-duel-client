@@ -150,7 +150,7 @@ final class _PracticeFlowState extends State<PracticeFlow> {
     final adRound = _adRound;
     final recordStore = _store;
     final when = DateTime.now().toUtc().toIso8601String();
-    final priorBest = await _store.bestScore(
+    final priorBest = await recordStore.bestScore(
       profile.wire,
       rulesVersion: state.rulesVersion.id,
       generatorVersion: GeneratorVersion.gen001V1.id,
@@ -196,7 +196,7 @@ final class _PracticeFlowState extends State<PracticeFlow> {
           )
           .then((_) => widget.controller.badgeSync.scheduleSyncIfNeeded()),
     );
-    final best = await _store.bestScore(
+    final best = await recordStore.bestScore(
       profile.wire,
       rulesVersion: state.rulesVersion.id,
       generatorVersion: GeneratorVersion.gen001V1.id,
@@ -385,15 +385,7 @@ final class _PracticePicker extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: GameTokens.bgDeep,
-      body: ArcadeBackdrop(
-        child: SafeArea(
-          child: CustomScrollView(
-            slivers: [
-              SliverPadding(
-                padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
-                sliver: SliverList.list(children: [
+    final children = <Widget>[
               SizedBox(
                 height: 52,
                 child: Row(
@@ -444,7 +436,22 @@ final class _PracticePicker extends StatelessWidget {
                 detail: copy.budgetLine(7, 10),
                 onPressed: () => onPick(DifficultyProfile.hard),
               ),
-                ]),
+    ];
+    final ads = PzdAdScope.of(context);
+    return Scaffold(
+      backgroundColor: GameTokens.bgDeep,
+      body: ArcadeBackdrop(
+        child: SafeArea(
+          child: ads == null
+              ? ListView(
+                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+                  children: children,
+                )
+              : CustomScrollView(
+            slivers: [
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+                sliver: SliverList.list(children: children),
               ),
               SliverLayoutBuilder(builder: (context, constraints) {
                 final remaining = constraints.viewportMainAxisExtent -

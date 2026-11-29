@@ -28,9 +28,10 @@ final class PzdAdSlot extends StatelessWidget {
     return LayoutBuilder(builder: (context, constraints) {
       final width = (constraints.maxWidth - horizontalPadding * 2).floor();
       final rectangle = placement == PzdAdPlacement.practiceSelection;
+      final labelHeight = MediaQuery.textScalerOf(context).scale(11) * 1.6 + 4;
       final enough = constraints.maxWidth.isFinite &&
           width >= (rectangle ? 300 : 200) &&
-          (!rectangle || constraints.maxHeight >= 274 + topGap);
+          (!rectangle || constraints.maxHeight >= 250 + labelHeight + topGap);
       return _BannerOwner(
         manager: manager,
         placement: placement,
@@ -113,7 +114,7 @@ final class _BannerOwnerState extends State<_BannerOwner> {
     if (!widget.permitted) {
       if (widget.placement == PzdAdPlacement.homeBanner) {
         await manager.initializeIfSafe(() =>
-          mounted && epoch == _epoch && widget.active &&
+          mounted && widget.active &&
           (ModalRoute.of(context)?.isCurrent ?? true),
         );
       }
@@ -126,6 +127,10 @@ final class _BannerOwnerState extends State<_BannerOwner> {
       return;
     }
     if (ad == null) return;
+    if (ad.width > widget.width) {
+      ad.dispose();
+      return;
+    }
     setState(() => _ad = ad);
   }
 
@@ -148,6 +153,8 @@ final class _BannerOwnerState extends State<_BannerOwner> {
         mainAxisSize: MainAxisSize.min,
         children: [
           Text(copy.pick('Advertisement', 'Reklam'),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: const TextStyle(fontSize: 11)),
           const SizedBox(height: 4),
           SizedBox(

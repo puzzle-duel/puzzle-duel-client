@@ -25,7 +25,8 @@ final class PzdAdManager extends ChangeNotifier with WidgetsBindingObserver {
     required Future<PzdAdFrequencyController> Function() frequency,
     this.adFree = false,
     this.useRemoteConfig = false,
-  }) : _frequencyFactory = frequency;
+  }) : _frequencyFactory = frequency,
+       _remoteReady = !useRemoteConfig;
 
   static PzdAdManager? fromBuild() {
     final configuration = PzdAdConfiguration.resolve(
@@ -44,12 +45,31 @@ final class PzdAdManager extends ChangeNotifier with WidgetsBindingObserver {
       ),
     );
     if (configuration.environment == PzdAdEnvironment.disabled) return null;
+    // The optional UAT seed is only available in a demonstrably staging
+    // build; it never shares the normal installation counter or game stats.
+    const seed = int.fromEnvironment('PZD_AD_UAT_SEED_COMPLETED_GAMES');
+    final staging = const String.fromEnvironment('PZD_STAGING_BASE_URL')
+            .trim().isNotEmpty &&
+        const String.fromEnvironment('PZD_DIAGNOSTIC_ENV') == 'staging';
+    final seedEnabled = staging && seed == 9;
     return PzdAdManager(
       configuration: configuration,
       sdk: GooglePzdAdSdk(),
-      frequency: () async => PzdAdFrequencyController(
-        DirectoryKvStore(await AppStateDirectory.resolve()),
-      ),
+      frequency: () async {
+        final root = await AppStateDirectory.resolve();
+        final store = DirectoryKvStore(seedEnabled
+            ? Directory('${root.path}/advertising-uat-seed9')
+            : root);
+        final ledger = PzdAdFrequencyController(store);
+        if (seedEnabled) {
+          for (var i = 1; i <= 9; i++) {
+            await ledger.recordCompletion(
+              sha256.convert(utf8.encode('pzd-ad-uat-seed9:$i')).toString(),
+            );
+          }
+        }
+        return ledger;
+      },
       useRemoteConfig: FirebaseDiagnostics.enabled,
     );
   }
@@ -70,13 +90,14 @@ final class PzdAdManager extends ChangeNotifier with WidgetsBindingObserver {
   bool _initializing = false;
   bool _privacyRequired = false;
   bool _master = true;
+  bool _remoteReady;
   final Map<PzdAdPlacement, bool> _flags = {
     for (final placement in PzdAdPlacement.values) placement: true,
   };
   int _generation = 0;
   int get generation => _generation;
   bool get privacyRequired => _privacyRequired;
-  bool get enabled => !_disposed && _foreground && _master && !adFree;
+  bool get enabled => !_disposed && _foreground && _remoteReady && _master && !adFree;
   bool _loading = false;
   bool _presenting = false;
   bool _navigationBusy = false;
@@ -137,16 +158,15 @@ final class PzdAdManager extends ChangeNotifier with WidgetsBindingObserver {
         final flags = {
           for (final entry in _keys.entries) entry.key: flag(entry.value),
         };
-        _cadence = PzdAdCadence.clamped(
-          first: rc.getInt('pzd_ads_interstitial_first_game'),
-          second: rc.getInt('pzd_ads_interstitial_second_gap'),
-          recurring: rc.getInt('pzd_ads_interstitial_recurring_gap'),
+        updatePolicy(
+          masterEnabled: master,
+          flags: flags,
+          cadence: PzdAdCadence.clamped(
+            first: rc.getInt('pzd_ads_interstitial_first_game'),
+            second: rc.getInt('pzd_ads_interstitial_second_gap'),
+            recurring: rc.getInt('pzd_ads_interstitial_recurring_gap'),
+          ),
         );
-        if (_master != master || !mapEquals(_flags, flags)) {
-          _master = master;
-          _flags.addAll(flags);
-          _invalidate();
-        }
       }
       apply();
       _remoteSubscription = rc.onConfigUpdated.listen((_) async {
@@ -164,8 +184,31 @@ final class PzdAdManager extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
+  /// Called by Remote Config (and injected policy tests). The local resolver
+  /// is still authoritative; flags can never grant production traffic.
+  void updatePolicy({
+    required bool masterEnabled,
+    required Map<PzdAdPlacement, bool> flags,
+    required PzdAdCadence cadence,
+  }) {
+    if (_disposed) return;
+    final changed = !_remoteReady || _master != masterEnabled ||
+        !mapEquals(_flags, flags);
+    _remoteReady = true;
+    _master = masterEnabled;
+    _flags
+      ..clear()
+      ..addAll(flags);
+    _cadence = cadence;
+    if (changed) {
+      _invalidate();
+      _lastLoad = null;
+      if (enabled) unawaited(preload());
+    }
+  }
+
   String? unitId(PzdAdPlacement placement) =>
-      !_initialized || _disposed
+      !_initialized || !enabled
           ? null
           : configuration.permittedUnitId(
               placement,
@@ -190,7 +233,7 @@ final class PzdAdManager extends ChangeNotifier with WidgetsBindingObserver {
       _consent = await sdk.gatherConsent(() => enabled && safe());
       if (_disposed) return;
       _privacyRequired = await sdk.privacyOptionsRequired();
-      if (!_consent || !enabled || !safe()) return;
+      if (!_consent || _disposed || !_master || !_remoteReady) return;
       log('ads_initialize_called');
       await sdk.initialize();
       if (_disposed) return;
@@ -208,7 +251,9 @@ final class PzdAdManager extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<void> showPrivacyOptions() async {
     if (_disposed || !_privacyRequired || !_foreground ||
-        _initializing || _presenting) return;
+        _initializing || _presenting) {
+      return;
+    }
     _initializing = true;
     _consent = false;
     _invalidate();
@@ -301,11 +346,15 @@ final class PzdAdManager extends ChangeNotifier with WidgetsBindingObserver {
     if (id == null || _loading || _presenting) return;
     final now = DateTime.now();
     if (_ready != null && _loadedAt != null &&
-        now.difference(_loadedAt!) < const Duration(minutes: 45)) return;
+        now.difference(_loadedAt!) < const Duration(minutes: 45)) {
+      return;
+    }
     _ready?.dispose();
     _ready = null;
     if (_lastLoad != null && now.difference(_lastLoad!) <
-        const Duration(seconds: 30)) return;
+        const Duration(seconds: 30)) {
+      return;
+    }
     _lastLoad = now;
     _loading = true;
     final generation = _generation;
@@ -346,6 +395,12 @@ final class PzdAdManager extends ChangeNotifier with WidgetsBindingObserver {
   }) async {
     if (_navigationBusy || _disposed || !stillCurrent()) return;
     _navigationBusy = true;
+    var actionStarted = false;
+    Future<void> continueOnce() async {
+      if (actionStarted || !stillCurrent()) return;
+      actionStarted = true;
+      await action();
+    }
     try {
       final id = unitId(PzdAdPlacement.gameInterstitial);
       final ad = _ready;
@@ -353,7 +408,7 @@ final class PzdAdManager extends ChangeNotifier with WidgetsBindingObserver {
           _loadedAt == null ||
           DateTime.now().difference(_loadedAt!) >= const Duration(minutes: 45)) {
         log('ads_interstitial_skipped');
-        if (stillCurrent()) await action();
+        await continueOnce();
         unawaited(preload());
         return;
       }
@@ -361,13 +416,13 @@ final class PzdAdManager extends ChangeNotifier with WidgetsBindingObserver {
       final ledger = await _ledger;
       final reserved = await ledger.reservePresentation(boundary, cadence: _cadence);
       if (!reserved) {
-        if (stillCurrent()) await action();
+        await continueOnce();
         return;
       }
       if (!stillCurrent() || generation != _generation ||
           unitId(PzdAdPlacement.gameInterstitial) != id || !identical(_ready, ad)) {
         await ledger.failPresentation(boundary);
-        if (stillCurrent()) await action();
+        await continueOnce();
         return;
       }
       _ready = null;
@@ -392,12 +447,19 @@ final class PzdAdManager extends ChangeNotifier with WidgetsBindingObserver {
           log('ads_interstitial_show_failed', failed: true);
         }
       }
-      if (stillCurrent()) await action();
+      await continueOnce();
       unawaited(preload());
     } catch (_) {
-      // Storage/SDK errors must not run the navigation twice. The only
-      // fallible code outside its own catch above is the user's action.
+      // Storage/SDK failure must fail open. If the original action itself
+      // failed, do not invoke it a second time.
       log('ads_result_continuation_failed', failed: true);
+      if (!actionStarted) {
+        try {
+          await continueOnce();
+        } catch (_) {
+          log('ads_navigation_failed', failed: true);
+        }
+      }
     } finally {
       _navigationBusy = false;
     }

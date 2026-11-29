@@ -1,8 +1,9 @@
 # PZD-32 / PZD-33 / PZD-44 — advertising foundation (in progress)
 
 Baseline: version/0.0.3 at ff914aa83e2902e75ec2b1f72d5ea59d5734d337. Target release: version/0.0.4.
-This commit contains SDK-independent configuration and persistence only. It
-does **not** integrate AdMob, activate requests or add screen placements.
+SDK-independent configuration and persistence are now integrated with the
+Google Mobile Ads Flutter plugin in the staging-only app lifecycle. Final
+CI, independent review, and physical UAT remain required.
 
 ## Test traffic isolation
 
@@ -35,7 +36,10 @@ publisher `ca-app-pub-2182941611607413`.
 | Interstitial (/) | 8555194046 | 2149567799 |
 
 Android mapping follows creation order, verify with owner before activation.
-No actual traffic, SDK initialization or native ID insertion in this commit.
+Native manifests currently use Google's demo App IDs on every build while
+production activation is locked. This deliberately avoids real App IDs in
+unknown/debug/staging and even the currently disabled production build.
+A separate reviewed production native configuration is required before activation.
 
 ## Frequency
 
@@ -58,20 +62,74 @@ disables the controller rather than resetting state or increasing frequency.
 A bounded 100,000 identity ledger fails closed at capacity rather than evicting
 deduplication history; future migration must preserve valid state.
 
-## Remaining implementation / release gates
+## Architecture and layout
 
-- SDK dependency and resolved lockfiles, native App ID isolation, UMP/privacy
-  options, ATT assessment, SKAdNetwork, Remote Config and kill switches.
-- App startup/lifecycle, centralized manager/adapter, banner ownership, all
-  three layout placements, completion identity adapters and safe result
-  navigation gate. No changes to game engine/animation or backend contract.
-- Integrate privacy-safe diagnostics using existing typed logger; do not
-  change report allowlists without explicit contract work.
-- Real device staging UAT, Log Gönder 201 + Report ID/Inspector correlation,
-  Crashlytics, regression suite and final SHA CI. All currently NOT_RUN.
-- Audience age classification, payment profile, store association/review,
-  app-ads.txt, privacy disclosures, configured UMP messages, store data
-  safety, production configuration and explicit owner approval block
-  production activation.
+- The native entrypoint constructs one manager only for the test-only resolver.
+- `PzdAdSdk` isolates Google plugin types; `PzdAdManager` owns consent,
+  Remote Config, lifecycle, and a single preloaded interstitial; `PzdAdSlot`
+  owns one banner per visible placement. No direct SDK calls from game screens.
+- Home: compact adaptive banner below scrolling actions, minimum 24dp gap.
+- Practice: fixed 300×250 MREC in remaining safe space, no extra ad-only scroll.
+- Leaderboard: fixed bottom adaptive banner outside independently scrolling ranks.
+- Only persisted Practice completion and authoritative accepted Tournament move
+  paths record a boundary. Never record on start, abort or result-screen reopen.
+  Practice session ID and Tournament series+ordinal are domain-separated hashes.
+  Practice and Tournament share the installation counter. No ads during moves.
+- Tournament intermediate continuation requires >3 minutes until the known
+  authoritative idle deadline. Missing/unsafe deadline skips. The final result
+  can show on user action; no automatic overlay. No-fill never waits for load.
+- The ledger is atomically updated. Abrupt death between upstream game persistence
+  and the advertising event can conservatively undercount; it cannot double-count.
+  Recovery of such cross-store gaps still needs explicit verification.
+- Consent request starts from active Home, form load is fenced before presentation,
+  SDK may request ads only when UMP canRequestAds permits. Settings shows privacy
+  entry point when required. No ATT prompt is added. SKAdNetwork and audience
+  classification remain production gates.
+- Logs reuse DiagnosticRuntime's typed event/operation format. No raw SDK errors,
+  account identifiers, digests, ad IDs or consent strings.
 
-Do not merge, deploy, or mark these Jira tasks Done based on this foundation.
+## Remote Config
+
+Test-only defaults: master and all individual placements true (production
+remains locked). Existing staging Firebase project may set these keys; cache
+activation + live updates are handled without blocking application startup.
+
+| Key | Default |
+|---|---|
+| pzd_ads_enabled | true (test environment only) |
+| pzd_ads_home_banner_enabled | true |
+| pzd_ads_practice_mrec_enabled | true |
+| pzd_ads_leaderboard_banner_enabled | true |
+| pzd_ads_interstitial_enabled | true |
+| pzd_ads_interstitial_first_game | 10 |
+| pzd_ads_interstitial_second_gap | 8 |
+| pzd_ads_interstitial_recurring_gap | 6 |
+
+Only safe minimums or larger gaps are accepted. A remote master/placement
+disable invalidates cached ads. Remote values cannot change ad IDs.
+If Remote Config itself cannot be configured, requests remain blocked when
+the configured Firebase client is expected but local configuration is unavailable.
+
+## Staging UAT
+
+See ADVERTISING_UAT_CHECKLIST.md. Add `--dart-define=PZD_TEST_ADS=true`
+(explicit false disables all traffic). Optional
+`--dart-define=PZD_AD_UAT_SEED_COMPLETED_GAMES=9` is accepted only when
+a staging API URL and staging diagnostics environment are both set. It uses
+an isolated advertising-only directory, seeds nine synthetic digest identities
+idempotently and leaves normal Practice/Tournament stats and normal ad counter
+unchanged. Remove it for genuine 10/8/6 UAT. It is not a production override.
+
+## Remaining release gates
+
+- Final SHA analyze/test and iOS/Android build including resolved lockfile.
+- Physical device UAT and Log Gönder 201 + Report ID/Inspector correlation;
+  Crashlytics verification. NOT_RUN.
+- Review privacy-safe logging, timer boundaries, lifecycle and cross-store
+  recovery. No engine/backend change.
+- Age classification, payment profile, store association/review, app-ads.txt,
+  privacy disclosures, UMP message setup, SKAdNetwork configuration, store data
+  safety, production native config, Android mapping, and explicit owner approval
+  block production activation.
+
+Do not merge, deploy, or mark the tasks Done before UAT.
