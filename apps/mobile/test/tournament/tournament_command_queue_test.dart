@@ -79,10 +79,13 @@ void main() {
     queue.enqueue(_cmd('b', revision: 2, pre: initial, applied: applied));
     queue.enqueue(_cmd('c', revision: 3, pre: initial, applied: applied));
 
-    final head = queue.beginDispatch();
-    expect(head?.idempotencyKey, 'a');
+    final started = queue.beginDispatch();
+    expect(started?.command.idempotencyKey, 'a');
     expect(queue.hasInFlight, isTrue);
-    expect(queue.confirmHead('a')?.idempotencyKey, 'a');
+    expect(
+      queue.confirmHead('a', started!.token)?.idempotencyKey,
+      'a',
+    );
     expect(queue.head?.idempotencyKey, 'b');
     expect(queue.depth, 2);
   });
@@ -91,8 +94,8 @@ void main() {
     final queue = TournamentCommandQueue();
     queue.enqueue(_cmd('a', pre: initial, applied: applied));
     queue.enqueue(_cmd('b', revision: 2, pre: initial, applied: applied));
-    queue.beginDispatch();
-    final dropped = queue.failHeadAndInvalidateDependents('a');
+    final started = queue.beginDispatch()!;
+    final dropped = queue.failHeadAndInvalidateDependents('a', started.token);
     expect(dropped.map((c) => c.idempotencyKey), ['a', 'b']);
     expect(queue.isEmpty, isTrue);
     expect(queue.beginDispatch(), isNull);
@@ -101,10 +104,36 @@ void main() {
   test('timeout marks unknown without dropping queue', () {
     final queue = TournamentCommandQueue();
     queue.enqueue(_cmd('a', pre: initial, applied: applied));
-    queue.beginDispatch();
-    expect(queue.markHeadUnknown('a')?.status, TournamentCommandStatus.unknown);
+    final started = queue.beginDispatch()!;
+    expect(
+      queue.markHeadUnknown('a', started.token)?.status,
+      TournamentCommandStatus.unknown,
+    );
     expect(queue.depth, 1);
     expect(queue.hasInFlight, isFalse);
+  });
+
+  test('beginDispatch on unknown reports recoveringUnknown', () {
+    final queue = TournamentCommandQueue();
+    queue.enqueue(_cmd('a', pre: initial, applied: applied));
+    final first = queue.beginDispatch()!;
+    queue.markHeadUnknown('a', first.token);
+    final retry = queue.beginDispatch()!;
+    expect(retry.recoveringUnknown, isTrue);
+    expect(retry.command.idempotencyKey, 'a');
+    expect(retry.token, isNot(first.token));
+  });
+
+  test('stale dispatch token cannot mutate queue', () {
+    final queue = TournamentCommandQueue();
+    queue.enqueue(_cmd('a', pre: initial, applied: applied));
+    final started = queue.beginDispatch()!;
+    queue.invalidateAll();
+    expect(queue.confirmHead('a', started.token), isNull);
+    expect(queue.markHeadUnknown('a', started.token), isNull);
+    expect(queue.failHeadAndInvalidateDependents('a', started.token), isEmpty);
+    queue.endDispatch(started.token); // no-op
+    expect(queue.isDispatching, isFalse);
   });
 
   test('journal persists minimum fields without credentials', () async {

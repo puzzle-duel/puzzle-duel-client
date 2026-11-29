@@ -101,6 +101,9 @@ final class TournamentCommandQueue {
   final List<TournamentQueuedCommand> _commands = [];
   bool _dispatching = false;
 
+  /// Bumped on invalidate / account fence so superseded dispatches are stale.
+  int dispatchToken = 0;
+
   int get depth => _commands.length;
   bool get isEmpty => _commands.isEmpty;
   bool get isFull => _commands.length >= capacity;
@@ -116,6 +119,8 @@ final class TournamentCommandQueue {
 
   bool canEnqueue() => !isFull;
 
+  bool isActiveDispatch(int token) => token == dispatchToken;
+
   /// Enqueues when capacity remains. Returns false when full.
   bool enqueue(TournamentQueuedCommand command) {
     if (isFull) return false;
@@ -124,29 +129,40 @@ final class TournamentCommandQueue {
   }
 
   /// Marks head in-flight. Returns null when empty or already dispatching.
-  TournamentQueuedCommand? beginDispatch() {
+  /// [recoveringUnknown] is true when the head was an unresolved timeout.
+  ({TournamentQueuedCommand command, int token, bool recoveringUnknown})?
+  beginDispatch() {
     if (_dispatching || _commands.isEmpty) return null;
     final next = _commands.first;
     if (next.status != TournamentCommandStatus.queued &&
         next.status != TournamentCommandStatus.unknown) {
       return null;
     }
+    final recoveringUnknown = next.status == TournamentCommandStatus.unknown;
     _dispatching = true;
+    final token = ++dispatchToken;
     next.status = TournamentCommandStatus.inFlight;
     final enqueued = next.enqueuedAtMs;
     if (enqueued != null) {
       next.queueWaitMs =
           DateTime.now().toUtc().millisecondsSinceEpoch - enqueued;
     }
-    return next;
+    return (
+      command: next,
+      token: token,
+      recoveringUnknown: recoveringUnknown,
+    );
   }
 
-  void endDispatch() {
+  /// Releases the dispatch latch only for the active [token].
+  void endDispatch(int token) {
+    if (token != dispatchToken) return;
     _dispatching = false;
   }
 
   /// Confirms and removes the head when [idempotencyKey] matches.
-  TournamentQueuedCommand? confirmHead(String idempotencyKey) {
+  TournamentQueuedCommand? confirmHead(String idempotencyKey, int token) {
+    if (token != dispatchToken) return null;
     final current = head;
     if (current == null || current.idempotencyKey != idempotencyKey) {
       return null;
@@ -160,7 +176,9 @@ final class TournamentCommandQueue {
   /// Marks head failed and drops all dependents (do not blind-replay).
   List<TournamentQueuedCommand> failHeadAndInvalidateDependents(
     String idempotencyKey,
+    int token,
   ) {
+    if (token != dispatchToken) return const [];
     final current = head;
     if (current == null || current.idempotencyKey != idempotencyKey) {
       return const [];
@@ -173,7 +191,8 @@ final class TournamentCommandQueue {
   }
 
   /// Timeout is not rejection — keep head for idempotent retry.
-  TournamentQueuedCommand? markHeadUnknown(String idempotencyKey) {
+  TournamentQueuedCommand? markHeadUnknown(String idempotencyKey, int token) {
+    if (token != dispatchToken) return null;
     final current = head;
     if (current == null || current.idempotencyKey != idempotencyKey) {
       return null;
@@ -185,6 +204,7 @@ final class TournamentCommandQueue {
 
   /// Drops the entire queue (account switch, cutoff, terminal, mismatch).
   List<TournamentQueuedCommand> invalidateAll() {
+    dispatchToken++;
     final dropped = List<TournamentQueuedCommand>.from(_commands);
     _commands.clear();
     _dispatching = false;
