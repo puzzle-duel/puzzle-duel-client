@@ -33,10 +33,10 @@ publisher `ca-app-pub-2182941611607413`.
 | Home (/) | 4444879449 | 8655587193 |
 | Practice MREC (/) | 9038730574 | 9552193904 |
 | Leaderboard (/) | 6120602396 | 6029423853 |
-| Tournament Results (/) | Pending owner-created separate unit | Pending owner-created separate unit |
+| Tournament Results (/) | 2488092101 | 9469654619 |
 | Interstitial (/) | 8555194046 | 2149567799 |
 
-Android mapping follows creation order, verify with owner before activation.
+Tournament Results mapping confirmed from owner-provided AdMob creation screenshots (iOS App ID ~3570781475, Android App ID ~9118621627, 2026-11-29). Other Android mapping follows creation order; verify with owner before activation.
 Native manifests currently use Google's demo App IDs on every build while
 production activation is locked. This deliberately avoids real App IDs in
 unknown/debug/staging and even the currently disabled production build.
@@ -75,7 +75,7 @@ deduplication history; future migration must preserve valid state.
 - Tournament Results: compact adaptive banner after the Return Home action,
   24dp separation, existing 20dp list side padding, published results only.
   On small screens scroll naturally; no ad or extra gap if unavailable.
-  Dedicated production unit IDs are not assigned yet; production remains locked.
+  Dedicated production unit IDs are documented above; production remains locked.
 - Only persisted Practice completion and authoritative accepted Tournament move
   paths record a boundary. Never record on start, abort or result-screen reopen.
   Practice session ID and Tournament series+ordinal are domain-separated hashes.
