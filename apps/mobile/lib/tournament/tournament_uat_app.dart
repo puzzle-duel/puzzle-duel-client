@@ -2190,9 +2190,11 @@ final class _Pips extends StatelessWidget {
                     homePresentation
                         ? '$i'
                         : (tournamentOrdinalLabels[i] ?? ''),
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 10,
-                      color: GameTokens.textMuted,
+                      color: homePresentation && i <= completed
+                          ? _homeCompletionTone(i)
+                          : GameTokens.textMuted,
                     ),
                   ),
                   const SizedBox(height: 4),

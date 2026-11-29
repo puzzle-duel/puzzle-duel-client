@@ -132,7 +132,19 @@ void _expectHomeProgress(
       find.descendant(of: pip, matching: find.text('$index')),
     );
     expect(label.style?.fontSize, 10);
-    expect(label.style?.color, GameTokens.textMuted);
+    expect(
+      label.style?.color,
+      index <= completed
+          ? const [
+              GameTokens.scoreGlow,
+              GameTokens.scoreGlow,
+              GameTokens.scoreGlow,
+              GameTokens.diamondFill,
+              GameTokens.diamondFill,
+              GameTokens.easyAccent,
+            ][index - 1]
+          : GameTokens.textMuted,
+    );
     final box = tester.widget<Container>(
       find.descendant(of: pip, matching: find.byType(Container)),
     );
