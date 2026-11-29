@@ -1,8 +1,6 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 
-import 'package:crypto/crypto.dart';
 import 'package:firebase_remote_config/firebase_remote_config.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
@@ -12,6 +10,7 @@ import '../diagnostics/firebase_crashlytics_adapter.dart';
 import '../diagnostics/puzzle_duel_logger.dart';
 import '../tournament/app_state_directory.dart';
 import '../tournament/local_kv_store.dart';
+import 'pzd_ad_completion_recovery.dart';
 import 'pzd_ad_configuration.dart';
 import 'pzd_ad_frequency_controller.dart';
 import 'pzd_ad_sdk.dart';
@@ -52,6 +51,7 @@ final class PzdAdManager extends ChangeNotifier with WidgetsBindingObserver {
             .trim().isNotEmpty &&
         const String.fromEnvironment('PZD_DIAGNOSTIC_ENV') == 'staging';
     final seedEnabled = staging && seed == 9;
+    final bootTime = DateTime.now().toUtc();
     return PzdAdManager(
       configuration: configuration,
       sdk: GooglePzdAdSdk(),
@@ -64,9 +64,20 @@ final class PzdAdManager extends ChangeNotifier with WidgetsBindingObserver {
         if (seedEnabled) {
           for (var i = 1; i <= 9; i++) {
             await ledger.recordCompletion(
-              sha256.convert(utf8.encode('pzd-ad-uat-seed9:$i')).toString(),
+              adCompletionDigest('uat-seed9', '$i'),
             );
           }
+        } else {
+          await PzdAdPracticeRecovery.reconcile(
+            adStore: store,
+            practiceStores: [
+              DirectoryKvStore(root),
+              DirectoryKvStore(Directory('${root.path}/staging-guests/player-a')),
+              DirectoryKvStore(Directory('${root.path}/staging-guests/player-b')),
+            ],
+            ledger: ledger,
+            bootTime: bootTime,
+          );
         }
         return ledger;
       },
@@ -114,6 +125,10 @@ final class PzdAdManager extends ChangeNotifier with WidgetsBindingObserver {
     final lifecycle = WidgetsBinding.instance.lifecycleState;
     _foreground = lifecycle == null || lifecycle == AppLifecycleState.resumed;
     WidgetsBinding.instance.addObserver(this);
+    // Begin installation ledger recovery independently of consent and UI.
+    unawaited(_ledger.then<void>((_) {}, onError: (Object _) {
+      log('ads_ledger_unavailable', failed: true);
+    }));
     if (useRemoteConfig) unawaited(_configureRemote());
   }
 
@@ -123,7 +138,7 @@ final class PzdAdManager extends ChangeNotifier with WidgetsBindingObserver {
   static void log(String operation, {bool failed = false}) {
     unawaited(DiagnosticRuntime.logger.log(LogEvent(
       level: failed ? LogLevel.warning : LogLevel.info,
-      code: LogCode.diagnosticFailure,
+      code: LogCode.adLifecycle,
       operation: operation,
       errorCode: failed ? 'AD_OPERATION_UNAVAILABLE' : null,
     )));
@@ -329,10 +344,16 @@ final class PzdAdManager extends ChangeNotifier with WidgetsBindingObserver {
   Future<int?> recordCompletion(String domain, String identity) async {
     if (_disposed || identity.isEmpty) return null;
     try {
-      final digest = sha256.convert(utf8.encode('$domain\u0000$identity')).toString();
+      final digest = adCompletionDigest(domain, identity);
       final ledger = await _ledger;
       final result = await ledger.recordCompletion(digest);
       log(result == null ? 'ads_completion_ignored' : 'ads_completion_recorded');
+      if (result != null) {
+        final state = await ledger.snapshot(cadence: _cadence);
+        if (state != null) {
+          log('ads_games_${state.completedGames}_stage_${state.stage}_next_${state.nextEligible}');
+        }
+      }
       unawaited(preload());
       return result;
     } catch (_) {

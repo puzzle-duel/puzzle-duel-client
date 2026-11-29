@@ -64,6 +64,18 @@ void main() {
     expect(report.single['errorCode'], 'AUTH_SQLSTATE_23505');
   });
 
+  test('ad lifecycle projects to the existing report contract', () {
+    final event = LogEvent(
+      level: LogLevel.info,
+      code: LogCode.adLifecycle,
+      operation: 'ads_homeBanner_loaded',
+    );
+    final report = UatApi.diagnosticReportEvents([event]);
+    expect(event.toJson()['code'], 'adLifecycle');
+    expect(report.single['code'], 'diagnosticFailure');
+    expect(report.single['operation'], 'ads_homeBanner_loaded');
+  });
+
   test('report includes at most 64 newest eligible events', () {
     final events = List.generate(
       70,

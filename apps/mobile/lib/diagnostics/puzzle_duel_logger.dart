@@ -19,6 +19,8 @@ enum LogCode {
   sessionRestoreFailed,
   writerBindingRejected,
   diagnosticFailure,
+  // Local/Crashlytics event; manual report projection preserves backend schema.
+  adLifecycle,
 }
 
 enum HttpVerb { get, post, put, patch, delete }

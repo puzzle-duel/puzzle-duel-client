@@ -1,7 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:flutter/widgets.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:puzzle_duel_mobile/advertising/pzd_ad_slot.dart';
+import 'package:puzzle_duel_mobile/tournament/tournament_copy.dart';
 import 'package:puzzle_duel_mobile/advertising/pzd_ad_configuration.dart';
 import 'package:puzzle_duel_mobile/advertising/pzd_ad_frequency_controller.dart';
 import 'package:puzzle_duel_mobile/advertising/pzd_ad_manager.dart';
@@ -9,10 +11,12 @@ import 'package:puzzle_duel_mobile/advertising/pzd_ad_sdk.dart';
 import 'package:puzzle_duel_mobile/tournament/local_kv_store.dart';
 
 class _Banner implements PzdBannerHandle {
+  _Banner(this.rectangle);
+  final bool rectangle;
   @override
   int get width => 300;
   @override
-  int get height => 50;
+  int get height => rectangle ? 250 : 50;
   @override
   Widget view() => const SizedBox(key: Key('fake-ad'));
   @override
@@ -66,7 +70,7 @@ class _Sdk implements PzdAdSdk {
   }) async {
     expect(unitId, startsWith('ca-app-pub-3940256099942544/'));
     bannerLoads++;
-    return fill ? _Banner() : null;
+    return fill ? _Banner(rectangle) : null;
   }
 
   @override
@@ -241,4 +245,87 @@ void main() {
     await ledger.confirmPresentation(10);
     expect((await ledger.snapshot(cadence: cadence))!.nextEligible, 18);
   });
+  testWidgets('active adaptive banner is stable across rebuilds and hides on kill switch',
+      (tester) async {
+    final sdk = _Sdk();
+    final manager = _manager(sdk, PzdAdFrequencyController(MemoryKvStore()));
+    await manager.initializeIfSafe(() => true);
+    final revision = ValueNotifier<int>(0);
+    await tester.pumpWidget(MaterialApp(
+      home: PzdAdScope(
+        manager: manager,
+        child: TournamentLocale(
+          locale: const Locale('en'),
+          child: Scaffold(
+            body: ValueListenableBuilder<int>(
+              valueListenable: revision,
+              builder: (context, _, _) => const Center(
+                child: SizedBox(
+                  width: 380,
+                  child: PzdAdSlot(placement: PzdAdPlacement.leaderboardBanner),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ));
+    await tester.pump();
+    await tester.pump();
+    expect(find.byKey(const Key('fake-ad')), findsOneWidget);
+    expect(sdk.bannerLoads, 1);
+    revision.value++;
+    await tester.pump();
+    expect(sdk.bannerLoads, 1);
+    manager.updatePolicy(
+      masterEnabled: false,
+      flags: {for (final p in PzdAdPlacement.values) p: true},
+      cadence: const PzdAdCadence(),
+    );
+    await tester.pump();
+    expect(find.byKey(const Key('fake-ad')), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+    revision.dispose();
+    manager.dispose();
+  });
+
+  testWidgets('MREC requires room and retains exact SDK creative size',
+      (tester) async {
+    final sdk = _Sdk();
+    final manager = _manager(sdk, PzdAdFrequencyController(MemoryKvStore()));
+    await manager.initializeIfSafe(() => true);
+    Widget screen(double width, double height) => MaterialApp(
+      home: PzdAdScope(
+        manager: manager,
+        child: TournamentLocale(
+          locale: const Locale('en'),
+          child: Scaffold(
+            body: Center(
+              child: SizedBox(
+                width: width,
+                height: height,
+                child: const Center(child: PzdAdSlot(
+                  placement: PzdAdPlacement.practiceSelection,
+                )),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpWidget(screen(330, 400));
+    await tester.pump();
+    expect(sdk.bannerLoads, 0);
+    await tester.pumpWidget(screen(380, 240));
+    await tester.pump();
+    expect(sdk.bannerLoads, 0);
+    await tester.pumpWidget(screen(380, 340));
+    await tester.pump();
+    await tester.pump();
+    expect(sdk.bannerLoads, 1);
+    expect(tester.getSize(find.byKey(const Key('fake-ad'))), const Size(300, 250));
+    await tester.pumpWidget(const SizedBox.shrink());
+    manager.dispose();
+  });
+
 }

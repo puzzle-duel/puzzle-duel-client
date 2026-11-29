@@ -136,7 +136,9 @@ final class _BannerOwnerState extends State<_BannerOwner> {
 
   @override
   void dispose() {
-    _release();
+    _epoch++;
+    _ad?.dispose();
+    _ad = null;
     super.dispose();
   }
 

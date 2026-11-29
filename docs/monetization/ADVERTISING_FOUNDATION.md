@@ -81,15 +81,20 @@ deduplication history; future migration must preserve valid state.
   Final result or a later Practice result can consume pending eligibility.
   This conservative policy avoids risking an active ranked attempt.
   No automatic overlay; no-fill never waits for load.
-- The ledger is atomically updated. Abrupt death between upstream game persistence
-  and the advertising event can conservatively undercount; it cannot double-count.
-  Recovery of such cross-store gaps still needs explicit verification.
+- The ledger is atomically updated. Practice recovery scans only committed local
+  records since advertising activation, before the new boot, across supported
+  guest slots. Recovered events never create a presentation boundary.
+  Tournament process death between server commit and client observation can
+  conservatively undercount, especially the legacy nonprediction path; it
+  cannot double-count or introduce extra ads. This remains a review limitation.
 - Consent request starts from active Home, form load is fenced before presentation,
   SDK may request ads only when UMP canRequestAds permits. Settings shows privacy
   entry point when required. No ATT prompt is added. SKAdNetwork and audience
   classification remain production gates.
-- Logs reuse DiagnosticRuntime's typed event/operation format. No raw SDK errors,
-  account identifiers, digests, ad IDs or consent strings.
+- Logs reuse DiagnosticRuntime's typed adLifecycle event/operation format;
+  manual report projection maps to the existing diagnosticFailure backend
+  code and strips incompatible error codes. No raw SDK errors, account
+  identifiers, digests, ad IDs or consent strings.
 
 ## Remote Config
 
