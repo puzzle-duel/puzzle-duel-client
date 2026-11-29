@@ -493,6 +493,8 @@ void main() {
     expect(find.text('Tournament'), findsWidgets);
     // groupedScore inserts locale thousands separators (EN: 5,500).
     expect(find.textContaining('5,500'), findsWidgets);
+    expect(find.byKey(const Key('profile-records-sync')), findsNothing);
+    expect(find.text('Records up to date.'), findsNothing);
     await tester.tap(
       find.descendant(
         of: find.byKey(const Key('profile-records-segment')),
@@ -528,6 +530,7 @@ void main() {
     await tester.tap(find.byKey(const Key('profile')));
     await _pumpProfile(tester);
     // Default segment is All — must not show genuine empty after 503.
+    expect(find.byKey(const Key('profile-records-sync')), findsOneWidget);
     expect(find.text('Could not refresh records.'), findsWidgets);
     expect(find.text('No record yet.'), findsNothing);
   });
@@ -843,6 +846,8 @@ void main() {
 
     expect(find.byKey(const Key('profile-records-segment')), findsOneWidget);
     expect(find.textContaining('6,600'), findsWidgets);
+    expect(find.byKey(const Key('profile-records-sync')), findsNothing);
+    expect(find.text('Records up to date.'), findsNothing);
     expect(find.text('Personal records'), findsOneWidget);
   });
 

@@ -492,6 +492,8 @@ final class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
     if (!_isVerifiedAccount) return null;
     final status =
         _recordsViewModel?.syncStatus ?? PersonalRecordsSyncStatus.idle;
+    // Successful background refresh is silent; keep actionable sync states.
+    if (status == PersonalRecordsSyncStatus.upToDate) return null;
     final text = TournamentCopy.of(context).personalRecordsSyncStatus(status);
     return text.isEmpty ? null : text;
   }
