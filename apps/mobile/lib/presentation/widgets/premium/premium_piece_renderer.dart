@@ -45,15 +45,46 @@ final class PremiumPieceRenderer extends CustomPainter {
     required this.shape,
     required this.direction,
     required this.tier,
+    this.normalizeGameplayPadding = false,
   });
 
   final Shape shape;
   final Direction direction;
   final ProtoOpticalTier tier;
+  final bool normalizeGameplayPadding;
+
+  // Hard painted footprint; soft ambient bloom is not a geometric edge.
+  static Rect gameplayBounds(Shape shape, ProtoOpticalTier tier) {
+    final front = ProtoShapeGeometry.outerPath(
+      const Offset(0.5, 0.48), 0.38, shape,
+    ).getBounds();
+    return front
+        .expandToInclude(front.shift(Offset(0, tier.extrusionFrac)))
+        .expandToInclude(front.shift(const Offset(0.028, 0.055)))
+        .expandToInclude(front.shift(const Offset(0.012, 0.028)));
+  }
+
+  static ({double scale, Offset offset}) gameplayFit(
+    Shape shape, ProtoOpticalTier tier,
+  ) {
+    if (shape == Shape.diamond) return (scale: 1.0, offset: Offset.zero);
+    final target = gameplayBounds(Shape.diamond, tier);
+    final source = gameplayBounds(shape, tier);
+    final scale = math.min(target.width / source.width, target.height / source.height);
+    return (scale: scale, offset: target.center - source.center * scale);
+  }
 
   @override
   void paint(Canvas canvas, Size size) {
     final side = size.shortestSide;
+    if (normalizeGameplayPadding && shape != Shape.diamond) {
+      final fit = gameplayFit(shape, tier);
+      final origin = Offset((size.width - side) / 2, (size.height - side) / 2);
+      canvas.save();
+      canvas.translate(origin.dx + fit.offset.dx * side, origin.dy + fit.offset.dy * side);
+      canvas.scale(fit.scale);
+      canvas.translate(-origin.dx, -origin.dy);
+    }
     // Leave room for shadow + extrusion inside the box.
     final radius = side * 0.38;
     final center = Offset(size.width / 2, size.height / 2 - side * 0.02);
@@ -77,6 +108,7 @@ final class PremiumPieceRenderer extends CustomPainter {
       _paintGlints(canvas, center, radius);
     }
     _paintChevron(canvas, center, radius, side);
+    if (normalizeGameplayPadding && shape != Shape.diamond) canvas.restore();
   }
 
   // —— L2 ambient bounce ——
@@ -476,7 +508,8 @@ final class PremiumPieceRenderer extends CustomPainter {
   bool shouldRepaint(covariant PremiumPieceRenderer oldDelegate) {
     return oldDelegate.shape != shape ||
         oldDelegate.direction != direction ||
-        oldDelegate.tier != tier;
+        oldDelegate.tier != tier ||
+        oldDelegate.normalizeGameplayPadding != normalizeGameplayPadding;
   }
 }
 

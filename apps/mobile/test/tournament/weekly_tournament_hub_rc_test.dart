@@ -58,6 +58,63 @@ Widget _wrap(Widget child) {
 }
 
 void main() {
+  testWidgets('selection is exclusive and keeps calendar geometry stable', (
+    tester,
+  ) async {
+    final overview = _week(accountScoped: true);
+    const dates = [
+      '2026-11-23',
+      '2026-11-24',
+      '2026-11-25',
+      '2026-11-26',
+      '2026-11-27',
+      '2026-11-28',
+      '2026-11-29',
+    ];
+    var selected = dates[5];
+    await tester.pumpWidget(
+      _wrap(
+        StatefulBuilder(
+          builder: (context, setState) => WeeklyTournamentCalendar(
+            overview: overview,
+            selectedDate: selected,
+            accountScoped: true,
+            onSelect: (date) => setState(() => selected = date),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final calendar = find.byKey(const Key('weekly-tournament-calendar'));
+    Finder card(String date) => find.byKey(Key('week-day-$date'));
+    final initialSize = tester.getSize(calendar);
+    final initialRects = {
+      for (final date in dates) date: tester.getRect(card(date)),
+    };
+
+    for (final date in [dates[2], dates[4], dates[5], dates[0]]) {
+      await tester.tap(card(date));
+      await tester.pumpAndSettle();
+      expect(selected, date);
+      expect(tester.getSize(calendar).height, closeTo(initialSize.height, 0.01));
+      for (final candidate in dates) {
+        final rect = tester.getRect(card(candidate));
+        final initial = initialRects[candidate]!;
+        expect(rect.top, closeTo(initial.top, 0.01));
+        expect(rect.height, closeTo(initial.height, 0.01));
+        expect(rect.width, closeTo(initial.width, 0.01));
+        final ink = tester.widget<Ink>(
+          find.descendant(of: card(candidate), matching: find.byType(Ink)),
+        );
+        final border = (ink.decoration! as BoxDecoration).border! as Border;
+        expect(border.top.width, candidate == date ? 2 : 1.2);
+        if (candidate == date) {
+          expect(border.top.color, GameTokens.accent);
+        }
+      }
+    }
+  });
+
   testWidgets('RC-03 guest past days stay neutral; today cyan; future locked', (
     tester,
   ) async {

@@ -4,6 +4,8 @@ import 'dart:ui' as ui;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:puzzle_duel_mobile/presentation/widgets/piece_glyph.dart';
+import 'package:puzzle_duel_mobile/presentation/widgets/premium/optical_tier.dart';
+import 'package:puzzle_duel_mobile/presentation/widgets/premium/premium_piece_renderer.dart';
 import 'package:puzzle_duel_mobile/presentation/widgets/premium_shape_materials.dart';
 import 'package:puzzle_duel_mobile/theme/game_tokens.dart';
 import 'package:puzzle_duel_rules/puzzle_duel_rules.dart';
@@ -31,6 +33,32 @@ Widget _matrixCell(Piece piece, double size) {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('gameplay pieces fit diamond footprint without stretching', () {
+    for (final tier in ProtoOpticalTier.values) {
+      final target = PremiumPieceRenderer.gameplayBounds(Shape.diamond, tier);
+      for (final shape in Shape.values) {
+        final source = PremiumPieceRenderer.gameplayBounds(shape, tier);
+        final fit = PremiumPieceRenderer.gameplayFit(shape, tier);
+        final actual = Rect.fromLTRB(
+          source.left * fit.scale + fit.offset.dx,
+          source.top * fit.scale + fit.offset.dy,
+          source.right * fit.scale + fit.offset.dx,
+          source.bottom * fit.scale + fit.offset.dy,
+        );
+        expect(actual.center.dx, closeTo(target.center.dx, 1e-9));
+        expect(actual.center.dy, closeTo(target.center.dy, 1e-9));
+        expect(actual.width, lessThanOrEqualTo(target.width + 1e-9));
+        expect(actual.height, lessThanOrEqualTo(target.height + 1e-9));
+        expect(
+          (actual.width - target.width).abs() < 1e-9 ||
+              (actual.height - target.height).abs() < 1e-9,
+          isTrue,
+        );
+        if (shape == Shape.diamond) expect(fit.scale, 1);
+      }
+    }
+  });
 
   test('canonical materials version and source hash are pinned', () {
     expect(PremiumShapeMaterials.version, 'pzd47-hexagon-identity-v1');

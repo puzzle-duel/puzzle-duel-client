@@ -284,8 +284,7 @@ final class _TournamentUatAppState extends State<TournamentUatApp>
       if (result.outcome == AuthFlowOutcome.linked ||
           result.outcome == AuthFlowOutcome.loggedIn) {
         await controller.completeRankedAuthAndEnter(
-          authorizeGuestBadgeAdoption:
-              result.outcome == AuthFlowOutcome.linked,
+          authorizeGuestBadgeAdoption: result.outcome == AuthFlowOutcome.linked,
         );
         _showAuthFeedback(controller, success: true);
       } else if (result.outcome == AuthFlowOutcome.failed) {
@@ -558,8 +557,7 @@ final class _TournamentUatAppState extends State<TournamentUatApp>
                       copy: copy,
                       // Play writer/auth rejections use noticeCode; Home refresh
                       // failures use tournamentNoticeCode.
-                      notice:
-                          live.tournamentNoticeCode ?? live.noticeCode,
+                      notice: live.tournamentNoticeCode ?? live.noticeCode,
                       syncing: syncing,
                       infoBanners: live.tournamentInfoBannersEnabled,
                     ),
@@ -815,7 +813,7 @@ final class _Loading extends StatelessWidget {
 
 /// True only when live gameplay identity is the Home-selected manifest.
 ///
-/// Active gameplay score/badge/pips/ordinal may paint Home only when:
+/// Active gameplay score/pips/ordinal may paint Home only when:
 /// - personal presentation is allowed (verified account scope),
 /// - overview is account-scoped,
 /// - active manifest date == selected date,
@@ -871,6 +869,105 @@ bool _activeGameplayMatchesSelection({
   day: day,
 );
 
+/// Home board pips for the selected manifest.
+///
+/// [WeeklyDayStatus.completed] is authoritative: stale active gameplay cannot
+/// shrink the count or leave an active ordinal. Active gameplay may advance a
+/// non-terminal manifest only when [activeMatches] is already true. A local
+/// completed phase is not official completion evidence.
+@visibleForTesting
+final class SelectedManifestPresentation {
+  const SelectedManifestPresentation({
+    required this.boardCount,
+    required this.ordinal,
+    required this.phase,
+  });
+
+  final int? boardCount;
+  final int? ordinal;
+  final DayPhase phase;
+}
+
+@visibleForTesting
+SelectedManifestPresentation selectedManifestPresentation({
+  required bool hidePersonal,
+  required bool activeMatches,
+  required WeeklyTournamentDay? selected,
+  required TournamentDay? day,
+}) {
+  DayPhase fromStatus(WeeklyDayStatus? status) => switch (status) {
+    WeeklyDayStatus.completed => DayPhase.completed,
+    WeeklyDayStatus.inProgress => DayPhase.inProgress,
+    _ => DayPhase.ready,
+  };
+
+  if (hidePersonal) {
+    return SelectedManifestPresentation(
+      boardCount: null,
+      ordinal: null,
+      phase: fromStatus(selected?.status),
+    );
+  }
+  if (selected == null) {
+    final live = activeMatches ? day : null;
+    return SelectedManifestPresentation(
+      boardCount: live?.completedGames,
+      ordinal: live?.ordinal,
+      phase: live?.phase ?? DayPhase.ready,
+    );
+  }
+
+  final total = selected.totalBoardCount < 1 ? 6 : selected.totalBoardCount;
+  if (selected.status == WeeklyDayStatus.completed) {
+    return SelectedManifestPresentation(
+      boardCount: total,
+      ordinal: null,
+      phase: DayPhase.completed,
+    );
+  }
+
+  final confirmed = _boundedBoardCount(selected.completedBoardCount, total);
+  var shown = confirmed;
+  final live = activeMatches ? day : null;
+  if (live != null && live.phase != DayPhase.completed) {
+    final liveCount = _boundedBoardCount(live.completedGames, total);
+    if (liveCount < total && liveCount > shown) shown = liveCount;
+    return SelectedManifestPresentation(
+      boardCount: shown,
+      ordinal: _confirmedActiveOrdinal(day: live, shown: shown, total: total),
+      phase: live.phase,
+    );
+  }
+  return SelectedManifestPresentation(
+    boardCount: shown,
+    ordinal: null,
+    phase: fromStatus(selected.status),
+  );
+}
+
+int _boundedBoardCount(int value, int total) {
+  if (value < 0) return 0;
+  if (value > total) return total;
+  return value;
+}
+
+/// Active pip is the next uncompleted board, and only when gameplay confirms it.
+int? _confirmedActiveOrdinal({
+  required TournamentDay day,
+  required int shown,
+  required int total,
+}) {
+  if (shown >= total) return null;
+  if (day.phase == DayPhase.ready || day.phase == DayPhase.unknown) {
+    return null;
+  }
+  final raw = day.ordinal;
+  if (raw == null) return null;
+  final active = day.awaitAdvance ? raw + 1 : raw;
+  if (active == shown + 1 && active >= 1 && active <= total) return active;
+  return null;
+}
+
 final class _HomeScreen extends StatelessWidget {
   const _HomeScreen({required this.controller, this.crashReporter});
 
@@ -886,7 +983,8 @@ final class _HomeScreen extends StatelessWidget {
     // under a guest / recovery scope, even if a stale field briefly remains.
     final hidePersonalTournament = needsAuth || needsRecovery;
     final overview = controller.weeklyOverview;
-    final overviewLoading = controller.weeklyOverviewLoading ||
+    final overviewLoading =
+        controller.weeklyOverviewLoading ||
         (controller.booting && overview == null);
     final overviewFailed = controller.weeklyOverviewFailed;
     final overviewUnavailable = overview == null && overviewFailed;
@@ -907,12 +1005,13 @@ final class _HomeScreen extends StatelessWidget {
       day: controller.day,
     );
     final day = activeMatchesSelected ? controller.day : null;
-    final phase = day?.phase ??
-        switch (selected?.status) {
-          WeeklyDayStatus.completed => DayPhase.completed,
-          WeeklyDayStatus.inProgress => DayPhase.inProgress,
-          _ => DayPhase.ready,
-        };
+    final manifest = selectedManifestPresentation(
+      hidePersonal: hidePersonalTournament,
+      activeMatches: activeMatchesSelected,
+      selected: selected,
+      day: controller.day,
+    );
+    final phase = manifest.phase;
     final syncing = controller.tournamentSync == TournamentSyncState.syncing;
     final stale =
         !hidePersonalTournament &&
@@ -923,38 +1022,29 @@ final class _HomeScreen extends StatelessWidget {
     final verified = activeMatchesSelected
         ? tournamentInt(controller.results['all'])
         : null;
-    final score = hidePersonalTournament || overviewUnavailable || overviewPending
+    // A local completed phase is not official completion. Do not paint its
+    // score until the selected calendar manifest is itself COMPLETED.
+    final speculativeLocalCompletion =
+        activeMatchesSelected &&
+        selected?.status != WeeklyDayStatus.completed &&
+        day?.phase == DayPhase.completed;
+    final score =
+        hidePersonalTournament || overviewUnavailable || overviewPending
         ? null
         : selected?.verifiedScore ??
-              (activeMatchesSelected
+              (activeMatchesSelected && !speculativeLocalCompletion
                   ? (phase == DayPhase.completed
                         ? verified ?? day?.seriesScore
                         : day?.seriesScore)
                   : null);
-    final scoreLabel = hidePersonalTournament ||
-            overviewUnavailable ||
-            overviewPending
+    final scoreLabel =
+        hidePersonalTournament || overviewUnavailable || overviewPending
         ? copy.scoreUnavailable
         : (selected?.status == WeeklyDayStatus.completed && score != null)
         ? copy.verifiedScore
         : score == null
         ? copy.scoreUnavailable
         : copy.currentScore;
-    final badge = hidePersonalTournament ||
-            overviewUnavailable ||
-            overviewPending
-        ? null
-        : selected?.completionTiming == CompletionTiming.onTime
-        ? copy.onTime
-        : selected?.completionTiming == CompletionTiming.late
-        ? copy.onTimeMissing
-        : (activeMatchesSelected &&
-              phase == DayPhase.completed &&
-              controller.results.isNotEmpty)
-        ? (controller.results['onTimeAwarded'] == true
-              ? copy.onTime
-              : copy.onTimeMissing)
-        : null;
     final primary = needsRecovery
         ? copy.restoreSession
         : needsAuth
@@ -975,8 +1065,7 @@ final class _HomeScreen extends StatelessWidget {
         : selected.status == WeeklyDayStatus.completed ||
               selected.canViewResults
         ? copy.viewResults
-        : selected.status == WeeklyDayStatus.inProgress ||
-              selected.canResume
+        : selected.status == WeeklyDayStatus.inProgress || selected.canResume
         ? copy.continueTournament
         : selected.status == WeeklyDayStatus.availablePast
         ? copy.startChallenge
@@ -993,8 +1082,7 @@ final class _HomeScreen extends StatelessWidget {
         ? copy.cachedTournamentHeadline
         : selected == null
         ? copy.weeklyOverviewUnavailable
-        : selected.status == WeeklyDayStatus.completed &&
-              selected.isToday
+        : selected.status == WeeklyDayStatus.completed && selected.isToday
         ? copy.completedHeadline
         : selected.status == WeeklyDayStatus.completed
         ? copy.pastChallengeHeadline
@@ -1011,7 +1099,8 @@ final class _HomeScreen extends StatelessWidget {
               selected?.status == WeeklyDayStatus.availablePast)
         ? copy.latePlayExplanation
         : null;
-    final hasRankedEligibility = selected != null &&
+    final hasRankedEligibility =
+        selected != null &&
         !needsAuth &&
         !needsRecovery &&
         !overviewUnavailable &&
@@ -1125,7 +1214,6 @@ final class _HomeScreen extends StatelessWidget {
                         score: score,
                         scoreLabel: scoreLabel,
                         phase: phase,
-                        badge: badge,
                         headline: headline,
                         bodyOverride: bodyOverride,
                         action: primary,
@@ -1138,17 +1226,11 @@ final class _HomeScreen extends StatelessWidget {
                         completedDayCount: overview?.completedDayCount ?? 0,
                         playablePastDayCount:
                             overview?.playablePastDayCount ?? 0,
-                        selectedBoardCount: hidePersonalTournament
-                            ? null
-                            : (activeMatchesSelected
-                                  ? day?.completedGames
-                                  : selected?.completedBoardCount),
+                        selectedBoardCount: manifest.boardCount,
                         selectedTotalBoards: hidePersonalTournament
                             ? null
                             : (selected?.totalBoardCount ?? 6),
-                        selectedOrdinal: hidePersonalTournament
-                            ? null
-                            : (activeMatchesSelected ? day?.ordinal : null),
+                        selectedOrdinal: manifest.ordinal,
                         selectedStatus: selected?.status,
                       ),
                       const SizedBox(height: 32),
@@ -1288,7 +1370,6 @@ final class _DailyCard extends StatelessWidget {
     required this.score,
     required this.scoreLabel,
     required this.phase,
-    required this.badge,
     required this.headline,
     this.bodyOverride,
     required this.action,
@@ -1311,7 +1392,6 @@ final class _DailyCard extends StatelessWidget {
   final int? score;
   final String scoreLabel;
   final DayPhase phase;
-  final String? badge;
   final String headline;
   final String? bodyOverride;
   final String action;
@@ -1352,9 +1432,7 @@ final class _DailyCard extends StatelessWidget {
         switch (selectedStatus) {
           WeeklyDayStatus.completed => copy.completedBody,
           WeeklyDayStatus.inProgress =>
-            label.isEmpty
-                ? copy.progressHeadline
-                : label,
+            label.isEmpty ? copy.progressHeadline : label,
           WeeklyDayStatus.availablePast => copy.latePlayExplanation,
           WeeklyDayStatus.lockedFuture => copy.notAvailableYet,
           _ when day?.original == false => copy.alreadyClaimed,
@@ -1438,18 +1516,24 @@ final class _DailyCard extends StatelessWidget {
                   const SizedBox(height: 14),
                   _Pips(
                     completed: pipCompleted,
-                    current: phase == DayPhase.completed ||
+                    current:
+                        phase == DayPhase.completed ||
                             (selectedTotalBoards != null &&
                                 pipCompleted >= (selectedTotalBoards ?? 0))
                         ? null
                         : selectedOrdinal,
+                    homePresentation: true,
                   ),
                 ],
                 if (showScore) ...[
                   const SizedBox(height: 14),
                   Text(
                     scoreLabel,
-                    style: const TextStyle(color: GameTokens.textMuted),
+                    style: TextStyle(
+                      color: scoreLabel == copy.verifiedScore
+                          ? GameTokens.scoreGlow
+                          : GameTokens.textMuted,
+                    ),
                   ),
                   FittedBox(
                     fit: BoxFit.scaleDown,
@@ -1462,17 +1546,6 @@ final class _DailyCard extends StatelessWidget {
                       ),
                     ),
                   ),
-                  if (badge != null)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 8),
-                      child: Text(
-                        badge!,
-                        style: TextStyle(
-                          fontWeight: FontWeight.w800,
-                          color: tone,
-                        ),
-                      ),
-                    ),
                 ],
                 if (guestMode) ...[
                   const SizedBox(height: 12),
@@ -1741,13 +1814,14 @@ final class _PlayScreen extends StatelessWidget {
                           final live = controller.session.view;
                           // Prediction ON: allow next select after animation
                           // while FIFO HTTP drains, until queue capacity.
-                          final locked = !live.acceptsInput ||
+                          final locked =
+                              !live.acceptsInput ||
                               controller.rankedWriterLocked ||
                               controller.session.authoritativeOutcomeUnknown ||
                               (controller.predictionPipelineEnabled
                                   ? controller.predictionInputPaused
                                   : (controller.hasPendingCommand ||
-                                      controller.moveInFlight));
+                                        controller.moveInFlight));
                           return OfferTray(
                             offers:
                                 live.canonicalState?.offers ??
@@ -2079,11 +2153,25 @@ final class _Page extends StatelessWidget {
   }
 }
 
+Color _homeCompletionTone(int ordinal) => ordinal <= 3
+    ? GameTokens.scoreGlow
+    : ordinal <= 5
+    ? GameTokens.diamondFill
+    : GameTokens.easyAccent;
+
 final class _Pips extends StatelessWidget {
-  const _Pips({required this.completed, required this.current});
+  const _Pips({
+    required this.completed,
+    required this.current,
+    this.homePresentation = false,
+  });
 
   final int completed;
   final int? current;
+
+  /// Home-only numeric labels and owner-approved completion colors. Other screens keep
+  /// protocol ordinal labels and difficulty colors.
+  final bool homePresentation;
 
   @override
   Widget build(BuildContext context) {
@@ -2094,12 +2182,19 @@ final class _Pips extends StatelessWidget {
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 2),
               child: Column(
+                key: ValueKey(
+                  homePresentation ? 'home-pip-$i' : 'board-pip-$i',
+                ),
                 children: [
                   Text(
-                    tournamentOrdinalLabels[i] ?? '',
-                    style: const TextStyle(
+                    homePresentation
+                        ? '$i'
+                        : (tournamentOrdinalLabels[i] ?? ''),
+                    style: TextStyle(
                       fontSize: 10,
-                      color: GameTokens.textMuted,
+                      color: homePresentation && i <= completed
+                          ? _homeCompletionTone(i)
+                          : GameTokens.textMuted,
                     ),
                   ),
                   const SizedBox(height: 4),
@@ -2107,7 +2202,9 @@ final class _Pips extends StatelessWidget {
                     height: 8,
                     decoration: BoxDecoration(
                       color: i <= completed
-                          ? _tone(tournamentOrdinalLabels[i])
+                          ? (homePresentation
+                                ? _homeCompletionTone(i)
+                                : _tone(tournamentOrdinalLabels[i]))
                           : GameTokens.surfaceHigh,
                       borderRadius: BorderRadius.circular(4),
                       border: i == current

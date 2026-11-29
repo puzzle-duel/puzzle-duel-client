@@ -124,18 +124,19 @@ final class _DayCard extends StatelessWidget {
               color: style.fill,
               borderRadius: BorderRadius.circular(GameTokens.radiusSm),
               border: Border.all(
-                color: selected
-                    ? GameTokens.accent
-                    : day.isToday
-                    ? GameTokens.accent.withValues(alpha: 0.85)
-                    : style.border,
-                width: selected || day.isToday ? 2 : 1.2,
+                color: selected ? GameTokens.accent : style.border,
+                width: selected ? 2 : 1.2,
               ),
             ),
             child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 48),
+              constraints: BoxConstraints(minHeight: selected ? 48 : 49.6),
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 6),
+                // Ink includes the border in its implicit padding. Reserve the
+                // same 2px inset even for an unselected 1.2px border.
+                padding: EdgeInsets.symmetric(
+                  horizontal: selected ? 2 : 2.8,
+                  vertical: selected ? 6 : 6.8,
+                ),
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   mainAxisSize: MainAxisSize.min,
