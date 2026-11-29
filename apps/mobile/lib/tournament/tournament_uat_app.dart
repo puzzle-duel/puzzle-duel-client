@@ -1,6 +1,10 @@
 import 'dart:async';
 import 'dart:io';
 
+import '../advertising/pzd_ad_configuration.dart';
+import '../advertising/pzd_ad_manager.dart';
+import '../advertising/pzd_ad_slot.dart';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:puzzle_duel_mobile/diagnostics/crash_reporter.dart';
 import 'package:puzzle_duel_mobile/diagnostics/diagnostic_runtime.dart';
@@ -62,6 +66,7 @@ Future<void> runTournamentUatApp(
       crashReporter: crashReporter,
       sfx: AssetGameSfx(coupledHaptics: false),
       ownsSfx: true,
+      ads: PzdAdManager.fromBuild(),
     ),
   );
 }
@@ -81,6 +86,7 @@ final class TournamentUatApp extends StatefulWidget {
     this.ownsSfx = false,
     this.locale,
     this.textScaler,
+    this.ads,
   });
 
   final UatConfig config;
@@ -95,6 +101,7 @@ final class TournamentUatApp extends StatefulWidget {
   final bool ownsSfx;
   final Locale? locale;
   final TextScaler? textScaler;
+  final PzdAdManager? ads;
 
   @override
   State<TournamentUatApp> createState() => _TournamentUatAppState();
@@ -111,6 +118,7 @@ final class _TournamentUatAppState extends State<TournamentUatApp>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    widget.ads?.start();
     _bootstrap();
   }
 
@@ -147,6 +155,7 @@ final class _TournamentUatAppState extends State<TournamentUatApp>
                   .reduceMotion,
             ),
       );
+      controller.ads = widget.ads;
       controller.onRequestRankedAuth = () {
         unawaited(
           controller.sessionRecoveryRequired
@@ -492,6 +501,7 @@ final class _TournamentUatAppState extends State<TournamentUatApp>
     controller?.onRequestSignOut = null;
     controller?.session.dispose();
     controller?.dispose();
+    widget.ads?.dispose();
     if (widget.ownsSfx || widget.sfx == null) _sfx.dispose();
     super.dispose();
   }
@@ -519,9 +529,12 @@ final class _TournamentUatAppState extends State<TournamentUatApp>
           final copyLocale = requested.languageCode == 'tr'
               ? const Locale('tr')
               : const Locale('en');
-          Widget tree = TournamentLocale(
-            locale: copyLocale,
-            child: child ?? const SizedBox.shrink(),
+          Widget tree = PzdAdScope(
+            manager: widget.ads,
+            child: TournamentLocale(
+              locale: copyLocale,
+              child: child ?? const SizedBox.shrink(),
+            ),
           );
           final scaler = widget.textScaler;
           if (scaler != null) {
@@ -1141,10 +1154,10 @@ final class _HomeScreen extends StatelessWidget {
       backgroundColor: GameTokens.bgDeep,
       body: ArcadeBackdrop(
         child: SafeArea(
-          child: Stack(
-            clipBehavior: Clip.none,
+          child: Column(
             children: [
-              RefreshIndicator(
+              Expanded(
+                child: RefreshIndicator(
                 key: const Key('home-refresh'),
                 color: GameTokens.accent,
                 backgroundColor: GameTokens.surfaceHigh,
@@ -1238,6 +1251,11 @@ final class _HomeScreen extends StatelessWidget {
                     ],
                   ),
                 ),
+              ),
+              ),
+              const PzdAdSlot(
+                key: Key('home-adaptive-banner'),
+                placement: PzdAdPlacement.homeBanner,
               ),
             ],
           ),
@@ -1916,7 +1934,10 @@ final class _TransitionScreen extends StatelessWidget {
             key: const Key('continue-next'),
             onPressed: controller.hasPendingCommand
                 ? controller.retryUnknown
-                : controller.advance,
+                : () => unawaited(_continueTournamentResult(
+                    context, controller, controller.advance,
+                    timedContinuation: true,
+                  )),
             child: Text(
               controller.hasPendingCommand ? copy.retrySame : copy.continueNext,
             ),
@@ -1942,7 +1963,9 @@ final class _ResultsScreen extends StatelessWidget {
     final onTime = results['onTimeAwarded'] == true;
     return _Page(
       title: copy.resultsTitle,
-      onBack: controller.showHome,
+      onBack: () => unawaited(_continueTournamentResult(
+        context, controller, controller.showHome,
+      )),
       child: ListView(
         padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
         children: [
@@ -2034,25 +2057,64 @@ final class _ResultsScreen extends StatelessWidget {
           const SizedBox(height: 18),
           FilledButton(
             key: const Key('leaderboard'),
-            onPressed: () => controller.openWeekly(),
+            onPressed: () => unawaited(_continueTournamentResult(
+              context, controller, controller.openWeekly,
+            )),
             child: Text(copy.viewLeaderboard),
           ),
           const SizedBox(height: 10),
           OutlinedButton(
             key: const Key('practice'),
-            onPressed: () => _openPractice(context, controller),
+            onPressed: () => unawaited(_continueTournamentResult(
+              context, controller, () => _openPractice(context, controller),
+            )),
             child: Text(copy.practice),
           ),
           const SizedBox(height: 4),
           TextButton(
             key: const Key('return-home'),
-            onPressed: controller.showHome,
+            onPressed: () => unawaited(_continueTournamentResult(
+              context, controller, controller.showHome,
+            )),
             child: Text(copy.returnHome),
           ),
         ],
       ),
     );
   }
+}
+
+/// No interstitial for a timer-sensitive transition unless the server's
+/// authoritative idle deadline leaves a conservative 3-minute margin.
+Future<void> _continueTournamentResult(
+  BuildContext context,
+  TournamentController controller,
+  FutureOr<void> Function() action, {
+  bool timedContinuation = false,
+}) async {
+  final place = controller.route.place;
+  final id = controller.seriesId;
+  final ordinal = controller.day?.ordinal;
+  final manager = controller.ads;
+  final deadline = controller.deadlineMs;
+  final now = DateTime.now().millisecondsSinceEpoch;
+  final safe = !timedContinuation ||
+      (deadline != null && deadline - now > 180000);
+  final boundary = safe ? controller.adCompletionBoundary : null;
+  bool current() => context.mounted &&
+      (ModalRoute.of(context)?.isCurrent ?? true) &&
+      controller.route.place == place &&
+      controller.seriesId == id &&
+      controller.day?.ordinal == ordinal &&
+      !controller.hasPendingCommand &&
+      !controller.moveInFlight;
+  if (manager == null) {
+    if (current()) await action();
+    return;
+  }
+  await manager.continueAfterResult(
+    boundary: boundary, stillCurrent: current, action: action,
+  );
 }
 
 final class _RecoveryScreen extends StatelessWidget {
