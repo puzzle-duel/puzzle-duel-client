@@ -75,9 +75,12 @@ deduplication history; future migration must preserve valid state.
   paths record a boundary. Never record on start, abort or result-screen reopen.
   Practice session ID and Tournament series+ordinal are domain-separated hashes.
   Practice and Tournament share the installation counter. No ads during moves.
-- Tournament intermediate continuation requires >3 minutes until the known
-  authoritative idle deadline. Missing/unsafe deadline skips. The final result
-  can show on user action; no automatic overlay. No-fill never waits for load.
+- Tournament intermediate continuation always skips presentation for now:
+  the client cannot establish a sufficient margin against every authoritative
+  server cutoff. It still records accepted boards in the shared ledger.
+  Final result or a later Practice result can consume pending eligibility.
+  This conservative policy avoids risking an active ranked attempt.
+  No automatic overlay; no-fill never waits for load.
 - The ledger is atomically updated. Abrupt death between upstream game persistence
   and the advertising event can conservatively undercount; it cannot double-count.
   Recovery of such cross-store gaps still needs explicit verification.

@@ -391,6 +391,7 @@ final class PzdAdManager extends ChangeNotifier with WidgetsBindingObserver {
   Future<void> continueAfterResult({
     required int? boundary,
     required bool Function() stillCurrent,
+    bool Function()? safeToPresent,
     required FutureOr<void> Function() action,
   }) async {
     if (_navigationBusy || _disposed || !stillCurrent()) return;
@@ -405,7 +406,7 @@ final class PzdAdManager extends ChangeNotifier with WidgetsBindingObserver {
       final id = unitId(PzdAdPlacement.gameInterstitial);
       final ad = _ready;
       if (boundary == null || id == null || ad == null ||
-          _loadedAt == null ||
+          safeToPresent?.call() == false || _loadedAt == null ||
           DateTime.now().difference(_loadedAt!) >= const Duration(minutes: 45)) {
         log('ads_interstitial_skipped');
         await continueOnce();
@@ -419,7 +420,8 @@ final class PzdAdManager extends ChangeNotifier with WidgetsBindingObserver {
         await continueOnce();
         return;
       }
-      if (!stillCurrent() || generation != _generation ||
+      if (!stillCurrent() || safeToPresent?.call() == false ||
+          generation != _generation ||
           unitId(PzdAdPlacement.gameInterstitial) != id || !identical(_ready, ad)) {
         await ledger.failPresentation(boundary);
         await continueOnce();

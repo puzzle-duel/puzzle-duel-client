@@ -2085,36 +2085,38 @@ final class _ResultsScreen extends StatelessWidget {
   }
 }
 
-/// No interstitial for a timer-sensitive transition unless the server's
-/// authoritative idle deadline leaves a conservative 3-minute margin.
+/// Intermediate tournament boards have authoritative server cutoffs; do
+/// not delay the timed continuation unless all deadlines are verifiable.
+/// Final published results have no active board to interrupt.
 Future<void> _continueTournamentResult(
   BuildContext context,
   TournamentController controller,
   FutureOr<void> Function() action, {
   bool timedContinuation = false,
 }) async {
+  final manager = controller.ads;
+  if (manager == null) {
+    await action();
+    return;
+  }
   final place = controller.route.place;
   final id = controller.seriesId;
   final ordinal = controller.day?.ordinal;
-  final manager = controller.ads;
-  final deadline = controller.deadlineMs;
-  final now = DateTime.now().millisecondsSinceEpoch;
-  final safe = !timedContinuation ||
-      (deadline != null && deadline - now > 180000);
-  final boundary = safe ? controller.adCompletionBoundary : null;
+  final accountEpoch = controller.accountStateEpoch;
   bool current() => context.mounted &&
       (ModalRoute.of(context)?.isCurrent ?? true) &&
       controller.route.place == place &&
       controller.seriesId == id &&
       controller.day?.ordinal == ordinal &&
+      controller.accountStateEpoch == accountEpoch;
+  bool safe() => !timedContinuation &&
       !controller.hasPendingCommand &&
       !controller.moveInFlight;
-  if (manager == null) {
-    if (current()) await action();
-    return;
-  }
   await manager.continueAfterResult(
-    boundary: boundary, stillCurrent: current, action: action,
+    boundary: controller.adCompletionBoundary,
+    stillCurrent: current,
+    safeToPresent: safe,
+    action: action,
   );
 }
 

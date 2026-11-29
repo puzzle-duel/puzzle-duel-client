@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import '../advertising/pzd_ad_configuration.dart';
+import '../advertising/pzd_ad_manager.dart';
 import '../advertising/pzd_ad_slot.dart';
 
 import 'package:material_ui/material_ui.dart';
@@ -386,56 +387,56 @@ final class _PracticePicker extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final children = <Widget>[
-              SizedBox(
-                height: 52,
-                child: Row(
-                  children: [
-                    IconButton(
-                      key: const Key('nav-back'),
-                      tooltip: copy.back,
-                      onPressed: onClose,
-                      icon: const Icon(Icons.arrow_back),
-                    ),
-                    const SizedBox(width: 4),
-                    Expanded(
-                      child: Text(
-                        copy.practiceTitle,
-                        key: const Key('practice-title'),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.headlineSmall
-                            ?.copyWith(fontWeight: FontWeight.w800),
-                      ),
-                    ),
-                  ],
-                ),
+      SizedBox(
+        height: 52,
+        child: Row(
+          children: [
+            IconButton(
+              key: const Key('nav-back'),
+              tooltip: copy.back,
+              onPressed: onClose,
+              icon: const Icon(Icons.arrow_back),
+            ),
+            const SizedBox(width: 4),
+            Expanded(
+              child: Text(
+                copy.practiceTitle,
+                key: const Key('practice-title'),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.headlineSmall
+                    ?.copyWith(fontWeight: FontWeight.w800),
               ),
-              const SizedBox(height: 8),
-              Text(copy.practiceBlurb),
-              const SizedBox(height: 18),
-              Text(
-                copy.chooseDifficulty,
-                style: const TextStyle(fontWeight: FontWeight.w800),
-              ),
-              const SizedBox(height: 12),
-              _DifficultyButton(
-                keyName: 'practice-easy',
-                label: copy.easy,
-                detail: copy.budgetLine(5, 15),
-                onPressed: () => onPick(DifficultyProfile.easy),
-              ),
-              _DifficultyButton(
-                keyName: 'practice-medium',
-                label: copy.medium,
-                detail: copy.budgetLine(6, 12),
-                onPressed: () => onPick(DifficultyProfile.medium),
-              ),
-              _DifficultyButton(
-                keyName: 'practice-hard',
-                label: copy.hard,
-                detail: copy.budgetLine(7, 10),
-                onPressed: () => onPick(DifficultyProfile.hard),
-              ),
+            ),
+          ],
+        ),
+      ),
+      const SizedBox(height: 8),
+      Text(copy.practiceBlurb),
+      const SizedBox(height: 18),
+      Text(
+        copy.chooseDifficulty,
+        style: const TextStyle(fontWeight: FontWeight.w800),
+      ),
+      const SizedBox(height: 12),
+      _DifficultyButton(
+        keyName: 'practice-easy',
+        label: copy.easy,
+        detail: copy.budgetLine(5, 15),
+        onPressed: () => onPick(DifficultyProfile.easy),
+      ),
+      _DifficultyButton(
+        keyName: 'practice-medium',
+        label: copy.medium,
+        detail: copy.budgetLine(6, 12),
+        onPressed: () => onPick(DifficultyProfile.medium),
+      ),
+      _DifficultyButton(
+        keyName: 'practice-hard',
+        label: copy.hard,
+        detail: copy.budgetLine(7, 10),
+        onPressed: () => onPick(DifficultyProfile.hard),
+      ),
     ];
     final ads = PzdAdScope.of(context);
     return Scaffold(
