@@ -2,6 +2,23 @@ import 'dart:convert';
 
 import '../tournament/local_kv_store.dart';
 
+/// Remote values may only increase the approved minimum cadence.
+final class PzdAdCadence {
+  const PzdAdCadence({this.first = 10, this.second = 8, this.recurring = 6});
+  factory PzdAdCadence.clamped({
+    required int first,
+    required int second,
+    required int recurring,
+  }) => PzdAdCadence(
+    first: first >= 10 && first <= 1000 ? first : 10,
+    second: second >= 8 && second <= 1000 ? second : 8,
+    recurring: recurring >= 6 && recurring <= 1000 ? recurring : 6,
+  );
+  final int first;
+  final int second;
+  final int recurring;
+}
+
 /// Installation-scoped, SDK-independent interstitial frequency persistence.
 /// Use one controller with the application-support root (not a guest slot).
 /// A completion key is a stable, domain-separated 64-hex digest of an
@@ -61,8 +78,8 @@ final class PzdAdFrequencyController {
     _state = next;
   }
 
-  Future<PzdAdFrequencySnapshot?> snapshot() =>
-      _serialize<PzdAdFrequencySnapshot?>(null, () async => _state!.snapshot);
+  Future<PzdAdFrequencySnapshot?> snapshot({PzdAdCadence cadence = const PzdAdCadence()}) =>
+      _serialize<PzdAdFrequencySnapshot?>(null, () async => _state!.snapshot(cadence));
 
   /// Returns the new boundary number, or null for duplicates/invalid storage.
   /// Only call after a completed Practice or accepted Tournament board has
@@ -87,11 +104,11 @@ final class PzdAdFrequencyController {
   /// Reserve only when a loaded ad can be presented at a current result
   /// navigation boundary. No-fill never reserves, and never advances stage.
   /// Persist BEFORE invoking the SDK to fence a process kill or rapid tap.
-  Future<bool> reservePresentation(int boundary) =>
+  Future<bool> reservePresentation(int boundary, {PzdAdCadence cadence = const PzdAdCadence()}) =>
       _serialize<bool>(false, () async {
         final state = _state!;
         if (boundary != state.completed.length ||
-            !state.snapshot.eligible ||
+            !state.snapshot(cadence).eligible ||
             state.reserved != null ||
             boundary <= state.lastAttempt) {
           return false;
@@ -211,11 +228,11 @@ final class _FrequencyState {
   final int? reserved;
   final int cooldownUntil;
 
-  PzdAdFrequencySnapshot get snapshot {
+  PzdAdFrequencySnapshot snapshot(PzdAdCadence cadence) {
     final scheduled = switch (stage) {
-      0 => PzdAdFrequencyController.firstGame,
-      1 => lastShown + PzdAdFrequencyController.secondGap,
-      _ => lastShown + PzdAdFrequencyController.recurringGap,
+      0 => cadence.first < 10 ? 10 : cadence.first,
+      1 => lastShown + (cadence.second < 8 ? 8 : cadence.second),
+      _ => lastShown + (cadence.recurring < 6 ? 6 : cadence.recurring),
     };
     var threshold = scheduled;
     if (lastAttempt + 1 > threshold) threshold = lastAttempt + 1;
