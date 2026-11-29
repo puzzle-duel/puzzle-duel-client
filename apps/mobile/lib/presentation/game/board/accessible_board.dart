@@ -283,22 +283,18 @@ final class _CellSemantics extends StatelessWidget {
           key: ValueKey('board-ink-$row-$column'),
           onTap: enabled && !blocked ? onTap : null,
           child: legalPreview
-              ? DecoratedBox(
-                  key: ValueKey('board-legal-$row-$column'),
-                  decoration: BoxDecoration(
-                    border: Border.all(
-                      color: GameTokens.accent.withValues(alpha: 0.85),
-                      width: 1.2,
-                    ),
-                  ),
-                  child: Center(
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: GameTokens.accent.withValues(alpha: 0.9),
-                        shape: BoxShape.circle,
+              ? Padding(
+                  padding: const EdgeInsets.all(5),
+                  child: DecoratedBox(
+                    key: ValueKey('board-legal-$row-$column'),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(4),
+                      border: Border.all(
+                        color: GameTokens.accent.withValues(alpha: 0.85),
+                        width: 1,
                       ),
-                      child: const SizedBox(width: 7, height: 7),
                     ),
+                    child: const SizedBox.expand(),
                   ),
                 )
               : const SizedBox.expand(),

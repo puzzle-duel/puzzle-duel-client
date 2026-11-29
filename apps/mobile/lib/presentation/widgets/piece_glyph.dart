@@ -94,6 +94,7 @@ final class PiecePainter extends CustomPainter {
       shape: piece.shape,
       direction: piece.direction,
       tier: ProtoOpticalTierX.forSize(side),
+      normalizeGameplayPadding: true,
     );
 
     void drawPremium() => renderer.paint(canvas, size);
@@ -112,9 +113,13 @@ final class PiecePainter extends CustomPainter {
     }
 
     if (selected) {
-      final center = Offset(size.width / 2, size.height / 2);
-      final radius = side * 0.38;
-      final path = shapePath(center, radius, piece.shape);
+      final tier = ProtoOpticalTierX.forSize(side);
+      final fit = PremiumPieceRenderer.gameplayFit(piece.shape, tier);
+      final origin = Offset((size.width - side) / 2, (size.height - side) / 2);
+      final center = origin +
+          (const Offset(0.5, 0.48) * fit.scale + fit.offset) * side;
+      final radius = side * 0.38 * fit.scale;
+      final path = ProtoShapeGeometry.outerPath(center, radius, piece.shape);
       canvas.drawPath(
         path,
         Paint()
