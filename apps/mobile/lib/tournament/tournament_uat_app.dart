@@ -813,7 +813,7 @@ final class _Loading extends StatelessWidget {
 
 /// True only when live gameplay identity is the Home-selected manifest.
 ///
-/// Active gameplay score/badge/pips/ordinal may paint Home only when:
+/// Active gameplay score/pips/ordinal may paint Home only when:
 /// - personal presentation is allowed (verified account scope),
 /// - overview is account-scoped,
 /// - active manifest date == selected date,
@@ -1045,20 +1045,6 @@ final class _HomeScreen extends StatelessWidget {
         : score == null
         ? copy.scoreUnavailable
         : copy.currentScore;
-    final badge =
-        hidePersonalTournament || overviewUnavailable || overviewPending
-        ? null
-        : selected?.completionTiming == CompletionTiming.onTime
-        ? copy.onTime
-        : selected?.completionTiming == CompletionTiming.late
-        ? copy.onTimeMissing
-        : (activeMatchesSelected &&
-              phase == DayPhase.completed &&
-              controller.results.isNotEmpty)
-        ? (controller.results['onTimeAwarded'] == true
-              ? copy.onTime
-              : copy.onTimeMissing)
-        : null;
     final primary = needsRecovery
         ? copy.restoreSession
         : needsAuth
@@ -1228,7 +1214,6 @@ final class _HomeScreen extends StatelessWidget {
                         score: score,
                         scoreLabel: scoreLabel,
                         phase: phase,
-                        badge: badge,
                         headline: headline,
                         bodyOverride: bodyOverride,
                         action: primary,
@@ -1385,7 +1370,6 @@ final class _DailyCard extends StatelessWidget {
     required this.score,
     required this.scoreLabel,
     required this.phase,
-    required this.badge,
     required this.headline,
     this.bodyOverride,
     required this.action,
@@ -1408,7 +1392,6 @@ final class _DailyCard extends StatelessWidget {
   final int? score;
   final String scoreLabel;
   final DayPhase phase;
-  final String? badge;
   final String headline;
   final String? bodyOverride;
   final String action;
@@ -1546,7 +1529,11 @@ final class _DailyCard extends StatelessWidget {
                   const SizedBox(height: 14),
                   Text(
                     scoreLabel,
-                    style: const TextStyle(color: GameTokens.textMuted),
+                    style: TextStyle(
+                      color: scoreLabel == copy.verifiedScore
+                          ? GameTokens.scoreGlow
+                          : GameTokens.textMuted,
+                    ),
                   ),
                   FittedBox(
                     fit: BoxFit.scaleDown,
@@ -1559,17 +1546,6 @@ final class _DailyCard extends StatelessWidget {
                       ),
                     ),
                   ),
-                  if (badge != null)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 8),
-                      child: Text(
-                        badge!,
-                        style: TextStyle(
-                          fontWeight: FontWeight.w800,
-                          color: tone,
-                        ),
-                      ),
-                    ),
                 ],
                 if (guestMode) ...[
                   const SizedBox(height: 12),

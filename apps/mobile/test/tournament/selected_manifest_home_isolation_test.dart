@@ -339,6 +339,8 @@ void main() {
     live.selectTournamentDay('2026-11-25');
     await tester.pump();
     expect(find.textContaining('8,000'), findsWidgets);
+    expect(find.text('On-Time'), findsNothing);
+    expect(find.textContaining('On-Time badge'), findsNothing);
     expect(find.textContaining('10,600'), findsNothing);
     expect(find.text('View results'), findsOneWidget);
     _expectHomeProgress(tester, completed: 6);
@@ -422,9 +424,13 @@ void main() {
       expect(find.textContaining('Weekly progress · 7/7'), findsOneWidget);
       expect(find.text("Today's tournament completed"), findsOneWidget);
       expect(find.text('Verified score'), findsOneWidget);
+      expect(
+        tester.widget<Text>(find.text('Verified score')).style?.color,
+        GameTokens.scoreGlow,
+      );
       expect(find.textContaining('11,600'), findsWidgets);
       expect(find.textContaining('1,500'), findsNothing);
-      expect(find.text('On-Time'), findsWidgets);
+      expect(find.text('On-Time'), findsNothing);
       expect(find.text('View results'), findsOneWidget);
       _expectHomeProgress(tester, completed: 6);
     },
@@ -594,6 +600,10 @@ void main() {
     await tester.pump();
     _expectHomeProgress(tester, completed: 6);
     expect(find.text('Verified score'), findsOneWidget);
+    expect(
+      tester.widget<Text>(find.text('Verified score')).style?.color,
+      GameTokens.scoreGlow,
+    );
     expect(find.textContaining('11,600'), findsWidgets);
 
     final turkish = await _pumpHome(
@@ -606,8 +616,13 @@ void main() {
     await tester.pump();
     _expectHomeProgress(tester, completed: 6);
     expect(find.text('Doğrulanmış puan'), findsOneWidget);
+    expect(
+      tester.widget<Text>(find.text('Doğrulanmış puan')).style?.color,
+      GameTokens.scoreGlow,
+    );
     expect(find.textContaining('11.600'), findsWidgets);
     expect(find.text('E1'), findsNothing);
+    expect(find.text('Zamanında'), findsNothing);
   });
 
   testWidgets('results pips keep protocol labels and difficulty colors', (
