@@ -103,6 +103,8 @@ final class _AccessibleBoardState extends State<AccessibleBoard> {
       if (!same) {
         _playing = script;
         _game.playScript(script, reducedMotion: reducedMotion);
+        // First visible frame of a prediction-armed script (latency contract).
+        widget.session.notePredictionAnimationFirstFrame();
       }
       return;
     }
