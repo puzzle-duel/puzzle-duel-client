@@ -2177,6 +2177,12 @@ final class _Page extends StatelessWidget {
   }
 }
 
+Color _homeCompletionTone(int ordinal) => ordinal <= 3
+    ? GameTokens.scoreGlow
+    : ordinal <= 5
+    ? GameTokens.diamondFill
+    : GameTokens.easyAccent;
+
 final class _Pips extends StatelessWidget {
   const _Pips({
     required this.completed,
@@ -2187,7 +2193,7 @@ final class _Pips extends StatelessWidget {
   final int completed;
   final int? current;
 
-  /// Home-only numeric labels and green completion. Other screens keep
+  /// Home-only numeric labels and owner-approved completion colors. Other screens keep
   /// protocol ordinal labels and difficulty colors.
   final bool homePresentation;
 
@@ -2219,7 +2225,7 @@ final class _Pips extends StatelessWidget {
                     decoration: BoxDecoration(
                       color: i <= completed
                           ? (homePresentation
-                                ? GameTokens.success
+                                ? _homeCompletionTone(i)
                                 : _tone(tournamentOrdinalLabels[i]))
                           : GameTokens.surfaceHigh,
                       borderRadius: BorderRadius.circular(4),

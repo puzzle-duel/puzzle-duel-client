@@ -145,7 +145,16 @@ void _expectHomeProgress(
     );
     expect(
       decoration.color,
-      index <= completed ? GameTokens.success : GameTokens.surfaceHigh,
+      index <= completed
+          ? const [
+              GameTokens.scoreGlow,
+              GameTokens.scoreGlow,
+              GameTokens.scoreGlow,
+              GameTokens.diamondFill,
+              GameTokens.diamondFill,
+              GameTokens.easyAccent,
+            ][index - 1]
+          : GameTokens.surfaceHigh,
     );
     if (active == index) {
       final border = decoration.border! as Border;
@@ -404,7 +413,7 @@ void main() {
   });
 
   testWidgets(
-    'completed Sunday overrides stale active gameplay with six green pips',
+    'completed Sunday overrides stale active gameplay with six difficulty-colored pips',
     (tester) async {
       final live = await _pumpHome(tester, api: _verifiedApi(_sundayWeek()));
       _staleSundayGameplay(live);
@@ -421,7 +430,7 @@ void main() {
     },
   );
 
-  testWidgets('completed manifest without active gameplay is six green pips', (
+  testWidgets('completed manifest without active gameplay is six difficulty-colored pips', (
     tester,
   ) async {
     final live = await _pumpHome(tester, api: _verifiedApi(_sundayWeek()));
