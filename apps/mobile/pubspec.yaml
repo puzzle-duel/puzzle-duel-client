@@ -1,7 +1,7 @@
 name: puzzle_duel_mobile
 description: "Puzzle Duel iOS/Android client bootstrap (PZD-22)"
 publish_to: "none"
-version: 0.1.0+1
+version: 0.0.1+1
 
 # Pinned to Accepted ADR-001: Flutter 3.50.0 / Dart 3.14.0.
 environment:
@@ -10,15 +10,22 @@ environment:
 
 dependencies:
   audioplayers: 6.5.1
+  crypto: 3.0.8
   firebase_core: ^4.3.0
   firebase_crashlytics: ^5.0.6
+  firebase_remote_config: 6.7.1
+  google_mobile_ads: 9.2.0
   flame: 1.38.2
   flutter:
     sdk: flutter
+  flutter_secure_storage: ^10.0.0
+  google_sign_in: ^7.2.0
+  google_sign_in_platform_interface: ^3.0.0
   material_ui: ^1.11.0
   path_provider: 2.1.5
   puzzle_duel_rules:
     path: ../../packages/puzzle_duel_rules
+  sign_in_with_apple: ^6.1.4
 
 dev_dependencies:
   flutter_test:

@@ -11,14 +11,14 @@ final class RecoveryAttempt {
   final String? errorCode;
 }
 
-/// UAT-only same-device recovery. Keys never leave iOS Secure Enclave.
+/// UAT-only same-device recovery. Private keys stay in the platform keystore.
 /// Backend decides writer entitlement; this class never mutates local scores.
 final class SameDeviceRecovery {
   const SameDeviceRecovery({this.isSupportedDevice});
 
-  /// Test seam only. Production uses Platform.isIOS.
+  /// Test seam only. Production supports iOS and Android device signing.
   final bool Function()? isSupportedDevice;
-  bool get _isSupported => isSupportedDevice?.call() ?? Platform.isIOS;
+  bool get _isSupported => isSupportedDevice?.call() ?? (Platform.isIOS || Platform.isAndroid);
 
   static const MethodChannel _signer = MethodChannel('pzd/device_signing');
 
@@ -29,8 +29,25 @@ final class SameDeviceRecovery {
     required String playerId,
     required String sessionId,
     required String origin,
+  }) async =>
+      (await registerDetailed(
+        api: api,
+        playerId: playerId,
+        sessionId: sessionId,
+        origin: origin,
+      )).succeeded;
+
+  /// Propagates the actual server/platform failure reason — never fabricates
+  /// NOT_FOUND when registration was skipped or signed locally.
+  Future<RecoveryAttempt> registerDetailed({
+    required UatApi api,
+    required String playerId,
+    required String sessionId,
+    required String origin,
   }) async {
-    if (!_isSupported || playerId.isEmpty || sessionId.isEmpty) return false;
+    if (!_isSupported || playerId.isEmpty || sessionId.isEmpty) {
+      return const RecoveryAttempt(false, 'RECOVERY_NOT_ELIGIBLE');
+    }
     try {
       final proof = await _signer.invokeMapMethod<String, String>(
         'registerProof',
@@ -40,21 +57,46 @@ final class SameDeviceRecovery {
           'origin': origin,
         },
       );
-      if (proof == null) return false;
+      if (proof == null) {
+        return const RecoveryAttempt(false, 'RECOVERY_PROOF_INVALID');
+      }
       final spki = proof['spkiBase64Url'];
       final signature = proof['signatureBase64Url'];
-      if (spki == null || signature == null) return false;
+      if (spki == null || signature == null) {
+        return const RecoveryAttempt(false, 'RECOVERY_PROOF_INVALID');
+      }
       final response = await api.post('/v1/tournament/devices/register', {
         'spkiBase64Url': spki,
         'signatureBase64Url': signature,
       });
-      return response.status == 200 &&
-          response.map['deviceCredentialId'] is String;
+      if (response.status == 200 &&
+          response.map['deviceCredentialId'] is String) {
+        return const RecoveryAttempt(true, null);
+      }
+      return RecoveryAttempt(false, response.error);
     } on PlatformException {
-      return false;
+      return const RecoveryAttempt(false, 'RECOVERY_PROOF_INVALID');
     } on MissingPluginException {
-      return false;
+      return const RecoveryAttempt(false, 'RECOVERY_NOT_ELIGIBLE');
     }
+  }
+
+  /// Verified-account reclaim for legacy unanchored writers only.
+  /// Server decides eligibility; never fabricates device proof.
+  Future<RecoveryAttempt> reclaimUnanchored({
+    required UatApi api,
+    required String seriesId,
+  }) async {
+    if (seriesId.isEmpty) {
+      return const RecoveryAttempt(false, 'RECOVERY_NOT_ELIGIBLE');
+    }
+    final response = await api.post(
+      '/v1/tournament/series/$seriesId/reclaim-writer',
+    );
+    return RecoveryAttempt(
+      response.status == 200 && response.map['writerGeneration'] is int,
+      response.status == 200 ? null : response.error,
+    );
   }
 
   /// A successful recovery changes ONLY the server-owned writer binding.

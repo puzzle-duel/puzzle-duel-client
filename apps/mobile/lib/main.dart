@@ -1,19 +1,34 @@
 import 'dart:async';
 import 'dart:ui';
 
-import 'package:flutter/widgets.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:puzzle_duel_mobile/diagnostics/crash_reporter.dart';
 import 'package:puzzle_duel_mobile/diagnostics/firebase_crashlytics_adapter.dart';
 import 'package:puzzle_duel_mobile/diagnostics/diagnostic_runtime.dart';
 import 'package:puzzle_duel_mobile/diagnostics/puzzle_duel_logger.dart';
 import 'package:puzzle_duel_mobile/app/portrait_lock.dart';
-import 'package:puzzle_duel_mobile/app/puzzle_duel_app.dart';
-import 'package:puzzle_duel_mobile/application/game_session.dart';
+import 'package:puzzle_duel_mobile/tournament/auth_coordinator.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_uat_app.dart';
+import 'package:puzzle_duel_mobile/tournament/guest_auth.dart';
+import 'package:puzzle_duel_mobile/tournament/guest_secure_store.dart';
+import 'package:puzzle_duel_mobile/tournament/guest_session_recovery.dart';
+import 'package:puzzle_duel_mobile/tournament/platform_provider_sign_in.dart';
+import 'package:puzzle_duel_mobile/tournament/provider_auth.dart';
+import 'package:puzzle_duel_mobile/tournament/uat_api.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  final crashReporter = await FirebaseDiagnostics.initialize();
+  // Render a native Flutter frame immediately, before Firebase/network auth.
+  // A cold launch must never sit on a black screen while HTTPS times out.
+  runApp(const StagingStartupLoadingScreen());
+  final CrashReporter crashReporter;
+  try {
+    crashReporter = await FirebaseDiagnostics.initialize();
+  } on Exception {
+    // Never strand the device on a loading screen if native Firebase fails.
+    runApp(const StagingStartupErrorScreen('FIREBASE_STARTUP_UNAVAILABLE'));
+    return;
+  }
   final crashHandler = DiagnosticCrashHandler(
     logger: DiagnosticRuntime.logger,
     reporter: crashReporter,
@@ -34,20 +49,148 @@ Future<void> main() async {
     operation: 'app_bootstrap',
   )));
   await lockPortraitOrientation();
-  const base = String.fromEnvironment('PZD_UAT_BASE_URL');
-  const bearer = String.fromEnvironment('PZD_UAT_BEARER');
-  const player = String.fromEnvironment('PZD_UAT_PLAYER');
-  if (base.isNotEmpty && bearer.isNotEmpty) {
-    await runTournamentUatApp(
-      UatConfig(
-        baseUrl: base,
-        bearer: bearer,
-        // Display-only label. Never used as practice persistence identity.
-        playerLabel: player.isEmpty ? 'UAT player' : player,
-      ),
-    );
+  // Staging release entrypoint: the tournament shell is the only application.
+  // Never route to the legacy offline difficulty menu, even with missing flags.
+  const staging = String.fromEnvironment('PZD_STAGING_BASE_URL');
+  if (staging.isEmpty) {
+    runApp(const StagingStartupErrorScreen('STAGING_BASE_URL_MISSING'));
     return;
   }
-  // Guest-first offline bootstrap: no network, auth, ads, or analytics.
-  runPuzzleDuelApp(GameSession());
+  if (staging.isNotEmpty) {
+    try {
+      // Explicit UAT selection, independent of Git worktree and iOS bundle ID.
+      // Legacy remains the default so existing Player B tokens are not moved.
+      const guestSlot = String.fromEnvironment(
+        'PZD_STAGING_GUEST_SLOT',
+        defaultValue: 'legacy',
+      );
+      final slot = StagingGuestSlot.parse(guestSlot);
+      final auth = GuestAuthClient(
+        origin: staging,
+        credentials: SecureGuestCredentialStore(slot: slot),
+      );
+      final providers = ProviderAuthClient(origin: staging);
+      final coordinator = AuthCoordinator(
+        session: auth,
+        providers: providers,
+        signIn: PlatformProviderSignIn(),
+      );
+      Future<String> liveAccessToken() async =>
+          (await auth.authenticate(allowGuestCreate: false)).accessToken;
+      try {
+        final access = await auth.authenticate();
+        await runTournamentUatApp(UatConfig(
+          baseUrl: staging,
+          bearer: access.accessToken,
+          playerLabel: access.isVerified ? 'Verified' : 'Guest',
+          stagingSessionBinding: access.sessionVaultBinding,
+        ), api: UatApi(
+          baseUrl: UatApi.apiOrigin(staging),
+          bearer: access.accessToken,
+          accessTokenProvider: () async =>
+              (await auth.authenticate()).accessToken,
+        ), stagingGuestSlot: guestSlot,
+          sessionAuth: auth,
+          authCoordinator: coordinator,
+          crashReporter: crashReporter,
+        );
+      } on GuestAuthException catch (error) {
+        if (!GuestSessionRecovery.isRecoverableStartup(error.code)) {
+          runApp(StagingStartupErrorScreen(error.code));
+          return;
+        }
+        // Keep vault credentials. Practice stays available; ranked stays gated.
+        // accessTokenProvider stays live so successful recovery can refresh.
+        final recovery = await auth.captureSessionRecovery(error.code);
+        unawaited(DiagnosticRuntime.logger.log(LogEvent(
+          level: LogLevel.warning,
+          code: LogCode.sessionRestoreFailed,
+          operation: 'guest_session_recovery_boot',
+          requestId: recovery.lastRequestId,
+          errorCode: recovery.code,
+        )));
+        final bindingHint = recovery.expectedPlayerId == null
+            ? null
+            : 'staging-guest:${recovery.expectedPlayerId}';
+        await runTournamentUatApp(UatConfig(
+          baseUrl: staging,
+          bearer: '',
+          playerLabel: 'Session recovery',
+          stagingSessionBinding: bindingHint,
+        ), api: UatApi(
+          baseUrl: UatApi.apiOrigin(staging),
+          bearer: '',
+          accessTokenProvider: liveAccessToken,
+        ), stagingGuestSlot: guestSlot,
+          sessionAuth: auth,
+          authCoordinator: coordinator,
+          sessionRecovery: recovery,
+          crashReporter: crashReporter,
+        );
+      }
+    } on GuestAuthException catch (error) {
+      // A guest identity must never be replaced by an offline session.
+      runApp(StagingStartupErrorScreen(error.code));
+    } on Exception {
+      // Never show raw exceptions, URLs, tokens, or response bodies.
+      runApp(const StagingStartupErrorScreen('STAGING_CONFIGURATION_UNAVAILABLE'));
+    }
+    return;
+  }
+  runApp(const StagingStartupErrorScreen('STAGING_CONFIGURATION_UNAVAILABLE'));
+}
+
+
+@visibleForTesting
+final class StagingStartupLoadingScreen extends StatelessWidget {
+  const StagingStartupLoadingScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      title: 'Puzzle Duel',
+      debugShowCheckedModeBanner: false,
+      home: Scaffold(
+        body: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const CircularProgressIndicator(),
+              const SizedBox(height: 16),
+              const Text('Connecting to tournament…'),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// This is shown ONLY for true staging configuration failures (not session recovery).
+@visibleForTesting
+final class StagingStartupErrorScreen extends StatelessWidget {
+  const StagingStartupErrorScreen(this.errorCode, {super.key});
+
+  final String errorCode;
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      title: 'Puzzle Duel Staging',
+      home: Scaffold(
+        body: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text('Tournament staging unavailable'),
+              const SizedBox(height: 12),
+              Text(errorCode, key: const Key('staging-startup-error')),
+              const SizedBox(height: 12),
+              const Text('Restart the app after checking the staging build flags.'),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }

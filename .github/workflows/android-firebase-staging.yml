@@ -2,16 +2,13 @@ name: PZD-49 Android Firebase staging distribution
 
 on:
   pull_request:
-    branches: [main]
+    branches: ["main", "version/**"]
     paths:
       - ".github/workflows/android-firebase-staging.yml"
-      - "apps/mobile/android/app/build.gradle.kts"
-  push:
-    branches: [main]
-    paths:
       - "apps/mobile/**"
       - "packages/puzzle_duel_rules/**"
-      - ".github/workflows/android-firebase-staging.yml"
+  push:
+    branches: ["version/**"]
   workflow_dispatch:
 
 permissions:
@@ -27,6 +24,10 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165 # v4.7.1
+        with:
+          distribution: temurin
+          java-version: "21"
       - uses: subosito/flutter-action@fd55f4c5af5b953cc57a2be44cb082c8f6635e8e # v2.21.0
         with:
           flutter-version: "3.50.0"
@@ -34,18 +35,26 @@ jobs:
           cache: true
       - working-directory: apps/mobile
         run: |
-          flutter pub get
+          flutter pub get --enforce-lockfile
           flutter analyze
           flutter test
+      - name: Compile Android native device-signing bridge (no distribution)
+        working-directory: apps/mobile
+        run: |
+          flutter build apk --debug --no-pub
 
   distribute:
     needs: verify
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.PZD_ANDROID_FIREBASE_CD_ENABLED == 'true'
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/version/')
     runs-on: ubuntu-latest
     timeout-minutes: 45
     environment: pzd-android-staging
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165 # v4.7.1
+        with:
+          distribution: temurin
+          java-version: "21"
       - uses: subosito/flutter-action@fd55f4c5af5b953cc57a2be44cb082c8f6635e8e # v2.21.0
         with:
           flutter-version: "3.50.0"
@@ -77,9 +86,30 @@ jobs:
           PZD_ANDROID_KEY_PASSWORD: ${{ secrets.PZD_ANDROID_KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          flutter pub get
-          flutter build apk --release --dart-define=PZD_ENV=staging
-          test -s build/app/outputs/flutter-apk/app-release.apk
+          flutter pub get --enforce-lockfile
+          printf '\npzdStagingFirebase=true\n' >> android/gradle.properties
+          # Flutter bootstraps the ignored Gradle wrapper during its first build.
+          flutter build apk --release \
+            --dart-define=PZD_ENV=staging \
+            --dart-define=PZD_FIREBASE_CONFIGURED=true \
+            --dart-define=PZD_DIAGNOSTIC_ENV=staging \
+            --dart-define=PZD_STAGING_DIAGNOSTICS=true
+          APK=build/app/outputs/flutter-apk/app-release.apk
+          test -s "$APK"
+          # Require the native Google Services generation task to be present and valid.
+          (cd android && bash ./gradlew :app:processReleaseGoogleServices --no-daemon --console=plain)
+          # Verify the *packaged APK resources*, not AGP's version-dependent intermediate
+          # directory layout. Do not release an APK missing staging Firebase settings.
+          AAPT2="$(find "$ANDROID_HOME/build-tools" -type f -name aapt2 -print | sort -V | tail -n 1)"
+          test -n "$AAPT2" && test -x "$AAPT2"
+          "$AAPT2" dump resources "$APK" > "$RUNNER_TEMP/pzd-apk-resources.txt"
+          if ! grep -Fq 'string/google_app_id' "$RUNNER_TEMP/pzd-apk-resources.txt" ||
+             ! grep -Fq 'string/project_id' "$RUNNER_TEMP/pzd-apk-resources.txt" ||
+             ! grep -Fq 'puzzle-duel-staging' "$RUNNER_TEMP/pzd-apk-resources.txt"; then
+            echo "::error::Release APK is missing the staging Firebase resource values"
+            exit 1
+          fi
+          echo "Verified native staging Firebase identifiers inside signed APK"
           test "$PZD_ANDROID_CD_SIGNING" = "true"
       - name: Firebase App Distribution
         env:

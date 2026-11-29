@@ -1,4 +1,7 @@
 import 'package:material_ui/material_ui.dart';
+
+import '../advertising/pzd_ad_configuration.dart';
+import '../advertising/pzd_ad_slot.dart';
 import 'package:puzzle_duel_mobile/presentation/widgets/arcade_backdrop.dart';
 import 'package:puzzle_duel_mobile/theme/game_tokens.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_controller.dart';
@@ -113,6 +116,10 @@ final class TournamentLeaderboardView extends StatelessWidget {
                       ),
                   ],
                 ),
+              ),
+              const PzdAdSlot(
+                key: Key('leaderboard-adaptive-banner'),
+                placement: PzdAdPlacement.leaderboardBanner,
               ),
             ],
           ),

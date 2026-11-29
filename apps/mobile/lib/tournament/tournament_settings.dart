@@ -1,19 +1,44 @@
+import 'package:flutter/services.dart';
+
+import '../advertising/pzd_ad_manager.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:puzzle_duel_mobile/badges/presentation/badge_evolution_studio.dart';
+import 'package:puzzle_duel_mobile/diagnostics/crash_reporter.dart';
 import 'package:puzzle_duel_mobile/diagnostics/diagnostic_runtime.dart';
+import 'package:puzzle_duel_mobile/diagnostics/firebase_crashlytics_adapter.dart';
+import 'package:puzzle_duel_mobile/presentation/feedback/app_feedback.dart';
 import 'package:puzzle_duel_mobile/presentation/widgets/arcade_backdrop.dart';
 import 'package:puzzle_duel_mobile/theme/game_tokens.dart';
+import 'package:puzzle_duel_mobile/tournament/guest_session_recovery.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_controller.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_copy.dart';
 
 /// Sound and haptics. This does not add gameplay settings.
-final class TournamentSettingsScreen extends StatelessWidget {
-  const TournamentSettingsScreen({super.key, required this.controller});
+final class TournamentSettingsScreen extends StatefulWidget {
+  const TournamentSettingsScreen({
+    super.key,
+    required this.controller,
+    this.crashReporter,
+  });
 
   final TournamentController controller;
+  final CrashReporter? crashReporter;
+
+  @override
+  State<TournamentSettingsScreen> createState() =>
+      _TournamentSettingsScreenState();
+}
+
+final class _TournamentSettingsScreenState
+    extends State<TournamentSettingsScreen> {
+  var _diagnosticUploadInFlight = false;
 
   @override
   Widget build(BuildContext context) {
     final copy = TournamentCopy.of(context);
+    final controller = widget.controller;
+    final crashReporter = widget.crashReporter;
+    final ads = PzdAdScope.of(context);
     return Scaffold(
       body: ArcadeBackdrop(
         child: SafeArea(
@@ -56,30 +81,122 @@ final class TournamentSettingsScreen extends StatelessWidget {
                     onChanged: controller.setHaptics,
                     switchKey: const Key('settings-haptics'),
                   ),
+                  if (ads != null && ads.privacyRequired) ...[
+                    const SizedBox(height: 12),
+                    ListTile(
+                      key: const Key('settings-ad-privacy'),
+                      leading: const Icon(Icons.privacy_tip_outlined),
+                      title: Text(copy.pick('Ad privacy options', 'Reklam gizlilik seçenekleri')),
+                      onTap: ads.showPrivacyOptions,
+                    ),
+                  ],
                   if (DiagnosticRuntime.policy.manualReportEnabled) ...[
                     const SizedBox(height: 12),
                     ListTile(
                       key: const Key('settings-send-diagnostics'),
                       leading: const Icon(Icons.bug_report_outlined),
                       title: const Text('Log Gönder (UAT)'),
-                      subtitle: const Text('Son güvenli hata kayıtlarını gönder'),
+                      subtitle: Text(
+                        _diagnosticUploadInFlight
+                            ? 'Gönderiliyor…'
+                            : 'Son güvenli hata kayıtlarını gönder',
+                      ),
+                      onTap: _diagnosticUploadInFlight
+                          ? null
+                          : () async {
+                              setState(() => _diagnosticUploadInFlight = true);
+                              try {
+                                final result =
+                                    await sendStagingManualDiagnostics(
+                                      operation: 'settings_manual_report',
+                                      requestId: controller
+                                          .activeSessionRecovery
+                                          ?.lastRequestId,
+                                      errorCode:
+                                          controller.tournamentNoticeCode,
+                                      crashReporter: crashReporter,
+                                      api: controller.api,
+                                    );
+                                if (!context.mounted) return;
+                                // userMessage already includes serverReportId once.
+                                final message = result.userMessage;
+                                if (result.serverDelivered &&
+                                    result.serverReportId != null) {
+                                  await Clipboard.setData(
+                                    ClipboardData(text: result.serverReportId!),
+                                  );
+                                }
+                                controller.presentAppFeedback(
+                                  kind: result.serverDelivered
+                                      ? AppFeedbackKind.success
+                                      : AppFeedbackKind.warning,
+                                  message: message,
+                                  semanticsKey: 'settings-diagnostics-feedback',
+                                );
+                              } finally {
+                                if (mounted) {
+                                  setState(
+                                    () => _diagnosticUploadInFlight = false,
+                                  );
+                                }
+                              }
+                            },
+                    ),
+                    const SizedBox(height: 12),
+                    ListTile(
+                      key: const Key('settings-staging-crash-test'),
+                      leading: const Icon(Icons.warning_amber_rounded),
+                      title: const Text('Crash Test (STAGING)'),
+                      subtitle: Text(FirebaseDiagnostics.readinessMessage),
                       onTap: () async {
-                        final messenger = ScaffoldMessenger.of(context);
-                        try {
-                          final result = await controller.api.sendDiagnosticReport();
-                          if (!context.mounted) return;
-                          final reportId = result.map['reportId'];
-                          messenger.showSnackBar(SnackBar(
-                            content: Text(result.status == 201 && reportId is String
-                                ? 'Log gönderildi. Rapor: $reportId'
-                                : 'Log gönderilemedi (${result.status}).'),
-                          ));
-                        } catch (_) {
-                          if (!context.mounted) return;
-                          messenger.showSnackBar(const SnackBar(
-                            content: Text('Log gönderilemedi.'),
-                          ));
+                        if (!FirebaseDiagnostics.enabled ||
+                            !FirebaseDiagnostics.stagingDiagnosticsEnabled) {
+                          controller.presentAppFeedback(
+                            kind: AppFeedbackKind.warning,
+                            message:
+                                'Crash testi kullanılamıyor: ${FirebaseDiagnostics.readinessMessage}',
+                            semanticsKey: 'settings-crash-test-unavailable',
+                          );
+                          return;
                         }
+                        final approved = await showDialog<bool>(
+                          context: context,
+                          builder: (dialogContext) => AlertDialog(
+                            title: const Text('Staging Crash Test'),
+                            content: const Text(
+                              'Bu işlem uygulamayı bilerek kapatır. Devam edilsin mi?',
+                            ),
+                            actions: [
+                              TextButton(
+                                onPressed: () =>
+                                    Navigator.pop(dialogContext, false),
+                                child: const Text('İptal'),
+                              ),
+                              TextButton(
+                                onPressed: () =>
+                                    Navigator.pop(dialogContext, true),
+                                child: const Text('Test crash oluştur'),
+                              ),
+                            ],
+                          ),
+                        );
+                        if (approved == true) {
+                          await FirebaseDiagnostics.forceTestCrash();
+                        }
+                      },
+                    ),
+                    const SizedBox(height: 12),
+                    ListTile(
+                      key: const Key('settings-badge-evolution-studio'),
+                      leading: const Icon(Icons.military_tech_outlined),
+                      title: Text(copy.badgeEvolutionStudioTitle),
+                      subtitle: Text(copy.badgeEvolutionStudioBlurb),
+                      onTap: () {
+                        Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => const BadgeEvolutionStudioScreen(),
+                          ),
+                        );
                       },
                     ),
                   ],

@@ -114,6 +114,18 @@ void main() {
       await tester.pump();
       expect(find.byKey(ValueKey('board-legal-${legal.row}-${legal.column}')), findsOneWidget);
 
+      final marker = find.byKey(ValueKey('board-legal-${legal.row}-${legal.column}'));
+      final outer = tester.getRect(cell);
+      final inner = tester.getRect(marker);
+      expect(inner.left - outer.left, closeTo(5, 0.01));
+      expect(outer.right - inner.right, closeTo(5, 0.01));
+      expect(inner.top - outer.top, closeTo(5, 0.01));
+      expect(outer.bottom - inner.bottom, closeTo(5, 0.01));
+      final decoration = tester.widget<DecoratedBox>(marker).decoration as BoxDecoration;
+      expect((decoration.border! as Border).top.width, 1);
+      expect(decoration.borderRadius, BorderRadius.circular(4));
+      expect(find.descendant(of: marker, matching: find.byType(DecoratedBox)), findsNothing);
+
       await tester.tap(cell);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 50));
