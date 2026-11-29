@@ -26,6 +26,7 @@ abstract interface class PzdAdSdk {
     required int width,
     required bool rectangle,
     required VoidCallback onImpression,
+    required bool Function() canLoad,
   });
   Future<PzdInterstitialHandle?> loadInterstitial(String unitId);
 }
@@ -113,6 +114,7 @@ final class GooglePzdAdSdk implements PzdAdSdk {
     required int width,
     required bool rectangle,
     required VoidCallback onImpression,
+    required bool Function() canLoad,
   }) async {
     // Retain the compact anchored size approved by the product owner.
     // Large anchored is a different, potentially taller creative format.
@@ -120,7 +122,7 @@ final class GooglePzdAdSdk implements PzdAdSdk {
         ? AdSize.mediumRectangle
         // ignore: deprecated_member_use
         : await AdSize.getCurrentOrientationAnchoredAdaptiveBannerAdSize(width);
-    if (size == null) return null;
+    if (size == null || !canLoad()) return null;
     final result = Completer<PzdBannerHandle?>();
     final banner = BannerAd(
       adUnitId: unitId,
@@ -139,6 +141,10 @@ final class GooglePzdAdSdk implements PzdAdSdk {
       ),
     );
     try {
+      if (!canLoad()) {
+        await banner.dispose();
+        return null;
+      }
       await banner.load();
       final handle = await result.future.timeout(
         const Duration(seconds: 20),

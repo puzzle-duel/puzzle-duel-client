@@ -120,7 +120,12 @@ final class _BannerOwnerState extends State<_BannerOwner> {
       }
       return;
     }
-    final ad = await manager.loadBanner(widget.placement, widget.width);
+    final ad = await manager.loadBanner(
+      widget.placement,
+      widget.width,
+      stillActive: () => mounted && epoch == _epoch && widget.active &&
+          (ModalRoute.of(context)?.isCurrent ?? true),
+    );
     if (!mounted || epoch != _epoch || !widget.active ||
         manager.unitId(widget.placement) == null) {
       ad?.dispose();

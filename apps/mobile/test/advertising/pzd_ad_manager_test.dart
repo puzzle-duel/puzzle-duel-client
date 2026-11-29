@@ -67,7 +67,9 @@ class _Sdk implements PzdAdSdk {
     required int width,
     required bool rectangle,
     required VoidCallback onImpression,
+    required bool Function() canLoad,
   }) async {
+    if (!canLoad()) return null;
     expect(unitId, startsWith('ca-app-pub-3940256099942544/'));
     bannerLoads++;
     return fill ? _Banner(rectangle) : null;
@@ -221,6 +223,39 @@ void main() {
     expect(ad.shows, 0);
     expect(navigations, 1);
     expect(await manager.loadBanner(PzdAdPlacement.homeBanner, 320), isNull);
+  });
+
+  test('a stale screen cannot request a banner', () async {
+    final sdk = _Sdk();
+    final manager = _manager(sdk, await _ledger(0));
+    addTearDown(manager.dispose);
+    await manager.initializeIfSafe(() => true);
+    expect(await manager.loadBanner(
+      PzdAdPlacement.homeBanner, 320, stillActive: () => false,
+    ), isNull);
+    expect(sdk.bannerLoads, 0);
+  });
+
+  test('same result boundary cannot show a later loaded interstitial', () async {
+    final sdk = _Sdk();
+    final ledger = await _ledger(10);
+    final manager = _manager(sdk, ledger);
+    addTearDown(manager.dispose);
+    await manager.initializeIfSafe(() => true);
+    await _flush();
+    final ad = sdk.last!;
+    var navigations = 0;
+    await manager.continueAfterResult(
+      boundary: 10, stillCurrent: () => true, safeToPresent: () => false,
+      action: () => navigations++,
+    );
+    await manager.continueAfterResult(
+      boundary: 10, stillCurrent: () => true,
+      action: () => navigations++,
+    );
+    expect(ad.shows, 0);
+    expect(navigations, 2);
+    expect((await ledger.snapshot())!.eligible, isTrue);
   });
 
   test('privacy withdrawal invalidates loaded ad and blocks requests', () async {

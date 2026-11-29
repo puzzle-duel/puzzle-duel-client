@@ -112,6 +112,7 @@ final class PzdAdManager extends ChangeNotifier with WidgetsBindingObserver {
   bool _loading = false;
   bool _presenting = false;
   bool _navigationBusy = false;
+  int _lastEvaluatedBoundary = 0;
   PzdInterstitialHandle? _ready;
   DateTime? _loadedAt;
   DateTime? _lastLoad;
@@ -311,9 +312,16 @@ final class PzdAdManager extends ChangeNotifier with WidgetsBindingObserver {
     if (foreground) unawaited(preload());
   }
 
-  Future<PzdBannerHandle?> loadBanner(PzdAdPlacement placement, int width) async {
+  Future<PzdBannerHandle?> loadBanner(
+    PzdAdPlacement placement,
+    int width, {
+    bool Function()? stillActive,
+  }) async {
     final id = unitId(placement);
-    if (id == null || placement == PzdAdPlacement.gameInterstitial) return null;
+    if (id == null || placement == PzdAdPlacement.gameInterstitial ||
+        stillActive?.call() == false) {
+      return null;
+    }
     final generation = _generation;
     log('ads_${placement.name}_load_called');
     try {
@@ -321,13 +329,16 @@ final class PzdAdManager extends ChangeNotifier with WidgetsBindingObserver {
         unitId: id,
         width: width,
         rectangle: placement == PzdAdPlacement.practiceSelection,
+        canLoad: () => !_disposed && generation == _generation &&
+            unitId(placement) == id && stillActive?.call() != false,
         onImpression: () {
           if (!_disposed && generation == _generation) {
             log('ads_${placement.name}_impression');
           }
         },
       );
-      if (_disposed || generation != _generation || unitId(placement) != id) {
+      if (_disposed || generation != _generation || unitId(placement) != id ||
+          stillActive?.call() == false) {
         ad?.dispose();
         return null;
       }
@@ -417,6 +428,13 @@ final class PzdAdManager extends ChangeNotifier with WidgetsBindingObserver {
   }) async {
     if (_navigationBusy || _disposed || !stillCurrent()) return;
     _navigationBusy = true;
+    // Evaluate each new game boundary at most once even on no-fill or when
+    // returning from a pushed Practice route to the same Tournament results.
+    // Persisted eligibility remains pending for a later unique completion.
+    final candidate = boundary != null && boundary > _lastEvaluatedBoundary
+        ? boundary
+        : null;
+    if (candidate != null) _lastEvaluatedBoundary = candidate;
     var actionStarted = false;
     Future<void> continueOnce() async {
       if (actionStarted || !stillCurrent()) return;
@@ -426,7 +444,7 @@ final class PzdAdManager extends ChangeNotifier with WidgetsBindingObserver {
     try {
       final id = unitId(PzdAdPlacement.gameInterstitial);
       final ad = _ready;
-      if (boundary == null || id == null || ad == null ||
+      if (candidate == null || id == null || ad == null ||
           safeToPresent?.call() == false || _loadedAt == null ||
           DateTime.now().difference(_loadedAt!) >= const Duration(minutes: 45)) {
         log('ads_interstitial_skipped');
@@ -436,7 +454,7 @@ final class PzdAdManager extends ChangeNotifier with WidgetsBindingObserver {
       }
       final generation = _generation;
       final ledger = await _ledger;
-      final reserved = await ledger.reservePresentation(boundary, cadence: _cadence);
+      final reserved = await ledger.reservePresentation(candidate, cadence: _cadence);
       if (!reserved) {
         await continueOnce();
         return;
@@ -444,7 +462,7 @@ final class PzdAdManager extends ChangeNotifier with WidgetsBindingObserver {
       if (!stillCurrent() || safeToPresent?.call() == false ||
           generation != _generation ||
           unitId(PzdAdPlacement.gameInterstitial) != id || !identical(_ready, ad)) {
-        await ledger.failPresentation(boundary);
+        await ledger.failPresentation(candidate);
         await continueOnce();
         return;
       }
@@ -454,7 +472,7 @@ final class PzdAdManager extends ChangeNotifier with WidgetsBindingObserver {
       try {
         log('ads_interstitial_show_called');
         await ad.show(onShown: () {
-          confirmed ??= ledger.confirmPresentation(boundary);
+          confirmed ??= ledger.confirmPresentation(candidate);
           log('ads_interstitial_shown');
         });
       } catch (_) {
@@ -466,7 +484,7 @@ final class PzdAdManager extends ChangeNotifier with WidgetsBindingObserver {
           await confirmed;
           log('ads_interstitial_dismissed');
         } else {
-          await ledger.failPresentation(boundary);
+          await ledger.failPresentation(candidate);
           log('ads_interstitial_show_failed', failed: true);
         }
       }
