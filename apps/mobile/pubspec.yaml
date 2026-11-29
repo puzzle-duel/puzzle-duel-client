@@ -10,8 +10,11 @@ environment:
 
 dependencies:
   audioplayers: 6.5.1
+  crypto: 3.0.8
   firebase_core: ^4.3.0
   firebase_crashlytics: ^5.0.6
+  firebase_remote_config: 6.7.1
+  google_mobile_ads: 9.2.0
   flame: 1.38.2
   flutter:
     sdk: flutter
