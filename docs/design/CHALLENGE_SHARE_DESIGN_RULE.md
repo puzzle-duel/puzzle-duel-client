@@ -37,5 +37,5 @@ Golden comparisons must be produced by actual Flutter widgets, not generated pro
 ## Owner UAT visual corrections (2026-12-01)
 
 - Share artwork header uses the separate transparent 256×256 RGBA `assets/branding/share_logo_transparent.png` cutout derived from the existing approved app icon. No white/light square; preserve the original pieces and trophy. Launcher icons (light/dark and Android) remain unchanged. Preview and export use the same asset.
-- Profile: all difficulty record cards use one layout with the share action on the right, vertically centered alongside the score/metadata block, never a dedicated extra row. Retain accessible hit area and existing colors/provenance.
+- Profile: all difficulty record cards use one layout with the share action on the right, vertically centered alongside the score/metadata block, never a dedicated extra row. The visible share icon and the Practice/Tournament source label above it must have the same trailing inset (right edges in TR/EN), not the same center. Keep the 48×48 logical-pixel touch target; align the glyph inside it rather than shrinking the target. Retain existing colors/provenance.
 - Daily/weekly leaderboard: own rank card share icon lives inside the top-right header, not as a separate external row. Do not alter eligibility, scores, ranking or ads.

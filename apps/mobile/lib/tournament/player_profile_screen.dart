@@ -1139,6 +1139,7 @@ final class _PersonalBestCard extends StatelessWidget {
                             PersonalRecordDisplaySource.tournament
                         ? copy.personalRecordsSourceTournament
                         : copy.personalRecordsSourcePractice,
+                    key: Key('profile-source-$boardLabel'),
                     style: const TextStyle(
                       color: GameTokens.textMuted,
                       fontSize: 11,
@@ -1192,12 +1193,17 @@ final class _PersonalBestCard extends StatelessWidget {
                     ),
                   ),
                   if (onShare != null)
-                    IconButton(
-                      key: Key('profile-share-$boardLabel'),
-                      tooltip: copy.pick('Take the challenge', 'Meydan Oku'),
-                      onPressed: onShare,
-                      color: GameTokens.textSecondary,
-                      icon: const Icon(Icons.share),
+                    SizedBox.square(
+                      dimension: 48,
+                      child: IconButton(
+                        key: Key('profile-share-$boardLabel'),
+                        tooltip: copy.pick('Take the challenge', 'Meydan Oku'),
+                        onPressed: onShare,
+                        color: GameTokens.textSecondary,
+                        padding: EdgeInsets.zero,
+                        alignment: AlignmentDirectional.centerEnd,
+                        icon: const Icon(Icons.share),
+                      ),
                     ),
                 ],
               ),

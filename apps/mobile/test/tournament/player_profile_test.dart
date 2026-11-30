@@ -531,6 +531,16 @@ void main() {
       );
       final score = find.byKey(Key('profile-score-${entry.$2}'));
       expect(icon, findsOneWidget);
+      final source = find.descendant(
+        of: card,
+        matching: find.byKey(Key('profile-source-${entry.$2}')),
+      );
+      final glyph = find.descendant(of: icon, matching: find.byIcon(Icons.share));
+      expect(source, findsOneWidget);
+      expect(glyph, findsOneWidget);
+      expect(tester.getRect(glyph).right, closeTo(tester.getRect(source).right, 0.5));
+      expect(tester.getSize(icon).width, greaterThanOrEqualTo(48));
+      expect(tester.getSize(icon).height, greaterThanOrEqualTo(48));
       expect(tester.getCenter(icon).dx, greaterThan(tester.getCenter(score).dx));
       expect(
         (tester.getCenter(icon).dy - tester.getCenter(score).dy).abs(),
