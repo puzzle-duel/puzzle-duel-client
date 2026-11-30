@@ -379,10 +379,10 @@ final class _DecorativeBoard extends StatelessWidget {
   Widget build(BuildContext context) {
     return LayoutBuilder(builder: (context, constraints) {
       final side = constraints.biggest.shortestSide.clamp(0.0, 210.0).toDouble();
-      final cell = (side - (side * .06)) / 3;
       return Center(
         child: Container(
-          width: side, height: side,
+          width: side,
+          height: side,
           padding: EdgeInsets.all(side * .03),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(12),
@@ -392,35 +392,39 @@ final class _DecorativeBoard extends StatelessWidget {
           child: Column(
             children: [
               for (var row = 0; row < 3; row++)
-                Row(children: [
-                  for (var col = 0; col < 3; col++)
-                    SizedBox.square(
-                      dimension: cell,
-                      child: Padding(
-                        padding: EdgeInsets.all(cell * .035),
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: GameTokens.cellEmpty,
-                            border: Border.all(color: GameTokens.gridLine),
-                            borderRadius: BorderRadius.circular(cell * .13),
-                          ),
-                          child: Center(
-                            child: PieceGlyph(
-                              piece: Piece(
-                                shape: Shape.values[
-                                  record
-                                      ? const [1, 2, 0, 0, 2, 1, 2, 1, 0][row * 3 + col]
-                                      : (row + col) % 3
-                                ],
-                                direction: Direction.up,
+                Expanded(
+                  child: Row(children: [
+                    for (var col = 0; col < 3; col++)
+                      Expanded(
+                        child: LayoutBuilder(builder: (context, cellConstraints) {
+                          final cell = cellConstraints.biggest.shortestSide;
+                          return Padding(
+                            padding: EdgeInsets.all(cell * .035),
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                color: GameTokens.cellEmpty,
+                                border: Border.all(color: GameTokens.gridLine),
+                                borderRadius: BorderRadius.circular(cell * .13),
                               ),
-                              size: cell * .82,
+                              child: Center(
+                                child: PieceGlyph(
+                                  piece: Piece(
+                                    shape: Shape.values[
+                                      record
+                                          ? const [1, 2, 0, 0, 2, 1, 2, 1, 0][row * 3 + col]
+                                          : (row + col) % 3
+                                    ],
+                                    direction: Direction.up,
+                                  ),
+                                  size: cell * .78,
+                                ),
+                              ),
                             ),
-                          ),
-                        ),
+                          );
+                        }),
                       ),
-                    ),
-                ]),
+                  ]),
+                ),
             ],
           ),
         ),
