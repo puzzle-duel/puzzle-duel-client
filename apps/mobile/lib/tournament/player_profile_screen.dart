@@ -1154,43 +1154,53 @@ final class _PersonalBestCard extends StatelessWidget {
                   ),
               ],
             ),
-            if (onShare != null)
-              Align(
-                alignment: Alignment.centerRight,
-                child: IconButton(
-                  key: Key('profile-share-$boardLabel'),
-                  tooltip: copy.pick('Take the challenge', 'Meydan Oku'),
-                  onPressed: onShare,
-                  icon: const Icon(Icons.share),
-                ),
-              ),
             const SizedBox(height: 8),
             if (empty)
               Text(
                 emptyText,
                 style: const TextStyle(color: GameTokens.textSecondary),
               )
-            else ...[
-              Text(
-                copy.groupedScore(record!.score),
-                style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                  fontWeight: FontWeight.w800,
-                  color: GameTokens.textPrimary,
-                ),
+            else
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          copy.groupedScore(record!.score),
+                          key: Key('profile-score-$boardLabel'),
+                          style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                            fontWeight: FontWeight.w800,
+                            color: GameTokens.textPrimary,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          copy.recordMeta(
+                            completedAt: record!.achievedAt ?? '',
+                            rulesVersion: record!.rulesVersion,
+                            moveCount: record!.moveCount,
+                          ),
+                          style: const TextStyle(
+                            color: GameTokens.textSecondary,
+                            height: 1.35,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (onShare != null)
+                    IconButton(
+                      key: Key('profile-share-$boardLabel'),
+                      tooltip: copy.pick('Take the challenge', 'Meydan Oku'),
+                      onPressed: onShare,
+                      color: GameTokens.textSecondary,
+                      icon: const Icon(Icons.share),
+                    ),
+                ],
               ),
-              const SizedBox(height: 4),
-              Text(
-                copy.recordMeta(
-                  completedAt: record!.achievedAt ?? '',
-                  rulesVersion: record!.rulesVersion,
-                  moveCount: record!.moveCount,
-                ),
-                style: const TextStyle(
-                  color: GameTokens.textSecondary,
-                  height: 1.35,
-                ),
-              ),
-            ],
           ],
         ),
       ),

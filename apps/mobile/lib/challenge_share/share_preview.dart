@@ -102,7 +102,7 @@ final class _SharePreviewState extends State<SharePreview> {
     ui.Image? image;
     try {
       _shareLog('share_render_started');
-      await precacheImage(const AssetImage('assets/branding/app_icon_master_1024.png'), context);
+      await precacheImage(const AssetImage('assets/branding/share_logo_transparent.png'), context);
       await WidgetsBinding.instance.endOfFrame;
       if (!mounted || !_valid || ModalRoute.of(context)?.isCurrent != true) return;
       final boundary = _capture.currentContext?.findRenderObject();
@@ -315,7 +315,7 @@ final class ChallengeShareCard extends StatelessWidget {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Image.asset('assets/branding/app_icon_master_1024.png',
+                      Image.asset('assets/branding/share_logo_transparent.png',
                         width: landscape ? 22 : 34, height: landscape ? 22 : 34),
                       const SizedBox(width: 8),
                       Flexible(child: fit('PUZZLE DUEL', landscape ? 17 : 26,

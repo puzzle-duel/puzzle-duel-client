@@ -84,20 +84,16 @@ final class TournamentLeaderboardView extends StatelessWidget {
                       copy: copy,
                       self: self,
                       waiting: controller.busy && self is! Map,
+                      onShare: share == null
+                          ? null
+                          : () => openSharePreview(
+                              context,
+                              controller: controller,
+                              expectedEpoch: epoch,
+                              copy: copy,
+                              tournament: share,
+                            ),
                     ),
-                    if (share != null)
-                      Align(
-                        alignment: Alignment.centerRight,
-                        child: IconButton(
-                          key: const Key('leaderboard-challenge-share'),
-                          tooltip: copy.pick('Take the challenge', 'Meydan Oku'),
-                          icon: const Icon(Icons.share),
-                          onPressed: () => openSharePreview(
-                            context, controller: controller,
-                            expectedEpoch: epoch, copy: copy, tournament: share,
-                          ),
-                        ),
-                      ),
                     const SizedBox(height: 8),
                     Text(
                       copy.serverRanks,
@@ -475,11 +471,13 @@ final class _RankCard extends StatelessWidget {
     required this.copy,
     required this.self,
     required this.waiting,
+    this.onShare,
   });
 
   final TournamentCopy copy;
   final Object? self;
   final bool waiting;
+  final VoidCallback? onShare;
 
   @override
   Widget build(BuildContext context) {
@@ -516,13 +514,28 @@ final class _RankCard extends StatelessWidget {
             ? Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    copy.yourRank,
-                    style: const TextStyle(
-                      letterSpacing: 1.4,
-                      fontWeight: FontWeight.w800,
-                      color: GameTokens.scoreGlow,
-                    ),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      Expanded(
+                        child: Text(
+                          copy.yourRank,
+                          style: const TextStyle(
+                            letterSpacing: 1.4,
+                            fontWeight: FontWeight.w800,
+                            color: GameTokens.scoreGlow,
+                          ),
+                        ),
+                      ),
+                      if (onShare != null)
+                        IconButton(
+                          key: const Key('leaderboard-challenge-share'),
+                          tooltip: copy.pick('Take the challenge', 'Meydan Oku'),
+                          onPressed: onShare,
+                          color: GameTokens.textSecondary,
+                          icon: const Icon(Icons.share),
+                        ),
+                    ],
                   ),
                   const SizedBox(height: 8),
                   Row(

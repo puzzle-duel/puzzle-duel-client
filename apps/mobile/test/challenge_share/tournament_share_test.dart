@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:puzzle_duel_mobile/challenge_share/share_card_data.dart';
@@ -28,6 +29,16 @@ TournamentShareData? mapBoard(Map<String, Object?> value, {bool verified = true}
     );
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('share branding is a separate 256px RGBA PNG asset', () async {
+    final bytes = await rootBundle.load('assets/branding/share_logo_transparent.png');
+    expect(bytes.getUint32(16), 256);
+    expect(bytes.getUint32(20), 256);
+    expect(bytes.getUint8(24), 8);
+    expect(bytes.getUint8(25), 6); // PNG truecolor with alpha.
+  });
+
   test('published result requires six distinct verified subgames and exact total', () {
     final result = mapPublished(published())!;
     expect(result.completed, 6);
@@ -66,6 +77,11 @@ void main() {
         ));
         await tester.pumpAndSettle();
         expect(find.text(language == 'tr' ? '4.820' : '4,820'), findsOneWidget);
+        final logo = tester.widget<Image>(find.byType(Image).first);
+        expect(
+          (logo.image as AssetImage).assetName,
+          'assets/branding/share_logo_transparent.png',
+        );
         expect(tester.takeException(), isNull);
       });
     }

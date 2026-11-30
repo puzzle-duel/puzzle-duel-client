@@ -478,6 +478,24 @@ void main() {
               'achievedAt': '2026-11-20T10:00:00.000Z',
               'provenance': 'tournament_f2b_verified_subgame',
             },
+            {
+              'difficulty': 'medium',
+              'source': 'tournament',
+              'score': 2400,
+              'rulesVersion': 'core-001.v3',
+              'generatorVersion': 'gen-001.v1',
+              'achievedAt': '2026-11-20T10:00:00.000Z',
+              'provenance': 'tournament_f2b_verified_subgame',
+            },
+            {
+              'difficulty': 'hard',
+              'source': 'tournament',
+              'score': 2700,
+              'rulesVersion': 'core-001.v3',
+              'generatorVersion': 'gen-001.v1',
+              'achievedAt': '2026-11-20T10:00:00.000Z',
+              'provenance': 'tournament_f2b_verified_subgame',
+            },
           ],
         }),
       ),
@@ -495,6 +513,28 @@ void main() {
     expect(find.textContaining('5,500'), findsWidgets);
     expect(find.byKey(const Key('profile-records-sync')), findsNothing);
     expect(find.text('Records up to date.'), findsNothing);
+    for (final entry in [('easy', '5×5'), ('medium', '6×6'), ('hard', '7×7')]) {
+      final card = find.byKey(Key('profile-best-${entry.$1}'));
+      await tester.scrollUntilVisible(
+        card,
+        160,
+        scrollable: find.byType(Scrollable).hitTestable(),
+      );
+      await tester.pumpAndSettle();
+      final icon = find.descendant(
+        of: card,
+        matching: find.byKey(Key('profile-share-${entry.$2}')),
+      );
+      final score = find.byKey(Key('profile-score-${entry.$2}'));
+      expect(icon, findsOneWidget);
+      expect(tester.getCenter(icon).dx, greaterThan(tester.getCenter(score).dx));
+      expect(
+        (tester.getCenter(icon).dy - tester.getCenter(score).dy).abs(),
+        lessThan(30),
+      );
+    }
+    await tester.ensureVisible(find.byKey(const Key('profile-records-segment')));
+    await tester.pumpAndSettle();
     await tester.tap(
       find.descendant(
         of: find.byKey(const Key('profile-records-segment')),
