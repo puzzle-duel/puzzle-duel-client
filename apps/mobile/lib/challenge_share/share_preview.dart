@@ -328,7 +328,10 @@ final class ChallengeShareCard extends StatelessWidget {
                         ? Row(children: [
                             Expanded(child: _DecorativeBoard(record: r != null)),
                             const SizedBox(width: 16),
-                            Expanded(flex: 2, child: info),
+                            Expanded(flex: 2, child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: SizedBox(width: 240, child: info),
+                            )),
                           ])
                         : Column(children: [
                             Icon(r == null ? Icons.emoji_events_outlined : Icons.bolt_outlined,

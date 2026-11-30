@@ -54,6 +54,8 @@ void main() {
     for (final language in ['tr', 'en']) {
       testWidgets('artwork ${format.name} $language fits at exact logical size', (tester) async {
         final data = mapBoard(board())!;
+        await tester.binding.setSurfaceSize(const Size(1000, 1000));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
         await tester.pumpWidget(MaterialApp(
           home: Center(child: SizedBox(
             width: format.width / 3, height: format.height / 3,

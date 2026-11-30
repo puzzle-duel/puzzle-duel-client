@@ -158,6 +158,8 @@ final class _PracticeFlowState extends State<PracticeFlow> {
     }
     _recorded = true;
     _finished = state;
+    _shareData = null;
+    _shareAccountEpoch = null;
     final adRound = _adRound;
     final accountEpoch = widget.controller.accountStateEpoch;
     final recordStore = _store;
