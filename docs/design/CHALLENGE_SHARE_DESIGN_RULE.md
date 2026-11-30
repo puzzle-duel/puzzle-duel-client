@@ -39,3 +39,9 @@ Golden comparisons must be produced by actual Flutter widgets, not generated pro
 - Share artwork header uses the separate transparent 256×256 RGBA `assets/branding/share_logo_transparent.png` cutout derived from the existing approved app icon. No white/light square; preserve the original pieces and trophy. Launcher icons (light/dark and Android) remain unchanged. Preview and export use the same asset.
 - Profile: all difficulty record cards use one layout with the share action on the right, vertically centered alongside the score/metadata block, never a dedicated extra row. The visible share icon and the Practice/Tournament source label above it must have the same trailing inset (right edges in TR/EN), not the same center. Keep the 48×48 logical-pixel touch target; align the glyph inside it rather than shrinking the target. Retain existing colors/provenance.
 - Daily/weekly leaderboard: own rank card share icon lives inside the top-right header, not as a separate external row. Do not alter eligibility, scores, ranking or ads.
+
+- Leaderboard layout stability: reserve the 48×48 header share slot whether sharing is eligible or not, with no invisible tappable action. Both daily and weekly use the shared rank card; during a refresh retaining self, card height and following content position remain identical. Empty/loading states retain a responsive score-body sizing reference without exposing invented values. No fixed overall card height; long accessibility text may grow naturally.
+
+## Phased delivery (owner 2026-12-01)
+
+Image sharing is the version/0.0.4 scope of PZD-46. Real invitation URLs, Copy Link, Universal Links, Android App Links, landing/store fallback and their specific tests are deferred to PZD-60 backlog. Existing release gates remain binding.

@@ -80,7 +80,7 @@ final class TournamentLeaderboardView extends StatelessWidget {
                     const SizedBox(height: 12),
                     _Categories(controller: controller, copy: copy),
                     const SizedBox(height: 16),
-                    _RankCard(
+                    LeaderboardRankCard(
                       copy: copy,
                       self: self,
                       waiting: controller.busy && self is! Map,
@@ -466,8 +466,10 @@ final class _CategoryButton extends StatelessWidget {
   }
 }
 
-final class _RankCard extends StatelessWidget {
-  const _RankCard({
+/// Shared daily/weekly rank card; share eligibility must not change geometry.
+final class LeaderboardRankCard extends StatelessWidget {
+  const LeaderboardRankCard({
+    super.key,
     required this.copy,
     required this.self,
     required this.waiting,
@@ -510,35 +512,48 @@ final class _RankCard extends StatelessWidget {
       ),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
-        child: ranked
-            ? Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    children: [
-                      Expanded(
-                        child: Text(
-                          copy.yourRank,
-                          style: const TextStyle(
-                            letterSpacing: 1.4,
-                            fontWeight: FontWeight.w800,
-                            color: GameTokens.scoreGlow,
-                          ),
-                        ),
-                      ),
-                      if (onShare != null)
-                        IconButton(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Expanded(
+                  child: Text(
+                    copy.yourRank,
+                    style: const TextStyle(
+                      letterSpacing: 1.4,
+                      fontWeight: FontWeight.w800,
+                      color: GameTokens.scoreGlow,
+                    ),
+                  ),
+                ),
+                SizedBox.square(
+                  dimension: 48,
+                  child: ranked && onShare != null
+                      ? IconButton(
                           key: const Key('leaderboard-challenge-share'),
                           tooltip: copy.pick('Take the challenge', 'Meydan Oku'),
                           onPressed: onShare,
                           color: GameTokens.textSecondary,
                           icon: const Icon(Icons.share),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  Row(
+                        )
+                      : null,
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            // Use the same responsive score row as the sizing reference even
+            // when there is no self row. Hidden placeholders have no semantics,
+            // hit testing or painting; actual unranked copy remains visible.
+            Stack(
+              children: [
+                Visibility(
+                  visible: ranked,
+                  maintainState: true,
+                  maintainAnimation: true,
+                  maintainSize: true,
+                  child: Row(
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
                       Flexible(
@@ -549,7 +564,7 @@ final class _RankCard extends StatelessWidget {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                '#$rank',
+                                rank == null ? '—' : '#$rank',
                                 style: const TextStyle(
                                   fontSize: 56,
                                   fontWeight: FontWeight.w800,
@@ -573,7 +588,7 @@ final class _RankCard extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.end,
                         children: [
                           Text(
-                            copy.groupedScore(score),
+                            score == null ? '—' : copy.groupedScore(score),
                             style: const TextStyle(
                               fontSize: 28,
                               fontWeight: FontWeight.w800,
@@ -590,32 +605,27 @@ final class _RankCard extends StatelessWidget {
                       ),
                     ],
                   ),
-                ],
-              )
-            : Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    copy.yourRank,
-                    style: const TextStyle(
-                      letterSpacing: 1.4,
-                      fontWeight: FontWeight.w800,
-                      color: GameTokens.scoreGlow,
-                    ),
+                ),
+                if (!ranked)
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        '—',
+                        style: TextStyle(
+                          fontSize: 48,
+                          fontWeight: FontWeight.w800,
+                          height: 1,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(waiting ? copy.boardLoading : copy.unranked),
+                    ],
                   ),
-                  const SizedBox(height: 8),
-                  const Text(
-                    '—',
-                    style: TextStyle(
-                      fontSize: 48,
-                      fontWeight: FontWeight.w800,
-                      height: 1,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(waiting ? copy.boardLoading : copy.unranked),
-                ],
-              ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }
