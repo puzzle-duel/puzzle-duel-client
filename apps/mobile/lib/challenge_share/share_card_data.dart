@@ -132,7 +132,7 @@ final class TournamentShareData {
     final games = result['games'];
     // Cached Home summaries have no subgame array; never treat them as proof.
     if (!verified || date == null || !_validDate(date) ||
-        score is! int || score < 0 || games is! List || games.length != 6) {
+        result['originalUtcDate'] != date || score is! int || score < 0 || games is! List || games.length != 6) {
       return null;
     }
     const labels = {'E1', 'E2', 'E3', 'M1', 'M2', 'H1'};
@@ -143,7 +143,9 @@ final class TournamentShareData {
       final label = game['label'];
       final points = game['score'];
       if (label is! String || !labels.contains(label) ||
-          !found.add(label) || points is! int || points < 0) return null;
+          !found.add(label) || points is! int || points < 0) {
+        return null;
+      }
       sum += points;
     }
     if (sum != score) return null;

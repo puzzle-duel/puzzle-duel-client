@@ -205,7 +205,7 @@ final class PzdChallengeShare: NSObject, FlutterPlugin {
     guard let args = call.arguments as? [String: Any],
           let bytes = args["png"] as? FlutterStandardTypedData,
           bytes.data.count <= 12 * 1024 * 1024,
-          let image = UIImage(data: bytes.data),
+          UIImage(data: bytes.data) != nil,
           let text = args["text"] as? String, text.count <= 300 else {
       result(FlutterError(code: "INVALID_SHARE", message: nil, details: nil))
       return
@@ -224,7 +224,24 @@ final class PzdChallengeShare: NSObject, FlutterPlugin {
         result(FlutterError(code: "SHARE_BUSY", message: nil, details: nil))
         return
       }
-      let sheet = UIActivityViewController(activityItems: [image, text], applicationActivities: nil)
+      let directory = FileManager.default.temporaryDirectory.appendingPathComponent("challenge_share", isDirectory: true)
+      let file = directory.appendingPathComponent("PuzzleDuel-\(UUID().uuidString).png")
+      do {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let old = (try? FileManager.default.contentsOfDirectory(at: directory,
+          includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
+        for item in old {
+          if let date = try? item.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate,
+             date < Date().addingTimeInterval(-86400) {
+            try? FileManager.default.removeItem(at: item)
+          }
+        }
+        try bytes.data.write(to: file, options: .atomic)
+      } catch {
+        result(FlutterError(code: "SHARE_FILE_FAILED", message: nil, details: nil))
+        return
+      }
+      let sheet = UIActivityViewController(activityItems: [file, text], applicationActivities: nil)
       if let popover = sheet.popoverPresentationController {
         popover.sourceView = presenter.view
         popover.sourceRect = CGRect(x: presenter.view.bounds.midX,

@@ -44,6 +44,7 @@ final class _PracticeFlowState extends State<PracticeFlow> {
   int? _deviceBest;
   RecordShareData? _shareData;
   int? _shareAccountEpoch;
+  int? _roundAccountEpoch;
   int _seenResolution = 0;
   MoveFeedbackKind? _seenFeedback;
   Timer? _resultHold;
@@ -123,6 +124,7 @@ final class _PracticeFlowState extends State<PracticeFlow> {
     _adCompletionBoundary = null;
     _adRound++;
     _store = widget.controller.practiceStore();
+    _roundAccountEpoch = widget.controller.accountStateEpoch;
     final issued = seed ?? await _store.nextSeed();
     final started = _session.startRound(profile: profile, seed: issued);
     if (!started || !mounted) return;
@@ -218,6 +220,7 @@ final class _PracticeFlowState extends State<PracticeFlow> {
       _deviceBest = best;
       if (adRound == _adRound &&
           accountEpoch == widget.controller.accountStateEpoch &&
+          accountEpoch == _roundAccountEpoch &&
           identical(_finished, state)) {
         _shareData = RecordShareData.fromCompletedPractice(
           state: state,
@@ -337,7 +340,8 @@ final class _PracticeFlowState extends State<PracticeFlow> {
     final data = _shareData;
     final epoch = _shareAccountEpoch;
     final controller = widget.controller;
-    if (data == null || epoch == null || epoch != controller.accountStateEpoch) {
+    if (data == null || epoch == null || epoch != controller.accountStateEpoch ||
+        data.score != _finished?.score) {
       return null;
     }
     return () => openSharePreview(

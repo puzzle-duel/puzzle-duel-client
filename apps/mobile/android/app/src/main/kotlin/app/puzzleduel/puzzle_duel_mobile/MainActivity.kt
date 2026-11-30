@@ -164,3 +164,6 @@ class MainActivity : FlutterActivity() {
     private fun b64(data: ByteArray): String =
         Base64.encodeToString(data, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
 }
+
+/** Separate provider authority and class avoid manifest merge collisions. */
+class PzdShareFileProvider : FileProvider()

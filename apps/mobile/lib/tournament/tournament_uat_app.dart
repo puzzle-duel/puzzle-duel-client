@@ -1965,7 +1965,8 @@ final class _ResultsScreen extends StatelessWidget {
     final published = total != null;
     final onTime = results['onTimeAwarded'] == true;
     final epoch = controller.accountStateEpoch;
-    final share = controller.resultsError == null
+    final share = controller.resultsError == null &&
+            results['seriesId'] == controller.seriesId
         ? TournamentShareData.fromPublished(
             result: results,
             date: controller.activeManifestUtcDate,

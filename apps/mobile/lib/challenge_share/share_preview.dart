@@ -36,7 +36,9 @@ void openSharePreview(
   TournamentShareData? tournament,
 }) {
   if (_previewOpen || controller.accountStateEpoch != expectedEpoch ||
-      (record == null) == (tournament == null)) return;
+      (record == null) == (tournament == null)) {
+    return;
+  }
   _previewOpen = true;
   _shareLog('share_preview_opened');
   unawaited(Navigator.of(context).push<void>(MaterialPageRoute<void>(
@@ -100,8 +102,9 @@ final class _SharePreviewState extends State<SharePreview> {
     ui.Image? image;
     try {
       _shareLog('share_render_started');
+      await precacheImage(const AssetImage('assets/branding/app_icon_master_1024.png'), context);
       await WidgetsBinding.instance.endOfFrame;
-      if (!_valid || ModalRoute.of(context)?.isCurrent != true) return;
+      if (!mounted || !_valid || ModalRoute.of(context)?.isCurrent != true) return;
       final boundary = _capture.currentContext?.findRenderObject();
       if (boundary is! RenderRepaintBoundary) {
         throw StateError('share_boundary_missing');
@@ -112,7 +115,7 @@ final class _SharePreviewState extends State<SharePreview> {
         throw StateError('share_size_mismatch');
       }
       final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
-      if (!_valid || ModalRoute.of(context)?.isCurrent != true) return;
+      if (!mounted || !_valid || ModalRoute.of(context)?.isCurrent != true) return;
       if (bytes == null) throw StateError('share_png_missing');
       _shareLog('share_render_succeeded');
       final copy = widget.copy;
@@ -257,15 +260,38 @@ final class ChallengeShareCard extends StatelessWidget {
           child: Text(value, textAlign: TextAlign.center,
             style: TextStyle(fontSize: size, fontWeight: weight, color: color, height: 1.15)),
         );
+    final heading = Text(
+      headline.toUpperCase(),
+      maxLines: 2,
+      textAlign: TextAlign.center,
+      style: TextStyle(
+        color: GameTokens.textPrimary,
+        fontSize: landscape ? 17 : (isStory ? 24 : 20),
+        fontStyle: FontStyle.italic,
+        fontWeight: FontWeight.w800,
+        height: 1.12,
+      ),
+    );
     final info = Column(
       mainAxisAlignment: MainAxisAlignment.center,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        fit(headline, landscape ? 19 : 24, weight: FontWeight.w800),
-        SizedBox(height: landscape ? 8 : 16),
-        fit(scoreLabel.toUpperCase(), 11, color: GameTokens.textSecondary),
+        if (landscape) heading,
+        if (landscape) const SizedBox(height: 5),
+        fit(scoreLabel.toUpperCase(), 12, color: GameTokens.textSecondary),
         fit(copy.groupedScore(score), landscape ? 38 : 62, weight: FontWeight.w800),
-        if (meta.isNotEmpty) fit(meta, 13),
+        if (meta.isNotEmpty) ...[
+          const SizedBox(height: 4),
+          Container(
+            padding: const EdgeInsets.symmetric(vertical: 5, horizontal: 6),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: GameTokens.border),
+              color: GameTokens.surface,
+            ),
+            child: fit(meta, 13),
+          ),
+        ],
         if (period.isNotEmpty) fit(period, 12, color: GameTokens.textSecondary),
         if (snapshot.isNotEmpty) fit(snapshot, 10, color: GameTokens.textSecondary),
       ],
@@ -292,22 +318,31 @@ final class ChallengeShareCard extends StatelessWidget {
                       Image.asset('assets/branding/app_icon_master_1024.png',
                         width: landscape ? 22 : 34, height: landscape ? 22 : 34),
                       const SizedBox(width: 8),
-                      fit('PUZZLE DUEL', landscape ? 17 : 23, weight: FontWeight.w800),
+                      Flexible(child: fit('PUZZLE DUEL', landscape ? 17 : 26,
+                        weight: FontWeight.w800)),
                     ],
                   ),
                   const SizedBox(height: 8),
                   Expanded(
                     child: landscape
                         ? Row(children: [
-                            const Expanded(child: _DecorativeBoard()),
+                            Expanded(child: _DecorativeBoard(record: r != null)),
                             const SizedBox(width: 16),
                             Expanded(flex: 2, child: info),
                           ])
                         : Column(children: [
                             Icon(r == null ? Icons.emoji_events_outlined : Icons.bolt_outlined,
                               size: isStory ? 34 : 24, color: GameTokens.textPrimary),
-                            Expanded(flex: isStory ? 5 : 4, child: const _DecorativeBoard()),
-                            Expanded(flex: 5, child: info),
+                            Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 6),
+                              child: heading,
+                            ),
+                            Expanded(flex: isStory ? 6 : 5,
+                              child: _DecorativeBoard(record: r != null)),
+                            Expanded(flex: 4, child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: SizedBox(width: 280, child: info),
+                            )),
                           ]),
                   ),
                   const SizedBox(height: 8),
@@ -333,16 +368,24 @@ final class ChallengeShareCard extends StatelessWidget {
 }
 
 final class _DecorativeBoard extends StatelessWidget {
-  const _DecorativeBoard();
+  const _DecorativeBoard({required this.record});
+
+  final bool record;
 
   @override
   Widget build(BuildContext context) {
     return LayoutBuilder(builder: (context, constraints) {
       final side = constraints.biggest.shortestSide.clamp(0.0, 210.0).toDouble();
-      final cell = side / 3;
+      final cell = (side - (side * .06)) / 3;
       return Center(
-        child: SizedBox.square(
-          dimension: side,
+        child: Container(
+          width: side, height: side,
+          padding: EdgeInsets.all(side * .03),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(12),
+            color: GameTokens.surface,
+            border: Border.all(color: GameTokens.borderBright),
+          ),
           child: Column(
             children: [
               for (var row = 0; row < 3; row++)
@@ -361,8 +404,12 @@ final class _DecorativeBoard extends StatelessWidget {
                           child: Center(
                             child: PieceGlyph(
                               piece: Piece(
-                                shape: Shape.values[(row + col) % 3],
-                                direction: Direction.values[(row * 3 + col) % 4],
+                                shape: Shape.values[
+                                  record
+                                      ? const [1, 2, 0, 0, 2, 1, 2, 1, 0][row * 3 + col]
+                                      : (row + col) % 3
+                                ],
+                                direction: Direction.up,
                               ),
                               size: cell * .82,
                             ),
