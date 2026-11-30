@@ -1,4 +1,6 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:puzzle_duel_mobile/challenge_share/share_card_data.dart';
+import 'package:puzzle_duel_mobile/challenge_share/share_preview.dart';
 
 import '../advertising/pzd_ad_configuration.dart';
 import '../advertising/pzd_ad_slot.dart';
@@ -33,6 +35,18 @@ final class TournamentLeaderboardView extends StatelessWidget {
         if (row is Map) row,
     ];
     final self = controller.leaderboard['self'];
+    final epoch = controller.accountStateEpoch;
+    final now = DateTime.now().toUtc();
+    final today = now.toIso8601String().substring(0, 10);
+    final share = controller.busy || controller.errorCode != null
+        ? null
+        : TournamentShareData.fromLeaderboard(
+            board: controller.leaderboard,
+            weekly: weekly,
+            expectedCategory: controller.category,
+            expectedPeriod: weekly ? controller.weekStart : today,
+            verified: controller.sessionAuth?.cachedAccess?.isVerified == true,
+          );
     final period = weekly
         ? copy.weekRange(controller.weekStart ?? '')
         : copy.dayLabel(controller.leaderboard['period']?.toString() ?? '');
@@ -71,6 +85,19 @@ final class TournamentLeaderboardView extends StatelessWidget {
                       self: self,
                       waiting: controller.busy && self is! Map,
                     ),
+                    if (share != null)
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: IconButton(
+                          key: const Key('leaderboard-challenge-share'),
+                          tooltip: copy.pick('Take the challenge', 'Meydan Oku'),
+                          icon: const Icon(Icons.share),
+                          onPressed: () => openSharePreview(
+                            context, controller: controller,
+                            expectedEpoch: epoch, copy: copy, tournament: share,
+                          ),
+                        ),
+                      ),
                     const SizedBox(height: 8),
                     Text(
                       copy.serverRanks,

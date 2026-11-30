@@ -14,6 +14,9 @@ import CryptoKit
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "PzdChallengeShare") {
+      PzdChallengeShare.register(with: registrar)
+    }
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "PzdDeviceSigning") {
       PzdDeviceSigning.register(with: registrar)
     }
@@ -185,5 +188,55 @@ final class PzdDeviceSigning: NSObject, FlutterPlugin {
       throw DeviceSigningError.keyUnavailable
     }
     return created
+  }
+}
+
+/** Image-only native sharing. No file or account identifier crosses this channel. */
+final class PzdChallengeShare: NSObject, FlutterPlugin {
+  static func register(with registrar: FlutterPluginRegistrar) {
+    let channel = FlutterMethodChannel(
+      name: "pzd/challenge_share", binaryMessenger: registrar.messenger()
+    )
+    registrar.addMethodCallDelegate(PzdChallengeShare(), channel: channel)
+  }
+
+  func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+    guard call.method == "sharePng" else { result(FlutterMethodNotImplemented); return }
+    guard let args = call.arguments as? [String: Any],
+          let bytes = args["png"] as? FlutterStandardTypedData,
+          bytes.data.count <= 12 * 1024 * 1024,
+          let image = UIImage(data: bytes.data),
+          let text = args["text"] as? String, text.count <= 300 else {
+      result(FlutterError(code: "INVALID_SHARE", message: nil, details: nil))
+      return
+    }
+    DispatchQueue.main.async {
+      let root = UIApplication.shared.connectedScenes
+        .compactMap { $0 as? UIWindowScene }
+        .filter { $0.activationState == .foregroundActive }
+        .flatMap { $0.windows }.first(where: { $0.isKeyWindow })?.rootViewController
+      guard var presenter = root else {
+        result(FlutterError(code: "SHARE_UNAVAILABLE", message: nil, details: nil))
+        return
+      }
+      while let next = presenter.presentedViewController { presenter = next }
+      guard !(presenter is UIActivityViewController) else {
+        result(FlutterError(code: "SHARE_BUSY", message: nil, details: nil))
+        return
+      }
+      let sheet = UIActivityViewController(activityItems: [image, text], applicationActivities: nil)
+      if let popover = sheet.popoverPresentationController {
+        popover.sourceView = presenter.view
+        popover.sourceRect = CGRect(x: presenter.view.bounds.midX,
+          y: presenter.view.bounds.midY, width: 1, height: 1)
+        popover.permittedArrowDirections = []
+      }
+      sheet.completionWithItemsHandler = { _, _, _, error in
+        if error != nil {
+          result(FlutterError(code: "SHARE_FAILED", message: nil, details: nil))
+        } else { result(nil) }
+      }
+      presenter.present(sheet, animated: true)
+    }
   }
 }

@@ -92,3 +92,98 @@ final class RecordShareData {
     );
   }
 }
+
+enum TournamentSharePeriod { daily, weekly }
+
+/// Only server-published result or the authenticated self ranking may enter.
+final class TournamentShareData {
+  const TournamentShareData._({
+    required this.period,
+    required this.date,
+    required this.category,
+    required this.score,
+    required this.isFinal,
+    this.rank,
+    this.completed,
+  });
+
+  final TournamentSharePeriod period;
+  final String date;
+  final String category;
+  final int score;
+  final bool isFinal;
+  final int? rank;
+  final int? completed;
+
+  static bool _validDate(Object? raw) {
+    if (raw is! String || !RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(raw)) {
+      return false;
+    }
+    final date = DateTime.tryParse(raw);
+    return date != null && date.toIso8601String().startsWith(raw);
+  }
+
+  static TournamentShareData? fromPublished({
+    required Map<String, Object?> result,
+    required String? date,
+    required bool verified,
+  }) {
+    final score = result['all'];
+    final games = result['games'];
+    // Cached Home summaries have no subgame array; never treat them as proof.
+    if (!verified || date == null || !_validDate(date) ||
+        score is! int || score < 0 || games is! List || games.length != 6) {
+      return null;
+    }
+    const labels = {'E1', 'E2', 'E3', 'M1', 'M2', 'H1'};
+    final found = <String>{};
+    var sum = 0;
+    for (final game in games) {
+      if (game is! Map) return null;
+      final label = game['label'];
+      final points = game['score'];
+      if (label is! String || !labels.contains(label) ||
+          !found.add(label) || points is! int || points < 0) return null;
+      sum += points;
+    }
+    if (sum != score) return null;
+    return TournamentShareData._(
+      period: TournamentSharePeriod.daily,
+      date: date,
+      category: 'ALL',
+      score: score,
+      isFinal: false,
+      completed: games.length,
+    );
+  }
+
+  static TournamentShareData? fromLeaderboard({
+    required Map<String, Object?> board,
+    required bool weekly,
+    required String expectedCategory,
+    required String? expectedPeriod,
+    required bool verified,
+  }) {
+    final period = board['period'];
+    final self = board['self'];
+    final state = board['state'];
+    if (!verified || !_validDate(period) || period != expectedPeriod ||
+        board['category'] != expectedCategory ||
+        !const {'ALL', 'EASY', 'MEDIUM', 'HARD'}.contains(expectedCategory) ||
+        board['board'] != (weekly ? 'weekly' : 'daily') ||
+        (state != 'PROVISIONAL' && state != 'FINAL') || self is! Map) {
+      return null;
+    }
+    final score = self['score'];
+    final rank = self['rank'];
+    if (score is! int || score < 0 || rank is! int || rank <= 0) return null;
+    return TournamentShareData._(
+      period: weekly ? TournamentSharePeriod.weekly : TournamentSharePeriod.daily,
+      date: period as String,
+      category: expectedCategory,
+      score: score,
+      isFinal: state == 'FINAL',
+      rank: rank,
+    );
+  }
+}

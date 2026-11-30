@@ -5,6 +5,8 @@ import '../advertising/pzd_ad_manager.dart';
 import '../advertising/pzd_ad_slot.dart';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:puzzle_duel_mobile/challenge_share/share_card_data.dart';
+import 'package:puzzle_duel_mobile/challenge_share/share_preview.dart';
 import 'package:puzzle_duel_mobile/application/game_constants.dart';
 import 'package:puzzle_duel_mobile/application/game_session.dart';
 import 'package:puzzle_duel_mobile/presentation/audio/game_sfx.dart';
@@ -40,6 +42,8 @@ final class _PracticeFlowState extends State<PracticeFlow> {
   bool _awaitingReveal = false;
   GameState? _finished;
   int? _deviceBest;
+  RecordShareData? _shareData;
+  int? _shareAccountEpoch;
   int _seenResolution = 0;
   MoveFeedbackKind? _seenFeedback;
   Timer? _resultHold;
@@ -131,7 +135,11 @@ final class _PracticeFlowState extends State<PracticeFlow> {
       _revealResults = false;
       _awaitingReveal = false;
       // Keep prior finished snapshot across replay so Back can return to results.
-      if (!replay) _finished = null;
+      if (!replay) {
+        _finished = null;
+        _shareData = null;
+        _shareAccountEpoch = null;
+      }
     });
   }
 
@@ -149,6 +157,7 @@ final class _PracticeFlowState extends State<PracticeFlow> {
     _recorded = true;
     _finished = state;
     final adRound = _adRound;
+    final accountEpoch = widget.controller.accountStateEpoch;
     final recordStore = _store;
     final when = DateTime.now().toUtc().toIso8601String();
     final priorBest = await recordStore.bestScore(
@@ -205,7 +214,20 @@ final class _PracticeFlowState extends State<PracticeFlow> {
     if (!mounted) return;
     GameSfxScope.maybeOf(context)?.play(GameSfxEvent.roundEnd);
     widget.controller.haptics.completed();
-    setState(() => _deviceBest = best);
+    setState(() {
+      _deviceBest = best;
+      if (adRound == _adRound &&
+          accountEpoch == widget.controller.accountStateEpoch &&
+          identical(_finished, state)) {
+        _shareData = RecordShareData.fromCompletedPractice(
+          state: state,
+          difficulty: profile,
+          previousBestKnown: appended,
+          previousBest: priorBest,
+        );
+        _shareAccountEpoch = accountEpoch;
+      }
+    });
   }
 
   void _openDifficultyPicker() {
@@ -311,6 +333,19 @@ final class _PracticeFlowState extends State<PracticeFlow> {
     );
   }
 
+  VoidCallback? _shareResult(TournamentCopy copy) {
+    final data = _shareData;
+    final epoch = _shareAccountEpoch;
+    final controller = widget.controller;
+    if (data == null || epoch == null || epoch != controller.accountStateEpoch) {
+      return null;
+    }
+    return () => openSharePreview(
+      context, controller: controller, expectedEpoch: epoch, copy: copy,
+      record: data,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final copy = TournamentCopy.of(context);
@@ -327,6 +362,7 @@ final class _PracticeFlowState extends State<PracticeFlow> {
         onDifficulty: _openDifficultyPicker,
         onHome: () => Navigator.pop(context),
         deviceBest: _deviceBest,
+        onShare: _shareResult(copy),
       );
     }
 
@@ -348,6 +384,7 @@ final class _PracticeFlowState extends State<PracticeFlow> {
         onDifficulty: () => unawaited(_continueResult(_openDifficultyPicker)),
         onHome: () => unawaited(_continueResult(() => Navigator.pop(context))),
         deviceBest: _deviceBest,
+        onShare: _shareResult(copy),
       );
     }
 
@@ -666,6 +703,7 @@ final class PracticeResultView extends StatelessWidget {
     required this.onDifficulty,
     required this.onHome,
     this.deviceBest,
+    this.onShare,
   });
 
   final TournamentCopy copy;
@@ -676,6 +714,7 @@ final class PracticeResultView extends StatelessWidget {
   final VoidCallback onDifficulty;
   final VoidCallback onHome;
   final int? deviceBest;
+  final VoidCallback? onShare;
 
   @override
   Widget build(BuildContext context) {
@@ -740,6 +779,15 @@ final class PracticeResultView extends StatelessWidget {
                 onPressed: onReplay,
                 child: Text(copy.samePuzzle),
               ),
+              if (onShare != null) ...[
+                const SizedBox(height: 10),
+                OutlinedButton.icon(
+                  key: const Key('practice-challenge-share'),
+                  onPressed: onShare,
+                  icon: const Icon(Icons.share),
+                  label: Text(copy.pick('Take the challenge', 'Meydan Oku')),
+                ),
+              ],
               const SizedBox(height: 4),
               TextButton(
                 key: const Key('practice-change-difficulty'),

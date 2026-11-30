@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:puzzle_duel_mobile/challenge_share/share_card_data.dart';
+import 'package:puzzle_duel_mobile/challenge_share/share_preview.dart';
 import 'package:puzzle_duel_mobile/diagnostics/diagnostic_runtime.dart';
 import 'package:puzzle_duel_mobile/diagnostics/firebase_crashlytics_adapter.dart';
 import 'package:puzzle_duel_mobile/diagnostics/puzzle_duel_logger.dart';
@@ -488,6 +490,21 @@ final class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
     return view.forSegment(_effectiveRecordsSegment);
   }
 
+  VoidCallback? _shareRecord(String difficulty, TournamentCopy copy) {
+    final controller = widget.controller;
+    final epoch = _accountStateEpoch;
+    final data = RecordShareData.fromProfile(
+      _visibleRecords[difficulty],
+      currentScopeConfirmed: epoch == controller.accountStateEpoch,
+      verifiedAccount: _isVerifiedAccount,
+    );
+    if (data == null) return null;
+    return () => openSharePreview(
+      context, controller: controller, expectedEpoch: epoch, copy: copy,
+      record: data,
+    );
+  }
+
   String? get _recordsSyncCaption {
     if (!_isVerifiedAccount) return null;
     final status =
@@ -648,6 +665,7 @@ final class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
                   accent: GameTokens.easyAccent,
                   cardColor: GameTokens.easyCard,
                   record: _visibleRecords['easy'],
+                  onShare: _shareRecord('easy', copy),
                   emptyLabel: _emptyRecordLabel(copy),
                   copy: copy,
                 ),
@@ -659,6 +677,7 @@ final class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
                   accent: GameTokens.mediumAccent,
                   cardColor: GameTokens.mediumCard,
                   record: _visibleRecords['medium'],
+                  onShare: _shareRecord('medium', copy),
                   emptyLabel: _emptyRecordLabel(copy),
                   copy: copy,
                 ),
@@ -670,6 +689,7 @@ final class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
                   accent: GameTokens.hardAccent,
                   cardColor: GameTokens.hardCard,
                   record: _visibleRecords['hard'],
+                  onShare: _shareRecord('hard', copy),
                   emptyLabel: _emptyRecordLabel(copy),
                   copy: copy,
                 ),
@@ -1073,6 +1093,7 @@ final class _PersonalBestCard extends StatelessWidget {
     required this.record,
     required this.copy,
     this.emptyLabel,
+    this.onShare,
   });
 
   final String title;
@@ -1082,6 +1103,7 @@ final class _PersonalBestCard extends StatelessWidget {
   final PersonalRecordCardModel? record;
   final TournamentCopy copy;
   final String? emptyLabel;
+  final VoidCallback? onShare;
 
   @override
   Widget build(BuildContext context) {
@@ -1132,6 +1154,16 @@ final class _PersonalBestCard extends StatelessWidget {
                   ),
               ],
             ),
+            if (onShare != null)
+              Align(
+                alignment: Alignment.centerRight,
+                child: IconButton(
+                  key: Key('profile-share-$boardLabel'),
+                  tooltip: copy.pick('Take the challenge', 'Meydan Oku'),
+                  onPressed: onShare,
+                  icon: const Icon(Icons.share),
+                ),
+              ),
             const SizedBox(height: 8),
             if (empty)
               Text(
