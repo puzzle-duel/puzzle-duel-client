@@ -513,6 +513,10 @@ void main() {
     expect(find.textContaining('5,500'), findsWidgets);
     expect(find.byKey(const Key('profile-records-sync')), findsNothing);
     expect(find.text('Records up to date.'), findsNothing);
+    final profileScroll = tester.state<ScrollableState>(
+      find.byType(Scrollable).hitTestable(),
+    ).position;
+    final segmentOffset = profileScroll.pixels;
     for (final entry in [('easy', '5×5'), ('medium', '6×6'), ('hard', '7×7')]) {
       final card = find.byKey(Key('profile-best-${entry.$1}'));
       await tester.scrollUntilVisible(
@@ -533,7 +537,13 @@ void main() {
         lessThan(30),
       );
     }
-    await tester.ensureVisible(find.byKey(const Key('profile-records-segment')));
+    // ListView lazily unmounts the segment while inspecting lower cards.
+    // Restore the known visible offset and rebuild before interacting with it.
+    profileScroll.jumpTo(segmentOffset);
+    await tester.pumpAndSettle();
+    final segment = find.byKey(const Key('profile-records-segment'));
+    expect(segment, findsOneWidget);
+    await tester.ensureVisible(segment);
     await tester.pumpAndSettle();
     await tester.tap(
       find.descendant(
