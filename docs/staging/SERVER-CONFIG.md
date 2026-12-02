@@ -161,3 +161,14 @@ When HTTPS ingress is actually fixed, add the **tested exact HTTPS origin**, cer
 
 ## Mandatory operational guard (owner, 2026-11-28)
 Before giving ANY build, login, troubleshooting or deployment instruction, read this runbook and `docs/DEVELOPMENT-HISTORY.md` from the actual target ref. Use the documented release recipe including both Google OAuth client IDs and Firebase flags. The issuer is not the transport endpoint. Do not ask for the known IP again. A failed preflight blocks the build; diagnose via GitHub Actions/Inspector, not direct Oracle SSH (historical commands above are reference only, not authorization). Never treat historical health evidence as a current check.
+
+## Tournament session TTL and device registration (2026-12-02)
+
+Two different credentials are required:
+
+- Account access token (`Authorization: Bearer`). Profile, badges, personal records, weekly calendar and Log Gönder use this and do not need a tournament session.
+- Tournament session secret (`x-pzd-session-secret`). Leaderboards, series board/results and writer mutations use this in addition to the bearer.
+
+Source default maximum session TTL is `1_800_000` ms (30 minutes), capped by the access-token expiry. `PZD_UAT_SESSION_TTL_MS` applies only when `PZD_SAME_DEVICE_RECOVERY_ENABLED=true`. The in-repo staging workflow does not set either variable. This hotfix does not change TTL. A lock of about 15 minutes fails when the session was already near that cap or the renewal timer did not run while suspended. The client now replaces an expired readable session before leaderboard reads. It does not mint a new session under an active playing/transition writer, and it does not replay commands.
+
+`POST /v1/tournament/devices/register` returns HTTP 404 `NOT_FOUND` when same-device recovery is not opted in (`sameDeviceRecovery` is null). That is the application response, not an ingress miss: the Inspector route is `tournament_device_register`, which is assigned only after the Node handler runs. Staging CD in this repo does not enable the flag. The client records `device_registration_denied` and still keeps the readable session. Do not enable the flag or widen the ingress allowlist without a separate owner activation. Signed writer recovery stays mandatory when the runtime is enabled.
