@@ -27,7 +27,7 @@ final class ScriptedUatApi extends UatApi {
   onRequest;
 
   @override
-  Future<UatHttpResult> get(String path) async {
+  Future<UatHttpResult> get(String path, {String? traceId}) async {
     final result = await onRequest('GET', path, null);
     if (path.endsWith('/calendar') && result.status == 404) {
       return UatHttpResult(200, _defaultCalendarFixture());
@@ -42,14 +42,28 @@ final class ScriptedUatApi extends UatApi {
   Future<UatHttpResult> delete(String path) => onRequest('DELETE', path, null);
 
   @override
-  Future<UatHttpResult> post(String path, [Object? body]) {
+  Future<UatHttpResult> post(String path, [Object? body]) async {
     if (path.endsWith('/commands')) {
       commandBodies.add(body);
       if (commandGates.isNotEmpty) {
         return commandGates.removeAt(0).future;
       }
     }
-    return onRequest('POST', path, body);
+    final result = await onRequest('POST', path, body);
+    // Legacy scripts omit session identity and expiry. Production adoption
+    // still requires them; this double supplies the missing metadata.
+    if (path != '/v1/tournament/session' ||
+        result.status != 201 ||
+        result.json is! Map) {
+      return result;
+    }
+    final map = Map<String, Object?>.from(result.json as Map);
+    final secret = map['sessionSecret']?.toString();
+    if (secret == null || secret.isEmpty) return result;
+    map.putIfAbsent('playerId', () => 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa');
+    map.putIfAbsent('sessionId', () => '11111111-1111-4111-8111-111111111111');
+    map.putIfAbsent('expiresAtMs', () => 9000000000000);
+    return UatHttpResult(result.status, map, category: result.category);
   }
 }
 
@@ -367,86 +381,88 @@ void main() {
     },
   );
 
-  test('reject second with dependent drops pending without blind replay',
-      () async {
-    TournamentPredictionConfig.debugOverride = true;
-    final doc = _fixture('prediction-three-moves.json');
-    final moves = (doc['moves'] as List).cast<Map>();
-    final directory = Directory.systemTemp.createTempSync('pzd57-rej2');
-    final identity = PracticeIdentityStore(directory);
-    await identity.load();
+  test(
+    'reject second with dependent drops pending without blind replay',
+    () async {
+      TournamentPredictionConfig.debugOverride = true;
+      final doc = _fixture('prediction-three-moves.json');
+      final moves = (doc['moves'] as List).cast<Map>();
+      final directory = Directory.systemTemp.createTempSync('pzd57-rej2');
+      final identity = PracticeIdentityStore(directory);
+      await identity.load();
 
-    final g1 = Completer<UatHttpResult>();
-    final g2 = Completer<UatHttpResult>();
-    final api = ScriptedUatApi((method, path, body) async {
-      if (method == 'POST' && path.endsWith('/session')) {
-        return const UatHttpResult(201, {
-          'playerId': '11111111-1111-4111-8111-111111111111',
-          'sessionSecret': 'secret',
-        });
-      }
-      if (path.endsWith('/claims/daily')) {
-        return const UatHttpResult(201, {
-          'seriesId': '11111111-1111-4111-8111-111111111111',
-          'status': 'ACTIVE',
-          'original': true,
-        });
-      }
-      if (path.endsWith('/board')) {
-        return UatHttpResult(
-          200,
-          _boardPayload(state: doc['initialState'], revision: 1, score: 0),
-        );
-      }
-      return const UatHttpResult(404, {'error': 'NOT_FOUND'});
-    });
-    api.commandGates.addAll([g1, g2]);
+      final g1 = Completer<UatHttpResult>();
+      final g2 = Completer<UatHttpResult>();
+      final api = ScriptedUatApi((method, path, body) async {
+        if (method == 'POST' && path.endsWith('/session')) {
+          return const UatHttpResult(201, {
+            'playerId': '11111111-1111-4111-8111-111111111111',
+            'sessionSecret': 'secret',
+          });
+        }
+        if (path.endsWith('/claims/daily')) {
+          return const UatHttpResult(201, {
+            'seriesId': '11111111-1111-4111-8111-111111111111',
+            'status': 'ACTIVE',
+            'original': true,
+          });
+        }
+        if (path.endsWith('/board')) {
+          return UatHttpResult(
+            200,
+            _boardPayload(state: doc['initialState'], revision: 1, score: 0),
+          );
+        }
+        return const UatHttpResult(404, {'error': 'NOT_FOUND'});
+      });
+      api.commandGates.addAll([g1, g2]);
 
-    final controller = await _boot(
-      api: api,
-      directory: directory,
-      identity: identity,
-    );
+      final controller = await _boot(
+        api: api,
+        directory: directory,
+        identity: identity,
+      );
 
-    controller.session.selectOffer(moves[0]['offerIndex'] as int);
-    expect(
-      controller.session.submitTap(_tap(moves[0]['tap'] as List)),
-      isTrue,
-    );
-    await pumpEventQueue();
-    final s1 = controller.session.view.activeScript!;
-    controller.session.completeResolution(
-      generation: s1.generation,
-      resolutionId: s1.resolutionId,
-    );
-    controller.session.selectOffer(moves[1]['offerIndex'] as int);
-    expect(
-      controller.session.submitTap(_tap(moves[1]['tap'] as List)),
-      isTrue,
-    );
-    await pumpEventQueue();
-    expect(controller.predictionQueueDepth, 2);
+      controller.session.selectOffer(moves[0]['offerIndex'] as int);
+      expect(
+        controller.session.submitTap(_tap(moves[0]['tap'] as List)),
+        isTrue,
+      );
+      await pumpEventQueue();
+      final s1 = controller.session.view.activeScript!;
+      controller.session.completeResolution(
+        generation: s1.generation,
+        resolutionId: s1.resolutionId,
+      );
+      controller.session.selectOffer(moves[1]['offerIndex'] as int);
+      expect(
+        controller.session.submitTap(_tap(moves[1]['tap'] as List)),
+        isTrue,
+      );
+      await pumpEventQueue();
+      expect(controller.predictionQueueDepth, 2);
 
-    // ACK1 success then reject head (former move2).
-    g1.complete(
-      UatHttpResult(200, {
-        'ok': true,
-        'boardRevision': 2,
-        'stateHash': 's1',
-        'authoritativeBoard': _boardPayload(
-          state: (doc['statesAfter'] as List)[0],
-          revision: 2,
-          score: 300,
-          stateHash: 's1',
-        ),
-      }),
-    );
-    await pumpEventQueue();
-    g2.complete(const UatHttpResult(409, {'error': 'STATE_CONFLICT'}));
-    await pumpEventQueue();
-    expect(controller.predictionQueueDepth, 0);
-    expect(api.commandBodies, hasLength(2));
-  });
+      // ACK1 success then reject head (former move2).
+      g1.complete(
+        UatHttpResult(200, {
+          'ok': true,
+          'boardRevision': 2,
+          'stateHash': 's1',
+          'authoritativeBoard': _boardPayload(
+            state: (doc['statesAfter'] as List)[0],
+            revision: 2,
+            score: 300,
+            stateHash: 's1',
+          ),
+        }),
+      );
+      await pumpEventQueue();
+      g2.complete(const UatHttpResult(409, {'error': 'STATE_CONFLICT'}));
+      await pumpEventQueue();
+      expect(controller.predictionQueueDepth, 0);
+      expect(api.commandBodies, hasLength(2));
+    },
+  );
 
   test('journal write failure settles unknown without POST', () async {
     TournamentPredictionConfig.debugOverride = true;
@@ -483,10 +499,7 @@ void main() {
       kv: _FailJournalWritesKv(),
     );
     controller.session.selectOffer(0);
-    expect(
-      controller.session.submitTap(Coordinate(row: 0, column: 2)),
-      isTrue,
-    );
+    expect(controller.session.submitTap(Coordinate(row: 0, column: 2)), isTrue);
     await pumpEventQueue();
     expect(api.commandBodies, isEmpty);
     expect(controller.session.authoritativeOutcomeUnknown, isTrue);
@@ -532,10 +545,7 @@ void main() {
       identity: identity,
     );
     controller.session.selectOffer(0);
-    expect(
-      controller.session.submitTap(Coordinate(row: 0, column: 2)),
-      isTrue,
-    );
+    expect(controller.session.submitTap(Coordinate(row: 0, column: 2)), isTrue);
     await pumpEventQueue();
     expect(api.commandBodies, hasLength(1));
     final posted = api.commandBodies.first as Map;
@@ -600,10 +610,7 @@ void main() {
       identity: identity,
     );
     controller.session.selectOffer(0);
-    expect(
-      controller.session.submitTap(Coordinate(row: 0, column: 2)),
-      isTrue,
-    );
+    expect(controller.session.submitTap(Coordinate(row: 0, column: 2)), isTrue);
     await pumpEventQueue();
     gate.complete(const UatHttpResult(0, {'error': 'TIMEOUT'}));
     await pumpEventQueue();
@@ -650,10 +657,7 @@ void main() {
       identity: identity,
     );
     controller.session.selectOffer(0);
-    expect(
-      controller.session.submitTap(Coordinate(row: 0, column: 2)),
-      isTrue,
-    );
+    expect(controller.session.submitTap(Coordinate(row: 0, column: 2)), isTrue);
     await pumpEventQueue();
     final depthBefore = controller.predictionQueueDepth;
     controller.invalidateAccountScopedPresentation(reason: 'account_switch');
@@ -699,15 +703,14 @@ void main() {
     session.predictionEnabled = true;
     session.predictionQueueDepth = () => depth;
     session.predictionQueueCapacity = () => 3;
-    session.onPredictedMove =
-        ({
-          required offerIndex,
-          required tap,
-          required preState,
-          required applied,
-          required moveTraceId,
-          required moveClock,
-        }) async {};
+    session.onPredictedMove = ({
+      required offerIndex,
+      required tap,
+      required preState,
+      required applied,
+      required moveTraceId,
+      required moveClock,
+    }) async {};
     session.showAuthoritative(initial);
     session.selectOffer(0);
     expect(session.submitTap(Coordinate(row: 0, column: 2)), isFalse);
@@ -826,88 +829,89 @@ void main() {
     },
   );
 
-  test('kill/relaunch restores unresolved journal and keeps input blocked',
-      () async {
-    TournamentPredictionConfig.debugOverride = true;
-    final document = _fixture('V3-02-single-wave.json');
-    final directory = Directory.systemTemp.createTempSync('pzd57-relaunch');
+  test(
+    'kill/relaunch restores unresolved journal and keeps input blocked',
+    () async {
+      TournamentPredictionConfig.debugOverride = true;
+      final document = _fixture('V3-02-single-wave.json');
+      final directory = Directory.systemTemp.createTempSync('pzd57-relaunch');
 
-    ScriptedUatApi apiFor(Completer<UatHttpResult> gate) {
-      final api = ScriptedUatApi((method, path, body) async {
-        if (method == 'POST' && path.endsWith('/session')) {
-          return const UatHttpResult(201, {
-            'playerId': '11111111-1111-4111-8111-111111111111',
-            'sessionSecret': 'secret',
-          });
-        }
-        if (path.endsWith('/claims/daily')) {
-          return const UatHttpResult(201, {
-            'seriesId': '11111111-1111-4111-8111-111111111111',
-            'status': 'ACTIVE',
-            'original': true,
-          });
-        }
-        if (path.endsWith('/board')) {
-          return UatHttpResult(
-            200,
-            _boardPayload(
-              state: document['initialState'],
-              revision: 1,
-              score: 0,
-            ),
-          );
-        }
-        return const UatHttpResult(404, {'error': 'NOT_FOUND'});
-      });
-      api.commandGates.add(gate);
-      return api;
-    }
+      ScriptedUatApi apiFor(Completer<UatHttpResult> gate) {
+        final api = ScriptedUatApi((method, path, body) async {
+          if (method == 'POST' && path.endsWith('/session')) {
+            return const UatHttpResult(201, {
+              'playerId': '11111111-1111-4111-8111-111111111111',
+              'sessionSecret': 'secret',
+            });
+          }
+          if (path.endsWith('/claims/daily')) {
+            return const UatHttpResult(201, {
+              'seriesId': '11111111-1111-4111-8111-111111111111',
+              'status': 'ACTIVE',
+              'original': true,
+            });
+          }
+          if (path.endsWith('/board')) {
+            return UatHttpResult(
+              200,
+              _boardPayload(
+                state: document['initialState'],
+                revision: 1,
+                score: 0,
+              ),
+            );
+          }
+          return const UatHttpResult(404, {'error': 'NOT_FOUND'});
+        });
+        api.commandGates.add(gate);
+        return api;
+      }
 
-    // Process A: timeout leaves durable journal.
-    final identityA = PracticeIdentityStore(directory);
-    await identityA.load();
-    final gateA = Completer<UatHttpResult>();
-    final controllerA = await _boot(
-      api: apiFor(gateA),
-      directory: directory,
-      identity: identityA,
-    );
-    controllerA.session.selectOffer(0);
-    expect(
-      controllerA.session.submitTap(Coordinate(row: 0, column: 2)),
-      isTrue,
-    );
-    await pumpEventQueue();
-    gateA.complete(const UatHttpResult(0, {'error': 'TIMEOUT'}));
-    await pumpEventQueue();
-    expect(controllerA.session.authoritativeOutcomeUnknown, isTrue);
-    final scope = identityA.activeScope.storageKey;
-    final journal = TournamentCommandJournal(DirectoryKvStore(directory));
-    expect(await journal.read(scope), isNotNull);
-    controllerA.dispose();
+      // Process A: timeout leaves durable journal.
+      final identityA = PracticeIdentityStore(directory);
+      await identityA.load();
+      final gateA = Completer<UatHttpResult>();
+      final controllerA = await _boot(
+        api: apiFor(gateA),
+        directory: directory,
+        identity: identityA,
+      );
+      controllerA.session.selectOffer(0);
+      expect(
+        controllerA.session.submitTap(Coordinate(row: 0, column: 2)),
+        isTrue,
+      );
+      await pumpEventQueue();
+      gateA.complete(const UatHttpResult(0, {'error': 'TIMEOUT'}));
+      await pumpEventQueue();
+      expect(controllerA.session.authoritativeOutcomeUnknown, isTrue);
+      final scope = identityA.activeScope.storageKey;
+      final journal = TournamentCommandJournal(DirectoryKvStore(directory));
+      expect(await journal.read(scope), isNotNull);
+      controllerA.dispose();
 
-    // Process B: relaunch binds journal for matching series/ordinal only.
-    final identityB = PracticeIdentityStore(directory);
-    await identityB.load();
-    final gateB = Completer<UatHttpResult>();
-    final controllerB = await _boot(
-      api: apiFor(gateB),
-      directory: directory,
-      identity: identityB,
-    );
-    await pumpEventQueue();
-    expect(controllerB.session.authoritativeOutcomeUnknown, isTrue);
-    expect(controllerB.predictionQueueDepth, 1);
-    expect(controllerB.predictionInputPaused, isTrue);
-    // Unrelated manifest selection must not discard unresolved journal.
-    controllerB.selectedTournamentDate = '2099-01-01';
-    expect(await journal.read(scope), isNotNull);
-    gateB.complete(const UatHttpResult(0, {'error': 'TIMEOUT'}));
-    await pumpEventQueue();
-  });
+      // Process B: relaunch binds journal for matching series/ordinal only.
+      final identityB = PracticeIdentityStore(directory);
+      await identityB.load();
+      final gateB = Completer<UatHttpResult>();
+      final controllerB = await _boot(
+        api: apiFor(gateB),
+        directory: directory,
+        identity: identityB,
+      );
+      await pumpEventQueue();
+      expect(controllerB.session.authoritativeOutcomeUnknown, isTrue);
+      expect(controllerB.predictionQueueDepth, 1);
+      expect(controllerB.predictionInputPaused, isTrue);
+      // Unrelated manifest selection must not discard unresolved journal.
+      controllerB.selectedTournamentDate = '2099-01-01';
+      expect(await journal.read(scope), isNotNull);
+      gateB.complete(const UatHttpResult(0, {'error': 'TIMEOUT'}));
+      await pumpEventQueue();
+    },
+  );
 
-  test('stale A→B callback during renewal performs zero shared mutations',
-      () async {
+  test('stale A→B callback during renewal performs zero shared mutations', () async {
     TournamentPredictionConfig.debugOverride = true;
     final document = _fixture('V3-02-single-wave.json');
     final directory = Directory.systemTemp.createTempSync('pzd57-ab');
@@ -945,10 +949,7 @@ void main() {
       identity: identity,
     );
     controller.session.selectOffer(0);
-    expect(
-      controller.session.submitTap(Coordinate(row: 0, column: 2)),
-      isTrue,
-    );
+    expect(controller.session.submitTap(Coordinate(row: 0, column: 2)), isTrue);
     await pumpEventQueue();
     expect(controller.moveInFlight, isTrue);
 
@@ -1024,10 +1025,7 @@ void main() {
       identity: identity,
     );
     controller.session.selectOffer(moves[0]['offerIndex'] as int);
-    expect(
-      controller.session.submitTap(_tap(moves[0]['tap'] as List)),
-      isTrue,
-    );
+    expect(controller.session.submitTap(_tap(moves[0]['tap'] as List)), isTrue);
     await pumpEventQueue();
     final s1 = controller.session.view.activeScript!;
     controller.session.completeResolution(
@@ -1035,10 +1033,7 @@ void main() {
       resolutionId: s1.resolutionId,
     );
     controller.session.selectOffer(moves[1]['offerIndex'] as int);
-    expect(
-      controller.session.submitTap(_tap(moves[1]['tap'] as List)),
-      isTrue,
-    );
+    expect(controller.session.submitTap(_tap(moves[1]['tap'] as List)), isTrue);
     await pumpEventQueue();
     expect(controller.predictionQueueDepth, 2);
 
@@ -1066,64 +1061,68 @@ void main() {
     expect(api.commandBodies, hasLength(1));
   });
 
-  test('hard cutoff clears queue and keeps input blocked until reload ok',
-      () async {
-    TournamentPredictionConfig.debugOverride = true;
-    final document = _fixture('V3-02-single-wave.json');
-    final directory = Directory.systemTemp.createTempSync('pzd57-cutoff');
-    final identity = PracticeIdentityStore(directory);
-    await identity.load();
+  test(
+    'hard cutoff clears queue and keeps input blocked until reload ok',
+    () async {
+      TournamentPredictionConfig.debugOverride = true;
+      final document = _fixture('V3-02-single-wave.json');
+      final directory = Directory.systemTemp.createTempSync('pzd57-cutoff');
+      final identity = PracticeIdentityStore(directory);
+      await identity.load();
 
-    final gate = Completer<UatHttpResult>();
-    var failBoardReload = false;
-    final api = ScriptedUatApi((method, path, body) async {
-      if (method == 'POST' && path.endsWith('/session')) {
-        return const UatHttpResult(201, {
-          'playerId': '11111111-1111-4111-8111-111111111111',
-          'sessionSecret': 'secret',
-        });
-      }
-      if (path.endsWith('/claims/daily')) {
-        return const UatHttpResult(201, {
-          'seriesId': '11111111-1111-4111-8111-111111111111',
-          'status': 'ACTIVE',
-          'original': true,
-        });
-      }
-      if (path.endsWith('/board')) {
-        if (failBoardReload) {
-          return const UatHttpResult(503, {'error': 'UNAVAILABLE'});
+      final gate = Completer<UatHttpResult>();
+      var failBoardReload = false;
+      final api = ScriptedUatApi((method, path, body) async {
+        if (method == 'POST' && path.endsWith('/session')) {
+          return const UatHttpResult(201, {
+            'playerId': '11111111-1111-4111-8111-111111111111',
+            'sessionSecret': 'secret',
+          });
         }
-        return UatHttpResult(
-          200,
-          _boardPayload(state: document['initialState'], revision: 1, score: 0),
-        );
-      }
-      return const UatHttpResult(404, {'error': 'NOT_FOUND'});
-    });
-    api.commandGates.add(gate);
+        if (path.endsWith('/claims/daily')) {
+          return const UatHttpResult(201, {
+            'seriesId': '11111111-1111-4111-8111-111111111111',
+            'status': 'ACTIVE',
+            'original': true,
+          });
+        }
+        if (path.endsWith('/board')) {
+          if (failBoardReload) {
+            return const UatHttpResult(503, {'error': 'UNAVAILABLE'});
+          }
+          return UatHttpResult(
+            200,
+            _boardPayload(
+              state: document['initialState'],
+              revision: 1,
+              score: 0,
+            ),
+          );
+        }
+        return const UatHttpResult(404, {'error': 'NOT_FOUND'});
+      });
+      api.commandGates.add(gate);
 
-    final controller = await _boot(
-      api: api,
-      directory: directory,
-      identity: identity,
-    );
-    controller.session.selectOffer(0);
-    expect(
-      controller.session.submitTap(Coordinate(row: 0, column: 2)),
-      isTrue,
-    );
-    await pumpEventQueue();
-    failBoardReload = true;
-    gate.complete(
-      const UatHttpResult(409, {'error': 'HARD_CUTOFF_EXPIRED'}),
-    );
-    await pumpEventQueue();
-    expect(controller.predictionQueueDepth, 0);
-    // Reload failed → remain blocked.
-    expect(controller.session.authoritativeOutcomeUnknown, isTrue);
-    expect(controller.predictionInputPaused, isTrue);
-  });
+      final controller = await _boot(
+        api: api,
+        directory: directory,
+        identity: identity,
+      );
+      controller.session.selectOffer(0);
+      expect(
+        controller.session.submitTap(Coordinate(row: 0, column: 2)),
+        isTrue,
+      );
+      await pumpEventQueue();
+      failBoardReload = true;
+      gate.complete(const UatHttpResult(409, {'error': 'HARD_CUTOFF_EXPIRED'}));
+      await pumpEventQueue();
+      expect(controller.predictionQueueDepth, 0);
+      // Reload failed → remain blocked.
+      expect(controller.session.authoritativeOutcomeUnknown, isTrue);
+      expect(controller.predictionInputPaused, isTrue);
+    },
+  );
 
   test('SERIES_TERMINAL publication settles without blind replay', () async {
     TournamentPredictionConfig.debugOverride = true;
@@ -1163,10 +1162,7 @@ void main() {
       identity: identity,
     );
     controller.session.selectOffer(0);
-    expect(
-      controller.session.submitTap(Coordinate(row: 0, column: 2)),
-      isTrue,
-    );
+    expect(controller.session.submitTap(Coordinate(row: 0, column: 2)), isTrue);
     await pumpEventQueue();
     gate.complete(const UatHttpResult(409, {'error': 'SERIES_TERMINAL'}));
     await pumpEventQueue();

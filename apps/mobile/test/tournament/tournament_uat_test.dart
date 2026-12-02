@@ -10,7 +10,7 @@ class _UnauthorizedApi extends UatApi {
     : super(baseUrl: 'http://127.0.0.1:9', bearer: 'Bearer test');
 
   @override
-  Future<UatHttpResult> get(String path) async {
+  Future<UatHttpResult> get(String path, {String? traceId}) async {
     return const UatHttpResult(401, {'error': 'UNAUTHENTICATED'});
   }
 

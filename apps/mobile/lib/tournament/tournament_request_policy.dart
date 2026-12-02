@@ -110,3 +110,13 @@ TournamentRequestPolicy policyForTournamentRequest(String method, String path) {
   }
   return TournamentRequestPolicy.public;
 }
+
+/// Call-site policy for tournament GETs. Board reads taken while a writer
+/// fence is held use [TournamentRequestPolicy.tournamentRead] with writer
+/// preservation: they may PATCH-renew, and they do not POST a replacement or
+/// replay a command. Calendar stays account-authenticated. Session
+/// GET/POST/PATCH and `/v1/diagnostics/reports` never enter read recovery.
+///
+/// `GET /v1/tournament/session` is recoverable only on HTTP 401. HTTP 403,
+/// 404, 429 and 5xx keep the persisted secret. 404 is not session expiry:
+/// the session route exists, and an unknown session is 401.

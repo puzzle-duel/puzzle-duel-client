@@ -218,8 +218,9 @@ final class _Harness {
     );
     final identity = PracticeIdentityStore(directory);
     await identity.load();
-    final farExpiry =
-        DateTime.now().toUtc().millisecondsSinceEpoch +
+    late TournamentController controller;
+    int liveExpiry() =>
+        controller.debugUtcNow().toUtc().millisecondsSinceEpoch +
         const Duration(days: 2).inMilliseconds;
     var posts = 0;
     var weekly = 0;
@@ -237,14 +238,14 @@ final class _Harness {
             'playerId': _player,
             'sessionId': _session,
             'sessionSecret': 'secret-recovered',
-            'expiresAtMs': farExpiry,
+            'expiresAtMs': liveExpiry(),
           });
         }
         return UatHttpResult(201, {
           'playerId': _player,
           'sessionId': _session,
           'sessionSecret': 'secret-initial',
-          'expiresAtMs': farExpiry,
+          'expiresAtMs': liveExpiry(),
         });
       }
       if (path == '/v1/tournament/session' && method == 'GET') {
@@ -281,7 +282,7 @@ final class _Harness {
       }
       return const UatHttpResult(404, {'error': 'NOT_FOUND'});
     });
-    final controller = TournamentController(
+    controller = TournamentController(
       config: const UatConfig(
         baseUrl: 'http://127.0.0.1',
         bearer: 'Bearer player-a',

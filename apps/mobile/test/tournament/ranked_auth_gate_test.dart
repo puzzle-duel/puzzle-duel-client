@@ -89,7 +89,7 @@ final class _RecordingApi extends UatApi {
   }
 
   @override
-  Future<UatHttpResult> get(String path) async {
+  Future<UatHttpResult> get(String path, {String? traceId}) async {
     return const UatHttpResult(200, {}, category: UatFailureCategory.ok);
   }
 }

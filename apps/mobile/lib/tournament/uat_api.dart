@@ -185,7 +185,11 @@ class UatApi {
     'SCHEMA_NOT_READY',
   };
 
-  Future<UatHttpResult> get(String path) => _send('GET', path, null);
+  Future<UatHttpResult> get(String path, {String? traceId}) =>
+      _send('GET', path, null, traceId: traceId);
+
+  /// 32-hex correlation id safe for logs and the report schema.
+  static String newCorrelationId() => _newDiagnosticId();
 
   /// Traced variant without changing the existing mockable GET contract.
   Future<UatHttpResult> getTraced(String path, {required String traceId}) =>
@@ -274,7 +278,13 @@ class UatApi {
         }
       }
       final category = categoryForStatus(response.statusCode);
-      _structuredAuthStatus(response.statusCode, json, requestId, path);
+      _structuredAuthStatus(
+        response.statusCode,
+        json,
+        requestId,
+        path,
+        traceId,
+      );
 
       return UatHttpResult(response.statusCode, json, category: category);
     } on _UatTimeout catch (error) {
@@ -322,6 +332,7 @@ class UatApi {
     Object? response,
     String requestId,
     String path,
+    String? traceId,
   ) {
     LogCode? code;
     String? reason;
@@ -358,6 +369,7 @@ class UatApi {
           code: code,
           operation: operation,
           requestId: requestId,
+          traceId: traceId,
           errorCode: reason,
           httpStatus: status,
         ),

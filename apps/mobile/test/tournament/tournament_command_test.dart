@@ -20,12 +20,19 @@ final class ScriptedUatApi extends UatApi {
     : super(baseUrl: 'http://127.0.0.1', bearer: 'Bearer test');
 
   final List<Object?> commandBodies = [];
+  final List<String?> getTraces = [];
   int claimPosts = 0;
+
+  /// Legacy scripts return a session secret without identity or expiry.
+  /// Production adoption still requires those fields; the double supplies
+  /// them unless a test turns this off to assert rejection.
+  bool enrichVerifiedSessions = true;
   final Future<UatHttpResult> Function(String method, String path, Object? body)
   onRequest;
 
   @override
-  Future<UatHttpResult> get(String path) async {
+  Future<UatHttpResult> get(String path, {String? traceId}) async {
+    getTraces.add(traceId);
     final result = await onRequest('GET', path, null);
     // PZD-55 Home refresh uses calendar; keep legacy scripts that omit it.
     // Do not mask transport failures (status 0) as a successful overview.
@@ -42,10 +49,21 @@ final class ScriptedUatApi extends UatApi {
   Future<UatHttpResult> delete(String path) => onRequest('DELETE', path, null);
 
   @override
-  Future<UatHttpResult> post(String path, [Object? body]) {
+  Future<UatHttpResult> post(String path, [Object? body]) async {
     if (path.endsWith('/commands')) commandBodies.add(body);
     if (path.endsWith('/claims/daily')) claimPosts += 1;
-    return onRequest('POST', path, body);
+    final result = await onRequest('POST', path, body);
+    if (!enrichVerifiedSessions || path != '/v1/tournament/session') {
+      return result;
+    }
+    if (result.status != 201 || result.json is! Map) return result;
+    final map = Map<String, Object?>.from(result.json as Map);
+    final secret = map['sessionSecret']?.toString();
+    if (secret == null || secret.isEmpty) return result;
+    map.putIfAbsent('playerId', () => 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa');
+    map.putIfAbsent('sessionId', () => '11111111-1111-4111-8111-111111111111');
+    map.putIfAbsent('expiresAtMs', () => 9000000000000);
+    return UatHttpResult(result.status, map, category: result.category);
   }
 }
 
@@ -128,93 +146,87 @@ void main() {
     expect(session.applyMoveCallCount, 0);
   });
 
-  test(
-    'the same command is retried and the local engine does not score it',
-    () async {
-      final document = _fixture('V3-02-single-wave.json');
-      final directory = Directory.systemTemp.createTempSync('pzd42-command');
-      final identity = PracticeIdentityStore(directory);
-      await identity.load();
-      var commandPosts = 0;
-      final api = ScriptedUatApi((method, path, body) async {
-        if (method == 'POST' && path.endsWith('/session')) {
-          return const UatHttpResult(201, {
-            'playerId': '11111111-1111-4111-8111-111111111111',
-            'sessionSecret': 'secret',
-          });
+  test('the same command is retried and the local engine does not score it', () async {
+    final document = _fixture('V3-02-single-wave.json');
+    final directory = Directory.systemTemp.createTempSync('pzd42-command');
+    final identity = PracticeIdentityStore(directory);
+    await identity.load();
+    var commandPosts = 0;
+    final api = ScriptedUatApi((method, path, body) async {
+      if (method == 'POST' && path.endsWith('/session')) {
+        return const UatHttpResult(201, {
+          'playerId': '11111111-1111-4111-8111-111111111111',
+          'sessionSecret': 'secret',
+        });
+      }
+      if (path.endsWith('/claims/daily')) {
+        return const UatHttpResult(201, {
+          'seriesId': '11111111-1111-4111-8111-111111111111',
+          'status': 'ACTIVE',
+          'original': true,
+        });
+      }
+      if (path.endsWith('/board')) {
+        final state = commandPosts == 0
+            ? document['initialState']
+            : (document['expected']! as Map)['finalState'];
+        return UatHttpResult(200, {
+          'ordinal': 1,
+          'ordinalLabel': 'E1',
+          'seriesScore': commandPosts == 0 ? 0 : 300,
+          'score': commandPosts == 0 ? 0 : 300,
+          'awaitAdvance': false,
+          'resultsPublished': false,
+          'boardRevision': commandPosts == 0 ? 1 : 2,
+          'writerGeneration': 1,
+          'idleDeadlineAtMs': 5000,
+          'serverNowMs': 1000,
+          'state': state,
+        });
+      }
+      if (path.endsWith('/commands')) {
+        commandPosts += 1;
+        if (commandPosts == 1) {
+          return const UatHttpResult(0, {'error': 'TIMEOUT'});
         }
-        if (path.endsWith('/claims/daily')) {
-          return const UatHttpResult(201, {
-            'seriesId': '11111111-1111-4111-8111-111111111111',
-            'status': 'ACTIVE',
-            'original': true,
-          });
-        }
-        if (path.endsWith('/board')) {
-          final state = commandPosts == 0
-              ? document['initialState']
-              : (document['expected']! as Map)['finalState'];
-          return UatHttpResult(200, {
-            'ordinal': 1,
-            'ordinalLabel': 'E1',
-            'seriesScore': commandPosts == 0 ? 0 : 300,
-            'score': commandPosts == 0 ? 0 : 300,
-            'awaitAdvance': false,
-            'resultsPublished': false,
-            'boardRevision': commandPosts == 0 ? 1 : 2,
-            'writerGeneration': 1,
-            'idleDeadlineAtMs': 5000,
-            'serverNowMs': 1000,
-            'state': state,
-          });
-        }
-        if (path.endsWith('/commands')) {
-          commandPosts += 1;
-          if (commandPosts == 1) {
-            return const UatHttpResult(0, {'error': 'TIMEOUT'});
-          }
-          return const UatHttpResult(200, {'ok': true});
-        }
-        return const UatHttpResult(404, {'error': 'NOT_FOUND'});
-      });
-      final controller = TournamentController(
-        config: const UatConfig(
-          baseUrl: 'http://127.0.0.1',
-          bearer: 'Bearer test',
-          playerLabel: 'command',
-        ),
-        api: api,
-        stateDirectory: directory,
-        identity: identity,
-        haptics: const SilentTournamentHaptics(),
-      );
-      await controller.start();
-      await controller.resume();
-      controller.session.selectOffer(0);
-      expect(
-        controller.session.submitTap(Coordinate(row: 0, column: 2)),
-        isTrue,
-      );
-      await pumpEventQueue();
-      expect(controller.hasPendingCommand, isTrue);
-      final first = controller.pendingCommand;
-      await controller.retryUnknown();
-      expect(api.commandBodies, hasLength(2));
-      expect(identical(api.commandBodies[0], api.commandBodies[1]), isTrue);
-      expect(identical(api.commandBodies[0], first), isTrue);
-      // Local apply is used only to arm AnimationScript; ranked score is server.
-      expect(controller.session.applyMoveCallCount, 1);
-      expect(controller.session.view.phase, GameScreenPhase.resolving);
-      expect(controller.scoreDelta, 300);
-      expect(controller.session.view.score, 300);
-      final script = controller.session.view.activeScript!;
-      controller.session.completeResolution(
-        generation: script.generation,
-        resolutionId: script.resolutionId,
-      );
-      expect(controller.session.view.score, 300);
-    },
-  );
+        return const UatHttpResult(200, {'ok': true});
+      }
+      return const UatHttpResult(404, {'error': 'NOT_FOUND'});
+    });
+    final controller = TournamentController(
+      config: const UatConfig(
+        baseUrl: 'http://127.0.0.1',
+        bearer: 'Bearer test',
+        playerLabel: 'command',
+      ),
+      api: api,
+      stateDirectory: directory,
+      identity: identity,
+      haptics: const SilentTournamentHaptics(),
+    );
+    await controller.start();
+    await controller.resume();
+    controller.session.selectOffer(0);
+    expect(controller.session.submitTap(Coordinate(row: 0, column: 2)), isTrue);
+    await pumpEventQueue();
+    expect(controller.hasPendingCommand, isTrue);
+    final first = controller.pendingCommand;
+    await controller.retryUnknown();
+    expect(api.commandBodies, hasLength(2));
+    expect(identical(api.commandBodies[0], api.commandBodies[1]), isTrue);
+    expect(identical(api.commandBodies[0], first), isTrue);
+    // Local apply is used only to arm AnimationScript; ranked score is server.
+    expect(controller.session.applyMoveCallCount, 1);
+    expect(controller.session.view.phase, GameScreenPhase.resolving);
+    expect(controller.scoreDelta, 300);
+    expect(controller.session.view.score, 300);
+    final script = controller.session.view.activeScript!;
+    controller.session.completeResolution(
+      generation: script.generation,
+      resolutionId: script.resolutionId,
+    );
+    expect(controller.session.view.score, 300);
+  });
 
   test('a stale rejection reloads the server score', () async {
     final document = _fixture('V3-02-single-wave.json');
@@ -274,132 +286,154 @@ void main() {
     expect(controller.session.applyMoveCallCount, 0);
     expect(controller.scoreDelta, isNull);
   });
-  test('resuming an await-advance board enters the transition screen', () async {
-    final document = _fixture('V3-02-single-wave.json');
-    final directory = Directory.systemTemp.createTempSync('pzd50-resume');
-    addTearDown(() => directory.deleteSync(recursive: true));
-    final identity = PracticeIdentityStore(directory);
-    await identity.load();
-    final api = ScriptedUatApi((method, path, body) async {
-      if (method == 'POST' && path.endsWith('/session')) {
-        return const UatHttpResult(201, {
-          'playerId': '11111111-1111-4111-8111-111111111111',
-          'sessionSecret': 'secret',
-        });
-      }
-      if (path.endsWith('/claims/daily')) {
-        return const UatHttpResult(200, {
-          'seriesId': '11111111-1111-4111-8111-111111111111',
-          'status': 'ACTIVE',
-          'original': true,
-        });
-      }
-      if (path.endsWith('/board')) {
-        return UatHttpResult(200, {
-          'ordinal': 1, 'ordinalLabel': 'E1',
-          'seriesScore': 100, 'score': 100,
-          'awaitAdvance': true,
-          'resultsPublished': false,
-          'boardRevision': 2,
-          'writerGeneration': 1,
-          'idleDeadlineAtMs': 5000,
-          'serverNowMs': 1000,
-          'state': (document['expected'] as Map)['finalState'],
-        });
-      }
-      return const UatHttpResult(404, {'error': 'NOT_FOUND'});
-    });
-    final controller = TournamentController(
-      config: const UatConfig(
-        baseUrl: 'http://127.0.0.1',
-        bearer: 'Bearer test',
-        playerLabel: 'resume',
-      ),
-      api: api,
-      stateDirectory: directory,
-      identity: identity,
-      haptics: const SilentTournamentHaptics(),
-    );
-    addTearDown(controller.dispose);
-    await controller.start();
-    expect(controller.route.place, TournamentPlace.home);
-    await controller.resume();
-    expect(controller.route.place, TournamentPlace.transition);
-  });
-
-  test('accepted move uses matching authoritativeBoard without second GET', () async {
-    final document = _fixture('V3-02-single-wave.json');
-    final directory = Directory.systemTemp.createTempSync('pzd50-embedded');
-    addTearDown(() => directory.deleteSync(recursive: true));
-    final identity = PracticeIdentityStore(directory);
-    await identity.load();
-    var boardReads = 0;
-    final api = ScriptedUatApi((method, path, body) async {
-      if (method == 'POST' && path.endsWith('/session')) {
-        return const UatHttpResult(201, {
-          'playerId': '11111111-1111-4111-8111-111111111111',
-          'sessionSecret': 'secret',
-        });
-      }
-      if (path.endsWith('/claims/daily')) {
-        return const UatHttpResult(201, {
-          'seriesId': '11111111-1111-4111-8111-111111111111',
-          'status': 'ACTIVE', 'original': true,
-        });
-      }
-      if (path.endsWith('/board')) {
-        boardReads++;
-        return UatHttpResult(200, {
-          'seriesId': '11111111-1111-4111-8111-111111111111',
-          'ordinal': 1, 'ordinalLabel': 'E1',
-          'seriesScore': 0, 'score': 0,
-          'awaitAdvance': false,
-          'resultsPublished': false,
-          'boardRevision': 1,
-          'stateHash': 'before',
-          'writerGeneration': 1,
-          'idleDeadlineAtMs': 5000, 'serverNowMs': 1000,
-          'state': document['initialState'],
-        });
-      }
-      if (path.endsWith('/commands')) {
-        return UatHttpResult(200, {
-          'decision': 'apply', 'boardRevision': 2, 'stateHash': 'after',
-          'score': 300, 'scoreDelta': 300,
-          'authoritativeBoard': {
+  test(
+    'resuming an await-advance board enters the transition screen',
+    () async {
+      final document = _fixture('V3-02-single-wave.json');
+      final directory = Directory.systemTemp.createTempSync('pzd50-resume');
+      addTearDown(() => directory.deleteSync(recursive: true));
+      final identity = PracticeIdentityStore(directory);
+      await identity.load();
+      final api = ScriptedUatApi((method, path, body) async {
+        if (method == 'POST' && path.endsWith('/session')) {
+          return const UatHttpResult(201, {
+            'playerId': '11111111-1111-4111-8111-111111111111',
+            'sessionSecret': 'secret',
+          });
+        }
+        if (path.endsWith('/claims/daily')) {
+          return const UatHttpResult(200, {
             'seriesId': '11111111-1111-4111-8111-111111111111',
-            'ordinal': 1, 'ordinalLabel': 'E1',
-            'seriesScore': 300, 'score': 300,
-            'awaitAdvance': false, 'resultsPublished': false,
-            'boardRevision': 2, 'stateHash': 'after',
+            'status': 'ACTIVE',
+            'original': true,
+          });
+        }
+        if (path.endsWith('/board')) {
+          return UatHttpResult(200, {
+            'ordinal': 1,
+            'ordinalLabel': 'E1',
+            'seriesScore': 100,
+            'score': 100,
+            'awaitAdvance': true,
+            'resultsPublished': false,
+            'boardRevision': 2,
             'writerGeneration': 1,
-            'idleDeadlineAtMs': 5000, 'serverNowMs': 1000,
+            'idleDeadlineAtMs': 5000,
+            'serverNowMs': 1000,
             'state': (document['expected'] as Map)['finalState'],
-          },
-        });
-      }
-      return const UatHttpResult(404, {'error': 'NOT_FOUND'});
-    });
-    final controller = TournamentController(
-      config: const UatConfig(
-        baseUrl: 'http://127.0.0.1',
-        bearer: 'Bearer test',
-        playerLabel: 'embedded',
-      ),
-      api: api,
-      stateDirectory: directory,
-      identity: identity,
-      haptics: const SilentTournamentHaptics(),
-    );
-    addTearDown(controller.dispose);
-    await controller.start();
-    await controller.resume();
-    expect(boardReads, 2);
-    controller.session.selectOffer(0);
-    expect(controller.session.submitTap(Coordinate(row: 0, column: 2)), isTrue);
-    await pumpEventQueue();
-    expect(boardReads, 2);
-    expect(controller.session.applyMoveCallCount, 1);
-  });
+          });
+        }
+        return const UatHttpResult(404, {'error': 'NOT_FOUND'});
+      });
+      final controller = TournamentController(
+        config: const UatConfig(
+          baseUrl: 'http://127.0.0.1',
+          bearer: 'Bearer test',
+          playerLabel: 'resume',
+        ),
+        api: api,
+        stateDirectory: directory,
+        identity: identity,
+        haptics: const SilentTournamentHaptics(),
+      );
+      addTearDown(controller.dispose);
+      await controller.start();
+      expect(controller.route.place, TournamentPlace.home);
+      await controller.resume();
+      expect(controller.route.place, TournamentPlace.transition);
+    },
+  );
 
+  test(
+    'accepted move uses matching authoritativeBoard without second GET',
+    () async {
+      final document = _fixture('V3-02-single-wave.json');
+      final directory = Directory.systemTemp.createTempSync('pzd50-embedded');
+      addTearDown(() => directory.deleteSync(recursive: true));
+      final identity = PracticeIdentityStore(directory);
+      await identity.load();
+      var boardReads = 0;
+      final api = ScriptedUatApi((method, path, body) async {
+        if (method == 'POST' && path.endsWith('/session')) {
+          return const UatHttpResult(201, {
+            'playerId': '11111111-1111-4111-8111-111111111111',
+            'sessionSecret': 'secret',
+          });
+        }
+        if (path.endsWith('/claims/daily')) {
+          return const UatHttpResult(201, {
+            'seriesId': '11111111-1111-4111-8111-111111111111',
+            'status': 'ACTIVE',
+            'original': true,
+          });
+        }
+        if (path.endsWith('/board')) {
+          boardReads++;
+          return UatHttpResult(200, {
+            'seriesId': '11111111-1111-4111-8111-111111111111',
+            'ordinal': 1,
+            'ordinalLabel': 'E1',
+            'seriesScore': 0,
+            'score': 0,
+            'awaitAdvance': false,
+            'resultsPublished': false,
+            'boardRevision': 1,
+            'stateHash': 'before',
+            'writerGeneration': 1,
+            'idleDeadlineAtMs': 5000,
+            'serverNowMs': 1000,
+            'state': document['initialState'],
+          });
+        }
+        if (path.endsWith('/commands')) {
+          return UatHttpResult(200, {
+            'decision': 'apply',
+            'boardRevision': 2,
+            'stateHash': 'after',
+            'score': 300,
+            'scoreDelta': 300,
+            'authoritativeBoard': {
+              'seriesId': '11111111-1111-4111-8111-111111111111',
+              'ordinal': 1,
+              'ordinalLabel': 'E1',
+              'seriesScore': 300,
+              'score': 300,
+              'awaitAdvance': false,
+              'resultsPublished': false,
+              'boardRevision': 2,
+              'stateHash': 'after',
+              'writerGeneration': 1,
+              'idleDeadlineAtMs': 5000,
+              'serverNowMs': 1000,
+              'state': (document['expected'] as Map)['finalState'],
+            },
+          });
+        }
+        return const UatHttpResult(404, {'error': 'NOT_FOUND'});
+      });
+      final controller = TournamentController(
+        config: const UatConfig(
+          baseUrl: 'http://127.0.0.1',
+          bearer: 'Bearer test',
+          playerLabel: 'embedded',
+        ),
+        api: api,
+        stateDirectory: directory,
+        identity: identity,
+        haptics: const SilentTournamentHaptics(),
+      );
+      addTearDown(controller.dispose);
+      await controller.start();
+      await controller.resume();
+      expect(boardReads, 2);
+      controller.session.selectOffer(0);
+      expect(
+        controller.session.submitTap(Coordinate(row: 0, column: 2)),
+        isTrue,
+      );
+      await pumpEventQueue();
+      expect(boardReads, 2);
+      expect(controller.session.applyMoveCallCount, 1);
+    },
+  );
 }
