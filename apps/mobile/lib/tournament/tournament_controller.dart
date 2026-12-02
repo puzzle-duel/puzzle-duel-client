@@ -270,6 +270,25 @@ final class TournamentController extends ChangeNotifier {
   @visibleForTesting
   bool get debugSameDeviceRegistered => _sameDeviceRegistered;
 
+  /// Test-only identity of the adopted tournament session. Null before commit.
+  @visibleForTesting
+  String? get debugVerifiedSessionId => _verifiedSessionId;
+
+  @visibleForTesting
+  String? get debugVerifiedPlayerId => _verifiedSessionPlayerId;
+
+  /// Test-only: a renewal timer belongs to the credentials published now.
+  @visibleForTesting
+  bool get debugSessionRenewalArmed => _sessionRenewalTimer != null;
+
+  /// Test-only yield inside identity binding, before the player id is written.
+  @visibleForTesting
+  Future<void> Function()? debugBeforeIdentityBind;
+
+  /// Test-only capture of session-recovery diagnostics, including bootstrap status.
+  @visibleForTesting
+  List<LogEvent>? debugSessionEvents;
+
   /// True when [tournamentEpoch]/[accountEpoch] still own presentation mutations.
   bool _ownsAccountPresentation({
     required int tournamentEpoch,
@@ -3784,21 +3803,19 @@ final class TournamentController extends ChangeNotifier {
     bool failure = false,
     String? errorCode,
     String? traceId,
+    int? httpStatus,
   }) {
     final safeError = _logSafeCode(errorCode);
-    unawaited(
-      DiagnosticRuntime.logger.log(
-        LogEvent(
-          level: failure ? LogLevel.warning : LogLevel.info,
-          code: failure
-              ? LogCode.sessionRestoreFailed
-              : LogCode.sessionRestored,
-          operation: operation,
-          errorCode: safeError,
-          traceId: traceId,
-        ),
-      ),
+    final event = LogEvent(
+      level: failure ? LogLevel.warning : LogLevel.info,
+      code: failure ? LogCode.sessionRestoreFailed : LogCode.sessionRestored,
+      operation: operation,
+      errorCode: safeError,
+      traceId: traceId,
+      httpStatus: httpStatus,
     );
+    debugSessionEvents?.add(event);
+    unawaited(DiagnosticRuntime.logger.log(event));
   }
 
   bool _recoveryCurrent({
@@ -3860,12 +3877,16 @@ final class TournamentController extends ChangeNotifier {
     required String? sessionId,
     required int? expiresAtMs,
     required bool openedFresh,
+    required bool sameDeviceRegistered,
+    required String? deviceRegistrationDenial,
   }) {
     api.sessionSecret = secret;
     _verifiedSessionPlayerId = playerId;
     _verifiedSessionId = sessionId;
     _sessionExpiresAtMs = expiresAtMs;
     _openedFreshSession = openedFresh;
+    _sameDeviceRegistered = sameDeviceRegistered;
+    _deviceRegistrationDenial = deviceRegistrationDenial;
     _scheduleSessionRenewal();
   }
 
@@ -3917,12 +3938,20 @@ final class TournamentController extends ChangeNotifier {
     if (existing != null &&
         existing.generation == generation &&
         existing.accountEpoch == accountEpoch) {
+      // Only an explicit refresh sets revalidate. A joined protected read
+      // cannot upgrade the flight, so it cannot publish under a writer fence.
+      // The body rechecks allowPublish() immediately before commit.
       if (revalidate) existing.revalidate = true;
       if (replaceRejectedSecret) existing.replaceRejectedSecret = true;
       _logSession(
         'tournament_session_recovery_joined',
         traceId: existing.traceId,
       );
+      // The joiner keeps its own trace on its protected GET. This second
+      // event links that trace to the flight without claiming they are one id.
+      if (traceId != null && traceId != existing.traceId) {
+        _logSession('tournament_session_recovery_joined', traceId: traceId);
+      }
       return existing.future;
     }
     final flight = _ReadableRecoveryFlight(
@@ -4037,11 +4066,13 @@ final class TournamentController extends ChangeNotifier {
               failure: true,
               errorCode: mismatch ? 'PLAYER_MISMATCH' : 'MALFORMED_REQUEST',
               traceId: flight.traceId,
+              httpStatus: probed.status,
             );
             return TournamentSessionAvailability(
               readiness: TournamentSessionReadiness.rejected,
               failureCode: mismatch ? 'PLAYER_MISMATCH' : 'MALFORMED_REQUEST',
-              httpStatus: 200,
+              httpStatus: 400,
+              observedHttpStatus: probed.status,
             );
           }
           final adopted = await _adoptVerifiedSession(
@@ -4103,7 +4134,13 @@ final class TournamentController extends ChangeNotifier {
     final retainedExpiry = _sessionExpiresAtMs;
     api.sessionSecret = null;
     _sessionExpiresAtMs = _nowMs - 1;
-    final opened = await api.post('/v1/tournament/session');
+    final opened = flight.traceId == null
+        ? await api.post('/v1/tournament/session')
+        : await api.postTraced(
+            '/v1/tournament/session',
+            null,
+            traceId: flight.traceId!,
+          );
     if (current() && api.sessionSecret == null) {
       api.sessionSecret = retainedSecret;
       _sessionExpiresAtMs = retainedExpiry;
@@ -4179,11 +4216,13 @@ final class TournamentController extends ChangeNotifier {
         failure: true,
         errorCode: mismatch ? 'PLAYER_MISMATCH' : 'MALFORMED_REQUEST',
         traceId: flight.traceId,
+        httpStatus: opened.status,
       );
       return TournamentSessionAvailability(
         readiness: TournamentSessionReadiness.rejected,
         failureCode: mismatch ? 'PLAYER_MISMATCH' : 'MALFORMED_REQUEST',
-        httpStatus: 201,
+        httpStatus: 400,
+        observedHttpStatus: opened.status,
       );
     }
     final adopted = await _adoptVerifiedSession(
@@ -4232,52 +4271,61 @@ final class TournamentController extends ChangeNotifier {
     final previousSession = _verifiedSessionId;
     final previousExpiry = _sessionExpiresAtMs;
     final previousFresh = _openedFreshSession;
-    api.sessionSecret = validated.secret;
-    _verifiedSessionPlayerId = validated.playerId;
-    _verifiedSessionId = validated.sessionId;
-    _sessionExpiresAtMs = validated.expiresAtMs;
-    _openedFreshSession = openedFresh;
-    _sameDeviceRegistered = false;
-    _deviceRegistrationDenial = null;
-    _scheduleSessionRenewal();
+    final previousRegistered = _sameDeviceRegistered;
+    final previousDenial = _deviceRegistrationDenial;
+    // Registration needs the candidate secret on its own request. Shared
+    // credentials stay unchanged until this operation still owns publication.
     final registration = await _deviceRecovery.registerDetailed(
       api: api,
       playerId: validated.playerId,
       sessionId: validated.sessionId,
       origin: origin,
+      sessionSecret: validated.secret,
     );
-    if (!current() || !allowPublish()) {
-      _restoreSessionCredentials(
-        secret: previousSecret,
-        playerId: previousPlayer,
-        sessionId: previousSession,
-        expiresAtMs: previousExpiry,
-        openedFresh: previousFresh,
-      );
+    if (!current()) return false;
+    if (!_credentialsMatch(
+      secret: previousSecret,
+      playerId: previousPlayer,
+      sessionId: previousSession,
+      expiresAtMs: previousExpiry,
+    )) {
       return false;
     }
+    if (!allowPublish()) return false;
+    api.sessionSecret = validated.secret;
+    _verifiedSessionPlayerId = validated.playerId;
+    _verifiedSessionId = validated.sessionId;
+    _sessionExpiresAtMs = validated.expiresAtMs;
+    _openedFreshSession = openedFresh;
     _sameDeviceRegistered = registration.succeeded;
     _deviceRegistrationDenial = registration.succeeded
         ? null
         : UatApi.diagnosticErrorCode(registration.errorCode);
+    _scheduleSessionRenewal();
     _diagRecovery(
       operation: registration.succeeded
           ? 'device_registration'
           : 'device_registration_denied',
       errorCode: _deviceRegistrationDenial,
     );
-    final epoch = accountStateEpoch;
-    await _bindPlayerId(validated.playerId);
-    if (!current() || epoch != accountStateEpoch || !allowPublish()) {
-      if (identity.activePlayerId == validated.playerId) {
-        await identity.clearAuthenticatedPlayer();
-      }
+    final bound = await _bindPlayerId(validated.playerId);
+    if (!current()) return false;
+    final stillOurs = _credentialsMatch(
+      secret: validated.secret,
+      playerId: validated.playerId,
+      sessionId: validated.sessionId,
+      expiresAtMs: validated.expiresAtMs,
+    );
+    if (!stillOurs) return false;
+    if (!allowPublish() || !bound) {
       _restoreSessionCredentials(
         secret: previousSecret,
         playerId: previousPlayer,
         sessionId: previousSession,
         expiresAtMs: previousExpiry,
         openedFresh: previousFresh,
+        sameDeviceRegistered: previousRegistered,
+        deviceRegistrationDenial: previousDenial,
       );
       return false;
     }
@@ -4290,6 +4338,17 @@ final class TournamentController extends ChangeNotifier {
     }
     return current();
   }
+
+  bool _credentialsMatch({
+    required String? secret,
+    required String? playerId,
+    required String? sessionId,
+    required int? expiresAtMs,
+  }) =>
+      api.sessionSecret == secret &&
+      _verifiedSessionPlayerId == playerId &&
+      _verifiedSessionId == sessionId &&
+      _sessionExpiresAtMs == expiresAtMs;
 
   Future<UatHttpResult> _tournamentRead(
     String path, {
@@ -4420,7 +4479,10 @@ final class TournamentController extends ChangeNotifier {
     final code = availability.failureCode.isEmpty
         ? 'UNAUTHENTICATED'
         : availability.failureCode;
-    final status = availability.httpStatus == 0 ? 401 : availability.httpStatus;
+    var status = availability.httpStatus;
+    // A rejected recovery must not be readable as a successful protected GET.
+    if (status >= 200 && status < 300) status = 400;
+    if (status == 0) status = 401;
     return UatHttpResult(
       status,
       {'error': code},
@@ -4637,17 +4699,31 @@ final class TournamentController extends ChangeNotifier {
     await _homeSnapshots.save(snap);
   }
 
-  Future<void> _bindPlayerId(String? playerId) async {
+  Future<bool> _bindPlayerId(String? playerId) async {
+    final epoch = accountStateEpoch;
+    final generation = _sessionRenewalGeneration;
+    final hook = debugBeforeIdentityBind;
+    if (hook != null) await hook();
+    if (_disposed ||
+        epoch != accountStateEpoch ||
+        generation != _sessionRenewalGeneration) {
+      return false;
+    }
     if (playerId == null || playerId.isEmpty) {
-      // Session without a verified internal id cannot isolate authenticated
-      // practice. Stay on the local guest scope rather than inventing one.
       await identity.clearAuthenticatedPlayer();
-      return;
+      return false;
     }
     final bound = await identity.bindAuthenticatedPlayer(playerId);
+    if (_disposed ||
+        epoch != accountStateEpoch ||
+        generation != _sessionRenewalGeneration) {
+      return false;
+    }
     if (!bound) {
       await identity.clearAuthenticatedPlayer();
+      return false;
     }
+    return true;
   }
 
   /// Clears authenticated practice binding after logout / identity switch.

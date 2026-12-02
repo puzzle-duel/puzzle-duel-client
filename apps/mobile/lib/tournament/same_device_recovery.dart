@@ -18,7 +18,8 @@ final class SameDeviceRecovery {
 
   /// Test seam only. Production supports iOS and Android device signing.
   final bool Function()? isSupportedDevice;
-  bool get _isSupported => isSupportedDevice?.call() ?? (Platform.isIOS || Platform.isAndroid);
+  bool get _isSupported =>
+      isSupportedDevice?.call() ?? (Platform.isIOS || Platform.isAndroid);
 
   static const MethodChannel _signer = MethodChannel('pzd/device_signing');
 
@@ -29,13 +30,12 @@ final class SameDeviceRecovery {
     required String playerId,
     required String sessionId,
     required String origin,
-  }) async =>
-      (await registerDetailed(
-        api: api,
-        playerId: playerId,
-        sessionId: sessionId,
-        origin: origin,
-      )).succeeded;
+  }) async => (await registerDetailed(
+    api: api,
+    playerId: playerId,
+    sessionId: sessionId,
+    origin: origin,
+  )).succeeded;
 
   /// Propagates the actual server/platform failure reason — never fabricates
   /// NOT_FOUND when registration was skipped or signed locally.
@@ -44,6 +44,7 @@ final class SameDeviceRecovery {
     required String playerId,
     required String sessionId,
     required String origin,
+    String? sessionSecret,
   }) async {
     if (!_isSupported || playerId.isEmpty || sessionId.isEmpty) {
       return const RecoveryAttempt(false, 'RECOVERY_NOT_ELIGIBLE');
@@ -51,11 +52,7 @@ final class SameDeviceRecovery {
     try {
       final proof = await _signer.invokeMapMethod<String, String>(
         'registerProof',
-        {
-          'playerId': playerId,
-          'sessionId': sessionId,
-          'origin': origin,
-        },
+        {'playerId': playerId, 'sessionId': sessionId, 'origin': origin},
       );
       if (proof == null) {
         return const RecoveryAttempt(false, 'RECOVERY_PROOF_INVALID');
@@ -68,7 +65,7 @@ final class SameDeviceRecovery {
       final response = await api.post('/v1/tournament/devices/register', {
         'spkiBase64Url': spki,
         'signatureBase64Url': signature,
-      });
+      }, sessionSecret);
       if (response.status == 200 &&
           response.map['deviceCredentialId'] is String) {
         return const RecoveryAttempt(true, null);
@@ -149,20 +146,17 @@ final class SameDeviceRecovery {
       return const RecoveryAttempt(false, 'MALFORMED_BODY');
     }
     try {
-      final signature = await _signer.invokeMethod<String>(
-        'signRecovery',
-        {
-          'playerId': playerId,
-          'origin': origin,
-          'seriesId': seriesId,
-          'newSessionId': newSessionId,
-          'deviceCredentialId': credentialId,
-          'challengeId': challengeId,
-          'nonce': nonce,
-          'expectedWriterGeneration': generation,
-          'expiresAtMs': expiresAtMs,
-        },
-      );
+      final signature = await _signer.invokeMethod<String>('signRecovery', {
+        'playerId': playerId,
+        'origin': origin,
+        'seriesId': seriesId,
+        'newSessionId': newSessionId,
+        'deviceCredentialId': credentialId,
+        'challengeId': challengeId,
+        'nonce': nonce,
+        'expectedWriterGeneration': generation,
+        'expiresAtMs': expiresAtMs,
+      });
       if (signature == null) {
         return const RecoveryAttempt(false, 'RECOVERY_PROOF_INVALID');
       }
@@ -193,4 +187,3 @@ final class SameDeviceRecovery {
     }
   }
 }
-

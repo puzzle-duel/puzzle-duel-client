@@ -42,7 +42,12 @@ final class ScriptedUatApi extends UatApi {
   Future<UatHttpResult> delete(String path) => onRequest('DELETE', path, null);
 
   @override
-  Future<UatHttpResult> post(String path, [Object? body]) async {
+  Future<UatHttpResult> post(
+    String path, [
+    Object? body,
+    String? sessionSecretOverride,
+  ]) async {
+    sessionSecretOverride;
     if (path.endsWith('/commands')) {
       commandBodies.add(body);
       if (commandGates.isNotEmpty) {
@@ -64,6 +69,18 @@ final class ScriptedUatApi extends UatApi {
     map.putIfAbsent('sessionId', () => '11111111-1111-4111-8111-111111111111');
     map.putIfAbsent('expiresAtMs', () => 9000000000000);
     return UatHttpResult(result.status, map, category: result.category);
+  }
+
+  @override
+  Future<UatHttpResult> postTraced(
+    String path,
+    Object? body, {
+    required String traceId,
+    String? sessionSecretOverride,
+  }) {
+    sessionSecretOverride;
+    traceId;
+    return post(path, body);
   }
 }
 

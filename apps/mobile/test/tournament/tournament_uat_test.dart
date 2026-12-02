@@ -15,8 +15,25 @@ class _UnauthorizedApi extends UatApi {
   }
 
   @override
-  Future<UatHttpResult> post(String path, [Object? body]) async {
+  Future<UatHttpResult> post(
+    String path, [
+    Object? body,
+    String? sessionSecretOverride,
+  ]) async {
+    sessionSecretOverride;
     return const UatHttpResult(401, {'error': 'UNAUTHENTICATED'});
+  }
+
+  @override
+  Future<UatHttpResult> postTraced(
+    String path,
+    Object? body, {
+    required String traceId,
+    String? sessionSecretOverride,
+  }) {
+    sessionSecretOverride;
+    traceId;
+    return post(path, body);
   }
 }
 

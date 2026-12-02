@@ -199,21 +199,70 @@ class UatApi {
 
   Future<UatHttpResult> delete(String path) => _send('DELETE', path, null);
 
-  Future<UatHttpResult> post(String path, [Object? body]) =>
-      _send('POST', path, body);
+  Future<UatHttpResult> post(
+    String path, [
+    Object? body,
+    String? sessionSecretOverride,
+  ]) => _send('POST', path, body, sessionSecretOverride: sessionSecretOverride);
 
   /// Same HTTP operation, with a safe per-move correlation ID.
+  ///
+  /// [sessionSecretOverride] is sent only on this request. It does not replace
+  /// [sessionSecret], so a candidate session cannot leak into other calls.
   Future<UatHttpResult> postTraced(
     String path,
     Object? body, {
     required String traceId,
-  }) => _send('POST', path, body, traceId: traceId);
+    String? sessionSecretOverride,
+  }) => _send(
+    'POST',
+    path,
+    body,
+    traceId: traceId,
+    sessionSecretOverride: sessionSecretOverride,
+  );
+
+  /// Test capture for transport events emitted by [_send] and scripted doubles.
+  /// Production leaves this false. Events still use the report schema.
+  static bool captureTransportDiagnostics = false;
+  static final List<LogEvent> capturedTransportDiagnostics = [];
+
+  static void recordTransportDiagnostic({
+    required String method,
+    required int status,
+    required String requestId,
+    String? traceId,
+    required int durationMs,
+  }) {
+    final verb = switch (method) {
+      'GET' => HttpVerb.get,
+      'POST' => HttpVerb.post,
+      'PATCH' => HttpVerb.patch,
+      'PUT' => HttpVerb.put,
+      _ => HttpVerb.delete,
+    };
+    final event = LogEvent(
+      level: status >= 200 && status < 400 ? LogLevel.info : LogLevel.warning,
+      code: status >= 200 && status < 400
+          ? LogCode.httpCompleted
+          : LogCode.httpFailed,
+      operation: 'tournament_http',
+      requestId: requestId,
+      traceId: traceId,
+      httpVerb: verb,
+      httpStatus: status == 0 ? null : status,
+      durationMs: durationMs,
+    );
+    if (captureTransportDiagnostics) capturedTransportDiagnostics.add(event);
+    unawaited(DiagnosticRuntime.logger.log(event));
+  }
 
   Future<UatHttpResult> _send(
     String method,
     String path,
     Object? body, {
     String? traceId,
+    String? sessionSecretOverride,
   }) async {
     final started = Stopwatch()..start();
     final requestId = _newDiagnosticId();
@@ -243,7 +292,7 @@ class UatApi {
           : normalizeBearer(await accessTokenProvider!());
       request.headers.set(HttpHeaders.authorizationHeader, token);
       request.headers.set('x-request-id', requestId);
-      final secret = sessionSecret;
+      final secret = sessionSecretOverride ?? sessionSecret;
       if (secret != null && secret.isNotEmpty) {
         request.headers.set('x-pzd-session-secret', secret);
       }
@@ -392,31 +441,12 @@ class UatApi {
     String? traceId,
     required int durationMs,
   }) {
-    // Crashlytics keeps both successful and failed requests as breadcrumbs.
-    final verb = switch (method) {
-      'GET' => HttpVerb.get,
-      'POST' => HttpVerb.post,
-      'PATCH' => HttpVerb.patch,
-      'PUT' => HttpVerb.put,
-      _ => HttpVerb.delete,
-    };
-    unawaited(
-      DiagnosticRuntime.logger.log(
-        LogEvent(
-          level: status >= 200 && status < 400
-              ? LogLevel.info
-              : LogLevel.warning,
-          code: status >= 200 && status < 400
-              ? LogCode.httpCompleted
-              : LogCode.httpFailed,
-          operation: 'tournament_http',
-          requestId: requestId,
-          traceId: traceId,
-          httpVerb: verb,
-          httpStatus: status == 0 ? null : status,
-          durationMs: durationMs,
-        ),
-      ),
+    recordTransportDiagnostic(
+      method: method,
+      status: status,
+      requestId: requestId,
+      traceId: traceId,
+      durationMs: durationMs,
     );
   }
 

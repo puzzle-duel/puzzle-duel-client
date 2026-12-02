@@ -31,6 +31,7 @@ final class TournamentSessionAvailability {
     this.httpStatus = 401,
     this.timedOut = false,
     this.accountRejected = false,
+    this.observedHttpStatus,
   });
 
   final TournamentSessionReadiness readiness;
@@ -40,6 +41,12 @@ final class TournamentSessionAvailability {
 
   /// POST /v1/tournament/session rejected the account token itself.
   final bool accountRejected;
+
+  /// Bootstrap status that produced this outcome. A 200 or 201 here is the
+  /// session response, not a successful protected read. [httpStatus] is the
+  /// status surfaced to that read and is never a success code when [usable]
+  /// is false.
+  final int? observedHttpStatus;
 
   bool get usable => readiness == TournamentSessionReadiness.ready;
 

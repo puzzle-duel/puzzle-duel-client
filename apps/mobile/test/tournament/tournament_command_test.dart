@@ -21,6 +21,7 @@ final class ScriptedUatApi extends UatApi {
 
   final List<Object?> commandBodies = [];
   final List<String?> getTraces = [];
+  final List<String> postTraces = [];
   int claimPosts = 0;
 
   /// Legacy scripts return a session secret without identity or expiry.
@@ -36,10 +37,17 @@ final class ScriptedUatApi extends UatApi {
     final result = await onRequest('GET', path, null);
     // PZD-55 Home refresh uses calendar; keep legacy scripts that omit it.
     // Do not mask transport failures (status 0) as a successful overview.
-    if (path.endsWith('/calendar') && result.status == 404) {
-      return UatHttpResult(200, _defaultCalendarFixture());
-    }
-    return result;
+    final observed = path.endsWith('/calendar') && result.status == 404
+        ? UatHttpResult(200, _defaultCalendarFixture())
+        : result;
+    UatApi.recordTransportDiagnostic(
+      method: 'GET',
+      status: observed.status,
+      requestId: UatApi.newCorrelationId(),
+      traceId: traceId,
+      durationMs: 0,
+    );
+    return observed;
   }
 
   @override
@@ -49,10 +57,43 @@ final class ScriptedUatApi extends UatApi {
   Future<UatHttpResult> delete(String path) => onRequest('DELETE', path, null);
 
   @override
-  Future<UatHttpResult> post(String path, [Object? body]) async {
+  @override
+  Future<UatHttpResult> post(
+    String path, [
+    Object? body,
+    String? sessionSecretOverride,
+  ]) {
+    sessionSecretOverride;
+    return _dispatchPost(path, body);
+  }
+
+  @override
+  Future<UatHttpResult> postTraced(
+    String path,
+    Object? body, {
+    required String traceId,
+    String? sessionSecretOverride,
+  }) {
+    sessionSecretOverride;
+    postTraces.add(traceId);
+    return _dispatchPost(path, body, traceId: traceId);
+  }
+
+  Future<UatHttpResult> _dispatchPost(
+    String path,
+    Object? body, {
+    String? traceId,
+  }) async {
     if (path.endsWith('/commands')) commandBodies.add(body);
     if (path.endsWith('/claims/daily')) claimPosts += 1;
     final result = await onRequest('POST', path, body);
+    UatApi.recordTransportDiagnostic(
+      method: 'POST',
+      status: result.status,
+      requestId: UatApi.newCorrelationId(),
+      traceId: traceId,
+      durationMs: 0,
+    );
     if (!enrichVerifiedSessions || path != '/v1/tournament/session') {
       return result;
     }
