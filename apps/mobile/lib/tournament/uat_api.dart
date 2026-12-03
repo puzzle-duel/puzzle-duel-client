@@ -5,7 +5,7 @@ import 'dart:math';
 
 import 'package:puzzle_duel_mobile/diagnostics/diagnostic_runtime.dart';
 import 'package:puzzle_duel_mobile/diagnostics/puzzle_duel_logger.dart';
-
+import 'package:puzzle_duel_mobile/tournament/tournament_request_policy.dart';
 
 /// Authenticated Tournament UAT client. It never sends a score or a seal.
 class UatApi {
@@ -22,6 +22,7 @@ class UatApi {
   final String baseUrl;
   String bearer;
   String? sessionSecret;
+
   /// Optional staging token provider; UAT fixed-bearer mode remains unchanged.
   final Future<String> Function()? accessTokenProvider;
   final HttpClient Function() _httpClientFactory;
@@ -30,8 +31,9 @@ class UatApi {
   /// Keep HTTPS/TLS connections alive across requests. Creating and
   /// force-closing HttpClient on EVERY move added repeated connect/handshake
   /// latency. HttpClient itself manages an idle connection pool.
-  HttpClient get _connectionClient => _reusableClient ??=
-      (_httpClientFactory()..connectionTimeout = _connectTimeout);
+  HttpClient get _connectionClient =>
+      _reusableClient ??= (_httpClientFactory()
+        ..connectionTimeout = _connectTimeout);
 
   /// Optional explicit app teardown; a later request may reopen the pool.
   void close() {
@@ -86,10 +88,9 @@ class UatApi {
   /// The server validates the fixed event schema and returns a reportId.
   Future<UatHttpResult> sendDiagnosticReport() async {
     if (!DiagnosticRuntime.policy.manualReportEnabled) {
-      return const UatHttpResult(
-        403, {'error': 'DIAGNOSTICS_DISABLED'},
-        category: UatFailureCategory.client,
-      );
+      return const UatHttpResult(403, {
+        'error': 'DIAGNOSTICS_DISABLED',
+      }, category: UatFailureCategory.client);
     }
     final events = diagnosticReportEvents(await DiagnosticRuntime.snapshot());
     return post('/v1/diagnostics/reports', {'events': events});
@@ -101,9 +102,11 @@ class UatApi {
     Iterable<LogEvent> snapshot,
   ) {
     final events = snapshot
-        .where((event) =>
-            event.code != LogCode.httpStarted &&
-            event.code != LogCode.screenOpened)
+        .where(
+          (event) =>
+              event.code != LogCode.httpStarted &&
+              event.code != LogCode.screenOpened,
+        )
         .toList();
     final selected = events.length <= 64
         ? events
@@ -182,7 +185,11 @@ class UatApi {
     'SCHEMA_NOT_READY',
   };
 
-  Future<UatHttpResult> get(String path) => _send('GET', path, null);
+  Future<UatHttpResult> get(String path, {String? traceId}) =>
+      _send('GET', path, null, traceId: traceId);
+
+  /// 32-hex correlation id safe for logs and the report schema.
+  static String newCorrelationId() => _newDiagnosticId();
 
   /// Traced variant without changing the existing mockable GET contract.
   Future<UatHttpResult> getTraced(String path, {required String traceId}) =>
@@ -192,43 +199,100 @@ class UatApi {
 
   Future<UatHttpResult> delete(String path) => _send('DELETE', path, null);
 
-  Future<UatHttpResult> post(String path, [Object? body]) =>
-      _send('POST', path, body);
+  Future<UatHttpResult> post(
+    String path, [
+    Object? body,
+    String? sessionSecretOverride,
+  ]) => _send('POST', path, body, sessionSecretOverride: sessionSecretOverride);
 
   /// Same HTTP operation, with a safe per-move correlation ID.
+  ///
+  /// [sessionSecretOverride] is sent only on this request. It does not replace
+  /// [sessionSecret], so a candidate session cannot leak into other calls.
   Future<UatHttpResult> postTraced(
     String path,
     Object? body, {
     required String traceId,
-  }) => _send('POST', path, body, traceId: traceId);
+    String? sessionSecretOverride,
+  }) => _send(
+    'POST',
+    path,
+    body,
+    traceId: traceId,
+    sessionSecretOverride: sessionSecretOverride,
+  );
+
+  /// Test capture for transport events emitted by [_send] and scripted doubles.
+  /// Production leaves this false. Events still use the report schema.
+  static bool captureTransportDiagnostics = false;
+  static final List<LogEvent> capturedTransportDiagnostics = [];
+
+  static void recordTransportDiagnostic({
+    required String method,
+    required int status,
+    required String requestId,
+    String? traceId,
+    required int durationMs,
+  }) {
+    final verb = switch (method) {
+      'GET' => HttpVerb.get,
+      'POST' => HttpVerb.post,
+      'PATCH' => HttpVerb.patch,
+      'PUT' => HttpVerb.put,
+      _ => HttpVerb.delete,
+    };
+    final event = LogEvent(
+      level: status >= 200 && status < 400 ? LogLevel.info : LogLevel.warning,
+      code: status >= 200 && status < 400
+          ? LogCode.httpCompleted
+          : LogCode.httpFailed,
+      operation: 'tournament_http',
+      requestId: requestId,
+      traceId: traceId,
+      httpVerb: verb,
+      httpStatus: status == 0 ? null : status,
+      durationMs: durationMs,
+    );
+    if (captureTransportDiagnostics) capturedTransportDiagnostics.add(event);
+    unawaited(DiagnosticRuntime.logger.log(event));
+  }
 
   Future<UatHttpResult> _send(
     String method,
     String path,
     Object? body, {
     String? traceId,
+    String? sessionSecretOverride,
   }) async {
     final started = Stopwatch()..start();
     final requestId = _newDiagnosticId();
-    unawaited(DiagnosticRuntime.logger.log(LogEvent(
-      level: LogLevel.info, code: LogCode.httpStarted,
-      operation: 'tournament_http', requestId: requestId,
-      traceId: traceId,
-    )));
+    unawaited(
+      DiagnosticRuntime.logger.log(
+        LogEvent(
+          level: LogLevel.info,
+          code: LogCode.httpStarted,
+          operation: 'tournament_http',
+          requestId: requestId,
+          traceId: traceId,
+        ),
+      ),
+    );
     final client = _connectionClient;
     var diagnosticStatus = 0;
     try {
       final uri = Uri.parse('$baseUrl$path');
-      final request = await client.openUrl(method, uri).timeout(
-        _connectTimeout,
-        onTimeout: () => throw const _UatTimeout('connect'),
-      );
+      final request = await client
+          .openUrl(method, uri)
+          .timeout(
+            _connectTimeout,
+            onTimeout: () => throw const _UatTimeout('connect'),
+          );
       final token = accessTokenProvider == null
           ? bearer
           : normalizeBearer(await accessTokenProvider!());
       request.headers.set(HttpHeaders.authorizationHeader, token);
       request.headers.set('x-request-id', requestId);
-      final secret = sessionSecret;
+      final secret = sessionSecretOverride ?? sessionSecret;
       if (secret != null && secret.isNotEmpty) {
         request.headers.set('x-pzd-session-secret', secret);
       }
@@ -246,25 +310,30 @@ class UatApi {
         onTimeout: () => throw const _UatTimeout('response'),
       );
       diagnosticStatus = response.statusCode;
-      final text = await utf8.decodeStream(response).timeout(
-        _responseTimeout,
-        onTimeout: () => throw const _UatTimeout('response'),
-      );
+      final text = await utf8
+          .decodeStream(response)
+          .timeout(
+            _responseTimeout,
+            onTimeout: () => throw const _UatTimeout('response'),
+          );
       Object? json;
       if (text.isNotEmpty) {
         try {
           json = jsonDecode(text);
         } on FormatException {
-
-          return UatHttpResult(
-            response.statusCode,
-            {'error': 'MALFORMED_BODY'},
-            category: UatFailureCategory.malformed,
-          );
+          return UatHttpResult(response.statusCode, {
+            'error': 'MALFORMED_BODY',
+          }, category: UatFailureCategory.malformed);
         }
       }
       final category = categoryForStatus(response.statusCode);
-      _structuredAuthStatus(response.statusCode, json, requestId);
+      _structuredAuthStatus(
+        response.statusCode,
+        json,
+        requestId,
+        path,
+        traceId,
+      );
 
       return UatHttpResult(response.statusCode, json, category: category);
     } on _UatTimeout catch (error) {
@@ -272,54 +341,66 @@ class UatApi {
           ? UatFailureCategory.connectTimeout
           : UatFailureCategory.responseTimeout;
 
-      return UatHttpResult(
-        0,
-        {'error': 'TIMEOUT', 'timeoutPhase': error.phase},
-        category: category,
-      );
+      return UatHttpResult(0, {
+        'error': 'TIMEOUT',
+        'timeoutPhase': error.phase,
+      }, category: category);
     } on SocketException {
-
-      return const UatHttpResult(
-        0,
-        {'error': 'OFFLINE'},
-        category: UatFailureCategory.offline,
-      );
+      return const UatHttpResult(0, {
+        'error': 'OFFLINE',
+      }, category: UatFailureCategory.offline);
     } on HttpException {
-
-      return const UatHttpResult(
-        0,
-        {'error': 'OFFLINE'},
-        category: UatFailureCategory.offline,
-      );
+      return const UatHttpResult(0, {
+        'error': 'OFFLINE',
+      }, category: UatFailureCategory.offline);
     } on TimeoutException {
-
-      return const UatHttpResult(
-        0,
-        {'error': 'TIMEOUT', 'timeoutPhase': 'response'},
-        category: UatFailureCategory.responseTimeout,
-      );
+      return const UatHttpResult(0, {
+        'error': 'TIMEOUT',
+        'timeoutPhase': 'response',
+      }, category: UatFailureCategory.responseTimeout);
     } on Exception {
-
-      return const UatHttpResult(
-        0,
-        {'error': 'OFFLINE'},
-        category: UatFailureCategory.other,
-      );
+      return const UatHttpResult(0, {
+        'error': 'OFFLINE',
+      }, category: UatFailureCategory.other);
     } finally {
       started.stop();
-      _structuredHttp(method: method, status: diagnosticStatus,
-          requestId: requestId, traceId: traceId,
-          durationMs: started.elapsedMilliseconds);
+      _structuredHttp(
+        method: method,
+        status: diagnosticStatus,
+        requestId: requestId,
+        traceId: traceId,
+        durationMs: started.elapsedMilliseconds,
+      );
       // Preserve pooled keep-alive sockets for the next ranked request.
       // Do not force-close an entire pool after a successful HTTP response.
     }
   }
 
-  static void _structuredAuthStatus(int status, Object? response, String requestId) {
+  static void _structuredAuthStatus(
+    int status,
+    Object? response,
+    String requestId,
+    String path,
+    String? traceId,
+  ) {
     LogCode? code;
     String? reason;
+    var operation = 'tournament_session';
     if (status == 401) {
       code = LogCode.authExpired;
+      // HTTP 401 is not proof that the account JWT expired. Account-scoped
+      // routes fail the bearer; tournament routes also fail a dead session.
+      final reported = response is Map
+          ? diagnosticErrorCode(response['error']?.toString())
+          : null;
+      reason = reported ?? 'UNAUTHENTICATED';
+      if (isDiagnosticReportPath(path) || isAccountAuthenticatedPath(path)) {
+        operation = 'account_access_rejected';
+      } else if (isSessionBootstrapPath(path) ||
+          isTournamentSessionReadPath(path) ||
+          tournamentPathname(path).startsWith('/v1/tournament/')) {
+        operation = 'tournament_session_rejected';
+      }
     } else if (status == 409 && response is Map) {
       final safeCode = diagnosticErrorCode(response['error']?.toString());
       if (safeCode == 'STALE_WRITER' ||
@@ -330,21 +411,27 @@ class UatApi {
       }
     }
     if (code == null) return;
-    unawaited(DiagnosticRuntime.logger.log(LogEvent(
-      level: LogLevel.warning,
-      code: code,
-      operation: 'tournament_session',
-      requestId: requestId,
-      errorCode: reason,
-      httpStatus: status,
-    )));
+    unawaited(
+      DiagnosticRuntime.logger.log(
+        LogEvent(
+          level: LogLevel.warning,
+          code: code,
+          operation: operation,
+          requestId: requestId,
+          traceId: traceId,
+          errorCode: reason,
+          httpStatus: status,
+        ),
+      ),
+    );
   }
 
   static String _newDiagnosticId() {
     final random = Random.secure();
-    return List<int>.generate(16, (_) => random.nextInt(256))
-        .map((byte) => byte.toRadixString(16).padLeft(2, '0'))
-        .join();
+    return List<int>.generate(
+      16,
+      (_) => random.nextInt(256),
+    ).map((byte) => byte.toRadixString(16).padLeft(2, '0')).join();
   }
 
   static void _structuredHttp({
@@ -354,24 +441,13 @@ class UatApi {
     String? traceId,
     required int durationMs,
   }) {
-    // Crashlytics keeps both successful and failed requests as breadcrumbs.
-    final verb = switch (method) {
-      'GET' => HttpVerb.get,
-      'POST' => HttpVerb.post,
-      'PATCH' => HttpVerb.patch,
-      'PUT' => HttpVerb.put,
-      _ => HttpVerb.delete,
-    };
-    unawaited(DiagnosticRuntime.logger.log(LogEvent(
-      level: status >= 200 && status < 400 ? LogLevel.info : LogLevel.warning,
-      code: status >= 200 && status < 400 ? LogCode.httpCompleted : LogCode.httpFailed,
-      operation: 'tournament_http',
+    recordTransportDiagnostic(
+      method: method,
+      status: status,
       requestId: requestId,
       traceId: traceId,
-      httpVerb: verb,
-      httpStatus: status == 0 ? null : status,
       durationMs: durationMs,
-    )));
+    );
   }
 
   static const _connectTimeout = Duration(seconds: 8);
@@ -392,50 +468,51 @@ class UatApi {
   static String? diagnosticErrorCode(String? code) {
     if (code == null) return null;
     return const {
-      'SERIES_NOT_OWNED',
-      'RECOVERY_NOT_ELIGIBLE',
-      'RECOVERY_PROOF_INVALID',
-      'WRITER_STILL_ACTIVE',
-      'STALE_WRITER',
-      'SERIES_TERMINAL',
-      'IDLE_EXPIRED',
-      'HARD_CUTOFF_EXPIRED',
-      'SERIES_STATE_INCONSISTENT',
-      'WRITER_NOT_AUTHORIZED',
-      'NOT_FOUND',
-      'UNAUTHENTICATED',
-      'STATE_CONFLICT',
-      'CLAIM_WINDOW_CLOSED',
-      'TIMEOUT',
-      'OFFLINE',
-      'MALFORMED_REQUEST',
-      'REQUEST_FAILED',
-      'ACCOUNT_TRANSITION',
-      'RANKED_AUTH_REQUIRED',
-      'ACCOUNT_CONFLICT',
-      'GUEST_PROOF_REQUIRED',
-      'INVALID_PROVIDER_ASSERTION',
-      'INVALID_PROVIDER_CHALLENGE',
-      'AUTH_UNAVAILABLE',
-      'PROVIDER_CONFIG_MISSING',
-      'PROVIDER_SIGN_IN_CANCELLED',
-      'STALE_CREDENTIAL_RESPONSE',
-      'SECURE_STORE_UNAVAILABLE',
-      'SECURE_STORE_VERIFY_FAILED',
-      'GUEST_IDENTITY_CHANGED',
-      'PROVIDER_LINK_RECOVERY_apple',
-      'PROVIDER_LINK_RECOVERY_google',
-      'PROVIDER_LINK_RECOVERY_APPLE',
-      'PROVIDER_LINK_RECOVERY_GOOGLE',
-      'AUTH_NETWORK_UNAVAILABLE',
-      'RECOVERY_IDENTITY_MISMATCH',
-      'RECOVERY_PROVIDER_MISMATCH',
-      'RECOVERY_MARKER_MISSING',
-      'RECOVERY_NOT_LINKED',
-      'RECOVERY_RETRY_LINK',
-    }.contains(code) ? code : null;
+          'SERIES_NOT_OWNED',
+          'RECOVERY_NOT_ELIGIBLE',
+          'RECOVERY_PROOF_INVALID',
+          'WRITER_STILL_ACTIVE',
+          'STALE_WRITER',
+          'SERIES_TERMINAL',
+          'IDLE_EXPIRED',
+          'HARD_CUTOFF_EXPIRED',
+          'SERIES_STATE_INCONSISTENT',
+          'WRITER_NOT_AUTHORIZED',
+          'NOT_FOUND',
+          'UNAUTHENTICATED',
+          'STATE_CONFLICT',
+          'CLAIM_WINDOW_CLOSED',
+          'TIMEOUT',
+          'OFFLINE',
+          'MALFORMED_REQUEST',
+          'REQUEST_FAILED',
+          'ACCOUNT_TRANSITION',
+          'RANKED_AUTH_REQUIRED',
+          'ACCOUNT_CONFLICT',
+          'GUEST_PROOF_REQUIRED',
+          'INVALID_PROVIDER_ASSERTION',
+          'INVALID_PROVIDER_CHALLENGE',
+          'AUTH_UNAVAILABLE',
+          'PROVIDER_CONFIG_MISSING',
+          'PROVIDER_SIGN_IN_CANCELLED',
+          'STALE_CREDENTIAL_RESPONSE',
+          'SECURE_STORE_UNAVAILABLE',
+          'SECURE_STORE_VERIFY_FAILED',
+          'GUEST_IDENTITY_CHANGED',
+          'PROVIDER_LINK_RECOVERY_apple',
+          'PROVIDER_LINK_RECOVERY_google',
+          'PROVIDER_LINK_RECOVERY_APPLE',
+          'PROVIDER_LINK_RECOVERY_GOOGLE',
+          'AUTH_NETWORK_UNAVAILABLE',
+          'RECOVERY_IDENTITY_MISMATCH',
+          'RECOVERY_PROVIDER_MISMATCH',
+          'RECOVERY_MARKER_MISSING',
+          'RECOVERY_NOT_LINKED',
+          'RECOVERY_RETRY_LINK',
+        }.contains(code)
+        ? code
+        : null;
   }
-
 }
 
 enum UatFailureCategory {

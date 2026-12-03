@@ -10,13 +10,30 @@ class _UnauthorizedApi extends UatApi {
     : super(baseUrl: 'http://127.0.0.1:9', bearer: 'Bearer test');
 
   @override
-  Future<UatHttpResult> get(String path) async {
+  Future<UatHttpResult> get(String path, {String? traceId}) async {
     return const UatHttpResult(401, {'error': 'UNAUTHENTICATED'});
   }
 
   @override
-  Future<UatHttpResult> post(String path, [Object? body]) async {
+  Future<UatHttpResult> post(
+    String path, [
+    Object? body,
+    String? sessionSecretOverride,
+  ]) async {
+    sessionSecretOverride;
     return const UatHttpResult(401, {'error': 'UNAUTHENTICATED'});
+  }
+
+  @override
+  Future<UatHttpResult> postTraced(
+    String path,
+    Object? body, {
+    required String traceId,
+    String? sessionSecretOverride,
+  }) {
+    sessionSecretOverride;
+    traceId;
+    return post(path, body);
   }
 }
 

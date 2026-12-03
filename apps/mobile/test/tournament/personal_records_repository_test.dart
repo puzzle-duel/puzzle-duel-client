@@ -51,11 +51,30 @@ final class _OriginScriptedApi extends UatApi {
   _onRequest;
 
   @override
-  Future<UatHttpResult> get(String path) => _onRequest('GET', path, null);
+  Future<UatHttpResult> get(String path, {String? traceId}) =>
+      _onRequest('GET', path, null);
 
   @override
-  Future<UatHttpResult> post(String path, [Object? body]) =>
-      _onRequest('POST', path, body);
+  Future<UatHttpResult> post(
+    String path, [
+    Object? body,
+    String? sessionSecretOverride,
+  ]) {
+    sessionSecretOverride;
+    return _onRequest('POST', path, body);
+  }
+
+  @override
+  Future<UatHttpResult> postTraced(
+    String path,
+    Object? body, {
+    required String traceId,
+    String? sessionSecretOverride,
+  }) {
+    sessionSecretOverride;
+    traceId;
+    return post(path, body);
+  }
 }
 
 void main() {
