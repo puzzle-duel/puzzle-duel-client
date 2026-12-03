@@ -3,6 +3,22 @@ import 'package:puzzle_duel_mobile/badges/domain/badge_definition.dart';
 import 'package:puzzle_duel_mobile/tournament/public_profile.dart';
 
 void main() {
+  test('a block strips that leaderboard identity immediately', () {
+    final next = stripBlockedLeaderboardIdentity({
+      'rows': [
+        {'publicId': 'aaa', 'nickname': 'Ada', 'avatarKey': 'avatar_02', 'score': 10},
+        {'publicId': 'bbb', 'nickname': 'Bea', 'score': 9},
+      ],
+    }, 'aaa');
+    final rows = next['rows'] as List;
+    final hidden = rows.first as Map;
+    expect(hidden['identityHidden'], isTrue);
+    expect(hidden.containsKey('nickname'), isFalse);
+    expect(hidden.containsKey('publicId'), isFalse);
+    expect(hidden['score'], 10);
+    expect((rows[1] as Map)['nickname'], 'Bea');
+  });
+
   test('public profile parser keeps verified records and practice presentation', () {
     final profile = parsePublicPlayerProfile({
       'publicId': '11111111-1111-4111-8111-111111111111',

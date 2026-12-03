@@ -20,6 +20,7 @@ import 'package:puzzle_duel_mobile/tournament/guest_auth.dart';
 import 'package:puzzle_duel_mobile/tournament/local_kv_store.dart';
 import 'package:puzzle_duel_mobile/tournament/local_settings.dart';
 import 'package:puzzle_duel_mobile/tournament/practice_identity.dart';
+import 'package:puzzle_duel_mobile/tournament/public_profile.dart';
 import 'package:puzzle_duel_mobile/tournament/personal_records_repository.dart';
 import 'package:puzzle_duel_mobile/tournament/practice_store.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_home_snapshot.dart';
@@ -1713,6 +1714,11 @@ final class TournamentController extends ChangeNotifier {
 
   void _haptic(void Function(TournamentHaptics feel) call) {
     if (settings.haptics) call(haptics);
+  }
+
+  void hideBlockedPublicIdentity(String publicId) {
+    leaderboard = stripBlockedLeaderboardIdentity(leaderboard, publicId);
+    notifyListeners();
   }
 
   Future<void> openDaily() => _openLeaderboard(weekly: false);

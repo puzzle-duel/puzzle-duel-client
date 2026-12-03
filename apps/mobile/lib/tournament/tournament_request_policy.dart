@@ -83,7 +83,7 @@ bool isAccountAuthenticatedPath(String path) {
 }
 
 final _publicPlayerPath = RegExp(
-  r'^/v1/players/[0-9a-fA-F-]{36}/(?:profile|reports|block)$',
+  r'^/v1/players/[0-9a-fA-F-]{36}/(?:profile|reports|block|avatar)$',
 );
 
 final _moderationResolvePath = RegExp(

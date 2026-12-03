@@ -101,6 +101,33 @@ bool shouldUploadAvatar({
   return uploadsEnabled && ownsEpoch && hasPreview;
 }
 
+/// Removes one blocked player from the leaderboard payload already on screen.
+Map<String, Object?> stripBlockedLeaderboardIdentity(
+  Map<String, Object?> source,
+  String publicId,
+) {
+  Object? strip(Object? value) {
+    if (value is Map && value['publicId']?.toString() == publicId) {
+      return {
+        for (final entry in value.entries)
+          if (entry.key != 'publicId' &&
+              entry.key != 'nickname' &&
+              entry.key != 'avatarKey')
+            entry.key: entry.value,
+        'identityHidden': true,
+      };
+    }
+    if (value is List) {
+      return [for (final item in value) strip(item)];
+    }
+    return value;
+  }
+
+  return {
+    for (final entry in source.entries) entry.key: strip(entry.value),
+  };
+}
+
 /// Identity shown on the signed-in profile. Cleared on account change.
 final class PublicProfileCache {
   PublicProfileCache._();

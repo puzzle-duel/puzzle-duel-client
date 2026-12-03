@@ -164,6 +164,9 @@ final class _PublicPlayerProfileScreenState extends State<PublicPlayerProfileScr
       return;
     }
     PublicProfileCache.instance.invalidate(widget.controller.accountStateEpoch);
+    if (result.status == 200) {
+      widget.controller.hideBlockedPublicIdentity(widget.publicId);
+    }
     if (result.status == 200 && ModalRoute.of(context)?.isCurrent == true) {
       Navigator.of(context).pop();
       return;

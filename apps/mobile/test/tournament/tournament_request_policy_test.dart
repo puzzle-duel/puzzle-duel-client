@@ -56,6 +56,13 @@ void main() {
       TournamentRequestPolicy.accountAuthenticated,
     );
     expect(
+      policyForTournamentRequest(
+        'GET',
+        '/v1/players/11111111-1111-4111-8111-111111111111/avatar',
+      ),
+      TournamentRequestPolicy.accountAuthenticated,
+    );
+    expect(
       policyForTournamentRequest('DELETE', '/v1/profile/me/public-data'),
       TournamentRequestPolicy.accountAuthenticated,
     );
