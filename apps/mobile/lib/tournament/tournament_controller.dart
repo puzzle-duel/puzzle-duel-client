@@ -24,6 +24,7 @@ import 'package:puzzle_duel_mobile/tournament/personal_records_repository.dart';
 import 'package:puzzle_duel_mobile/tournament/practice_store.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_home_snapshot.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_nav.dart';
+import 'package:puzzle_duel_mobile/tournament/tournament_request_policy.dart';
 import 'package:puzzle_duel_mobile/tournament/uat_api.dart';
 import 'package:puzzle_duel_mobile/tournament/guest_session_recovery.dart';
 import 'package:puzzle_duel_mobile/tournament/same_device_recovery.dart';
@@ -269,6 +270,25 @@ final class TournamentController extends ChangeNotifier {
   @visibleForTesting
   bool get debugSameDeviceRegistered => _sameDeviceRegistered;
 
+  /// Test-only identity of the adopted tournament session. Null before commit.
+  @visibleForTesting
+  String? get debugVerifiedSessionId => _verifiedSessionId;
+
+  @visibleForTesting
+  String? get debugVerifiedPlayerId => _verifiedSessionPlayerId;
+
+  /// Test-only: a renewal timer belongs to the credentials published now.
+  @visibleForTesting
+  bool get debugSessionRenewalArmed => _sessionRenewalTimer != null;
+
+  /// Test-only yield inside identity binding, before the player id is written.
+  @visibleForTesting
+  Future<void> Function()? debugBeforeIdentityBind;
+
+  /// Test-only capture of session-recovery diagnostics, including bootstrap status.
+  @visibleForTesting
+  List<LogEvent>? debugSessionEvents;
+
   /// True when [tournamentEpoch]/[accountEpoch] still own presentation mutations.
   bool _ownsAccountPresentation({
     required int tournamentEpoch,
@@ -305,6 +325,7 @@ final class TournamentController extends ChangeNotifier {
   String? _verifiedSessionId;
   bool _openedFreshSession = false;
   bool _sameDeviceRegistered = false;
+
   /// Last device-registration denial code (never fabricated).
   String? _deviceRegistrationDenial;
   int? _sessionExpiresAtMs;
@@ -315,6 +336,24 @@ final class TournamentController extends ChangeNotifier {
   /// Bumped on gameplay-session invalidation so delayed renewals cannot apply
   /// or clear a newer in-flight renewal via [Future.whenComplete].
   int _sessionRenewalGeneration = 0;
+
+  /// Single-flight readable-session recovery. A stale completion must not
+  /// clear a newer attempt started after logout or account switch.
+  /// Join requires the same session generation and account epoch.
+  _ReadableRecoveryFlight? _readableRecovery;
+  int _recoveryAttempt = 0;
+
+  /// Set for the whole writer-establishment await, including claim and
+  /// command submission. Automatic replacement checks this after every await.
+  int _writerFence = 0;
+  int _leaderboardRequest = 0;
+
+  /// Test clock for session expiry. Production uses the device clock.
+  @visibleForTesting
+  DateTime Function() debugUtcNow = DateTime.now;
+
+  int get _nowMs => debugUtcNow().toUtc().millisecondsSinceEpoch;
+
   bool _appForeground = true;
   bool _disposed = false;
 
@@ -626,6 +665,12 @@ final class TournamentController extends ChangeNotifier {
       _pendingAfterResolution != null || _awaitingResolutionNav;
 
   @override
+  void notifyListeners() {
+    if (_disposed) return;
+    super.notifyListeners();
+  }
+
+  @override
   void dispose() {
     _disposed = true;
     _sessionRenewalTimer?.cancel();
@@ -863,6 +908,23 @@ final class TournamentController extends ChangeNotifier {
     int? epoch,
     String? originalUtcDate,
   }) async {
+    _writerFence++;
+    try {
+      await _loadDayBody(
+        presentHome: presentHome,
+        epoch: epoch,
+        originalUtcDate: originalUtcDate,
+      );
+    } finally {
+      _writerFence--;
+    }
+  }
+
+  Future<void> _loadDayBody({
+    required bool presentHome,
+    int? epoch,
+    String? originalUtcDate,
+  }) async {
     final activeEpoch = epoch ?? _tournamentEpoch;
     busy = true;
     notifyListeners();
@@ -976,7 +1038,10 @@ final class TournamentController extends ChangeNotifier {
     String? recoveryDenial;
     final openedFresh = _openedFreshSession;
     _openedFreshSession = false;
-    final view = await api.get('/v1/tournament/series/$id/board');
+    final view = await _tournamentRead(
+      '/v1/tournament/series/$id/board',
+      preserveWriter: true,
+    );
     if (activeEpoch != _tournamentEpoch) return;
     if (!_accepted(view, const {200}, degradedOnFailure: true)) return;
     final activeClaim = claim.map['status'] != 'COMPLETED';
@@ -992,7 +1057,10 @@ final class TournamentController extends ChangeNotifier {
       );
       if (activeEpoch != _tournamentEpoch) return;
       if (recoveryDenial == null) {
-        final verified = await api.get('/v1/tournament/series/$id/board');
+        final verified = await _tournamentRead(
+          '/v1/tournament/series/$id/board',
+          preserveWriter: true,
+        );
         if (activeEpoch != _tournamentEpoch) return;
         if (!_accepted(verified, const {200}, degradedOnFailure: true)) {
           return;
@@ -1180,10 +1248,7 @@ final class TournamentController extends ChangeNotifier {
         ),
       ),
     );
-    await loadDay(
-      presentHome: false,
-      originalUtcDate: selected.date,
-    );
+    await loadDay(presentHome: false, originalUtcDate: selected.date);
     if (!tournamentReady || rankedWriterLocked) return;
     await resume();
   }
@@ -1435,9 +1500,7 @@ final class TournamentController extends ChangeNotifier {
 
   /// Best-effort server revoke while verified bearer + secret are still set.
   /// Call before guest logout credential replacement.
-  Future<void> revokeTournamentGameplaySession({
-    required String reason,
-  }) async {
+  Future<void> revokeTournamentGameplaySession({required String reason}) async {
     final accountEpoch = accountStateEpoch;
     final tournamentEpoch = _tournamentEpoch;
     final secret = api.sessionSecret;
@@ -1485,7 +1548,9 @@ final class TournamentController extends ChangeNotifier {
     _sessionRenewalTimer?.cancel();
     _sessionRenewalTimer = null;
     _sessionRenewalGeneration++;
+    _recoveryAttempt++;
     _sessionRenewalInFlight = null;
+    _readableRecovery = null;
     api.sessionSecret = null;
     _verifiedSessionId = null;
     _verifiedSessionPlayerId = null;
@@ -1593,8 +1658,7 @@ final class TournamentController extends ChangeNotifier {
     // day — never invent `_today()` when selection/identity is missing.
     // Writer-locked resume still re-enters loadDay so same-device recovery can
     // be retried after refresh (server fence remains authoritative).
-    final needsSeries =
-        day == null || seriesId == null || seriesId!.isEmpty;
+    final needsSeries = day == null || seriesId == null || seriesId!.isEmpty;
     if (!rankedAuthRequired && (needsSeries || rankedWriterLocked)) {
       final selected = selectedWeeklyDay;
       if (selected != null && (selected.canStart || selected.canResume)) {
@@ -1721,8 +1785,7 @@ final class TournamentController extends ChangeNotifier {
     if (TournamentPredictionConfig.enabled) {
       if (moveInFlight) return;
       final head = _commandQueue.head;
-      if (head != null &&
-          head.status == TournamentCommandStatus.unknown) {
+      if (head != null && head.status == TournamentCommandStatus.unknown) {
         // Keep input blocked until authoritative recovery succeeds.
         unawaited(_pumpCommandQueue());
         return;
@@ -1880,9 +1943,7 @@ final class TournamentController extends ChangeNotifier {
       return;
     }
     final body = rawBody is Map
-        ? Map<String, Object?>.unmodifiable(
-            Map<String, Object?>.from(rawBody),
-          )
+        ? Map<String, Object?>.unmodifiable(Map<String, Object?>.from(rawBody))
         : Map<String, Object?>.unmodifiable({
             'commandType': 'move',
             'idempotencyKey': key,
@@ -1964,10 +2025,7 @@ final class TournamentController extends ChangeNotifier {
     final ordinal = board['ordinal'];
     final revision = board['boardRevision'];
     final writer = board['writerGeneration'];
-    if (id == null ||
-        ordinal is! int ||
-        revision is! int ||
-        writer is! int) {
+    if (id == null || ordinal is! int || revision is! int || writer is! int) {
       session.showServerRejection('STATE_CONFLICT');
       return;
     }
@@ -2316,10 +2374,7 @@ final class TournamentController extends ChangeNotifier {
       // Backend P1-E04: duplicate same key+digest returns frozen decision.
       final response =
           traceId == null || !DiagnosticRuntime.policy.captureMemory
-          ? await api.post(
-              '/v1/tournament/series/$id/commands',
-              command.body,
-            )
+          ? await api.post('/v1/tournament/series/$id/commands', command.body)
           : await api.postTraced(
               '/v1/tournament/series/$id/commands',
               command.body,
@@ -2825,14 +2880,60 @@ final class TournamentController extends ChangeNotifier {
   }
 
   /// Called by the host app on foreground/background transitions.
+  ///
+  /// Resumed is foreground. Inactive, hidden, paused and detached cancel the
+  /// renewal timer. A resumed app with an expired session recovers it here;
+  /// the next protected read recovers independently if this callback is missed.
   void setAppForeground(bool foreground) {
     _appForeground = foreground;
     _sessionRenewalTimer?.cancel();
     if (foreground) {
-      unawaited(_renewActiveSession());
+      unawaited(_onForegroundSession());
       _kickPersonalRecordsSync();
     }
   }
+
+  Future<void> _onForegroundSession() async {
+    _logSession('foreground_session_check');
+    if (_disposed || !_appForeground) return;
+    final refresh = _refreshInFlight;
+    if (refresh != null) {
+      await refresh;
+      if (_disposed || !_appForeground) return;
+    }
+    if (!_sessionReadableNow()) {
+      if (_activeWriterMustBePreserved) {
+        await _renewActiveSession();
+        return;
+      }
+      await _recoverReadableSession();
+      return;
+    }
+    await _renewActiveSession();
+  }
+
+  /// A secret without identity and a future expiry is not a readable session.
+  bool _sessionReadableNow() {
+    final secret = api.sessionSecret;
+    final expiry = _sessionExpiresAtMs;
+    if (secret == null || secret.isEmpty) return false;
+    if (!_isSessionUuid(_verifiedSessionPlayerId) ||
+        !_isSessionUuid(_verifiedSessionId)) {
+      return false;
+    }
+    if (expiry == null) return false;
+    return _nowMs < expiry - 1500;
+  }
+
+  /// Active gameplay keeps its writer. A readable replacement session must
+  /// not be minted underneath an in-progress series or an in-flight claim.
+  bool get _activeWriterMustBePreserved =>
+      _writerFence > 0 ||
+      _renewingWriter ||
+      moveInFlight ||
+      (seriesId != null &&
+          (route.place == TournamentPlace.playing ||
+              route.place == TournamentPlace.transition));
 
   /// Schedule before expiry, independently of any player input. An in-place
   /// extension cannot change session, device, writer binding or generation.
@@ -2845,8 +2946,9 @@ final class TournamentController extends ChangeNotifier {
         api.sessionSecret == null) {
       return;
     }
-    final now = DateTime.now().toUtc().millisecondsSinceEpoch;
+    final now = _nowMs;
     final remaining = expiry - now;
+    if (remaining <= 1500) return;
     // Refresh with enough time for a normal network round-trip; the 45s UAT
     // profile renews about 12s before expiration.
     final lead = remaining > 24000
@@ -2858,10 +2960,10 @@ final class TournamentController extends ChangeNotifier {
     });
   }
 
-  Future<bool> _renewActiveSession() {
+  Future<bool> _renewActiveSession({bool allowReplacement = true}) {
     if (_sessionRenewalInFlight != null) return _sessionRenewalInFlight!;
     final generation = _sessionRenewalGeneration;
-    final operation = _renewActiveSessionBody(generation);
+    final operation = _renewActiveSessionBody(generation, allowReplacement);
     _sessionRenewalInFlight = operation;
     // Only clear the slot if this Future is still the current in-flight work.
     // A bare `= null` in whenComplete would wipe a newer renewal started after
@@ -2875,7 +2977,10 @@ final class TournamentController extends ChangeNotifier {
     return operation;
   }
 
-  Future<bool> _renewActiveSessionBody(int generation) async {
+  Future<bool> _renewActiveSessionBody(
+    int generation,
+    bool allowReplacement,
+  ) async {
     if (_disposed ||
         generation != _sessionRenewalGeneration ||
         !_appForeground ||
@@ -2916,8 +3021,7 @@ final class TournamentController extends ChangeNotifier {
         response.map['sessionId'] == originalSessionId &&
         response.map['playerId'] == originalPlayerId) {
       final nextExpiry = tournamentInt(response.map['expiresAtMs']);
-      if (nextExpiry == null ||
-          nextExpiry <= DateTime.now().toUtc().millisecondsSinceEpoch) {
+      if (nextExpiry == null || nextExpiry <= _nowMs) {
         return false;
       }
       _sessionExpiresAtMs = nextExpiry;
@@ -2929,7 +3033,15 @@ final class TournamentController extends ChangeNotifier {
     // An expired/revoked session is handled by explicit signed recovery.
     if (response.status == 401) {
       // Keep the expired timestamp so the next command enters signed recovery.
-      _sessionExpiresAtMs = DateTime.now().toUtc().millisecondsSinceEpoch - 1;
+      // Do not mint a replacement writer from the timer. Readable recovery
+      // runs only when no active writer would be displaced.
+      if (generation == _sessionRenewalGeneration &&
+          originalSecret == api.sessionSecret) {
+        _sessionExpiresAtMs = _nowMs - 1;
+        if (allowReplacement && !_activeWriterMustBePreserved) {
+          unawaited(_recoverReadableSession(replaceRejectedSecret: true));
+        }
+      }
     }
     _sessionRenewalTimer?.cancel();
     if (response.status != 401 &&
@@ -2945,21 +3057,21 @@ final class TournamentController extends ChangeNotifier {
   /// Last-resort recovery if the proactive timer could not run (suspended
   /// background app, lost connectivity or device-clock drift).
   Future<bool> _ensureLiveWriterSession() async {
-    final expiry = _sessionExpiresAtMs;
-    if (expiry == null) return true; // Legacy mocked UAT sessions.
-    final now = DateTime.now().toUtc().millisecondsSinceEpoch;
-    if (now < expiry - 1500) return true;
+    if (_sessionReadableNow()) return true;
     if (_renewingWriter) return false;
-    final renewed = await _renewActiveSession();
-    if (renewed) return true;
+    _writerFence++;
     _renewingWriter = true;
     notifyListeners();
     try {
+      final renewed = await _renewActiveSession(allowReplacement: false);
+      if (renewed && _sessionReadableNow()) return true;
       // The backend forbids writer handoff before the old session expires.
-      final remaining =
-          expiry + 150 - DateTime.now().toUtc().millisecondsSinceEpoch;
-      if (remaining > 0) {
-        await Future<void>.delayed(Duration(milliseconds: remaining));
+      final expiry = _sessionExpiresAtMs;
+      if (expiry != null) {
+        final remaining = expiry + 150 - _nowMs;
+        if (remaining > 0) {
+          await Future<void>.delayed(Duration(milliseconds: remaining));
+        }
       }
       InteractionPerf.mark('tournament.session.renew.before_command');
       await refreshTournament(preserveRoute: true);
@@ -2982,6 +3094,7 @@ final class TournamentController extends ChangeNotifier {
       }
       return ready;
     } finally {
+      _writerFence--;
       _renewingWriter = false;
       notifyListeners();
     }
@@ -3001,6 +3114,7 @@ final class TournamentController extends ChangeNotifier {
     if (id == null) return;
     final commandNavEpoch = _resolutionNavEpoch;
     moveInFlight = true;
+    _writerFence++;
     scoreDelta = null;
     noticeCode = null;
     notifyListeners();
@@ -3129,7 +3243,10 @@ final class TournamentController extends ChangeNotifier {
               route.place == TournamentPlace.playing &&
               api.sessionSecret != null &&
               !session.authoritativeOutcomeUnknown) {
-            final verified = await api.get('/v1/tournament/series/$id/board');
+            final verified = await _tournamentRead(
+              '/v1/tournament/series/$id/board',
+              preserveWriter: true,
+            );
             if (verified.status == 200 &&
                 verified.map['writerSessionMatches'] == true) {
               _applyBoard(verified.map, reveal: false);
@@ -3160,6 +3277,7 @@ final class TournamentController extends ChangeNotifier {
       if (moveTraceId != null && moveClock != null) {
         _movePhase('move_pipeline_returned', moveTraceId, moveClock);
       }
+      _writerFence--;
       moveInFlight = false;
       notifyListeners();
     }
@@ -3258,12 +3376,19 @@ final class TournamentController extends ChangeNotifier {
         if (parseGameState(raw).status == GameStatus.ended) {
           final manager = ads!;
           final epoch = _adCompletionEpoch;
-          unawaited(manager.recordCompletion('tournament', '$id:$ordinal').then((boundary) {
-            if (!_disposed && _adCompletionEpoch == epoch &&
-                seriesId == id && day?.ordinal == ordinal && boundary != null) {
-              adCompletionBoundary = boundary;
-            }
-          }));
+          unawaited(
+            manager.recordCompletion('tournament', '$id:$ordinal').then((
+              boundary,
+            ) {
+              if (!_disposed &&
+                  _adCompletionEpoch == epoch &&
+                  seriesId == id &&
+                  day?.ordinal == ordinal &&
+                  boundary != null) {
+                adCompletionBoundary = boundary;
+              }
+            }),
+          );
         }
       } catch (_) {
         // Advertising is not authoritative game state and must fail open.
@@ -3372,12 +3497,19 @@ final class TournamentController extends ChangeNotifier {
   }) async {
     final id = seriesId;
     if (id == null) return false;
-    final view = moveTraceId == null || !DiagnosticRuntime.policy.captureMemory
-        ? await api.get('/v1/tournament/series/$id/board')
-        : await api.getTraced(
-            '/v1/tournament/series/$id/board',
-            traceId: moveTraceId,
-          );
+    final tournamentEpoch = _tournamentEpoch;
+    final accountEpoch = accountStateEpoch;
+    final view = await _tournamentRead(
+      '/v1/tournament/series/$id/board',
+      preserveWriter: true,
+      traceId: moveTraceId,
+    );
+    if (!_ownsAccountPresentation(
+      tournamentEpoch: tournamentEpoch,
+      accountEpoch: accountEpoch,
+    )) {
+      return false;
+    }
     if (!_accepted(view, const {200}, degradedOnFailure: localReady)) {
       return false;
     }
@@ -3415,8 +3547,23 @@ final class TournamentController extends ChangeNotifier {
     bool preserveReturn = false,
     bool fromHome = false,
   }) async {
+    final request = ++_leaderboardRequest;
+    final preserveWriter = _activeWriterMustBePreserved;
     final tournamentEpoch = _tournamentEpoch;
     final accountEpoch = accountStateEpoch;
+    bool stillCurrent() =>
+        request == _leaderboardRequest &&
+        _ownsAccountPresentation(
+          tournamentEpoch: tournamentEpoch,
+          accountEpoch: accountEpoch,
+        );
+    void abandonIfCurrent() {
+      if (request != _leaderboardRequest) return;
+      if (stillCurrent()) return;
+      busy = false;
+      notifyListeners();
+    }
+
     _cancelPendingResolutionNav();
     if (fromHome) category = 'ALL';
     final opened = preserveReturn
@@ -3439,11 +3586,12 @@ final class TournamentController extends ChangeNotifier {
     notifyListeners();
 
     if (weekly && weeks.isEmpty) {
-      final listed = await api.get('/v1/tournament/leaderboards/weeks');
-      if (!_ownsAccountPresentation(
-        tournamentEpoch: tournamentEpoch,
-        accountEpoch: accountEpoch,
-      )) {
+      final listed = await _tournamentRead(
+        '/v1/tournament/leaderboards/weeks',
+        preserveWriter: preserveWriter,
+      );
+      if (!stillCurrent()) {
+        abandonIfCurrent();
         return;
       }
       if (!_accepted(listed, const {200}, degradedOnFailure: true)) {
@@ -3457,10 +3605,8 @@ final class TournamentController extends ChangeNotifier {
       ];
       weekStart ??= weeks.isEmpty ? null : weeks.first;
     }
-    if (!_ownsAccountPresentation(
-      tournamentEpoch: tournamentEpoch,
-      accountEpoch: accountEpoch,
-    )) {
+    if (!stillCurrent()) {
+      abandonIfCurrent();
       return;
     }
     if (weekly && fromHome && weeks.isNotEmpty) weekStart = weeks.first;
@@ -3474,11 +3620,12 @@ final class TournamentController extends ChangeNotifier {
       return;
     }
     final path = _leaderboardPath(weekly: weekly, week: selectedWeek);
-    final response = await api.get(path);
-    if (!_ownsAccountPresentation(
-      tournamentEpoch: tournamentEpoch,
-      accountEpoch: accountEpoch,
-    )) {
+    final response = await _tournamentRead(
+      path,
+      preserveWriter: preserveWriter,
+    );
+    if (!stillCurrent()) {
+      abandonIfCurrent();
       return;
     }
     if (!_accepted(response, const {200}, degradedOnFailure: true)) {
@@ -3498,19 +3645,25 @@ final class TournamentController extends ChangeNotifier {
   Future<void> loadMoreLeaderboard() async {
     final cursor = nextCursor;
     if (cursor == null || busy) return;
+    final request = ++_leaderboardRequest;
+    final preserveWriter = _activeWriterMustBePreserved;
     final tournamentEpoch = _tournamentEpoch;
     final accountEpoch = accountStateEpoch;
     final weekly = route.place == TournamentPlace.weekly;
     final week = weekStart;
     busy = true;
     notifyListeners();
-    final response = await api.get(
+    final response = await _tournamentRead(
       _leaderboardPath(weekly: weekly, week: week, cursor: cursor),
+      preserveWriter: preserveWriter,
     );
+    if (request != _leaderboardRequest) return;
     if (!_ownsAccountPresentation(
       tournamentEpoch: tournamentEpoch,
       accountEpoch: accountEpoch,
     )) {
+      busy = false;
+      notifyListeners();
       return;
     }
     if (!_accepted(response, const {200}, degradedOnFailure: true)) return;
@@ -3549,7 +3702,7 @@ final class TournamentController extends ChangeNotifier {
     if (id == null) return;
     final tournamentEpoch = _tournamentEpoch;
     final accountEpoch = accountStateEpoch;
-    final response = await api.get('/v1/tournament/series/$id/results');
+    final response = await _tournamentRead('/v1/tournament/series/$id/results');
     if (stillCurrent != null && !stillCurrent()) return;
     if (!_ownsAccountPresentation(
       tournamentEpoch: tournamentEpoch,
@@ -3645,105 +3798,369 @@ final class TournamentController extends ChangeNotifier {
     );
   }
 
-  /// Returns true only when a usable session secret is ready for ranked calls.
-  Future<bool> _restoreSession({bool degradedOnFailure = false}) async {
-    final tournamentEpoch = _tournamentEpoch;
-    final accountEpoch = accountStateEpoch;
-    bool stillOwns() => _ownsAccountPresentation(
-      tournamentEpoch: tournamentEpoch,
-      accountEpoch: accountEpoch,
+  void _logSession(
+    String operation, {
+    bool failure = false,
+    String? errorCode,
+    String? traceId,
+    int? httpStatus,
+  }) {
+    final safeError = _logSafeCode(errorCode);
+    final event = LogEvent(
+      level: failure ? LogLevel.warning : LogLevel.info,
+      code: failure ? LogCode.sessionRestoreFailed : LogCode.sessionRestored,
+      operation: operation,
+      errorCode: safeError,
+      traceId: traceId,
+      httpStatus: httpStatus,
     );
+    debugSessionEvents?.add(event);
+    unawaited(DiagnosticRuntime.logger.log(event));
+  }
+
+  bool _recoveryCurrent({
+    required int generation,
+    required int accountEpoch,
+    required int attempt,
+  }) =>
+      !_disposed &&
+      generation == _sessionRenewalGeneration &&
+      accountEpoch == accountStateEpoch &&
+      attempt == _recoveryAttempt;
+
+  bool _isSessionUuid(String? value) {
+    if (value == null) return false;
+    return RegExp(
+      r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
+    ).hasMatch(value);
+  }
+
+  String? _logSafeCode(String? code) {
+    if (code == null) return null;
+    return RegExp(r'^[A-Z][A-Z0-9_]{0,63}$').hasMatch(code) ? code : null;
+  }
+
+  int? _finiteFutureExpiry(Object? value) {
+    if (value is! num) return null;
+    if (value is double && !value.isFinite) return null;
+    final parsed = value.toInt();
+    if (parsed <= _nowMs) return null;
+    return parsed;
+  }
+
+  ({String playerId, String sessionId, int expiresAtMs, String secret})?
+  _validatedSessionFields(
+    Map<String, Object?> map, {
+    required bool requireNewSecret,
+    required String? boundSecret,
+  }) {
+    final playerId = map['playerId']?.toString() ?? '';
+    final sessionId = map['sessionId']?.toString() ?? '';
+    final expiry = _finiteFutureExpiry(map['expiresAtMs']);
+    if (!_isSessionUuid(playerId) || !_isSessionUuid(sessionId)) return null;
+    if (expiry == null) return null;
+    final secret = requireNewSecret
+        ? map['sessionSecret']?.toString()
+        : boundSecret;
+    if (secret == null || secret.isEmpty) return null;
+    return (
+      playerId: playerId,
+      sessionId: sessionId,
+      expiresAtMs: expiry,
+      secret: secret,
+    );
+  }
+
+  void _restoreSessionCredentials({
+    required String? secret,
+    required String? playerId,
+    required String? sessionId,
+    required int? expiresAtMs,
+    required bool openedFresh,
+    required bool sameDeviceRegistered,
+    required String? deviceRegistrationDenial,
+  }) {
+    api.sessionSecret = secret;
+    _verifiedSessionPlayerId = playerId;
+    _verifiedSessionId = sessionId;
+    _sessionExpiresAtMs = expiresAtMs;
+    _openedFreshSession = openedFresh;
+    _sameDeviceRegistered = sameDeviceRegistered;
+    _deviceRegistrationDenial = deviceRegistrationDenial;
+    _scheduleSessionRenewal();
+  }
+
+  bool _blocksAutomaticReplacement(_ReadableRecoveryFlight flight) =>
+      !flight.revalidate && _activeWriterMustBePreserved;
+
+  TournamentSessionAvailability _keptProbe(UatHttpResult probed) {
+    if (probed.status == 0) {
+      _logSession('tournament_session_recovery_failed', failure: true);
+      return TournamentSessionAvailability(
+        readiness: TournamentSessionReadiness.offline,
+        failureCode: probed.isTimeout ? 'TIMEOUT' : 'OFFLINE',
+        httpStatus: 0,
+        timedOut: probed.isTimeout,
+      );
+    }
+    final reported = _logSafeCode(probed.error);
+    final code = reported != null && reported != 'REQUEST_FAILED'
+        ? reported
+        : switch (probed.status) {
+            400 => 'MALFORMED_REQUEST',
+            403 => 'FORBIDDEN',
+            404 => 'NOT_FOUND',
+            429 => 'RATE_LIMITED',
+            >= 500 => 'TOURNAMENT_UNAVAILABLE',
+            _ => 'UNAUTHENTICATED',
+          };
+    _logSession(
+      'tournament_session_recovery_failed',
+      failure: true,
+      errorCode: code,
+    );
+    return TournamentSessionAvailability(
+      readiness: TournamentSessionReadiness.rejected,
+      failureCode: code,
+      httpStatus: probed.status,
+    );
+  }
+
+  /// One shared recovery for the current account epoch and session generation.
+  Future<TournamentSessionAvailability> _recoverReadableSession({
+    bool revalidate = false,
+    bool replaceRejectedSecret = false,
+    String? traceId,
+  }) {
+    final generation = _sessionRenewalGeneration;
+    final accountEpoch = accountStateEpoch;
+    final existing = _readableRecovery;
+    if (existing != null &&
+        existing.generation == generation &&
+        existing.accountEpoch == accountEpoch) {
+      // Only an explicit refresh sets revalidate. A joined protected read
+      // cannot upgrade the flight, so it cannot publish under a writer fence.
+      // The body rechecks allowPublish() immediately before commit.
+      if (revalidate) existing.revalidate = true;
+      if (replaceRejectedSecret) existing.replaceRejectedSecret = true;
+      _logSession(
+        'tournament_session_recovery_joined',
+        traceId: existing.traceId,
+      );
+      // The joiner keeps its own trace on its protected GET. This second
+      // event links that trace to the flight without claiming they are one id.
+      if (traceId != null && traceId != existing.traceId) {
+        _logSession('tournament_session_recovery_joined', traceId: traceId);
+      }
+      return existing.future;
+    }
+    final flight = _ReadableRecoveryFlight(
+      generation: generation,
+      accountEpoch: accountEpoch,
+      attempt: ++_recoveryAttempt,
+      revalidate: revalidate,
+      replaceRejectedSecret: replaceRejectedSecret,
+      traceId: traceId,
+    );
+    flight.future = _recoverReadableSessionBody(flight);
+    _readableRecovery = flight;
+    flight.future.whenComplete(() {
+      if (identical(_readableRecovery, flight) &&
+          flight.generation == _sessionRenewalGeneration &&
+          flight.accountEpoch == accountStateEpoch) {
+        _readableRecovery = null;
+      }
+    });
+    return flight.future;
+  }
+
+  Future<TournamentSessionAvailability> _recoverReadableSessionBody(
+    _ReadableRecoveryFlight flight,
+  ) async {
+    bool current() => _recoveryCurrent(
+      generation: flight.generation,
+      accountEpoch: flight.accountEpoch,
+      attempt: flight.attempt,
+    );
+    bool allowPublish() =>
+        current() && (flight.revalidate || !_activeWriterMustBePreserved);
+    if (!current()) return TournamentSessionAvailability.stale;
+
+    if (_blocksAutomaticReplacement(flight)) {
+      if (_sessionReadableNow()) return TournamentSessionAvailability.ready;
+      final renewed = await _renewActiveSession(allowReplacement: false);
+      if (!current()) return TournamentSessionAvailability.stale;
+      if (renewed || _sessionReadableNow()) {
+        return TournamentSessionAvailability.ready;
+      }
+      if (_blocksAutomaticReplacement(flight)) {
+        _logSession(
+          'tournament_session_recovery_failed',
+          failure: true,
+          errorCode: 'WRITER_STILL_ACTIVE',
+          traceId: flight.traceId,
+        );
+        return const TournamentSessionAvailability(
+          readiness: TournamentSessionReadiness.rejected,
+          failureCode: 'WRITER_STILL_ACTIVE',
+          httpStatus: 409,
+        );
+      }
+    }
+
     final binding =
         config.stagingSessionBinding ?? UatApi.authBinding(config.bearer);
     final origin = UatApi.apiOrigin(config.baseUrl);
-    InteractionPerf.mark('tournament.session.restore.start');
-    if (InteractionPerf.enabled) {
-      // Origin only — never bearer, secret, or Authorization.
-      debugPrint('PZD_PERF tournament.api.origin=$origin');
+    final expectedPlayer = _verifiedSessionPlayerId;
+    _logSession('tournament_session_recovery_started', traceId: flight.traceId);
+    if (!flight.replaceRejectedSecret &&
+        !flight.revalidate &&
+        _sessionReadableNow()) {
+      return TournamentSessionAvailability.ready;
     }
 
-    _openedFreshSession = false;
-    _sameDeviceRegistered = false;
-    _deviceRegistrationDenial = null;
-    _verifiedSessionPlayerId = null;
-    _verifiedSessionId = null;
-    _sessionExpiresAtMs = null;
-    final saved = _readBoundSession(binding: binding, origin: origin);
-    if (saved != null) {
-      api.sessionSecret = saved;
-      final current = await api.get('/v1/tournament/session');
-      if (!stillOwns()) return false;
-      _diagSession(
-        operation: 'GET',
-        endpoint: '/v1/tournament/session',
-        status: current.status,
-        category: current.category,
-        step: 'validate_bound',
-      );
-      if (current.status == 200) {
-        _sessionExpiresAtMs = tournamentInt(current.map['expiresAtMs']);
-        _scheduleSessionRenewal();
-        _verifiedSessionPlayerId = current.map['playerId']?.toString();
-        _verifiedSessionId = current.map['sessionId']?.toString();
-        if (_verifiedSessionPlayerId != null && _verifiedSessionId != null) {
-          final attempt = await _deviceRecovery.registerDetailed(
-            api: api,
-            playerId: _verifiedSessionPlayerId!,
-            sessionId: _verifiedSessionId!,
-            origin: origin,
+    if (!flight.replaceRejectedSecret) {
+      final saved =
+          api.sessionSecret ??
+          _readBoundSession(binding: binding, origin: origin);
+      if (saved != null) {
+        if (api.sessionSecret != saved) api.sessionSecret = saved;
+        final probed = await api.get(
+          '/v1/tournament/session',
+          traceId: flight.traceId,
+        );
+        if (!current()) return TournamentSessionAvailability.stale;
+        _diagSession(
+          operation: 'GET',
+          endpoint: '/v1/tournament/session',
+          status: probed.status,
+          category: probed.category,
+          step: 'validate_bound',
+        );
+        if (_blocksAutomaticReplacement(flight)) {
+          _logSession(
+            'tournament_session_recovery_failed',
+            failure: true,
+            errorCode: 'WRITER_STILL_ACTIVE',
+            traceId: flight.traceId,
           );
-          if (!stillOwns()) return false;
-          _sameDeviceRegistered = attempt.succeeded;
-          _deviceRegistrationDenial = attempt.succeeded
-              ? null
-              : UatApi.diagnosticErrorCode(attempt.errorCode);
-          _diagRecovery(
-            operation: attempt.succeeded
-                ? 'device_registration'
-                : 'device_registration_denied',
-            errorCode: _deviceRegistrationDenial,
+          return const TournamentSessionAvailability(
+            readiness: TournamentSessionReadiness.rejected,
+            failureCode: 'WRITER_STILL_ACTIVE',
+            httpStatus: 409,
           );
         }
-        InteractionPerf.mark('tournament.session.restore.hit');
-        await _bindPlayerId(current.map['playerId']?.toString());
-        if (!stillOwns()) return false;
-        await _hydrateHomeSnapshot();
-        return stillOwns();
+        if (probed.status == 200) {
+          final validated = _validatedSessionFields(
+            probed.map,
+            requireNewSecret: false,
+            boundSecret: saved,
+          );
+          final mismatch =
+              validated != null &&
+              expectedPlayer != null &&
+              validated.playerId != expectedPlayer;
+          if (validated == null || mismatch) {
+            _logSession(
+              'tournament_session_recovery_failed',
+              failure: true,
+              errorCode: mismatch ? 'PLAYER_MISMATCH' : 'MALFORMED_REQUEST',
+              traceId: flight.traceId,
+              httpStatus: probed.status,
+            );
+            return TournamentSessionAvailability(
+              readiness: TournamentSessionReadiness.rejected,
+              failureCode: mismatch ? 'PLAYER_MISMATCH' : 'MALFORMED_REQUEST',
+              httpStatus: 400,
+              observedHttpStatus: probed.status,
+            );
+          }
+          final adopted = await _adoptVerifiedSession(
+            map: probed.map,
+            current: current,
+            allowPublish: allowPublish,
+            binding: binding,
+            origin: origin,
+            openedFresh: false,
+            requireNewSecret: false,
+            boundSecret: saved,
+            expectedPlayer: expectedPlayer,
+          );
+          if (!adopted || !current()) {
+            return TournamentSessionAvailability.stale;
+          }
+          InteractionPerf.mark('tournament.session.restore.hit');
+          _logSession(
+            'tournament_session_recovery_succeeded',
+            traceId: flight.traceId,
+          );
+          return TournamentSessionAvailability.ready;
+        }
+        if (probed.status != 401) return _keptProbe(probed);
+        InteractionPerf.mark('tournament.session.restore.rejected');
+      } else {
+        InteractionPerf.mark('tournament.session.restore.unbound');
       }
-      if (current.status == 0) {
-        // Bound session + network failure: keep practice scope, do not POST.
-        api.sessionSecret = saved;
-        _fail(
-          current.isTimeout ? 'TIMEOUT' : 'OFFLINE',
-          degradedOnFailure: degradedOnFailure,
-        );
-        return false;
-      }
-      // Expired / rejected: drop secret and open a fresh session with bearer.
-      api.sessionSecret = null;
-      if (current.status == 401) {
-        await identity.clearAuthenticatedPlayer();
-        if (!stillOwns()) return false;
-        await _hydrateHomeSnapshot();
-        // Fence before falling through to POST — stale 401 recovery must not
-        // open a fresh writer under a newer account scope.
-        if (!stillOwns()) return false;
-      }
-      InteractionPerf.mark('tournament.session.restore.rejected');
-    } else {
-      api.sessionSecret = null;
-      InteractionPerf.mark('tournament.session.restore.unbound');
-      _diagSession(
-        operation: 'NONE',
-        endpoint: '/v1/tournament/session',
-        status: -1,
-        category: UatFailureCategory.ok,
-        step: 'unbound',
-      );
     }
 
-    final opened = await api.post('/v1/tournament/session');
-    if (!stillOwns()) return false;
+    if (!current()) return TournamentSessionAvailability.stale;
+    if (_blocksAutomaticReplacement(flight)) {
+      _logSession(
+        'tournament_session_recovery_failed',
+        failure: true,
+        errorCode: 'WRITER_STILL_ACTIVE',
+        traceId: flight.traceId,
+      );
+      return const TournamentSessionAvailability(
+        readiness: TournamentSessionReadiness.rejected,
+        failureCode: 'WRITER_STILL_ACTIVE',
+        httpStatus: 409,
+      );
+    }
+    if (flight.revalidate) {
+      final beforeLoad = debugBeforeHomeSnapshotLoad;
+      if (beforeLoad != null) await beforeLoad();
+      if (!current() || _blocksAutomaticReplacement(flight)) {
+        return !current()
+            ? TournamentSessionAvailability.stale
+            : const TournamentSessionAvailability(
+                readiness: TournamentSessionReadiness.rejected,
+                failureCode: 'WRITER_STILL_ACTIVE',
+                httpStatus: 409,
+              );
+      }
+    }
+    final retainedSecret = api.sessionSecret;
+    final retainedExpiry = _sessionExpiresAtMs;
+    api.sessionSecret = null;
+    _sessionExpiresAtMs = _nowMs - 1;
+    final opened = flight.traceId == null
+        ? await api.post('/v1/tournament/session')
+        : await api.postTraced(
+            '/v1/tournament/session',
+            null,
+            traceId: flight.traceId!,
+          );
+    if (current() && api.sessionSecret == null) {
+      api.sessionSecret = retainedSecret;
+      _sessionExpiresAtMs = retainedExpiry;
+    }
+    if (!current() || _blocksAutomaticReplacement(flight)) {
+      if (_blocksAutomaticReplacement(flight)) {
+        _logSession(
+          'tournament_session_recovery_failed',
+          failure: true,
+          errorCode: 'WRITER_STILL_ACTIVE',
+          traceId: flight.traceId,
+        );
+        return const TournamentSessionAvailability(
+          readiness: TournamentSessionReadiness.rejected,
+          failureCode: 'WRITER_STILL_ACTIVE',
+          httpStatus: 409,
+        );
+      }
+      return TournamentSessionAvailability.stale;
+    }
     _diagSession(
       operation: 'POST',
       endpoint: '/v1/tournament/session',
@@ -3753,64 +4170,363 @@ final class TournamentController extends ChangeNotifier {
     );
     if (opened.status != 201) {
       if (opened.status == 401) {
+        if (!current()) return TournamentSessionAvailability.stale;
+        api.sessionSecret = null;
+        _sessionExpiresAtMs = _nowMs - 1;
         await identity.clearAuthenticatedPlayer();
-        if (!stillOwns()) return false;
-        await _hydrateHomeSnapshot();
-        if (!stillOwns()) return false;
-        _fail('UNAUTHENTICATED', degradedOnFailure: degradedOnFailure);
-        return false;
-      }
-      // Offline / timeout: never clear a previously verified practice binding.
-      // Non-auth HTTP failures stay distinct from bearer rejection.
-      if (opened.status == 0) {
-        _fail(
-          opened.isTimeout ? 'TIMEOUT' : 'OFFLINE',
-          degradedOnFailure: degradedOnFailure,
+        if (!current()) return TournamentSessionAvailability.stale;
+        _logSession(
+          'tournament_session_recovery_failed',
+          failure: true,
+          errorCode: 'UNAUTHENTICATED',
+          traceId: flight.traceId,
         );
-        return false;
+        return const TournamentSessionAvailability(
+          readiness: TournamentSessionReadiness.rejected,
+          accountRejected: true,
+        );
       }
-      _fail(
-        opened.error == 'REQUEST_FAILED' ? 'OFFLINE' : opened.error,
-        degradedOnFailure: degradedOnFailure,
+      if (opened.status == 0) {
+        _logSession(
+          'tournament_session_recovery_failed',
+          failure: true,
+          traceId: flight.traceId,
+        );
+        return TournamentSessionAvailability(
+          readiness: TournamentSessionReadiness.offline,
+          failureCode: opened.isTimeout ? 'TIMEOUT' : 'OFFLINE',
+          httpStatus: 0,
+          timedOut: opened.isTimeout,
+        );
+      }
+      return _keptProbe(opened);
+    }
+    final validated = _validatedSessionFields(
+      opened.map,
+      requireNewSecret: true,
+      boundSecret: null,
+    );
+    final mismatch =
+        validated != null &&
+        expectedPlayer != null &&
+        validated.playerId != expectedPlayer;
+    if (validated == null || mismatch) {
+      _logSession(
+        'tournament_session_recovery_failed',
+        failure: true,
+        errorCode: mismatch ? 'PLAYER_MISMATCH' : 'MALFORMED_REQUEST',
+        traceId: flight.traceId,
+        httpStatus: opened.status,
+      );
+      return TournamentSessionAvailability(
+        readiness: TournamentSessionReadiness.rejected,
+        failureCode: mismatch ? 'PLAYER_MISMATCH' : 'MALFORMED_REQUEST',
+        httpStatus: 400,
+        observedHttpStatus: opened.status,
+      );
+    }
+    final adopted = await _adoptVerifiedSession(
+      map: opened.map,
+      current: current,
+      allowPublish: allowPublish,
+      binding: binding,
+      origin: origin,
+      openedFresh: true,
+      requireNewSecret: true,
+      boundSecret: null,
+      expectedPlayer: expectedPlayer,
+    );
+    if (!adopted || !current()) return TournamentSessionAvailability.stale;
+    InteractionPerf.mark('tournament.session.restore.opened');
+    _logSession(
+      'tournament_session_recovery_succeeded',
+      traceId: flight.traceId,
+    );
+    return TournamentSessionAvailability.ready;
+  }
+
+  Future<bool> _adoptVerifiedSession({
+    required Map<String, Object?> map,
+    required bool Function() current,
+    required bool Function() allowPublish,
+    required String binding,
+    required String origin,
+    required bool openedFresh,
+    required bool requireNewSecret,
+    required String? boundSecret,
+    required String? expectedPlayer,
+  }) async {
+    if (!current() || !allowPublish()) return false;
+    final validated = _validatedSessionFields(
+      map,
+      requireNewSecret: requireNewSecret,
+      boundSecret: boundSecret,
+    );
+    if (validated == null) return false;
+    if (expectedPlayer != null && validated.playerId != expectedPlayer) {
+      return false;
+    }
+    final previousSecret = api.sessionSecret;
+    final previousPlayer = _verifiedSessionPlayerId;
+    final previousSession = _verifiedSessionId;
+    final previousExpiry = _sessionExpiresAtMs;
+    final previousFresh = _openedFreshSession;
+    final previousRegistered = _sameDeviceRegistered;
+    final previousDenial = _deviceRegistrationDenial;
+    // Registration needs the candidate secret on its own request. Shared
+    // credentials stay unchanged until this operation still owns publication.
+    final registration = await _deviceRecovery.registerDetailed(
+      api: api,
+      playerId: validated.playerId,
+      sessionId: validated.sessionId,
+      origin: origin,
+      sessionSecret: validated.secret,
+    );
+    if (!current()) return false;
+    if (!_credentialsMatch(
+      secret: previousSecret,
+      playerId: previousPlayer,
+      sessionId: previousSession,
+      expiresAtMs: previousExpiry,
+    )) {
+      return false;
+    }
+    if (!allowPublish()) return false;
+    api.sessionSecret = validated.secret;
+    _verifiedSessionPlayerId = validated.playerId;
+    _verifiedSessionId = validated.sessionId;
+    _sessionExpiresAtMs = validated.expiresAtMs;
+    _openedFreshSession = openedFresh;
+    _sameDeviceRegistered = registration.succeeded;
+    _deviceRegistrationDenial = registration.succeeded
+        ? null
+        : UatApi.diagnosticErrorCode(registration.errorCode);
+    _scheduleSessionRenewal();
+    _diagRecovery(
+      operation: registration.succeeded
+          ? 'device_registration'
+          : 'device_registration_denied',
+      errorCode: _deviceRegistrationDenial,
+    );
+    final bound = await _bindPlayerId(validated.playerId);
+    if (!current()) return false;
+    final stillOurs = _credentialsMatch(
+      secret: validated.secret,
+      playerId: validated.playerId,
+      sessionId: validated.sessionId,
+      expiresAtMs: validated.expiresAtMs,
+    );
+    if (!stillOurs) return false;
+    if (!allowPublish() || !bound) {
+      _restoreSessionCredentials(
+        secret: previousSecret,
+        playerId: previousPlayer,
+        sessionId: previousSession,
+        expiresAtMs: previousExpiry,
+        openedFresh: previousFresh,
+        sameDeviceRegistered: previousRegistered,
+        deviceRegistrationDenial: previousDenial,
       );
       return false;
     }
-    api.sessionSecret = opened.map['sessionSecret']?.toString();
-    _sessionExpiresAtMs = tournamentInt(opened.map['expiresAtMs']);
-    _scheduleSessionRenewal();
-    _verifiedSessionPlayerId = opened.map['playerId']?.toString();
-    _verifiedSessionId = opened.map['sessionId']?.toString();
-    _openedFreshSession = true;
-    if (_verifiedSessionPlayerId != null && _verifiedSessionId != null) {
-      final attempt = await _deviceRecovery.registerDetailed(
-        api: api,
-        playerId: _verifiedSessionPlayerId!,
-        sessionId: _verifiedSessionId!,
+    if (requireNewSecret) {
+      _persistBoundSession(
+        secret: validated.secret,
+        binding: binding,
         origin: origin,
       );
-      if (!stillOwns()) return false;
-      _sameDeviceRegistered = attempt.succeeded;
-      _deviceRegistrationDenial = attempt.succeeded
-          ? null
-          : UatApi.diagnosticErrorCode(attempt.errorCode);
-      _diagRecovery(
-        operation: attempt.succeeded
-            ? 'device_registration'
-            : 'device_registration_denied',
-        errorCode: _deviceRegistrationDenial,
+    }
+    return current();
+  }
+
+  bool _credentialsMatch({
+    required String? secret,
+    required String? playerId,
+    required String? sessionId,
+    required int? expiresAtMs,
+  }) =>
+      api.sessionSecret == secret &&
+      _verifiedSessionPlayerId == playerId &&
+      _verifiedSessionId == sessionId &&
+      _sessionExpiresAtMs == expiresAtMs;
+
+  Future<UatHttpResult> _tournamentRead(
+    String path, {
+    bool? preserveWriter,
+    String? traceId,
+  }) async {
+    final logicalTrace = traceId ?? UatApi.newCorrelationId();
+    final generation = _sessionRenewalGeneration;
+    final accountEpoch = accountStateEpoch;
+    bool ownsRequest() =>
+        !_disposed &&
+        generation == _sessionRenewalGeneration &&
+        accountEpoch == accountStateEpoch;
+    if (policyForTournamentRequest('GET', path) !=
+        TournamentRequestPolicy.tournamentRead) {
+      return api.get(path, traceId: logicalTrace);
+    }
+    final preserve = preserveWriter ?? _activeWriterMustBePreserved;
+    if (preserve) {
+      if (!_sessionReadableNow()) {
+        await _renewActiveSession(allowReplacement: false);
+      }
+      if (!ownsRequest()) {
+        return const UatHttpResult(401, {
+          'error': 'UNAUTHENTICATED',
+        }, category: UatFailureCategory.unauthenticated);
+      }
+      return api.get(path, traceId: logicalTrace);
+    }
+    var recovered = false;
+    final secret = api.sessionSecret;
+    final expiredSecret =
+        secret != null && secret.isNotEmpty && !_sessionReadableNow();
+    final flight = _readableRecovery;
+    final joinRecovery =
+        expiredSecret ||
+        (flight != null &&
+            flight.generation == generation &&
+            flight.accountEpoch == accountEpoch);
+    if (joinRecovery) {
+      final availability = await _recoverReadableSession(traceId: logicalTrace);
+      recovered = true;
+      if (!ownsRequest()) {
+        return const UatHttpResult(401, {
+          'error': 'UNAUTHENTICATED',
+        }, category: UatFailureCategory.unauthenticated);
+      }
+      if (!availability.usable) return _availabilityHttp(availability);
+    }
+    if (!ownsRequest()) {
+      return const UatHttpResult(401, {
+        'error': 'UNAUTHENTICATED',
+      }, category: UatFailureCategory.unauthenticated);
+    }
+    final secretUsed = api.sessionSecret;
+    final response = await api.get(path, traceId: logicalTrace);
+    if (!ownsRequest()) {
+      return const UatHttpResult(401, {
+        'error': 'UNAUTHENTICATED',
+      }, category: UatFailureCategory.unauthenticated);
+    }
+    if (response.status != 401 || recovered) return response;
+    _logSession('protected_read_retry_started', traceId: logicalTrace);
+    if (api.sessionSecret != null &&
+        api.sessionSecret != secretUsed &&
+        _sessionReadableNow()) {
+      final retried = await api.get(path, traceId: logicalTrace);
+      if (!ownsRequest()) {
+        return const UatHttpResult(401, {
+          'error': 'UNAUTHENTICATED',
+        }, category: UatFailureCategory.unauthenticated);
+      }
+      _logSession(
+        retried.status == 200
+            ? 'protected_read_retry_succeeded'
+            : 'protected_read_retry_failed',
+        failure: retried.status != 200,
+        errorCode: retried.status == 200 ? null : 'UNAUTHENTICATED',
+        traceId: logicalTrace,
+      );
+      return retried;
+    }
+    final availability = await _recoverReadableSession(
+      replaceRejectedSecret: true,
+      traceId: logicalTrace,
+    );
+    if (!ownsRequest() || !availability.usable) {
+      _logSession(
+        'protected_read_retry_failed',
+        failure: true,
+        errorCode: 'UNAUTHENTICATED',
+        traceId: logicalTrace,
+      );
+      return ownsRequest()
+          ? response
+          : const UatHttpResult(401, {
+              'error': 'UNAUTHENTICATED',
+            }, category: UatFailureCategory.unauthenticated);
+    }
+    final retried = await api.get(path, traceId: logicalTrace);
+    if (!ownsRequest()) {
+      return const UatHttpResult(401, {
+        'error': 'UNAUTHENTICATED',
+      }, category: UatFailureCategory.unauthenticated);
+    }
+    _logSession(
+      retried.status == 200
+          ? 'protected_read_retry_succeeded'
+          : 'protected_read_retry_failed',
+      failure: retried.status != 200,
+      errorCode: retried.status == 200 ? null : 'UNAUTHENTICATED',
+      traceId: logicalTrace,
+    );
+    return retried;
+  }
+
+  UatHttpResult _availabilityHttp(TournamentSessionAvailability availability) {
+    if (availability.readiness == TournamentSessionReadiness.offline ||
+        availability.httpStatus == 0) {
+      return UatHttpResult(
+        0,
+        {'error': availability.timedOut ? 'TIMEOUT' : 'OFFLINE'},
+        category: availability.timedOut
+            ? UatFailureCategory.responseTimeout
+            : UatFailureCategory.offline,
       );
     }
-    await _bindPlayerId(opened.map['playerId']?.toString());
-    if (!stillOwns()) return false;
-    await _hydrateHomeSnapshot();
-    if (!stillOwns()) return false;
-    _persistBoundSession(
-      secret: api.sessionSecret,
-      binding: binding,
-      origin: origin,
+    final code = availability.failureCode.isEmpty
+        ? 'UNAUTHENTICATED'
+        : availability.failureCode;
+    var status = availability.httpStatus;
+    // A rejected recovery must not be readable as a successful protected GET.
+    if (status >= 200 && status < 300) status = 400;
+    if (status == 0) status = 401;
+    return UatHttpResult(
+      status,
+      {'error': code},
+      category: status == 401
+          ? UatFailureCategory.unauthenticated
+          : status >= 500
+          ? UatFailureCategory.server
+          : UatFailureCategory.client,
     );
-    InteractionPerf.mark('tournament.session.restore.opened');
-    return api.sessionSecret != null && api.sessionSecret!.isNotEmpty;
+  }
+
+  /// Returns true only when a usable session secret is ready for ranked calls.
+  ///
+  /// Session rejection does not clear the verified practice binding. Only a
+  /// rejected account token (POST session HTTP 401) does.
+  Future<bool> _restoreSession({bool degradedOnFailure = false}) async {
+    final tournamentEpoch = _tournamentEpoch;
+    final accountEpoch = accountStateEpoch;
+    bool stillOwns() => _ownsAccountPresentation(
+      tournamentEpoch: tournamentEpoch,
+      accountEpoch: accountEpoch,
+    );
+    final origin = UatApi.apiOrigin(config.baseUrl);
+    InteractionPerf.mark('tournament.session.restore.start');
+    if (InteractionPerf.enabled) {
+      debugPrint('PZD_PERF tournament.api.origin=$origin');
+    }
+    final availability = await _recoverReadableSession(revalidate: true);
+    if (!stillOwns()) return false;
+    if (availability.accountRejected) {
+      await _hydrateHomeSnapshot();
+      if (!stillOwns()) return false;
+    }
+    if (!availability.usable) {
+      if (availability.readiness == TournamentSessionReadiness.stale) {
+        return false;
+      }
+      _fail(availability.failureCode, degradedOnFailure: degradedOnFailure);
+      return false;
+    }
+    await _hydrateHomeSnapshot();
+    return stillOwns() &&
+        api.sessionSecret != null &&
+        api.sessionSecret!.isNotEmpty;
   }
 
   /// Returns a secret only when the vault proves same auth + API origin.
@@ -3983,17 +4699,31 @@ final class TournamentController extends ChangeNotifier {
     await _homeSnapshots.save(snap);
   }
 
-  Future<void> _bindPlayerId(String? playerId) async {
+  Future<bool> _bindPlayerId(String? playerId) async {
+    final epoch = accountStateEpoch;
+    final generation = _sessionRenewalGeneration;
+    final hook = debugBeforeIdentityBind;
+    if (hook != null) await hook();
+    if (_disposed ||
+        epoch != accountStateEpoch ||
+        generation != _sessionRenewalGeneration) {
+      return false;
+    }
     if (playerId == null || playerId.isEmpty) {
-      // Session without a verified internal id cannot isolate authenticated
-      // practice. Stay on the local guest scope rather than inventing one.
       await identity.clearAuthenticatedPlayer();
-      return;
+      return false;
     }
     final bound = await identity.bindAuthenticatedPlayer(playerId);
+    if (_disposed ||
+        epoch != accountStateEpoch ||
+        generation != _sessionRenewalGeneration) {
+      return false;
+    }
     if (!bound) {
       await identity.clearAuthenticatedPlayer();
+      return false;
     }
+    return true;
   }
 
   /// Clears authenticated practice binding after logout / identity switch.
@@ -4003,4 +4733,25 @@ final class TournamentController extends ChangeNotifier {
   }
 
   String _today() => DateTime.now().toUtc().toIso8601String().substring(0, 10);
+}
+
+/// In-flight readable recovery. Explicit refresh may upgrade [revalidate]
+/// while the body is awaiting the network.
+final class _ReadableRecoveryFlight {
+  _ReadableRecoveryFlight({
+    required this.generation,
+    required this.accountEpoch,
+    required this.attempt,
+    required this.revalidate,
+    required this.replaceRejectedSecret,
+    required this.traceId,
+  });
+
+  final int generation;
+  final int accountEpoch;
+  final int attempt;
+  bool revalidate;
+  bool replaceRejectedSecret;
+  final String? traceId;
+  late final Future<TournamentSessionAvailability> future;
 }

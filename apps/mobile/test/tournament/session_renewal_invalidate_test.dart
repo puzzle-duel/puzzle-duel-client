@@ -27,6 +27,11 @@ void main() {
     var sessionOpens = 0;
     late final ScriptedUatApi api;
     api = ScriptedUatApi((method, path, body) async {
+      if (path == '/v1/tournament/session' && method == 'GET') {
+        // Unsupported-method 404 is not session expiry. This probe is the
+        // documented recoverable rejection, so refresh may open session B.
+        return const UatHttpResult(401, {'error': 'UNAUTHENTICATED'});
+      }
       if (path == '/v1/tournament/session' && method == 'POST') {
         sessionOpens++;
         if (sessionOpens == 1) {
@@ -132,82 +137,84 @@ void main() {
     expect(api.sessionSecret, isNot('secret-a'));
   });
 
-  test('logout invalidate discards delayed renewal before guest session binds',
-      () async {
-    final dir = Directory.systemTemp.createTempSync('pzd-renewal-logout-');
-    addTearDown(() => dir.deleteSync(recursive: true));
-    final identity = PracticeIdentityStore(dir);
-    await identity.load();
+  test(
+    'logout invalidate discards delayed renewal before guest session binds',
+    () async {
+      final dir = Directory.systemTemp.createTempSync('pzd-renewal-logout-');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final identity = PracticeIdentityStore(dir);
+      await identity.load();
 
-    const playerId = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
-    const sessionId = '44444444-4444-4444-8444-444444444444';
-    final renewGate = Completer<void>();
-    var renewals = 0;
-    late final ScriptedUatApi api;
-    api = ScriptedUatApi((method, path, body) async {
-      if (path == '/v1/tournament/session' && method == 'POST') {
-        return UatHttpResult(201, {
-          'playerId': playerId,
-          'sessionId': sessionId,
-          'sessionSecret': 'secret-verified',
-          'expiresAtMs': DateTime.now().millisecondsSinceEpoch + 45_000,
-        });
-      }
-      if (path == '/v1/tournament/session' && method == 'PATCH') {
-        renewals++;
-        await renewGate.future;
-        return UatHttpResult(200, {
-          'playerId': playerId,
-          'sessionId': sessionId,
-          'expiresAtMs': DateTime.now().millisecondsSinceEpoch + 45_000,
-        });
-      }
-      if (path.endsWith('/devices/register')) {
-        return const UatHttpResult(200, {});
-      }
-      if (path.endsWith('/claims/daily')) {
-        return const UatHttpResult(201, {
-          'seriesId': '55555555-5555-4555-8555-555555555555',
-          'status': 'ACTIVE',
-          'original': true,
-        });
-      }
-      if (path.endsWith('/board')) {
-        return const UatHttpResult(200, {
-          'ordinal': 1,
-          'awaitAdvance': true,
-          'boardRevision': 1,
-          'writerGeneration': 1,
-        });
-      }
-      return const UatHttpResult(404, {'error': 'NOT_FOUND'});
-    });
+      const playerId = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+      const sessionId = '44444444-4444-4444-8444-444444444444';
+      final renewGate = Completer<void>();
+      var renewals = 0;
+      late final ScriptedUatApi api;
+      api = ScriptedUatApi((method, path, body) async {
+        if (path == '/v1/tournament/session' && method == 'POST') {
+          return UatHttpResult(201, {
+            'playerId': playerId,
+            'sessionId': sessionId,
+            'sessionSecret': 'secret-verified',
+            'expiresAtMs': DateTime.now().millisecondsSinceEpoch + 45_000,
+          });
+        }
+        if (path == '/v1/tournament/session' && method == 'PATCH') {
+          renewals++;
+          await renewGate.future;
+          return UatHttpResult(200, {
+            'playerId': playerId,
+            'sessionId': sessionId,
+            'expiresAtMs': DateTime.now().millisecondsSinceEpoch + 45_000,
+          });
+        }
+        if (path.endsWith('/devices/register')) {
+          return const UatHttpResult(200, {});
+        }
+        if (path.endsWith('/claims/daily')) {
+          return const UatHttpResult(201, {
+            'seriesId': '55555555-5555-4555-8555-555555555555',
+            'status': 'ACTIVE',
+            'original': true,
+          });
+        }
+        if (path.endsWith('/board')) {
+          return const UatHttpResult(200, {
+            'ordinal': 1,
+            'awaitAdvance': true,
+            'boardRevision': 1,
+            'writerGeneration': 1,
+          });
+        }
+        return const UatHttpResult(404, {'error': 'NOT_FOUND'});
+      });
 
-    final controller = TournamentController(
-      config: const UatConfig(
-        baseUrl: 'http://127.0.0.1',
-        bearer: 'Bearer verified',
-        playerLabel: 'Verified',
-      ),
-      api: api,
-      stateDirectory: dir,
-      identity: identity,
-      haptics: const SilentTournamentHaptics(),
-    );
-    addTearDown(controller.dispose);
-    await controller.start();
-    controller.setAppForeground(false);
-    controller.setAppForeground(true);
-    for (var i = 0; i < 50 && renewals == 0; i++) {
-      await Future<void>.delayed(const Duration(milliseconds: 10));
-    }
-    expect(renewals, 1);
+      final controller = TournamentController(
+        config: const UatConfig(
+          baseUrl: 'http://127.0.0.1',
+          bearer: 'Bearer verified',
+          playerLabel: 'Verified',
+        ),
+        api: api,
+        stateDirectory: dir,
+        identity: identity,
+        haptics: const SilentTournamentHaptics(),
+      );
+      addTearDown(controller.dispose);
+      await controller.start();
+      controller.setAppForeground(false);
+      controller.setAppForeground(true);
+      for (var i = 0; i < 50 && renewals == 0; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+      expect(renewals, 1);
 
-    controller.applyGuestSessionAfterLogout(rankedAuthRequired: true);
-    expect(api.sessionSecret, isNull);
+      controller.applyGuestSessionAfterLogout(rankedAuthRequired: true);
+      expect(api.sessionSecret, isNull);
 
-    renewGate.complete();
-    await Future<void>.delayed(const Duration(milliseconds: 50));
-    expect(api.sessionSecret, isNull);
-  });
+      renewGate.complete();
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(api.sessionSecret, isNull);
+    },
+  );
 }

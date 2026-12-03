@@ -80,7 +80,12 @@ final class _RecordingApi extends UatApi {
   _RecordingApi({required super.baseUrl, required super.bearer});
   final posts = <String>[];
   @override
-  Future<UatHttpResult> post(String path, [Object? body]) async {
+  Future<UatHttpResult> post(
+    String path, [
+    Object? body,
+    String? sessionSecretOverride,
+  ]) async {
+    sessionSecretOverride;
     posts.add(path);
     if (path == '/v1/tournament/claims/daily') {
       fail('claim must not run for guest ranked gate');
@@ -89,7 +94,19 @@ final class _RecordingApi extends UatApi {
   }
 
   @override
-  Future<UatHttpResult> get(String path) async {
+  Future<UatHttpResult> postTraced(
+    String path,
+    Object? body, {
+    required String traceId,
+    String? sessionSecretOverride,
+  }) {
+    sessionSecretOverride;
+    traceId;
+    return post(path, body);
+  }
+
+  @override
+  Future<UatHttpResult> get(String path, {String? traceId}) async {
     return const UatHttpResult(200, {}, category: UatFailureCategory.ok);
   }
 }
