@@ -183,6 +183,18 @@ class UatApi {
     'RECOVERY_NOT_LINKED',
     'RECOVERY_OPERATION_INCOMPLETE',
     'SCHEMA_NOT_READY',
+    'NICKNAME_INVALID',
+    'NICKNAME_TAKEN',
+    'NICKNAME_RESERVED',
+    'NICKNAME_COOLDOWN',
+    'REVISION_CONFLICT',
+    'SHOWCASE_INVALID',
+    'AVATAR_INVALID',
+    'AVATAR_TOO_LARGE',
+    'AVATAR_STORAGE_UNCONFIGURED',
+    'AVATAR_RATE_LIMITED',
+    'TERMS_REQUIRED',
+    'ALREADY_REPORTED',
   };
 
   Future<UatHttpResult> get(String path, {String? traceId}) =>
@@ -196,6 +208,15 @@ class UatApi {
       _send('GET', path, null, traceId: traceId);
 
   Future<UatHttpResult> patch(String path) => _send('PATCH', path, null);
+
+  Future<UatHttpResult> patchJson(String path, Object body) =>
+      _send('PATCH', path, body);
+
+  Future<UatHttpResult> put(String path, [Object? body]) =>
+      _send('PUT', path, body);
+
+  Future<UatHttpResult> putBytes(String path, List<int> bytes) =>
+      _send('PUT', path, null, rawBody: bytes);
 
   Future<UatHttpResult> delete(String path) => _send('DELETE', path, null);
 
@@ -263,6 +284,7 @@ class UatApi {
     Object? body, {
     String? traceId,
     String? sessionSecretOverride,
+    List<int>? rawBody,
   }) async {
     final started = Stopwatch()..start();
     final requestId = _newDiagnosticId();
@@ -296,7 +318,11 @@ class UatApi {
       if (secret != null && secret.isNotEmpty) {
         request.headers.set('x-pzd-session-secret', secret);
       }
-      if (body == null) {
+      if (rawBody != null) {
+        request.headers.contentType = ContentType('application', 'octet-stream');
+        request.contentLength = rawBody.length;
+        request.add(rawBody);
+      } else if (body == null) {
         // Unknown length becomes Transfer-Encoding: chunked, which readBody rejects.
         request.contentLength = 0;
       } else {
@@ -509,6 +535,19 @@ class UatApi {
           'RECOVERY_MARKER_MISSING',
           'RECOVERY_NOT_LINKED',
           'RECOVERY_RETRY_LINK',
+          'NICKNAME_INVALID',
+          'NICKNAME_TAKEN',
+          'NICKNAME_RESERVED',
+          'NICKNAME_COOLDOWN',
+          'REVISION_CONFLICT',
+          'SHOWCASE_INVALID',
+          'AVATAR_INVALID',
+          'AVATAR_TOO_LARGE',
+          'AVATAR_STORAGE_UNCONFIGURED',
+          'AVATAR_RATE_LIMITED',
+          'TERMS_REQUIRED',
+          'ALREADY_REPORTED',
+          'SCHEMA_NOT_READY',
         }.contains(code)
         ? code
         : null;

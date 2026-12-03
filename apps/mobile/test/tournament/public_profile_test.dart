@@ -1,0 +1,50 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:puzzle_duel_mobile/badges/domain/badge_definition.dart';
+import 'package:puzzle_duel_mobile/tournament/public_profile.dart';
+
+void main() {
+  test('public profile parser keeps verified records and practice presentation', () {
+    final profile = parsePublicPlayerProfile({
+      'publicId': '11111111-1111-4111-8111-111111111111',
+      'nickname': 'Ada',
+      'avatarKey': 'avatar_04',
+      'showcase': [
+        {
+          'slot': 1,
+          'badgeId': 'practice_master',
+          'earnedCount': 2,
+          'prestige': 'bronze',
+          'presentation': 'practice',
+        },
+      ],
+      'tournamentRecords': [
+        {
+          'difficulty': 'easy',
+          'score': 120,
+          'rulesVersion': 'core-001.v3',
+          'generatorVersion': 'gen-001.v1',
+        },
+      ],
+    });
+    expect(profile?.nickname, 'Ada');
+    expect(profile?.showcase.single.badgeId, BadgeId.practiceMaster);
+    expect(profile?.showcase.single.presentation, 'practice');
+    expect(profile?.tournamentRecords.single.score, 120);
+    expect(parsePublicPlayerProfile({'nickname': 'hidden'}), isNull);
+  });
+
+  test('guest own settings hide tournament records unless the server says so', () {
+    final own = parseOwnPublicSettings({
+      'publicId': '22222222-2222-4222-8222-222222222222',
+      'nickname': 'P-ab12cd',
+      'avatarKey': 'avatar_01',
+      'profileRevision': 1,
+      'tournamentRecordsVisible': false,
+      'tournamentRecords': [
+        {'difficulty': 'hard', 'score': 9, 'rulesVersion': 'x', 'generatorVersion': 'y'},
+      ],
+    });
+    expect(own?.tournamentRecordsVisible, isFalse);
+    expect(own?.tournamentRecords, isEmpty);
+  });
+}

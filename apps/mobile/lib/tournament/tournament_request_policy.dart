@@ -71,8 +71,15 @@ bool isAccountAuthenticatedPath(String path) {
       pathname == '/v1/profile/me/personal-records' ||
       pathname == '/v1/profile/me/personal-records/practice/sync' ||
       pathname == '/v1/profile/me/badges/practice/sync' ||
+      pathname == '/v1/profile/me/public-settings' ||
+      pathname == '/v1/profile/me/avatar' ||
+      _publicPlayerPath.hasMatch(pathname) ||
       pathname == '/v1/tournament/calendar';
 }
+
+final _publicPlayerPath = RegExp(
+  r'^/v1/players/[0-9a-fA-F-]{36}/(?:profile|reports|block)$',
+);
 
 bool isDiagnosticReportPath(String path) =>
     tournamentPathname(path) == '/v1/diagnostics/reports';

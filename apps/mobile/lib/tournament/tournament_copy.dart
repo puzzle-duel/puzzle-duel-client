@@ -109,6 +109,83 @@ final class TournamentCopy {
   String get rankCaption => pick('Verified rank', 'Doğrulanmış sıra');
   String get settingsTitle => pick('Settings', 'Ayarlar');
   String get profile => pick('Profile', 'Profil');
+  String get editProfile => pick('Edit', 'Düzenle');
+  String get publicProfile => pick('Player', 'Oyuncu');
+  String get saveProfile => pick('Save', 'Kaydet');
+  String get cancelProfile => pick('Cancel', 'Vazgeç');
+  String get nicknameLabel => pick('Nickname', 'Takma ad');
+  String get avatarLabel => pick('Avatar', 'Avatar');
+  String get showcaseLabel => pick('Showcase', 'Vitrin');
+  String get showcaseHint => pick(
+    'Choose up to three earned badges. Prestige stays current.',
+    'En fazla üç kazanılmış rozet seç. Prestij güncel kalır.',
+  );
+  String get emptyShowcase => pick(
+    'No badges in the showcase yet.',
+    'Vitrinde henüz rozet yok.',
+  );
+  String get verifiedRecords => pick(
+    'Verified tournament bests',
+    'Doğrulanmış turnuva rekorları',
+  );
+  String get noVerifiedRecord => pick(
+    'No verified record yet.',
+    'Henüz doğrulanmış rekor yok.',
+  );
+  String get practiceBadgeNote => pick(
+    'Practice badge. Not a verified tournament result.',
+    'Practice rozeti. Doğrulanmış turnuva sonucu değildir.',
+  );
+  String get activityBadgeNote => pick(
+    'Activity badge. Not a verified tournament result.',
+    'Etkinlik rozeti. Doğrulanmış turnuva sonucu değildir.',
+  );
+  String get visibilityTerms => pick(
+    'My nickname, avatar and showcase are visible to signed-in players.',
+    'Takma adım, avatarım ve vitrinim giriş yapmış oyunculara görünür.',
+  );
+  String get galleryPending => pick(
+    'Gallery photos stay private until storage and moderation are approved.',
+    'Galeri fotoğrafları, depolama ve moderasyon onaylanana kadar gizli kalır.',
+  );
+  String get reportPlayer => pick('Report', 'Bildir');
+  String get blockPlayer => pick('Block', 'Engelle');
+  String get unblockPlayer => pick('Unblock', 'Engeli kaldır');
+  String get reportSent => pick('Report sent.', 'Bildirim iletildi.');
+  String get profileSaved => pick('Profile saved.', 'Profil kaydedildi.');
+  String get guestPublicDenied => pick(
+    'Public profiles are available on a verified account.',
+    'Herkese açık profiller doğrulanmış hesapta açılır.',
+  );
+  String get profileUnavailable => pick(
+    'This profile is not available.',
+    'Bu profil kullanılamıyor.',
+  );
+  String nicknameError(String? code) => switch (code) {
+    'NICKNAME_TAKEN' => pick('That nickname is taken.', 'Bu takma ad kullanılıyor.'),
+    'NICKNAME_RESERVED' => pick('That nickname is reserved.', 'Bu takma ad ayrılmış.'),
+    'NICKNAME_COOLDOWN' => pick(
+      'You can change this nickname again in 7 days.',
+      'Bu takma adı 7 gün sonra yeniden değiştirebilirsin.',
+    ),
+    'NICKNAME_INVALID' => pick(
+      'Use 3–20 letters or numbers.',
+      '3–20 harf veya rakam kullan.',
+    ),
+    'TERMS_REQUIRED' => pick(
+      'Accept visibility before saving.',
+      'Kaydetmeden önce görünürlüğü kabul et.',
+    ),
+    'REVISION_CONFLICT' => pick(
+      'This profile changed. Refresh and try again.',
+      'Profil değişti. Yenile ve yeniden dene.',
+    ),
+    'SHOWCASE_INVALID' => pick(
+      'Choose only earned badges.',
+      'Yalnızca kazanılmış rozetleri seç.',
+    ),
+    _ => pick('Could not save the profile.', 'Profil kaydedilemedi.'),
+  };
   String get profileLater => pick(
     'Player profile arrives in a later update.',
     'Oyuncu profili sonraki güncellemede gelecek.',

@@ -26,6 +26,7 @@ import 'package:puzzle_duel_mobile/tournament/guest_session_recovery.dart';
 import 'package:puzzle_duel_mobile/tournament/local_settings.dart';
 import 'package:puzzle_duel_mobile/tournament/app_state_directory.dart';
 import 'package:puzzle_duel_mobile/tournament/player_profile_screen.dart';
+import 'package:puzzle_duel_mobile/tournament/public_player_profile_screen.dart';
 import 'package:puzzle_duel_mobile/tournament/practice_flow.dart';
 import 'package:puzzle_duel_mobile/tournament/practice_identity.dart';
 import 'package:puzzle_duel_mobile/tournament/practice_store.dart';
@@ -657,7 +658,11 @@ final class _TournamentShell extends StatelessWidget {
       TournamentPlace.daily || TournamentPlace.weekly =>
         controller.route.leaderboardReturn == TournamentPlace.home
             ? _HomeScreen(controller: controller, crashReporter: crashReporter)
-            : TournamentLeaderboardView(controller: controller),
+            : TournamentLeaderboardView(
+                controller: controller,
+                onOpenPlayer: ({required self, publicId}) =>
+                    _openLeaderboardPlayer(context, controller, self: self, publicId: publicId),
+              ),
       TournamentPlace.overview => _OverviewScreen(controller: controller),
       TournamentPlace.recovery => _RecoveryScreen(controller: controller),
       TournamentPlace.home => _HomeScreen(
@@ -731,6 +736,37 @@ void _openSettings(
   );
 }
 
+void _openLeaderboardPlayer(
+  BuildContext context,
+  TournamentController controller, {
+  required bool self,
+  String? publicId,
+}) {
+  final verified = controller.sessionAuth?.cachedAccess?.isVerified == true;
+  if (self || !verified) {
+    if (!self) {
+      controller.presentAppFeedback(
+        kind: AppFeedbackKind.info,
+        message: TournamentCopy.of(context).guestPublicDenied,
+      );
+      return;
+    }
+    _openProfile(context, controller);
+    return;
+  }
+  if (publicId == null || publicId.isEmpty) return;
+  controller.haptics.selection();
+  Navigator.of(context).push(
+    tournamentPageRoute<void>(
+      settings: const RouteSettings(name: 'public-player-profile'),
+      builder: (context) => PublicPlayerProfileScreen(
+        controller: controller,
+        publicId: publicId,
+      ),
+    ),
+  );
+}
+
 void _openProfile(BuildContext context, TournamentController controller) {
   controller.haptics.selection();
   Navigator.of(context).push(
@@ -766,6 +802,8 @@ void _openLeaderboardFromHome(
             builder: (context, _) => TournamentLeaderboardView(
               controller: controller,
               onClose: () => Navigator.of(context).pop(),
+              onOpenPlayer: ({required self, publicId}) =>
+                  _openLeaderboardPlayer(context, controller, self: self, publicId: publicId),
             ),
           ),
         ),
