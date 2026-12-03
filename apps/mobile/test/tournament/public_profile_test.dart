@@ -37,24 +37,54 @@ void main() {
 
   test('approved avatar cache is bounded by account and revision', () {
     ApprovedAvatarCache.instance.clear();
+    final generation = ApprovedAvatarCache.instance.generation;
     ApprovedAvatarCache.instance.store(
+      generation: generation,
       epoch: 1,
+      origin: 'https://84-13-66-211.sslip.io',
       publicId: 'p',
       revision: 2,
       thumb: true,
       bytes: Uint8List.fromList([0xff, 0xd8, 1]),
     );
     expect(
-      ApprovedAvatarCache.instance.read(epoch: 1, publicId: 'p', revision: 2, thumb: true),
+      ApprovedAvatarCache.instance.read(
+        epoch: 1,
+        origin: 'https://84-13-66-211.sslip.io',
+        publicId: 'p',
+        revision: 2,
+        thumb: true,
+      ),
       isNotNull,
     );
     expect(
-      ApprovedAvatarCache.instance.read(epoch: 2, publicId: 'p', revision: 2, thumb: true),
+      ApprovedAvatarCache.instance.read(
+        epoch: 2,
+        origin: 'https://84-13-66-211.sslip.io',
+        publicId: 'p',
+        revision: 2,
+        thumb: true,
+      ),
       isNull,
     );
     ApprovedAvatarCache.instance.invalidate('p');
+    ApprovedAvatarCache.instance.store(
+      generation: generation,
+      epoch: 1,
+      origin: 'https://84-13-66-211.sslip.io',
+      publicId: 'p',
+      revision: 2,
+      thumb: true,
+      bytes: Uint8List.fromList([0xff, 0xd8, 1]),
+    );
     expect(
-      ApprovedAvatarCache.instance.read(epoch: 1, publicId: 'p', revision: 2, thumb: true),
+      ApprovedAvatarCache.instance.read(
+        epoch: 1,
+        origin: 'https://84-13-66-211.sslip.io',
+        publicId: 'p',
+        revision: 2,
+        thumb: true,
+      ),
       isNull,
     );
   });
