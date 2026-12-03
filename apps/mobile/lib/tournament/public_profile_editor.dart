@@ -240,6 +240,7 @@ final class _PublicProfileEditorState extends State<PublicProfileEditor> {
     if (!_owns(epoch)) return;
     await PublicProfileApi(widget.controller.api).unblock(publicId);
     if (!_owns(epoch)) return;
+    widget.controller.releaseBlockedPublicIdentity(publicId);
     PublicProfileCache.instance.invalidate(epoch);
     unawaited(_load());
   }

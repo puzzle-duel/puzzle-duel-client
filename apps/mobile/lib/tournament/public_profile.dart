@@ -59,6 +59,8 @@ final class OwnPublicSettings {
     required this.visibilityTermsAccepted,
     required this.visibilityTermsApproved,
     required this.customAvatarPending,
+    this.customAvatarPublic = false,
+    this.avatarRevision = 0,
     this.blockedPublicIds = const [],
   });
 
@@ -72,6 +74,8 @@ final class OwnPublicSettings {
   final bool visibilityTermsAccepted;
   final bool visibilityTermsApproved;
   final bool customAvatarPending;
+  final bool customAvatarPublic;
+  final int avatarRevision;
   final List<String> blockedPublicIds;
 }
 
@@ -128,6 +132,18 @@ Map<String, Object?> stripBlockedLeaderboardIdentity(
   };
 }
 
+/// Keeps rank and score from a late payload and drops identities blocked since.
+Map<String, Object?> fenceLeaderboardPayload(
+  Map<String, Object?> payload,
+  Set<String> blockedPublicIds,
+) {
+  var next = payload;
+  for (final publicId in blockedPublicIds) {
+    next = stripBlockedLeaderboardIdentity(next, publicId);
+  }
+  return next;
+}
+
 /// Identity shown on the signed-in profile. Cleared on account change.
 final class PublicProfileCache {
   PublicProfileCache._();
@@ -147,6 +163,8 @@ final class PublicPlayerProfile {
     required this.publicId,
     required this.nickname,
     required this.avatarKey,
+    this.customAvatarPublic = false,
+    this.avatarRevision = 0,
     required this.showcase,
     required this.tournamentRecords,
   });
@@ -154,6 +172,8 @@ final class PublicPlayerProfile {
   final String publicId;
   final String nickname;
   final String avatarKey;
+  final bool customAvatarPublic;
+  final int avatarRevision;
   final List<PublicShowcaseBadge> showcase;
   final List<PublicTournamentRecord> tournamentRecords;
 }
@@ -217,6 +237,10 @@ OwnPublicSettings? parseOwnPublicSettings(Object? json) {
     visibilityTermsAccepted: json['visibilityTermsAccepted'] == true,
     visibilityTermsApproved: json['visibilityTermsApproved'] == true,
     customAvatarPending: json['customAvatarPending'] == true,
+    customAvatarPublic: json['customAvatarPublic'] == true,
+    avatarRevision: json['avatarRevision'] is num
+        ? (json['avatarRevision'] as num).toInt()
+        : 0,
     blockedPublicIds: [
       for (final item in json['blockedPublicIds'] is List
           ? json['blockedPublicIds'] as List
@@ -235,6 +259,10 @@ PublicPlayerProfile? parsePublicPlayerProfile(Object? json) {
     publicId: publicId,
     nickname: nickname,
     avatarKey: json['avatarKey']?.toString() ?? 'avatar_01',
+    customAvatarPublic: json['customAvatarPublic'] == true,
+    avatarRevision: json['avatarRevision'] is num
+        ? (json['avatarRevision'] as num).toInt()
+        : 0,
     showcase: _showcase(json['showcase']),
     tournamentRecords: _records(json['tournamentRecords']),
   );

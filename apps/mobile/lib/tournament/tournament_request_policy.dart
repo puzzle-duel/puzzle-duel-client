@@ -77,7 +77,9 @@ bool isAccountAuthenticatedPath(String path) {
       pathname == '/v1/profile/me/public-data' ||
       pathname == '/v1/profile/support' ||
       pathname == '/v1/moderation/reports' ||
+      pathname == '/v1/moderation/avatars' ||
       _moderationResolvePath.hasMatch(pathname) ||
+      _avatarReviewPath.hasMatch(pathname) ||
       _publicPlayerPath.hasMatch(pathname) ||
       pathname == '/v1/tournament/calendar';
 }
@@ -88,6 +90,10 @@ final _publicPlayerPath = RegExp(
 
 final _moderationResolvePath = RegExp(
   r'^/v1/moderation/reports/[0-9a-fA-F-]{36}/resolve$',
+);
+
+final _avatarReviewPath = RegExp(
+  r'^/v1/moderation/avatars/[0-9a-fA-F-]{36}(?:/resolve)?$',
 );
 
 bool isDiagnosticReportPath(String path) =>

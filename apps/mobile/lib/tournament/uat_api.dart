@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:puzzle_duel_mobile/diagnostics/diagnostic_runtime.dart';
 import 'package:puzzle_duel_mobile/diagnostics/puzzle_duel_logger.dart';
@@ -220,6 +221,61 @@ class UatApi {
 
   Future<UatHttpResult> putBytes(String path, List<int> bytes) =>
       _send('PUT', path, null, rawBody: bytes);
+
+  /// Authenticated JPEG only. Oversized or non-JPEG bodies are discarded.
+  Future<Uint8List?> getJpeg(String path, {int maxBytes = 81920}) async {
+    final started = Stopwatch()..start();
+    final requestId = newCorrelationId();
+    unawaited(
+      DiagnosticRuntime.logger.log(
+        LogEvent(
+          level: LogLevel.info,
+          code: LogCode.httpStarted,
+          operation: 'tournament_http',
+          requestId: requestId,
+        ),
+      ),
+    );
+    var status = 0;
+    try {
+      final request = await _connectionClient
+          .openUrl('GET', Uri.parse('$baseUrl$path'))
+          .timeout(_connectTimeout);
+      final token = accessTokenProvider == null
+          ? bearer
+          : normalizeBearer(await accessTokenProvider!());
+      request.headers.set(HttpHeaders.authorizationHeader, token);
+      request.headers.set('x-request-id', requestId);
+      request.contentLength = 0;
+      final response = await request.close().timeout(_responseTimeout);
+      status = response.statusCode;
+      final jpeg = response.headers.contentType?.mimeType == 'image/jpeg';
+      if (status != 200 || !jpeg) {
+        await response.drain<void>();
+        return null;
+      }
+      final builder = BytesBuilder(copy: false);
+      await for (final chunk in response.timeout(_responseTimeout)) {
+        if (builder.length + chunk.length > maxBytes) {
+          await response.drain<void>();
+          return null;
+        }
+        builder.add(chunk);
+      }
+      final bytes = builder.takeBytes();
+      if (bytes.length < 3 || bytes[0] != 0xff || bytes[1] != 0xd8) return null;
+      return bytes;
+    } catch (_) {
+      return null;
+    } finally {
+      recordTransportDiagnostic(
+        method: 'GET',
+        status: status,
+        requestId: requestId,
+        durationMs: started.elapsedMilliseconds,
+      );
+    }
+  }
 
   Future<UatHttpResult> delete(String path) => _send('DELETE', path, null);
 

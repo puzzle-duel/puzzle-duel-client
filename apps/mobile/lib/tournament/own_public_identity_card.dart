@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:puzzle_duel_mobile/badges/presentation/badge_medallion.dart';
 import 'package:puzzle_duel_mobile/theme/game_tokens.dart';
-import 'package:puzzle_duel_mobile/tournament/bundled_avatar.dart';
+import 'package:puzzle_duel_mobile/tournament/approved_avatar.dart';
 import 'package:puzzle_duel_mobile/tournament/public_profile.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_controller.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_copy.dart';
@@ -124,7 +124,15 @@ final class _OwnPublicIdentityCardState extends State<OwnPublicIdentityCard> {
       children: [
         Row(
           children: [
-            BundledAvatar(avatarKey: settings.avatarKey, size: 56),
+            ApprovedAvatar(
+              api: widget.controller.api,
+              publicId: settings.publicId,
+              revision: settings.avatarRevision,
+              custom: settings.customAvatarPublic,
+              fallbackKey: settings.avatarKey,
+              accountEpoch: widget.controller.accountStateEpoch,
+              size: 56,
+            ),
             const SizedBox(width: 12),
             Expanded(
               child: Text(

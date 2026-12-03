@@ -4,7 +4,7 @@ import '../advertising/pzd_ad_configuration.dart';
 import '../advertising/pzd_ad_slot.dart';
 import 'package:puzzle_duel_mobile/presentation/widgets/arcade_backdrop.dart';
 import 'package:puzzle_duel_mobile/theme/game_tokens.dart';
-import 'package:puzzle_duel_mobile/tournament/bundled_avatar.dart';
+import 'package:puzzle_duel_mobile/tournament/approved_avatar.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_controller.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_copy.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_nav.dart';
@@ -112,6 +112,7 @@ final class TournamentLeaderboardView extends StatelessWidget {
                         _RankRow(
                           copy: copy,
                           row: row,
+                          controller: controller,
                           onOpenPlayer: onOpenPlayer,
                         ),
                     ],
@@ -704,10 +705,16 @@ final class _PodiumPlace extends StatelessWidget {
 }
 
 final class _RankRow extends StatelessWidget {
-  const _RankRow({required this.copy, required this.row, this.onOpenPlayer});
+  const _RankRow({
+    required this.copy,
+    required this.row,
+    required this.controller,
+    this.onOpenPlayer,
+  });
 
   final TournamentCopy copy;
   final Map<dynamic, dynamic> row;
+  final TournamentController controller;
   final void Function({required bool self, String? publicId})? onOpenPlayer;
 
   @override
@@ -762,7 +769,18 @@ final class _RankRow extends StatelessWidget {
               ),
               if (avatarKey != null && !hidden) ...[
                 const SizedBox(width: 8),
-                BundledAvatar(avatarKey: avatarKey, size: 28),
+                ApprovedAvatar(
+                  api: controller.api,
+                  publicId: publicId,
+                  revision: row['avatarRevision'] is num
+                      ? (row['avatarRevision'] as num).toInt()
+                      : 0,
+                  custom: row['customAvatar'] == true,
+                  fallbackKey: avatarKey,
+                  accountEpoch: controller.accountStateEpoch,
+                  size: 28,
+                  thumb: true,
+                ),
               ],
               const SizedBox(width: 12),
               Expanded(

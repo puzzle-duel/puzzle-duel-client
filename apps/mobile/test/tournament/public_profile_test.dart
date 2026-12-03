@@ -1,5 +1,8 @@
+import 'dart:typed_data';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:puzzle_duel_mobile/badges/domain/badge_definition.dart';
+import 'package:puzzle_duel_mobile/tournament/approved_avatar.dart';
 import 'package:puzzle_duel_mobile/tournament/public_profile.dart';
 
 void main() {
@@ -17,6 +20,43 @@ void main() {
     expect(hidden.containsKey('publicId'), isFalse);
     expect(hidden['score'], 10);
     expect((rows[1] as Map)['nickname'], 'Bea');
+  });
+
+  test('a late leaderboard payload keeps score and drops a blocked identity', () {
+    final fenced = fenceLeaderboardPayload({
+      'rows': [
+        {'publicId': 'aaa', 'nickname': 'Ada', 'avatarKey': 'avatar_02', 'score': 10, 'rank': 1},
+      ],
+    }, {'aaa'});
+    final row = ((fenced['rows'] as List).first) as Map;
+    expect(row['score'], 10);
+    expect(row['rank'], 1);
+    expect(row['identityHidden'], isTrue);
+    expect(row.containsKey('nickname'), isFalse);
+  });
+
+  test('approved avatar cache is bounded by account and revision', () {
+    ApprovedAvatarCache.instance.clear();
+    ApprovedAvatarCache.instance.store(
+      epoch: 1,
+      publicId: 'p',
+      revision: 2,
+      thumb: true,
+      bytes: Uint8List.fromList([0xff, 0xd8, 1]),
+    );
+    expect(
+      ApprovedAvatarCache.instance.read(epoch: 1, publicId: 'p', revision: 2, thumb: true),
+      isNotNull,
+    );
+    expect(
+      ApprovedAvatarCache.instance.read(epoch: 2, publicId: 'p', revision: 2, thumb: true),
+      isNull,
+    );
+    ApprovedAvatarCache.instance.invalidate('p');
+    expect(
+      ApprovedAvatarCache.instance.read(epoch: 1, publicId: 'p', revision: 2, thumb: true),
+      isNull,
+    );
   });
 
   test('public profile parser keeps verified records and practice presentation', () {
