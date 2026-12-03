@@ -46,5 +46,32 @@ void main() {
     });
     expect(own?.tournamentRecordsVisible, isFalse);
     expect(own?.tournamentRecords, isEmpty);
+    expect(own?.visibilityTermsApproved, isFalse);
+  });
+
+  test('public profile flags and avatar upload stay disabled by default', () {
+    expect(publicProfileFeatureEnabled(), isFalse);
+    expect(avatarUploadsEnabled(), isFalse);
+    expect(
+      publicProfileOwnsEpoch(mounted: true, startedEpoch: 1, currentEpoch: 1),
+      isTrue,
+    );
+    expect(
+      publicProfileOwnsEpoch(mounted: true, startedEpoch: 1, currentEpoch: 2),
+      isFalse,
+    );
+    expect(
+      shouldUploadAvatar(uploadsEnabled: false, ownsEpoch: true, hasPreview: true),
+      isFalse,
+    );
+    expect(
+      shouldUploadAvatar(uploadsEnabled: true, ownsEpoch: false, hasPreview: true),
+      isFalse,
+    );
+    final cache = PublicProfileCache.instance;
+    cache.epoch = 4;
+    cache.invalidate(5);
+    expect(cache.own, isNull);
+    expect(cache.epoch, 5);
   });
 }

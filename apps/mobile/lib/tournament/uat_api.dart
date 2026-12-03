@@ -195,6 +195,9 @@ class UatApi {
     'AVATAR_RATE_LIMITED',
     'TERMS_REQUIRED',
     'ALREADY_REPORTED',
+    'AVATAR_UGC_DISABLED',
+    'MODERATION_FORBIDDEN',
+    'SUPPORT_UNCONFIGURED',
   };
 
   Future<UatHttpResult> get(String path, {String? traceId}) =>
@@ -547,6 +550,9 @@ class UatApi {
           'AVATAR_RATE_LIMITED',
           'TERMS_REQUIRED',
           'ALREADY_REPORTED',
+    'AVATAR_UGC_DISABLED',
+    'MODERATION_FORBIDDEN',
+    'SUPPORT_UNCONFIGURED',
           'SCHEMA_NOT_READY',
         }.contains(code)
         ? code

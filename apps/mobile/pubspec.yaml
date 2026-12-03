@@ -26,6 +26,8 @@ dependencies:
   puzzle_duel_rules:
     path: ../../packages/puzzle_duel_rules
   sign_in_with_apple: ^6.1.4
+  image_picker: 1.2.1
+  image: 4.5.4
 
 dev_dependencies:
   flutter_test:

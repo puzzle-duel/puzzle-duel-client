@@ -57,7 +57,9 @@ final class OwnPublicSettings {
     required this.tournamentRecords,
     required this.tournamentRecordsVisible,
     required this.visibilityTermsAccepted,
+    required this.visibilityTermsApproved,
     required this.customAvatarPending,
+    this.blockedPublicIds = const [],
   });
 
   final String publicId;
@@ -68,7 +70,49 @@ final class OwnPublicSettings {
   final List<PublicTournamentRecord> tournamentRecords;
   final bool tournamentRecordsVisible;
   final bool visibilityTermsAccepted;
+  final bool visibilityTermsApproved;
   final bool customAvatarPending;
+  final List<String> blockedPublicIds;
+}
+
+bool publicProfileFeatureEnabled({bool? override}) {
+  return override ??
+      const bool.fromEnvironment('PZD_PUBLIC_PROFILE_ENABLED', defaultValue: false);
+}
+
+bool avatarUploadsEnabled({bool? override}) {
+  return override ??
+      const bool.fromEnvironment('PZD_AVATAR_UGC_ENABLED', defaultValue: false);
+}
+
+bool publicProfileOwnsEpoch({
+  required bool mounted,
+  required int startedEpoch,
+  required int currentEpoch,
+}) {
+  return mounted && startedEpoch == currentEpoch;
+}
+
+bool shouldUploadAvatar({
+  required bool uploadsEnabled,
+  required bool ownsEpoch,
+  required bool hasPreview,
+}) {
+  return uploadsEnabled && ownsEpoch && hasPreview;
+}
+
+/// Identity shown on the signed-in profile. Cleared on account change.
+final class PublicProfileCache {
+  PublicProfileCache._();
+
+  static final instance = PublicProfileCache._();
+  int epoch = -1;
+  OwnPublicSettings? own;
+
+  void invalidate(int epoch) {
+    this.epoch = epoch;
+    own = null;
+  }
 }
 
 final class PublicPlayerProfile {
@@ -144,7 +188,14 @@ OwnPublicSettings? parseOwnPublicSettings(Object? json) {
         : const [],
     tournamentRecordsVisible: json['tournamentRecordsVisible'] == true,
     visibilityTermsAccepted: json['visibilityTermsAccepted'] == true,
+    visibilityTermsApproved: json['visibilityTermsApproved'] == true,
     customAvatarPending: json['customAvatarPending'] == true,
+    blockedPublicIds: [
+      for (final item in json['blockedPublicIds'] is List
+          ? json['blockedPublicIds'] as List
+          : const [])
+        if (item != null) item.toString(),
+    ],
   );
 }
 
@@ -187,4 +238,6 @@ final class PublicProfileApi {
 
   Future<UatHttpResult> uploadAvatar(List<int> bytes) =>
       api.putBytes('/v1/profile/me/avatar', bytes);
+
+  Future<UatHttpResult> deleteAvatar() => api.delete('/v1/profile/me/avatar');
 }

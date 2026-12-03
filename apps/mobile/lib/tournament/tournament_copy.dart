@@ -148,6 +148,15 @@ final class TournamentCopy {
     'Gallery photos stay private until storage and moderation are approved.',
     'Galeri fotoğrafları, depolama ve moderasyon onaylanana kadar gizli kalır.',
   );
+  String get termsNotApproved => pick(
+    'Visibility terms are not approved yet.',
+    'Görünürlük koşulları henüz onaylanmadı.',
+  );
+  String get profileRetry => pick('Try again', 'Yeniden dene');
+  String get publicProfileEmpty => pick(
+    'No public nickname yet.',
+    'Henüz herkese açık takma ad yok.',
+  );
   String get reportPlayer => pick('Report', 'Bildir');
   String get blockPlayer => pick('Block', 'Engelle');
   String get unblockPlayer => pick('Unblock', 'Engeli kaldır');

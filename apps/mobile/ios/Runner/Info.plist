@@ -76,6 +76,8 @@
 	<array>
 		<string>UIInterfaceOrientationPortrait</string>
 	</array>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Puzzle Duel uses a photo you choose as a private avatar preview. Photos are not published until storage and moderation are approved.</string>
 	<!-- Staging Google OAuth URL scheme is injected at build time by
 	     ios/scripts/pzd_inject_staging_google_url_scheme.sh when
 	     PZD_STAGING_FIREBASE=1 or PZD_STAGING_GOOGLE_OAUTH=1. Production builds

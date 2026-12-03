@@ -27,6 +27,7 @@ import 'package:puzzle_duel_mobile/tournament/local_settings.dart';
 import 'package:puzzle_duel_mobile/tournament/app_state_directory.dart';
 import 'package:puzzle_duel_mobile/tournament/player_profile_screen.dart';
 import 'package:puzzle_duel_mobile/tournament/public_player_profile_screen.dart';
+import 'package:puzzle_duel_mobile/tournament/public_profile.dart';
 import 'package:puzzle_duel_mobile/tournament/practice_flow.dart';
 import 'package:puzzle_duel_mobile/tournament/practice_identity.dart';
 import 'package:puzzle_duel_mobile/tournament/practice_store.dart';
@@ -742,6 +743,17 @@ void _openLeaderboardPlayer(
   required bool self,
   String? publicId,
 }) {
+  if (!publicProfileFeatureEnabled()) {
+    if (self) {
+      _openProfile(context, controller);
+      return;
+    }
+    controller.presentAppFeedback(
+      kind: AppFeedbackKind.info,
+      message: TournamentCopy.of(context).profileUnavailable,
+    );
+    return;
+  }
   final verified = controller.sessionAuth?.cachedAccess?.isVerified == true;
   if (self || !verified) {
     if (!self) {

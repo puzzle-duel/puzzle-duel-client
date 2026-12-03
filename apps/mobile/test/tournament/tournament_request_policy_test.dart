@@ -56,6 +56,17 @@ void main() {
       TournamentRequestPolicy.accountAuthenticated,
     );
     expect(
+      policyForTournamentRequest('DELETE', '/v1/profile/me/public-data'),
+      TournamentRequestPolicy.accountAuthenticated,
+    );
+    expect(
+      policyForTournamentRequest(
+        'POST',
+        '/v1/moderation/reports/11111111-1111-4111-8111-111111111111/resolve',
+      ),
+      TournamentRequestPolicy.accountAuthenticated,
+    );
+    expect(
       policyForTournamentRequest('POST', '/v1/diagnostics/reports'),
       TournamentRequestPolicy.diagnostic,
     );

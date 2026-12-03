@@ -10,6 +10,9 @@ import 'package:puzzle_duel_mobile/badges/presentation/badge_detail_content.dart
 import 'package:puzzle_duel_mobile/theme/game_tokens.dart';
 import 'package:puzzle_duel_mobile/presentation/feedback/app_feedback.dart';
 import 'package:puzzle_duel_mobile/tournament/badge_catalog.dart';
+import 'package:puzzle_duel_mobile/tournament/own_public_identity_card.dart';
+import 'package:puzzle_duel_mobile/tournament/public_avatar_picker.dart';
+import 'package:puzzle_duel_mobile/tournament/public_profile.dart';
 import 'package:puzzle_duel_mobile/tournament/public_profile_editor.dart';
 import 'package:puzzle_duel_mobile/tournament/personal_records_repository.dart';
 import 'package:puzzle_duel_mobile/tournament/practice_store.dart';
@@ -96,6 +99,7 @@ final class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
     if (!mounted) return;
     final epoch = widget.controller.accountStateEpoch;
     if (epoch != _accountStateEpoch) {
+      PublicProfileCache.instance.invalidate(epoch);
       _beginAccountScopedRefresh(epoch: epoch, clearImmediately: true);
       return;
     }
@@ -572,7 +576,8 @@ final class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
                     ),
                     TextButton(
                       key: const Key('profile-edit'),
-                      onPressed: () {
+                      onPressed: verified && publicProfileFeatureEnabled()
+                          ? () {
                         final epoch = widget.controller.accountStateEpoch;
                         Navigator.of(context).push(
                           MaterialPageRoute<void>(
@@ -580,17 +585,23 @@ final class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
                             builder: (context) => PublicProfileEditor(
                               controller: widget.controller,
                               earned: _badges.badges,
+                              picker: ImagePickerPublicAvatar(),
                             ),
                           ),
                         ).then((_) {
                           if (!mounted || epoch != widget.controller.accountStateEpoch) return;
+                          PublicProfileCache.instance.invalidate(epoch);
+                          setState(() {});
                         });
-                      },
+                      }
+                          : null,
                       child: Text(copy.editProfile),
                     ),
                   ],
                 ),
                 const SizedBox(height: 8),
+                if (verified && publicProfileFeatureEnabled())
+                  OwnPublicIdentityCard(controller: widget.controller),
                 _ProfileHeader(
                   accountLabel: accountLabel,
                   verified: verified,

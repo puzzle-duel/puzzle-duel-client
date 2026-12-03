@@ -52,9 +52,18 @@ final class _PublicPlayerProfileScreenState extends State<PublicPlayerProfileScr
 
   void _onAccount() {
     if (!mounted) return;
-    if (widget.controller.accountStateEpoch != _epoch) {
+    final epoch = widget.controller.accountStateEpoch;
+    if (epoch == _epoch) return;
+    PublicProfileCache.instance.invalidate(epoch);
+    if (ModalRoute.of(context)?.isCurrent == true) {
       Navigator.of(context).pop();
+      return;
     }
+    setState(() {
+      _profile = null;
+      _failed = true;
+      _loading = false;
+    });
   }
 
   Future<void> _load() async {
@@ -83,6 +92,14 @@ final class _PublicPlayerProfileScreenState extends State<PublicPlayerProfileScr
 
   Future<void> _report() async {
     final copy = TournamentCopy.of(context);
+    final epoch = widget.controller.accountStateEpoch;
+    if (!publicProfileOwnsEpoch(
+      mounted: mounted,
+      startedEpoch: _epoch,
+      currentEpoch: epoch,
+    )) {
+      return;
+    }
     final reason = await showModalBottomSheet<String>(
       context: context,
       builder: (context) => SafeArea(
@@ -104,10 +121,21 @@ final class _PublicPlayerProfileScreenState extends State<PublicPlayerProfileScr
         ),
       ),
     );
-    if (reason == null || !mounted) return;
-    final epoch = widget.controller.accountStateEpoch;
+    if (reason == null || !publicProfileOwnsEpoch(
+      mounted: mounted,
+      startedEpoch: _epoch,
+      currentEpoch: widget.controller.accountStateEpoch,
+    )) {
+      return;
+    }
     final result = await PublicProfileApi(widget.controller.api).report(widget.publicId, reason);
-    if (!mounted || epoch != widget.controller.accountStateEpoch) return;
+    if (!publicProfileOwnsEpoch(
+      mounted: mounted,
+      startedEpoch: epoch,
+      currentEpoch: widget.controller.accountStateEpoch,
+    )) {
+      return;
+    }
     widget.controller.presentAppFeedback(
       kind: result.status == 201 || result.status == 409
           ? AppFeedbackKind.success
@@ -120,9 +148,23 @@ final class _PublicPlayerProfileScreenState extends State<PublicPlayerProfileScr
 
   Future<void> _block() async {
     final epoch = widget.controller.accountStateEpoch;
+    if (!publicProfileOwnsEpoch(
+      mounted: mounted,
+      startedEpoch: _epoch,
+      currentEpoch: epoch,
+    )) {
+      return;
+    }
     final result = await PublicProfileApi(widget.controller.api).block(widget.publicId);
-    if (!mounted || epoch != widget.controller.accountStateEpoch) return;
-    if (result.status == 200) {
+    if (!mounted || !publicProfileOwnsEpoch(
+      mounted: mounted,
+      startedEpoch: epoch,
+      currentEpoch: widget.controller.accountStateEpoch,
+    )) {
+      return;
+    }
+    PublicProfileCache.instance.invalidate(widget.controller.accountStateEpoch);
+    if (result.status == 200 && ModalRoute.of(context)?.isCurrent == true) {
       Navigator.of(context).pop();
       return;
     }
@@ -164,8 +206,14 @@ final class _PublicPlayerProfileScreenState extends State<PublicPlayerProfileScr
                   padding: EdgeInsets.all(32),
                   child: Center(child: CircularProgressIndicator()),
                 )
-              else if (_failed || profile == null)
-                Text(copy.profileUnavailable)
+              else if (_failed || profile == null) ...[
+                Text(copy.profileUnavailable),
+                TextButton(
+                  key: const Key('public-profile-retry'),
+                  onPressed: _load,
+                  child: Text(copy.profileRetry),
+                ),
+              ]
               else ...[
                 Row(
                   children: [
