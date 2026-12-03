@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:puzzle_duel_mobile/diagnostics/diagnostic_runtime.dart';
 import 'package:puzzle_duel_mobile/diagnostics/puzzle_duel_logger.dart';
@@ -183,6 +184,21 @@ class UatApi {
     'RECOVERY_NOT_LINKED',
     'RECOVERY_OPERATION_INCOMPLETE',
     'SCHEMA_NOT_READY',
+    'NICKNAME_INVALID',
+    'NICKNAME_TAKEN',
+    'NICKNAME_RESERVED',
+    'NICKNAME_COOLDOWN',
+    'REVISION_CONFLICT',
+    'SHOWCASE_INVALID',
+    'AVATAR_INVALID',
+    'AVATAR_TOO_LARGE',
+    'AVATAR_STORAGE_UNCONFIGURED',
+    'AVATAR_RATE_LIMITED',
+    'TERMS_REQUIRED',
+    'ALREADY_REPORTED',
+    'AVATAR_UGC_DISABLED',
+    'MODERATION_FORBIDDEN',
+    'SUPPORT_UNCONFIGURED',
   };
 
   Future<UatHttpResult> get(String path, {String? traceId}) =>
@@ -196,6 +212,70 @@ class UatApi {
       _send('GET', path, null, traceId: traceId);
 
   Future<UatHttpResult> patch(String path) => _send('PATCH', path, null);
+
+  Future<UatHttpResult> patchJson(String path, Object body) =>
+      _send('PATCH', path, body);
+
+  Future<UatHttpResult> put(String path, [Object? body]) =>
+      _send('PUT', path, body);
+
+  Future<UatHttpResult> putBytes(String path, List<int> bytes) =>
+      _send('PUT', path, null, rawBody: bytes);
+
+  /// Authenticated JPEG only. Oversized or non-JPEG bodies are discarded.
+  Future<Uint8List?> getJpeg(String path, {int maxBytes = 81920}) async {
+    final started = Stopwatch()..start();
+    final requestId = newCorrelationId();
+    unawaited(
+      DiagnosticRuntime.logger.log(
+        LogEvent(
+          level: LogLevel.info,
+          code: LogCode.httpStarted,
+          operation: 'tournament_http',
+          requestId: requestId,
+        ),
+      ),
+    );
+    var status = 0;
+    try {
+      final request = await _connectionClient
+          .openUrl('GET', Uri.parse('$baseUrl$path'))
+          .timeout(_connectTimeout);
+      final token = accessTokenProvider == null
+          ? bearer
+          : normalizeBearer(await accessTokenProvider!());
+      request.headers.set(HttpHeaders.authorizationHeader, token);
+      request.headers.set('x-request-id', requestId);
+      request.contentLength = 0;
+      final response = await request.close().timeout(_responseTimeout);
+      status = response.statusCode;
+      final jpeg = response.headers.contentType?.mimeType == 'image/jpeg';
+      if (status != 200 || !jpeg) {
+        await response.drain<void>();
+        return null;
+      }
+      final builder = BytesBuilder(copy: false);
+      await for (final chunk in response.timeout(_responseTimeout)) {
+        if (builder.length + chunk.length > maxBytes) {
+          await response.drain<void>();
+          return null;
+        }
+        builder.add(chunk);
+      }
+      final bytes = builder.takeBytes();
+      if (bytes.length < 3 || bytes[0] != 0xff || bytes[1] != 0xd8) return null;
+      return bytes;
+    } catch (_) {
+      return null;
+    } finally {
+      recordTransportDiagnostic(
+        method: 'GET',
+        status: status,
+        requestId: requestId,
+        durationMs: started.elapsedMilliseconds,
+      );
+    }
+  }
 
   Future<UatHttpResult> delete(String path) => _send('DELETE', path, null);
 
@@ -263,6 +343,7 @@ class UatApi {
     Object? body, {
     String? traceId,
     String? sessionSecretOverride,
+    List<int>? rawBody,
   }) async {
     final started = Stopwatch()..start();
     final requestId = _newDiagnosticId();
@@ -296,7 +377,11 @@ class UatApi {
       if (secret != null && secret.isNotEmpty) {
         request.headers.set('x-pzd-session-secret', secret);
       }
-      if (body == null) {
+      if (rawBody != null) {
+        request.headers.contentType = ContentType('application', 'octet-stream');
+        request.contentLength = rawBody.length;
+        request.add(rawBody);
+      } else if (body == null) {
         // Unknown length becomes Transfer-Encoding: chunked, which readBody rejects.
         request.contentLength = 0;
       } else {
@@ -509,6 +594,22 @@ class UatApi {
           'RECOVERY_MARKER_MISSING',
           'RECOVERY_NOT_LINKED',
           'RECOVERY_RETRY_LINK',
+          'NICKNAME_INVALID',
+          'NICKNAME_TAKEN',
+          'NICKNAME_RESERVED',
+          'NICKNAME_COOLDOWN',
+          'REVISION_CONFLICT',
+          'SHOWCASE_INVALID',
+          'AVATAR_INVALID',
+          'AVATAR_TOO_LARGE',
+          'AVATAR_STORAGE_UNCONFIGURED',
+          'AVATAR_RATE_LIMITED',
+          'TERMS_REQUIRED',
+          'ALREADY_REPORTED',
+    'AVATAR_UGC_DISABLED',
+    'MODERATION_FORBIDDEN',
+    'SUPPORT_UNCONFIGURED',
+          'SCHEMA_NOT_READY',
         }.contains(code)
         ? code
         : null;
