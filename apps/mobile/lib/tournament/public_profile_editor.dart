@@ -45,8 +45,10 @@ final class _PublicProfileEditorState extends State<PublicProfileEditor> {
   var _loading = true;
   var _failed = false;
   var _saving = false;
+  var _mutating = false;
   var _epoch = -1;
   Uint8List? _preview;
+  var _avatarDirty = false;
 
   PublicAvatarPicker get _picker =>
       widget.picker ??
@@ -64,6 +66,7 @@ final class _PublicProfileEditorState extends State<PublicProfileEditor> {
 
   bool get _verified =>
       widget.controller.sessionAuth?.cachedAccess?.isVerified == true;
+  bool get _busy => _saving || _mutating;
 
   @override
   void initState() {
@@ -102,7 +105,9 @@ final class _PublicProfileEditorState extends State<PublicProfileEditor> {
     final epoch = widget.controller.accountStateEpoch;
     final result = await PublicProfileApi(widget.controller.api).loadOwn();
     if (!_owns(epoch)) return;
-    final parsed = result.status == 200 ? parseOwnPublicSettings(result.json) : null;
+    final parsed = result.status == 200
+        ? parseOwnPublicSettings(result.json)
+        : null;
     if (parsed != null) {
       PublicProfileCache.instance
         ..epoch = epoch
@@ -114,7 +119,9 @@ final class _PublicProfileEditorState extends State<PublicProfileEditor> {
       _settings = parsed;
       _nickname.text = parsed?.nickname ?? '';
       _avatarKey = parsed?.avatarKey;
-      _showcase = [for (final badge in parsed?.showcase ?? const []) badge.badgeId];
+      _showcase = [
+        for (final badge in parsed?.showcase ?? const []) badge.badgeId,
+      ];
       _terms = parsed?.visibilityTermsAccepted ?? false;
     });
   }
@@ -122,24 +129,46 @@ final class _PublicProfileEditorState extends State<PublicProfileEditor> {
   List<BadgeProgress> get _choices {
     return [
       for (final badge in widget.earned)
-        if (badge.earned && (_verified || badge.definition.id.guestEligible)) badge,
+        if (badge.earned && (_verified || badge.definition.id.guestEligible))
+          badge,
     ];
   }
 
   Future<void> _save() async {
     final settings = _settings;
     final copy = TournamentCopy.of(context);
-    if (settings == null || _saving) return;
+    if (settings == null || _busy) return;
+    final payload = <String, Object?>{
+      'profileRevision': settings.profileRevision,
+    };
+    if (_nickname.text != settings.nickname) {
+      payload['nickname'] = _nickname.text;
+    }
+    if (_avatarDirty && _avatarKey != null) {
+      payload['avatarKey'] = _avatarKey;
+    }
+    if (!_sameShowcase(_showcase, settings.showcase)) {
+      payload['showcaseBadgeIds'] = [for (final id in _showcase) id.wire];
+    }
+    if (settings.visibilityTermsApproved &&
+        _terms != settings.visibilityTermsAccepted) {
+      payload['acceptVisibilityTerms'] = _terms;
+    }
+    if (payload.length == 1) {
+      widget.controller.presentAppFeedback(
+        kind: AppFeedbackKind.success,
+        message: copy.profileSaved,
+      );
+      if (ModalRoute.of(context)?.isCurrent == true) {
+        Navigator.of(context).pop();
+      }
+      return;
+    }
     final epoch = widget.controller.accountStateEpoch;
     if (!_owns(epoch)) return;
     setState(() => _saving = true);
-    final result = await PublicProfileApi(widget.controller.api).saveOwn({
-      'profileRevision': settings.profileRevision,
-      'nickname': _nickname.text,
-      'avatarKey': _avatarKey ?? settings.avatarKey,
-      'showcaseBadgeIds': [for (final id in _showcase) id.wire],
-      'acceptVisibilityTerms': _terms,
-    });
+    final result = await PublicProfileApi(widget.controller.api)
+        .saveOwn(payload);
     if (!mounted || !_owns(epoch)) return;
     setState(() => _saving = false);
     if (result.status == 200) {
@@ -149,6 +178,7 @@ final class _PublicProfileEditorState extends State<PublicProfileEditor> {
         PublicProfileCache.instance
           ..epoch = epoch
           ..own = saved;
+        _applyServerSettings(saved, preserveDrafts: false);
       }
       widget.controller.presentAppFeedback(
         kind: AppFeedbackKind.success,
@@ -159,7 +189,9 @@ final class _PublicProfileEditorState extends State<PublicProfileEditor> {
       }
       return;
     }
-    final code = result.json is Map ? (result.json as Map)['error']?.toString() : null;
+    final code = result.json is Map
+        ? (result.json as Map)['error']?.toString()
+        : null;
     widget.controller.presentAppFeedback(
       kind: AppFeedbackKind.warning,
       message: copy.nicknameError(code),
@@ -170,9 +202,13 @@ final class _PublicProfileEditorState extends State<PublicProfileEditor> {
   Future<void> _gallery() async {
     final copy = TournamentCopy.of(context);
     final epoch = widget.controller.accountStateEpoch;
-    if (!_owns(epoch)) return;
+    if (!_owns(epoch) || _busy) return;
+    setState(() => _mutating = true);
     final bytes = await _picker.pickSquareJpeg();
-    if (!mounted || !_owns(epoch) || bytes == null) return;
+    if (!mounted || !_owns(epoch) || bytes == null) {
+      if (mounted) setState(() => _mutating = false);
+      return;
+    }
     final use = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -193,11 +229,12 @@ final class _PublicProfileEditorState extends State<PublicProfileEditor> {
           ),
           TextButton(
             key: const Key('avatar-preview-use'),
-            onPressed: shouldUploadAvatar(
-              uploadsEnabled: _uploadsEnabled,
-              ownsEpoch: _owns(epoch),
-              hasPreview: true,
-            )
+            onPressed:
+                shouldUploadAvatar(
+                  uploadsEnabled: _uploadsEnabled,
+                  ownsEpoch: _owns(epoch),
+                  hasPreview: true,
+                )
                 ? () => Navigator.pop(context, true)
                 : null,
             child: Text(copy.saveProfile),
@@ -207,32 +244,121 @@ final class _PublicProfileEditorState extends State<PublicProfileEditor> {
     );
     if (!_owns(epoch)) return;
     if (use != true) {
-      setState(() => _preview = null);
+      setState(() {
+        _preview = null;
+        _mutating = false;
+      });
       return;
     }
     setState(() => _preview = bytes);
-    final result = await PublicProfileApi(widget.controller.api).uploadAvatar(bytes);
+    final result = await PublicProfileApi(widget.controller.api)
+        .uploadAvatar(bytes);
     if (!_owns(epoch)) return;
     if (result.status != 202) {
-      setState(() => _preview = null);
-      final code = result.json is Map ? (result.json as Map)['error']?.toString() : null;
+      setState(() {
+        _preview = null;
+        _mutating = false;
+      });
+      final code = result.json is Map
+          ? (result.json as Map)['error']?.toString()
+          : null;
       widget.controller.presentAppFeedback(
         kind: AppFeedbackKind.warning,
-        message: copy.nicknameError(code),
+        message: copy.avatarError(code),
       );
       return;
     }
-    PublicProfileCache.instance.invalidate(epoch);
+    final synced = await _syncAuthoritativeSettings(
+      epoch,
+      preserveDrafts: true,
+    );
+    if (!mounted || !_owns(epoch)) return;
+    setState(() => _mutating = false);
+    if (!synced) {
+      widget.controller.presentAppFeedback(
+        kind: AppFeedbackKind.warning,
+        message: copy.avatarSyncFailed,
+      );
+      return;
+    }
+    widget.controller.presentAppFeedback(
+      kind: AppFeedbackKind.info,
+      message: copy.avatarPendingModeration,
+    );
   }
 
   Future<void> _removePending() async {
+    final copy = TournamentCopy.of(context);
     final epoch = widget.controller.accountStateEpoch;
-    if (!_owns(epoch)) return;
-    setState(() => _preview = null);
+    final settings = _settings;
+    if (!_owns(epoch) || _busy || settings == null) return;
+    if (_preview != null) {
+      setState(() => _preview = null);
+      return;
+    }
     if (!_uploadsEnabled) return;
-    await PublicProfileApi(widget.controller.api).deleteAvatar();
+    if (settings.customAvatarPending && settings.customAvatarPublic) {
+      setState(() => _mutating = true);
+      final synced = await _syncAuthoritativeSettings(
+        epoch,
+        preserveDrafts: true,
+      );
+      if (!mounted || !_owns(epoch)) return;
+      setState(() => _mutating = false);
+      widget.controller.presentAppFeedback(
+        kind: AppFeedbackKind.info,
+        message: synced
+            ? copy.avatarPendingCancelKeptPublished
+            : copy.avatarSyncFailed,
+      );
+      return;
+    }
+    if (settings.customAvatarPublic && !settings.customAvatarPending) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text(copy.avatarDeleteConfirmTitle),
+          content: Text(copy.avatarDeleteConfirmBody),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: Text(copy.cancel),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: Text(copy.avatarDeleteConfirmAction),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true) return;
+    }
+    setState(() => _mutating = true);
+    final result = await PublicProfileApi(widget.controller.api).deleteAvatar();
     if (!_owns(epoch)) return;
-    PublicProfileCache.instance.invalidate(epoch);
+    if (result.status == 200) {
+      final synced = await _syncAuthoritativeSettings(
+        epoch,
+        preserveDrafts: true,
+      );
+      if (!mounted || !_owns(epoch)) return;
+      setState(() => _mutating = false);
+      if (!synced) {
+        widget.controller.presentAppFeedback(
+          kind: AppFeedbackKind.warning,
+          message: copy.avatarSyncFailed,
+        );
+      }
+      return;
+    }
+    setState(() => _mutating = false);
+    final code = result.json is Map
+        ? (result.json as Map)['error']?.toString()
+        : null;
+    widget.controller.presentAppFeedback(
+      kind: AppFeedbackKind.warning,
+      message: copy.avatarError(code),
+    );
   }
 
   Future<void> _unblock(String publicId) async {
@@ -275,7 +401,11 @@ final class _PublicProfileEditorState extends State<PublicProfileEditor> {
                       ],
                     ),
                     if (settings == null) ...[
-                      Text(_failed ? copy.profileUnavailable : copy.publicProfileEmpty),
+                      Text(
+                        _failed
+                            ? copy.profileUnavailable
+                            : copy.publicProfileEmpty,
+                      ),
                       TextButton(
                         key: const Key('public-profile-retry'),
                         onPressed: _load,
@@ -300,7 +430,12 @@ final class _PublicProfileEditorState extends State<PublicProfileEditor> {
                           for (final key in bundledAvatarKeys)
                             InkWell(
                               key: Key('avatar-$key'),
-                              onTap: () => setState(() => _avatarKey = key),
+                              onTap: _busy
+                                  ? null
+                                  : () => setState(() {
+                                      _avatarKey = key;
+                                      _avatarDirty = true;
+                                    }),
                               child: DecoratedBox(
                                 decoration: BoxDecoration(
                                   shape: BoxShape.circle,
@@ -318,22 +453,44 @@ final class _PublicProfileEditorState extends State<PublicProfileEditor> {
                       ),
                       const SizedBox(height: 8),
                       if (_preview != null)
-                        Image.memory(_preview!, width: 72, height: 72, key: const Key('avatar-preview')),
+                        Image.memory(
+                          _preview!,
+                          width: 72,
+                          height: 72,
+                          key: const Key('avatar-preview'),
+                        ),
                       OutlinedButton(
                         key: const Key('avatar-gallery'),
-                        onPressed: _gallery,
+                        onPressed: _busy ? null : _gallery,
                         child: Text(copy.galleryPending),
                       ),
+                      if (settings.customAvatarPending)
+                        Text(
+                          copy.avatarPendingModeration,
+                          style: const TextStyle(
+                            color: GameTokens.textMuted,
+                            fontSize: 12,
+                          ),
+                        ),
                       TextButton(
                         key: const Key('avatar-remove'),
-                        onPressed: _removePending,
-                        child: Text(copy.cancelProfile),
+                        onPressed: _busy ? null : _removePending,
+                        child: Text(
+                          _preview != null
+                              ? copy.cancelAvatarPreview
+                              : settings.customAvatarPending
+                              ? copy.cancelPendingAvatarUpload
+                              : copy.removePublishedAvatar,
+                        ),
                       ),
                       const SizedBox(height: 16),
                       Text(copy.showcaseLabel),
                       Text(
                         copy.showcaseHint,
-                        style: const TextStyle(color: GameTokens.textMuted, fontSize: 12),
+                        style: const TextStyle(
+                          color: GameTokens.textMuted,
+                          fontSize: 12,
+                        ),
                       ),
                       const SizedBox(height: 8),
                       if (_choices.isEmpty)
@@ -345,11 +502,14 @@ final class _PublicProfileEditorState extends State<PublicProfileEditor> {
                             for (final badge in _choices)
                               FilterChip(
                                 label: Text(_name(copy, badge.definition.id)),
-                                selected: _showcase.contains(badge.definition.id),
+                                selected: _showcase.contains(
+                                  badge.definition.id,
+                                ),
                                 onSelected: (selected) => setState(() {
                                   final id = badge.definition.id;
                                   if (selected) {
-                                    if (_showcase.length < 3 && !_showcase.contains(id)) {
+                                    if (_showcase.length < 3 &&
+                                        !_showcase.contains(id)) {
                                       _showcase = [..._showcase, id];
                                     }
                                   } else {
@@ -372,13 +532,19 @@ final class _PublicProfileEditorState extends State<PublicProfileEditor> {
                                 child: BadgeMedallion(
                                   badgeId: id,
                                   prestige: _choices
-                                      .where((badge) => badge.definition.id == id)
+                                      .where(
+                                        (badge) => badge.definition.id == id,
+                                      )
                                       .map((badge) => badge.prestige)
                                       .firstOrNull,
-                                  earnedCount: _choices
-                                      .where((badge) => badge.definition.id == id)
-                                      .map((badge) => badge.earnedCount)
-                                      .firstOrNull ??
+                                  earnedCount:
+                                      _choices
+                                          .where(
+                                            (badge) =>
+                                                badge.definition.id == id,
+                                          )
+                                          .map((badge) => badge.earnedCount)
+                                          .firstOrNull ??
                                       0,
                                   prestigeLabel: '',
                                   semanticLabel: _name(copy, id),
@@ -390,15 +556,19 @@ final class _PublicProfileEditorState extends State<PublicProfileEditor> {
                         ),
                       if (!settings.visibilityTermsApproved)
                         Text(copy.termsNotApproved),
-                      CheckboxListTile(
-                        key: const Key('visibility-terms'),
-                        value: settings.visibilityTermsApproved && _terms,
-                        onChanged: settings.visibilityTermsApproved
-                            ? (value) => setState(() => _terms = value ?? false)
-                            : null,
-                        title: Text(copy.visibilityTerms),
-                        controlAffinity: ListTileControlAffinity.leading,
-                        contentPadding: EdgeInsets.zero,
+                      Material(
+                        color: Colors.transparent,
+                        child: CheckboxListTile(
+                          key: const Key('visibility-terms'),
+                          value: settings.visibilityTermsApproved && _terms,
+                          onChanged: settings.visibilityTermsApproved
+                              ? (value) =>
+                                    setState(() => _terms = value ?? false)
+                              : null,
+                          title: Text(copy.visibilityTerms),
+                          controlAffinity: ListTileControlAffinity.leading,
+                          contentPadding: EdgeInsets.zero,
+                        ),
                       ),
                       for (final publicId in settings.blockedPublicIds)
                         ListTile(
@@ -409,8 +579,8 @@ final class _PublicProfileEditorState extends State<PublicProfileEditor> {
                       const SizedBox(height: 12),
                       FilledButton(
                         key: const Key('public-profile-save'),
-                        onPressed: _saving ? null : _save,
-                        child: Text(_saving ? copy.loading : copy.saveProfile),
+                        onPressed: _busy ? null : _save,
+                        child: Text(_busy ? copy.loading : copy.saveProfile),
                       ),
                     ],
                   ],
@@ -419,6 +589,56 @@ final class _PublicProfileEditorState extends State<PublicProfileEditor> {
       ),
     );
   }
+
+  void _applyServerSettings(
+    OwnPublicSettings next, {
+    required bool preserveDrafts,
+  }) {
+    final draftNickname = _nickname.text;
+    final draftShowcase = List<BadgeId>.from(_showcase);
+    final draftTerms = _terms;
+    setState(() {
+      _settings = next;
+      _failed = false;
+      _loading = false;
+      _avatarKey = next.avatarKey;
+      _avatarDirty = false;
+      if (preserveDrafts) {
+        _nickname.text = draftNickname;
+        _showcase = draftShowcase;
+        _terms = draftTerms;
+      } else {
+        _nickname.text = next.nickname;
+        _showcase = [for (final badge in next.showcase) badge.badgeId];
+        _terms = next.visibilityTermsAccepted;
+      }
+    });
+  }
+
+  Future<bool> _syncAuthoritativeSettings(
+    int epoch, {
+    required bool preserveDrafts,
+  }) async {
+    final result = await PublicProfileApi(widget.controller.api).loadOwn();
+    if (!_owns(epoch)) return false;
+    final parsed = result.status == 200
+        ? parseOwnPublicSettings(result.json)
+        : null;
+    if (parsed == null) return false;
+    PublicProfileCache.instance
+      ..epoch = epoch
+      ..own = parsed;
+    _applyServerSettings(parsed, preserveDrafts: preserveDrafts);
+    return true;
+  }
+}
+
+bool _sameShowcase(List<BadgeId> selected, List<PublicShowcaseBadge> existing) {
+  if (selected.length != existing.length) return false;
+  for (var i = 0; i < selected.length; i++) {
+    if (selected[i] != existing[i].badgeId) return false;
+  }
+  return true;
 }
 
 String _name(TournamentCopy copy, BadgeId id) => switch (id) {

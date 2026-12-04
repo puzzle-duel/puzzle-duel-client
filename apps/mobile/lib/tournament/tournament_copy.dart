@@ -2,7 +2,12 @@ import 'package:material_ui/material_ui.dart';
 import 'package:puzzle_duel_mobile/badges/domain/badge_prestige.dart';
 import 'package:puzzle_duel_mobile/tournament/personal_records_repository.dart';
 
-enum BadgeProvenanceLabel { f2bPublication, serverAward, localGuest, unavailable }
+enum BadgeProvenanceLabel {
+  f2bPublication,
+  serverAward,
+  localGuest,
+  unavailable,
+}
 
 /// English and Turkish copy for the tournament UAT.
 ///
@@ -47,18 +52,14 @@ final class TournamentCopy {
     'Şekilleri eşleştir. Satırları temizle.',
   );
   String get dailyChallenge => pick('Daily challenge', 'Günlük mücadele');
-  String get weeklyTournament =>
-      pick('Weekly tournament', 'Haftalık turnuva');
+  String get weeklyTournament => pick('Weekly tournament', 'Haftalık turnuva');
   String get sixGames => pick('Six games', 'Altı oyun');
-  String get playToday =>
-      pick('Start tournament', 'Turnuvaya başla');
-  String get startChallenge =>
-      pick('Start challenge', 'Mücadeleye başla');
+  String get playToday => pick('Start tournament', 'Turnuvaya başla');
+  String get startChallenge => pick('Start challenge', 'Mücadeleye başla');
   String get continueTournament =>
       pick('Continue tournament', 'Turnuvaya devam et');
   String get resume => pick('Resume tournament', 'Turnuvaya devam et');
-  String get notAvailableYet =>
-      pick('Not available yet', 'Henüz açılmadı');
+  String get notAvailableYet => pick('Not available yet', 'Henüz açılmadı');
   String get playDayLabel => pick('Play', 'Oyna');
   String get completedDayLabel => pick('Completed', 'Tamamlandı');
   String get readyHeadline =>
@@ -100,6 +101,7 @@ final class TournamentCopy {
       '$count geçmiş mücadele oynanabilir.',
     );
   }
+
   String get weekClosed => pick('This week is closed', 'Bu hafta kapandı');
   String get weeklyRankings => pick('Weekly rankings', 'Haftalık sıralama');
   String get practiceLevels =>
@@ -120,18 +122,12 @@ final class TournamentCopy {
     'Choose up to three earned badges. Prestige stays current.',
     'En fazla üç kazanılmış rozet seç. Prestij güncel kalır.',
   );
-  String get emptyShowcase => pick(
-    'No badges in the showcase yet.',
-    'Vitrinde henüz rozet yok.',
-  );
-  String get verifiedRecords => pick(
-    'Verified tournament bests',
-    'Doğrulanmış turnuva rekorları',
-  );
-  String get noVerifiedRecord => pick(
-    'No verified record yet.',
-    'Henüz doğrulanmış rekor yok.',
-  );
+  String get emptyShowcase =>
+      pick('No badges in the showcase yet.', 'Vitrinde henüz rozet yok.');
+  String get verifiedRecords =>
+      pick('Verified tournament bests', 'Doğrulanmış turnuva rekorları');
+  String get noVerifiedRecord =>
+      pick('No verified record yet.', 'Henüz doğrulanmış rekor yok.');
   String get practiceBadgeNote => pick(
     'Practice badge. Not a verified tournament result.',
     'Practice rozeti. Doğrulanmış turnuva sonucu değildir.',
@@ -148,15 +144,39 @@ final class TournamentCopy {
     'Gallery photos stay private until storage and moderation are approved.',
     'Galeri fotoğrafları, depolama ve moderasyon onaylanana kadar gizli kalır.',
   );
+  String get cancelAvatarPreview =>
+      pick('Cancel preview', 'Önizlemeyi iptal et');
+  String get cancelPendingAvatarUpload =>
+      pick('Cancel pending upload', 'Bekleyen yüklemeyi iptal et');
+  String get removePublishedAvatar =>
+      pick('Remove published avatar', 'Yayınlanan avatarı kaldır');
+  String get avatarPendingModeration => pick(
+    'Avatar upload is pending moderation. Your current published avatar stays visible.',
+    'Avatar yüklemesi moderasyon bekliyor. Mevcut yayınlanan avatarın görünür kalır.',
+  );
+  String get avatarDeleteConfirmTitle =>
+      pick('Remove published avatar?', 'Yayınlanan avatar kaldırılsın mı?');
+  String get avatarDeleteConfirmBody => pick(
+    'This removes your currently published custom avatar. Choose this only if you want to remove it now.',
+    'Bu işlem yayınlanan özel avatarını kaldırır. Yalnızca şimdi kaldırmak istiyorsan devam et.',
+  );
+  String get avatarDeleteConfirmAction =>
+      pick('Remove avatar', 'Avatarı kaldır');
+  String get avatarSyncFailed => pick(
+    'Avatar updated, but profile sync failed. Pull to refresh and try again.',
+    'Avatar güncellendi, ancak profil eşitlemesi başarısız oldu. Yenileyip tekrar dene.',
+  );
+  String get avatarPendingCancelKeptPublished => pick(
+    'Pending upload was not removed because your approved avatar is still published.',
+    'Onaylı avatarın korunması için bekleyen yükleme kaldırılmadı.',
+  );
   String get termsNotApproved => pick(
     'Visibility terms are not approved yet.',
     'Görünürlük koşulları henüz onaylanmadı.',
   );
   String get profileRetry => pick('Try again', 'Yeniden dene');
-  String get publicProfileEmpty => pick(
-    'No public nickname yet.',
-    'Henüz herkese açık takma ad yok.',
-  );
+  String get publicProfileEmpty =>
+      pick('No public nickname yet.', 'Henüz herkese açık takma ad yok.');
   String get reportPlayer => pick('Report', 'Bildir');
   String get blockPlayer => pick('Block', 'Engelle');
   String get unblockPlayer => pick('Unblock', 'Engeli kaldır');
@@ -166,13 +186,17 @@ final class TournamentCopy {
     'Public profiles are available on a verified account.',
     'Herkese açık profiller doğrulanmış hesapta açılır.',
   );
-  String get profileUnavailable => pick(
-    'This profile is not available.',
-    'Bu profil kullanılamıyor.',
-  );
+  String get profileUnavailable =>
+      pick('This profile is not available.', 'Bu profil kullanılamıyor.');
   String nicknameError(String? code) => switch (code) {
-    'NICKNAME_TAKEN' => pick('That nickname is taken.', 'Bu takma ad kullanılıyor.'),
-    'NICKNAME_RESERVED' => pick('That nickname is reserved.', 'Bu takma ad ayrılmış.'),
+    'NICKNAME_TAKEN' => pick(
+      'That nickname is taken.',
+      'Bu takma ad kullanılıyor.',
+    ),
+    'NICKNAME_RESERVED' => pick(
+      'That nickname is reserved.',
+      'Bu takma ad ayrılmış.',
+    ),
     'NICKNAME_COOLDOWN' => pick(
       'You can change this nickname again in 7 days.',
       'Bu takma adı 7 gün sonra yeniden değiştirebilirsin.',
@@ -195,6 +219,33 @@ final class TournamentCopy {
     ),
     _ => pick('Could not save the profile.', 'Profil kaydedilemedi.'),
   };
+  String avatarError(String? code) => switch (code) {
+    'AVATAR_RATE_LIMITED' => pick(
+      'Daily avatar upload limit reached. Try again tomorrow.',
+      'Günlük avatar yükleme sınırına ulaşıldı. Yarın yeniden dene.',
+    ),
+    'AVATAR_INVALID' => pick(
+      'Use a valid square JPEG image.',
+      'Geçerli kare JPEG görsel kullan.',
+    ),
+    'AVATAR_TOO_LARGE' => pick(
+      'Avatar image is too large.',
+      'Avatar görseli çok büyük.',
+    ),
+    'TERMS_REQUIRED' => pick(
+      'Accept visibility before uploading an avatar.',
+      'Avatar yüklemeden önce görünürlüğü kabul et.',
+    ),
+    'AVATAR_STORAGE_UNCONFIGURED' || 'AVATAR_UGC_DISABLED' => pick(
+      'Avatar uploads are temporarily unavailable.',
+      'Avatar yükleme geçici olarak kullanılamıyor.',
+    ),
+    'MODERATION_FORBIDDEN' => pick(
+      'Avatar moderation is not available right now.',
+      'Avatar moderasyonu şu anda kullanılamıyor.',
+    ),
+    _ => pick('Could not upload the avatar.', 'Avatar yüklenemedi.'),
+  };
   String get profileLater => pick(
     'Player profile arrives in a later update.',
     'Oyuncu profili sonraki güncellemede gelecek.',
@@ -202,6 +253,7 @@ final class TournamentCopy {
   String get playerFallback => pick('Player', 'Oyuncu');
   String get personalRecordsTitle =>
       pick('Personal records', 'Kişisel rekorlar');
+
   /// Guest / logged-out profile — Practice-only list (no All/Tournament segments).
   String get practiceRecordsTitle =>
       pick('Practice records', 'Pratik rekorları');
@@ -247,10 +299,8 @@ final class TournamentCopy {
         ),
       };
   String get noPersonalBest => pick('No record yet.', 'Henüz rekorun yok.');
-  String get personalRecordsLoading => pick(
-    'Loading records…',
-    'Rekorlar yükleniyor…',
-  );
+  String get personalRecordsLoading =>
+      pick('Loading records…', 'Rekorlar yükleniyor…');
   String get unverifiedLocal => pick('Local only', 'Yalnızca yerel');
   String get badgeCollectionTitle =>
       pick('Badge collection', 'Rozet koleksiyonu');
@@ -301,10 +351,8 @@ final class TournamentCopy {
     'One award for every 10 distinct completed Practice games.',
     'Her 10 ayrı tamamlanmış Pratik oyunu için bir ödül.',
   );
-  String get practiceMasterBadgeUnlock => pick(
-    'Complete 10 Practice games.',
-    '10 Pratik oyunu tamamla.',
-  );
+  String get practiceMasterBadgeUnlock =>
+      pick('Complete 10 Practice games.', '10 Pratik oyunu tamamla.');
   String get tournamentGuruBadgeName =>
       pick('Tournament Guru', 'Turnuva Gurusu');
   String get tournamentGuruBadgeDescription => pick(
@@ -343,8 +391,7 @@ final class TournamentCopy {
     'Yedi ardışık UTC gününde oyun tamamla.',
   );
   String get badgeNextPrestige => pick('Next prestige', 'Sonraki prestij');
-  String get badgeMaxPrestige =>
-      pick('Maximum prestige', 'Azami prestij');
+  String get badgeMaxPrestige => pick('Maximum prestige', 'Azami prestij');
   String badgeRemainingToNext(int remaining) => pick(
     '$remaining more to next prestige',
     'Sonraki prestije $remaining kaldı',
