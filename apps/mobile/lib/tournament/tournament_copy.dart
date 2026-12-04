@@ -162,6 +162,14 @@ final class TournamentCopy {
   );
   String get avatarDeleteConfirmAction =>
       pick('Remove avatar', 'Avatarı kaldır');
+  String get avatarSyncFailed => pick(
+    'Avatar updated, but profile sync failed. Pull to refresh and try again.',
+    'Avatar güncellendi, ancak profil eşitlemesi başarısız oldu. Yenileyip tekrar dene.',
+  );
+  String get avatarPendingCancelKeptPublished => pick(
+    'Pending upload was not removed because your approved avatar is still published.',
+    'Onaylı avatarın korunması için bekleyen yükleme kaldırılmadı.',
+  );
   String get termsNotApproved => pick(
     'Visibility terms are not approved yet.',
     'Görünürlük koşulları henüz onaylanmadı.',

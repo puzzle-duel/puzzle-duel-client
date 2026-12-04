@@ -254,9 +254,11 @@ final class _PublicProfileEditorState extends State<PublicProfileEditor> {
     final result = await PublicProfileApi(widget.controller.api)
         .uploadAvatar(bytes);
     if (!_owns(epoch)) return;
-    setState(() => _mutating = false);
     if (result.status != 202) {
-      setState(() => _preview = null);
+      setState(() {
+        _preview = null;
+        _mutating = false;
+      });
       final code = result.json is Map
           ? (result.json as Map)['error']?.toString()
           : null;
@@ -266,10 +268,18 @@ final class _PublicProfileEditorState extends State<PublicProfileEditor> {
       );
       return;
     }
-    PublicProfileCache.instance.invalidate(epoch);
-    final next = parseOwnPublicSettings(result.json);
-    if (next != null) {
-      _applyServerSettings(next, preserveDrafts: true);
+    final synced = await _syncAuthoritativeSettings(
+      epoch,
+      preserveDrafts: true,
+    );
+    if (!mounted || !_owns(epoch)) return;
+    setState(() => _mutating = false);
+    if (!synced) {
+      widget.controller.presentAppFeedback(
+        kind: AppFeedbackKind.warning,
+        message: copy.avatarSyncFailed,
+      );
+      return;
     }
     widget.controller.presentAppFeedback(
       kind: AppFeedbackKind.info,
@@ -287,6 +297,22 @@ final class _PublicProfileEditorState extends State<PublicProfileEditor> {
       return;
     }
     if (!_uploadsEnabled) return;
+    if (settings.customAvatarPending && settings.customAvatarPublic) {
+      setState(() => _mutating = true);
+      final synced = await _syncAuthoritativeSettings(
+        epoch,
+        preserveDrafts: true,
+      );
+      if (!mounted || !_owns(epoch)) return;
+      setState(() => _mutating = false);
+      widget.controller.presentAppFeedback(
+        kind: AppFeedbackKind.info,
+        message: synced
+            ? copy.avatarPendingCancelKeptPublished
+            : copy.avatarSyncFailed,
+      );
+      return;
+    }
     if (settings.customAvatarPublic && !settings.customAvatarPending) {
       final confirmed = await showDialog<bool>(
         context: context,
@@ -310,13 +336,22 @@ final class _PublicProfileEditorState extends State<PublicProfileEditor> {
     setState(() => _mutating = true);
     final result = await PublicProfileApi(widget.controller.api).deleteAvatar();
     if (!_owns(epoch)) return;
-    setState(() => _mutating = false);
-    PublicProfileCache.instance.invalidate(epoch);
     if (result.status == 200) {
-      final next = parseOwnPublicSettings(result.json);
-      if (next != null) _applyServerSettings(next, preserveDrafts: true);
+      final synced = await _syncAuthoritativeSettings(
+        epoch,
+        preserveDrafts: true,
+      );
+      if (!mounted || !_owns(epoch)) return;
+      setState(() => _mutating = false);
+      if (!synced) {
+        widget.controller.presentAppFeedback(
+          kind: AppFeedbackKind.warning,
+          message: copy.avatarSyncFailed,
+        );
+      }
       return;
     }
+    setState(() => _mutating = false);
     final code = result.json is Map
         ? (result.json as Map)['error']?.toString()
         : null;
@@ -544,8 +579,8 @@ final class _PublicProfileEditorState extends State<PublicProfileEditor> {
                       const SizedBox(height: 12),
                       FilledButton(
                         key: const Key('public-profile-save'),
-                        onPressed: _saving ? null : _save,
-                        child: Text(_saving ? copy.loading : copy.saveProfile),
+                        onPressed: _busy ? null : _save,
+                        child: Text(_busy ? copy.loading : copy.saveProfile),
                       ),
                     ],
                   ],
@@ -578,6 +613,23 @@ final class _PublicProfileEditorState extends State<PublicProfileEditor> {
         _terms = next.visibilityTermsAccepted;
       }
     });
+  }
+
+  Future<bool> _syncAuthoritativeSettings(
+    int epoch, {
+    required bool preserveDrafts,
+  }) async {
+    final result = await PublicProfileApi(widget.controller.api).loadOwn();
+    if (!_owns(epoch)) return false;
+    final parsed = result.status == 200
+        ? parseOwnPublicSettings(result.json)
+        : null;
+    if (parsed == null) return false;
+    PublicProfileCache.instance
+      ..epoch = epoch
+      ..own = parsed;
+    _applyServerSettings(parsed, preserveDrafts: preserveDrafts);
+    return true;
   }
 }
 
