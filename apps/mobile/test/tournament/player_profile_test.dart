@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:puzzle_duel_mobile/diagnostics/puzzle_duel_logger.dart';
@@ -478,6 +477,24 @@ void main() {
               'achievedAt': '2026-11-20T10:00:00.000Z',
               'provenance': 'tournament_f2b_verified_subgame',
             },
+            {
+              'difficulty': 'medium',
+              'source': 'tournament',
+              'score': 2400,
+              'rulesVersion': 'core-001.v3',
+              'generatorVersion': 'gen-001.v1',
+              'achievedAt': '2026-11-20T10:00:00.000Z',
+              'provenance': 'tournament_f2b_verified_subgame',
+            },
+            {
+              'difficulty': 'hard',
+              'source': 'tournament',
+              'score': 2700,
+              'rulesVersion': 'core-001.v3',
+              'generatorVersion': 'gen-001.v1',
+              'achievedAt': '2026-11-20T10:00:00.000Z',
+              'provenance': 'tournament_f2b_verified_subgame',
+            },
           ],
         }),
       ),
@@ -495,6 +512,48 @@ void main() {
     expect(find.textContaining('5,500'), findsWidgets);
     expect(find.byKey(const Key('profile-records-sync')), findsNothing);
     expect(find.text('Records up to date.'), findsNothing);
+    final profileScroll = tester.state<ScrollableState>(
+      find.byType(Scrollable).hitTestable(),
+    ).position;
+    final segmentOffset = profileScroll.pixels;
+    for (final entry in [('easy', '5×5'), ('medium', '6×6'), ('hard', '7×7')]) {
+      final card = find.byKey(Key('profile-best-${entry.$1}'));
+      await tester.scrollUntilVisible(
+        card,
+        160,
+        scrollable: find.byType(Scrollable).hitTestable(),
+      );
+      await tester.pumpAndSettle();
+      final icon = find.descendant(
+        of: card,
+        matching: find.byKey(Key('profile-share-${entry.$2}')),
+      );
+      final score = find.byKey(Key('profile-score-${entry.$2}'));
+      expect(icon, findsOneWidget);
+      final source = find.descendant(
+        of: card,
+        matching: find.byKey(Key('profile-source-${entry.$2}')),
+      );
+      final glyph = find.descendant(of: icon, matching: find.byIcon(Icons.share));
+      expect(source, findsOneWidget);
+      expect(glyph, findsOneWidget);
+      expect(tester.getRect(glyph).right, closeTo(tester.getRect(source).right, 0.5));
+      expect(tester.getSize(icon).width, greaterThanOrEqualTo(48));
+      expect(tester.getSize(icon).height, greaterThanOrEqualTo(48));
+      expect(tester.getCenter(icon).dx, greaterThan(tester.getCenter(score).dx));
+      expect(
+        (tester.getCenter(icon).dy - tester.getCenter(score).dy).abs(),
+        lessThan(30),
+      );
+    }
+    // ListView lazily unmounts the segment while inspecting lower cards.
+    // Restore the known visible offset and rebuild before interacting with it.
+    profileScroll.jumpTo(segmentOffset);
+    await tester.pumpAndSettle();
+    final segment = find.byKey(const Key('profile-records-segment'));
+    expect(segment, findsOneWidget);
+    await tester.ensureVisible(segment);
+    await tester.pumpAndSettle();
     await tester.tap(
       find.descendant(
         of: find.byKey(const Key('profile-records-segment')),
