@@ -119,6 +119,20 @@ final class TournamentCopy {
     'This is how other eligible signed-in players see your saved profile.',
     'Giriş yapmış ve erişim izni olan diğer oyuncular profilini böyle görüyor.',
   );
+  String get visibilityLimitedNotice => pick(
+    'Other players currently see a system nickname and no showcase. Your nickname and showcase above stay private until you turn visibility on.',
+    'Diğer oyuncular şu an sistem takma adını ve boş vitrini görüyor. Yukarıdaki takma adın ve vitrinin, görünürlüğü açana kadar sana özel kalır.',
+  );
+  String get visibilitySettingsAction =>
+      pick('Visibility settings', 'Görünürlük ayarları');
+  String get previewShowcaseHidden => pick(
+    'Your showcase is hidden from other players until visibility is on. This is not an empty showcase.',
+    'Vitrinin, görünürlük açılana kadar diğer oyunculardan gizli. Bu boş bir vitrin değildir.',
+  );
+  String get previewVisibilityLimited => pick(
+    'Other players see a system nickname until you turn visibility on.',
+    'Görünürlüğü açana kadar diğer oyuncular sistem takma adını görür.',
+  );
   String get profileShowcaseTitle => pick('Badge showcase', 'Rozet vitrini');
   String get profilePracticeBadge => pick('Practice', 'Pratik');
   String get profileActivityBadge => pick('Activity', 'Etkinlik');
@@ -378,6 +392,19 @@ final class TournamentCopy {
     '$completed completed practice game${completed == 1 ? '' : 's'} on this device.',
     'Bu cihazda $completed tamamlanmış pratik oyunu.',
   );
+
+  /// Device-local practice completion count. Showcase earned counts are
+  /// account achievements and must not be described as this history.
+  String profileLocalPracticeLine(int localCompletedCount) =>
+      localCompletedCount == 0
+      ? pick(
+          'No completed practice games are stored on this device. Showcase counts are account achievements, not this device\'s history.',
+          'Bu cihazda kayıtlı tamamlanmış pratik oyunu yok. Vitrindeki sayılar hesap başarısıdır; bu cihazın geçmişi değildir.',
+        )
+      : pick(
+          '$localCompletedCount completed practice game${localCompletedCount == 1 ? '' : 's'} are stored on this device. Showcase counts are account achievements.',
+          'Bu cihazda $localCompletedCount tamamlanmış pratik oyunu kayıtlı. Vitrindeki sayılar hesap başarısıdır.',
+        );
   String badgeEarnedCount(int count) => pick(
     count == 1 ? 'Earned once' : 'Earned $count times',
     count == 1 ? '1 kez kazanıldı' : '$count kez kazanıldı',

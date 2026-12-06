@@ -18,11 +18,20 @@ final class PublicPlayerProfileScreen extends StatefulWidget {
     required this.controller,
     required this.publicId,
     this.preview = false,
+    this.visibilityLimited = false,
+    this.showcaseHidden = false,
   });
 
   final TournamentController controller;
   final String publicId;
   final bool preview;
+
+  /// Own preview only. Other players never receive the viewer's consent state.
+  final bool visibilityLimited;
+
+  /// Own preview only, when private settings still contain a showcase that the
+  /// public projection omitted.
+  final bool showcaseHidden;
 
   @override
   State<PublicPlayerProfileScreen> createState() =>
@@ -77,11 +86,14 @@ final class _PublicPlayerProfileScreenState
     final epoch = widget.controller.accountStateEpoch;
     if (!mounted || epoch != _epoch) return;
     final generation = ++_generation;
-    setState(() {
-      _profile = null;
-      _loading = true;
-      _failed = false;
-    });
+    final keep = _profile != null;
+    if (!keep) {
+      setState(() {
+        _profile = null;
+        _loading = true;
+        _failed = false;
+      });
+    }
     unawaited(
       DiagnosticRuntime.logger.log(
         LogEvent(
@@ -106,8 +118,13 @@ final class _PublicPlayerProfileScreenState
     final matching = parsed?.publicId == widget.publicId ? parsed : null;
     setState(() {
       _loading = false;
-      _profile = matching;
-      _failed = matching == null;
+      if (matching != null) {
+        _profile = matching;
+        _failed = false;
+      } else if (!keep) {
+        _profile = null;
+        _failed = true;
+      }
     });
   }
 
@@ -208,111 +225,157 @@ final class _PublicPlayerProfileScreenState
   Widget build(BuildContext context) {
     final copy = TournamentCopy.of(context);
     final profile = _profile;
+    final ownPreview = widget.preview;
+    final hiddenShowcase = ownPreview && widget.showcaseHidden;
+    final limitedProjection = ownPreview && widget.visibilityLimited;
     return Scaffold(
       backgroundColor: GameTokens.bgDeep,
       body: ArcadeBackdrop(
         child: SafeArea(
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
+          child: Column(
             children: [
-              Row(
-                children: [
-                  IconButton(
-                    key: const Key('nav-back'),
-                    tooltip: copy.back,
-                    onPressed: () => Navigator.pop(context),
-                    icon: const Icon(Icons.arrow_back),
-                  ),
-                  Expanded(
-                    child: Text(
-                      widget.preview
-                          ? copy.previewProfileTitle
-                          : copy.publicProfile,
-                      style: Theme.of(context).textTheme.headlineSmall,
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 8, 20, 0),
+                child: Row(
+                  children: [
+                    IconButton(
+                      key: const Key('nav-back'),
+                      tooltip: copy.back,
+                      onPressed: () => Navigator.pop(context),
+                      icon: const Icon(Icons.arrow_back),
                     ),
-                  ),
-                ],
+                    Expanded(
+                      child: Text(
+                        widget.preview
+                            ? copy.previewProfileTitle
+                            : copy.publicProfile,
+                        style: Theme.of(context).textTheme.headlineSmall,
+                      ),
+                    ),
+                  ],
+                ),
               ),
               if (widget.preview)
                 Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
+                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
                   child: Text(
                     copy.publicPreviewExplanation,
                     style: const TextStyle(color: GameTokens.textSecondary),
                   ),
                 ),
-              if (_loading)
-                const Padding(
-                  key: Key('public-profile-loading'),
-                  padding: EdgeInsets.all(32),
-                  child: Center(child: CircularProgressIndicator()),
-                )
-              else if (_failed || profile == null) ...[
-                Text(copy.profileUnavailable),
-                TextButton(
-                  key: const Key('public-profile-retry'),
-                  style: TextButton.styleFrom(minimumSize: Size(48, 48)),
-                  onPressed: _load,
-                  child: Text(copy.profileRetry),
-                ),
-              ] else ...[
-                ProfileHero(
-                  nickname: profile.nickname,
-                  photoUrl: profile.providerPhotoUrl,
-                  showcase: profile.showcase,
-                ),
-                const SizedBox(height: 24),
-                Text(
-                  copy.verifiedRecords,
-                  style: Theme.of(context).textTheme.titleMedium
-                      ?.copyWith(fontWeight: FontWeight.w700),
-                ),
-                const SizedBox(height: 12),
-                if (profile.tournamentRecords.isEmpty)
-                  Text(
-                    copy.noVerifiedRecord,
-                    key: const Key('public-records-empty'),
-                  )
-                else
-                  for (final record in profile.tournamentRecords)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 10),
-                      child: PublicTournamentRecordCard(
-                        key: Key('public-record-${record.difficulty}'),
-                        record: record,
-                      ),
-                    ),
-                if (!widget.preview) ...[
-                  const SizedBox(height: 12),
-                  Wrap(
-                    alignment: WrapAlignment.center,
-                    spacing: 16,
-                    runSpacing: 8,
-                    children: [
+              Expanded(
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
+                  children: [
+                    if (_loading)
+                      const _PublicProfileSkeleton()
+                    else if (_failed || profile == null) ...[
+                      Text(copy.profileUnavailable),
                       TextButton(
-                        key: const Key('public-profile-report'),
-                        style: TextButton.styleFrom(
-                          minimumSize: const Size(48, 48),
-                        ),
-                        onPressed: _report,
-                        child: Text(copy.reportPlayer),
+                        key: const Key('public-profile-retry'),
+                        style: TextButton.styleFrom(minimumSize: Size(48, 48)),
+                        onPressed: _load,
+                        child: Text(copy.profileRetry),
                       ),
-                      TextButton(
-                        key: const Key('public-profile-block'),
-                        style: TextButton.styleFrom(
-                          minimumSize: const Size(48, 48),
+                    ] else ...[
+                      if (limitedProjection && !hiddenShowcase)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: Text(
+                            copy.previewVisibilityLimited,
+                            key: const Key('preview-visibility-limited'),
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              color: GameTokens.textSecondary,
+                            ),
+                          ),
                         ),
-                        onPressed: _block,
-                        child: Text(copy.blockPlayer),
+                      ProfileHero(
+                        nickname: profile.nickname,
+                        photoUrl: profile.providerPhotoUrl,
+                        showcase: profile.showcase,
+                        emptyShowcaseLabel: hiddenShowcase
+                            ? copy.previewShowcaseHidden
+                            : null,
                       ),
+                      const SizedBox(height: 24),
+                      Text(
+                        copy.verifiedRecords,
+                        style: Theme.of(context).textTheme.titleMedium
+                            ?.copyWith(fontWeight: FontWeight.w700),
+                      ),
+                      const SizedBox(height: 12),
+                      if (profile.tournamentRecords.isEmpty)
+                        Text(
+                          copy.noVerifiedRecord,
+                          key: const Key('public-records-empty'),
+                        )
+                      else
+                        for (final record in profile.tournamentRecords)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 10),
+                            child: PublicTournamentRecordCard(
+                              key: Key('public-record-${record.difficulty}'),
+                              record: record,
+                            ),
+                          ),
+                      if (!widget.preview) ...[
+                        const SizedBox(height: 12),
+                        Wrap(
+                          alignment: WrapAlignment.center,
+                          spacing: 16,
+                          runSpacing: 8,
+                          children: [
+                            TextButton(
+                              key: const Key('public-profile-report'),
+                              style: TextButton.styleFrom(
+                                minimumSize: const Size(48, 48),
+                              ),
+                              onPressed: _report,
+                              child: Text(copy.reportPlayer),
+                            ),
+                            TextButton(
+                              key: const Key('public-profile-block'),
+                              style: TextButton.styleFrom(
+                                minimumSize: const Size(48, 48),
+                              ),
+                              onPressed: _block,
+                              child: Text(copy.blockPlayer),
+                            ),
+                          ],
+                        ),
+                      ],
                     ],
-                  ),
-                ],
-              ],
+                  ],
+                ),
+              ),
             ],
           ),
         ),
       ),
+    );
+  }
+}
+
+final class _PublicProfileSkeleton extends StatelessWidget {
+  const _PublicProfileSkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Column(
+      key: Key('public-profile-loading'),
+      children: [
+        SizedBox(height: 12),
+        SizedBox(
+          width: 112,
+          height: 112,
+          child: Center(child: CircularProgressIndicator()),
+        ),
+        SizedBox(height: 12),
+        SizedBox(height: 28),
+        SizedBox(height: 16),
+        SizedBox(height: 160),
+      ],
     );
   }
 }

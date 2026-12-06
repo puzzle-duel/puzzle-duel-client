@@ -19,6 +19,7 @@ final class ProfileHero extends StatelessWidget {
     this.verified = false,
     this.nicknameKey,
     this.onPreview,
+    this.emptyShowcaseLabel,
   });
 
   final String nickname;
@@ -27,6 +28,10 @@ final class ProfileHero extends StatelessWidget {
   final bool verified;
   final Key? nicknameKey;
   final VoidCallback? onPreview;
+
+  /// Replaces the genuine-empty showcase sentence. Own preview uses this when
+  /// the server hid a non-empty showcase because visibility consent is off.
+  final String? emptyShowcaseLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -99,16 +104,17 @@ final class ProfileHero extends StatelessWidget {
           ),
         ],
         const SizedBox(height: 16),
-        ProfileShowcase(showcase: showcase),
+        ProfileShowcase(showcase: showcase, emptyLabel: emptyShowcaseLabel),
       ],
     );
   }
 }
 
 final class ProfileShowcase extends StatelessWidget {
-  const ProfileShowcase({super.key, required this.showcase});
+  const ProfileShowcase({super.key, required this.showcase, this.emptyLabel});
 
   final List<PublicShowcaseBadge> showcase;
+  final String? emptyLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -152,8 +158,12 @@ final class ProfileShowcase extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 12),
               child: Text(
-                copy.emptyShowcase,
-                key: const Key('profile-showcase-empty'),
+                emptyLabel ?? copy.emptyShowcase,
+                key: Key(
+                  emptyLabel == null
+                      ? 'profile-showcase-empty'
+                      : 'preview-showcase-hidden',
+                ),
                 textAlign: TextAlign.center,
                 style: const TextStyle(color: GameTokens.textSecondary),
               ),

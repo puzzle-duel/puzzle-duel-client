@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:puzzle_duel_mobile/theme/game_tokens.dart';
 import 'package:puzzle_duel_mobile/tournament/profile_hero.dart';
 import 'package:puzzle_duel_mobile/tournament/public_player_profile_screen.dart';
 import 'package:puzzle_duel_mobile/tournament/public_profile.dart';
@@ -13,6 +14,8 @@ final class OwnPublicIdentityCard extends StatefulWidget {
     super.key,
     required this.controller,
     this.previewFeatureEnabled,
+    this.reloadToken = 0,
+    this.onManageVisibility,
   });
 
   final TournamentController controller;
@@ -21,11 +24,19 @@ final class OwnPublicIdentityCard extends StatefulWidget {
   /// true because that flag defaults off outside staging builds.
   final bool? previewFeatureEnabled;
 
+  /// Same-account refresh, edit return and preview return. Does not recreate
+  /// the element, so an in-flight response can replace settings without
+  /// collapsing the hero.
+  final int reloadToken;
+
+  final VoidCallback? onManageVisibility;
+
   @override
   State<OwnPublicIdentityCard> createState() => _OwnPublicIdentityCardState();
 }
 
-final class _OwnPublicIdentityCardState extends State<OwnPublicIdentityCard> {
+final class _OwnPublicIdentityCardState extends State<OwnPublicIdentityCard>
+    with AutomaticKeepAliveClientMixin {
   OwnPublicSettings? _settings;
   var _loading = true;
   var _failed = false;
@@ -33,12 +44,36 @@ final class _OwnPublicIdentityCardState extends State<OwnPublicIdentityCard> {
   var _generation = 0;
   var _previewOpen = false;
 
+  /// ListView unmounts children that leave the cache. Losing this state
+  /// rebuilt a short spinner, shrank maxScrollExtent and clamped the offset
+  /// toward the top. Keeping the element alive preserves height and skips
+  /// the extra GET.
+  @override
+  bool get wantKeepAlive => true;
+
   @override
   void initState() {
     super.initState();
     _epoch = widget.controller.accountStateEpoch;
     widget.controller.addListener(_onAccount);
-    unawaited(_load());
+    final cached = PublicProfileCache.instance;
+    if (cached.epoch == _epoch && cached.own != null) {
+      _settings = cached.own;
+      _loading = false;
+    }
+    unawaited(_load(preserveVisible: _settings != null));
+  }
+
+  @override
+  void didUpdateWidget(covariant OwnPublicIdentityCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller) {
+      oldWidget.controller.removeListener(_onAccount);
+      widget.controller.addListener(_onAccount);
+    }
+    if (widget.reloadToken != oldWidget.reloadToken) {
+      unawaited(_load(preserveVisible: _settings != null));
+    }
   }
 
   @override
@@ -70,7 +105,7 @@ final class _OwnPublicIdentityCardState extends State<OwnPublicIdentityCard> {
   bool get _previewFeatureEnabled =>
       widget.previewFeatureEnabled ?? publicProfileFeatureEnabled();
 
-  Future<void> _load() async {
+  Future<void> _load({bool preserveVisible = false}) async {
     final epoch = widget.controller.accountStateEpoch;
     final generation = ++_generation;
     if (!publicProfileOwnsEpoch(
@@ -80,11 +115,14 @@ final class _OwnPublicIdentityCardState extends State<OwnPublicIdentityCard> {
     )) {
       return;
     }
-    setState(() {
-      _settings = null;
-      _loading = true;
-      _failed = false;
-    });
+    final keep = preserveVisible && _settings != null;
+    if (!keep) {
+      setState(() {
+        _settings = null;
+        _loading = true;
+        _failed = false;
+      });
+    }
     final result = await PublicProfileApi(widget.controller.api).loadOwn();
     if (generation != _generation ||
         !publicProfileOwnsEpoch(
@@ -103,9 +141,15 @@ final class _OwnPublicIdentityCardState extends State<OwnPublicIdentityCard> {
         ..own = parsed;
     }
     setState(() {
-      _settings = parsed;
-      _loading = false;
-      _failed = parsed == null;
+      if (parsed != null) {
+        _settings = parsed;
+        _loading = false;
+        _failed = false;
+      } else if (!keep) {
+        _settings = null;
+        _loading = false;
+        _failed = true;
+      }
     });
   }
 
@@ -132,6 +176,10 @@ final class _OwnPublicIdentityCardState extends State<OwnPublicIdentityCard> {
             controller: widget.controller,
             publicId: settings.publicId,
             preview: true,
+            visibilityLimited: !settings.visibilityTermsAccepted,
+            showcaseHidden:
+                !settings.visibilityTermsAccepted &&
+                settings.showcase.isNotEmpty,
           ),
         ),
       );
@@ -144,37 +192,95 @@ final class _OwnPublicIdentityCardState extends State<OwnPublicIdentityCard> {
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final copy = TournamentCopy.of(context);
     final settings = _settings;
     if (_loading) {
-      return const Padding(
-        key: Key('own-public-loading'),
-        padding: EdgeInsets.symmetric(vertical: 12),
-        child: Center(child: CircularProgressIndicator()),
-      );
+      return const _ProfileHeroSkeleton();
     }
     if (_failed || settings == null) {
       return Column(
         key: const Key('own-public-error'),
+        mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(_failed ? copy.profileUnavailable : copy.publicProfileEmpty),
           TextButton(
             key: const Key('own-public-retry'),
             style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-            onPressed: _load,
+            onPressed: () => _load(),
             child: Text(copy.profileRetry),
           ),
         ],
       );
     }
-    return ProfileHero(
-      nickname: settings.nickname,
-      nicknameKey: const Key('own-public-nickname'),
-      photoUrl: settings.providerPhotoUrl,
-      showcase: settings.showcase,
-      verified: true,
-      onPreview: _openPreview,
+    final limited = !settings.visibilityTermsAccepted;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        ProfileHero(
+          nickname: settings.nickname,
+          nicknameKey: const Key('own-public-nickname'),
+          photoUrl: settings.providerPhotoUrl,
+          showcase: settings.showcase,
+          verified: true,
+          onPreview: _openPreview,
+        ),
+        if (limited)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Column(
+              children: [
+                Text(
+                  settings.visibilityTermsApproved
+                      ? copy.visibilityLimitedNotice
+                      : copy.termsNotApproved,
+                  key: const Key('own-visibility-limited'),
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: GameTokens.textSecondary),
+                ),
+                if (widget.onManageVisibility != null)
+                  TextButton(
+                    key: const Key('own-visibility-settings'),
+                    style: TextButton.styleFrom(
+                      minimumSize: const Size(48, 48),
+                    ),
+                    onPressed: widget.onManageVisibility,
+                    child: Text(copy.visibilitySettingsAction),
+                  ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// First-load placeholder with the same photo, name, action and showcase
+/// bands as [ProfileHero], so content below does not jump when settings arrive.
+final class _ProfileHeroSkeleton extends StatelessWidget {
+  const _ProfileHeroSkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Column(
+      key: Key('own-public-loading'),
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SizedBox(height: 12),
+        SizedBox(
+          width: 112,
+          height: 112,
+          child: Center(child: CircularProgressIndicator()),
+        ),
+        SizedBox(height: 12),
+        SizedBox(height: 28),
+        SizedBox(height: 24),
+        SizedBox(height: 12),
+        SizedBox(height: 48),
+        SizedBox(height: 16),
+        SizedBox(height: 160),
+      ],
     );
   }
 }

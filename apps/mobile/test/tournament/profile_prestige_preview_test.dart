@@ -25,6 +25,7 @@ const _id = '11111111-1111-4111-8111-111111111111';
 void main() {
   setUp(() {
     HttpOverrides.global = _AllowlistedPngOverrides();
+    PublicProfileCache.instance.invalidate(-1);
   });
   tearDown(() {
     HttpOverrides.global = null;
@@ -490,13 +491,255 @@ void main() {
     );
     await tester.pump();
     expect(find.byKey(const Key('own-public-loading')), findsOneWidget);
+    expect(
+      tester.getSize(find.byKey(const Key('own-public-loading'))).height,
+      greaterThan(300),
+    );
     expect(find.byKey(const Key('profile-public-preview')), findsNothing);
     expect(find.text('Ready'), findsNothing);
     gate.complete();
     await tester.pumpAndSettle();
     expect(find.text('Ready'), findsOneWidget);
   });
+
+  testWidgets('scrolling the hero offscreen does not clamp offset or refetch', (
+    tester,
+  ) async {
+    final api = _SwitchingApi(ownNickname: 'AlphaName');
+    final controller = _controller(api);
+    addTearDown(controller.dispose);
+    final scroll = ScrollController();
+    addTearDown(scroll.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ListView(
+            controller: scroll,
+            children: [
+              OwnPublicIdentityCard(controller: controller),
+              const SizedBox(key: Key('profile-tail'), height: 2400),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('AlphaName'), findsOneWidget);
+    expect(_settingsGets(api), 1);
+    final extent = scroll.position.maxScrollExtent;
+    scroll.jumpTo(1600);
+    await tester.pump();
+    expect(scroll.position.pixels, 1600);
+    expect(scroll.position.maxScrollExtent, extent);
+    scroll.jumpTo(700);
+    await tester.pump();
+    expect(scroll.position.pixels, 700);
+    expect(scroll.position.maxScrollExtent, extent);
+    expect(_settingsGets(api), 1);
+    expect(find.byKey(const Key('own-public-loading')), findsNothing);
+    expect(find.text('AlphaName', skipOffstage: false), findsOneWidget);
+  });
+
+  testWidgets('delayed same-account refresh keeps the hero and the offset', (
+    tester,
+  ) async {
+    final api = _SwitchingApi(ownNickname: 'AlphaName');
+    final controller = _controller(api);
+    addTearDown(controller.dispose);
+    final scroll = ScrollController();
+    addTearDown(scroll.dispose);
+    final token = ValueNotifier<int>(0);
+    addTearDown(token.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ValueListenableBuilder<int>(
+            valueListenable: token,
+            builder: (context, reloadToken, _) => ListView(
+              controller: scroll,
+              children: [
+                OwnPublicIdentityCard(
+                  controller: controller,
+                  reloadToken: reloadToken,
+                ),
+                const SizedBox(height: 2400),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    scroll.jumpTo(700);
+    await tester.pump();
+    final extent = scroll.position.maxScrollExtent;
+    final gate = Completer<void>();
+    api.gate = gate.future;
+    api.ownNickname = 'BetaNameX';
+    token.value = 1;
+    await tester.pump();
+    expect(find.text('AlphaName', skipOffstage: false), findsOneWidget);
+    expect(find.byKey(const Key('own-public-loading')), findsNothing);
+    expect(scroll.position.pixels, 700);
+    expect(scroll.position.maxScrollExtent, extent);
+    gate.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('BetaNameX', skipOffstage: false), findsOneWidget);
+    expect(find.text('AlphaName', skipOffstage: false), findsNothing);
+    expect(scroll.position.pixels, 700);
+    expect(_settingsGets(api), 2);
+  });
+
+  testWidgets(
+    'account change clears the previous hero before the next response',
+    (tester) async {
+      final api = _SwitchingApi(ownNickname: 'AlphaName');
+      final controller = _controller(api, sessionAuth: _verifiedSession());
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(body: OwnPublicIdentityCard(controller: controller)),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('AlphaName'), findsOneWidget);
+      final gate = Completer<void>();
+      api.gate = gate.future;
+      api.ownNickname = 'OtherAcct';
+      controller.markAccountStateUpdated();
+      await tester.pump();
+      expect(find.text('AlphaName'), findsNothing);
+      expect(find.text('OtherAcct'), findsNothing);
+      expect(find.byKey(const Key('own-public-loading')), findsOneWidget);
+      gate.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('OtherAcct'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'limited visibility explains a hidden showcase without accepting it',
+    (tester) async {
+      const showcase = [
+        {
+          'badgeId': 'practice_master',
+          'earnedCount': 11,
+          'prestige': 'silver',
+          'presentation': 'practice',
+          'slot': 1,
+        },
+      ];
+      final api = _SwitchingApi(
+        ownNickname: 'OnlyOnOwn',
+        publicNickname: 'Player-1A2B',
+        termsAccepted: false,
+        ownShowcase: showcase,
+      );
+      final controller = _controller(api, sessionAuth: _verifiedSession());
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+      home: Scaffold(
+        body: SingleChildScrollView(
+          child: OwnPublicIdentityCard(
+            controller: controller,
+            previewFeatureEnabled: true,
+            onManageVisibility: () {},
+          ),
+        ),
+      ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('OnlyOnOwn'), findsOneWidget);
+      expect(find.text('Practice Master'), findsOneWidget);
+      expect(find.byKey(const Key('own-visibility-limited')), findsOneWidget);
+      expect(api.mutations, isEmpty);
+      await tester.tap(find.byKey(const Key('profile-public-preview')));
+      await tester.pumpAndSettle();
+      expect(find.text('Player-1A2B'), findsOneWidget);
+      expect(find.text('OnlyOnOwn'), findsNothing);
+      expect(find.byKey(const Key('preview-showcase-hidden')), findsOneWidget);
+      expect(find.byKey(const Key('profile-showcase-empty')), findsNothing);
+      expect(find.byKey(const Key('public-profile-report')), findsNothing);
+      expect(api.mutations, isEmpty);
+      api.termsAccepted = true;
+      api.publicNickname = 'OnlyOnOwn';
+      api.publicShowcase = showcase;
+      Navigator.of(tester.element(find.byType(PublicPlayerProfileScreen)))
+          .pop();
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: OwnPublicIdentityCard(
+                controller: controller,
+                previewFeatureEnabled: true,
+                reloadToken: 1,
+                onManageVisibility: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('own-visibility-limited')), findsNothing);
+      await tester.tap(find.byKey(const Key('profile-public-preview')));
+      await tester.pumpAndSettle();
+      expect(find.text('OnlyOnOwn'), findsOneWidget);
+      expect(find.text('Player-1A2B'), findsNothing);
+      expect(find.byKey(const Key('preview-showcase-hidden')), findsNothing);
+      expect(find.text('Practice Master'), findsOneWidget);
+    },
+  );
+
+  testWidgets('back and title stay pinned while the public profile scrolls', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(400, 280);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final api = _ProfileApi();
+    final controller = _controller(api);
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: PublicPlayerProfileScreen(
+          controller: controller,
+          publicId: _id,
+          preview: true,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final before = tester.getTopLeft(find.byKey(const Key('nav-back')));
+    final position = tester
+        .state<ScrollableState>(find.byType(Scrollable))
+        .position;
+    expect(position.maxScrollExtent, greaterThan(0));
+    position.jumpTo(position.maxScrollExtent);
+    await tester.pump();
+    expect(tester.getTopLeft(find.byKey(const Key('nav-back'))), before);
+    expect(find.byKey(const Key('nav-back')).hitTestable(), findsOneWidget);
+    expect(find.text('Preview'), findsOneWidget);
+  });
+
+  test('local practice copy stays separate from account showcase counts', () {
+    final english = TournamentCopy(const Locale('en'));
+    final turkish = TournamentCopy(const Locale('tr'));
+    expect(english.profileLocalPracticeLine(0), contains('this device'));
+    expect(english.profileLocalPracticeLine(0), contains('account'));
+    expect(english.profileLocalPracticeLine(0), isNot(contains('×')));
+    expect(turkish.profileLocalPracticeLine(0), contains('hesap'));
+    expect(turkish.profileLocalPracticeLine(11), contains('11'));
+    expect(turkish.profileLocalPracticeLine(11), isNot(contains('yok')));
+  });
 }
+
+int _settingsGets(_SwitchingApi api) =>
+    api.paths.where((path) => path == '/v1/profile/me/public-settings').length;
 
 const _otherId = '22222222-2222-4222-8222-222222222222';
 const _playerId = '33333333-3333-4333-8333-333333333333';
@@ -641,13 +884,19 @@ final class _SwitchingApi extends UatApi {
     this.ownPhoto,
     this.publicPhoto,
     this.gate,
+    this.termsAccepted = true,
+    this.ownShowcase = const [],
   }) : super(baseUrl: 'http://127.0.0.1', bearer: 'Bearer test');
 
   String ownNickname;
-  final String publicNickname;
+  String publicNickname;
   final String? ownPhoto;
   final String? publicPhoto;
-  final Future<void>? gate;
+  Future<void>? gate;
+  bool termsAccepted;
+  bool termsApproved = true;
+  List<Map<String, Object?>> ownShowcase;
+  List<Map<String, Object?>> publicShowcase = [];
   final List<String> paths = [];
   final List<String> mutations = [];
 
@@ -661,11 +910,11 @@ final class _SwitchingApi extends UatApi {
         'nickname': ownNickname,
         'profileRevision': 1,
         'providerPhotoUrl': ownPhoto,
-        'showcase': <Object?>[],
+        'showcase': ownShowcase,
         'tournamentRecords': <Object?>[],
         'tournamentRecordsVisible': false,
-        'visibilityTermsAccepted': true,
-        'visibilityTermsApproved': true,
+        'visibilityTermsAccepted': termsAccepted,
+        'visibilityTermsApproved': termsApproved,
         'blockedPublicIds': <String>[],
       });
     }
@@ -673,7 +922,7 @@ final class _SwitchingApi extends UatApi {
       'publicId': _id,
       'nickname': publicNickname,
       'providerPhotoUrl': publicPhoto,
-      'showcase': <Object?>[],
+      'showcase': publicShowcase,
       'tournamentRecords': <Object?>[],
     });
   }
