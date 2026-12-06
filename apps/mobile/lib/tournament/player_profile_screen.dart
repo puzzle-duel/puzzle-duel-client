@@ -49,6 +49,7 @@ final class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
   var _accountStateEpoch = -1;
   var _localLoadGeneration = 0;
   var _badgeLoadGeneration = 0;
+  var _publicIdentityRevision = 0;
   String? _activeBadgeCacheKey;
 
   /// Verified remote GET in flight after local paint (All/Tournament empty label).
@@ -468,6 +469,10 @@ final class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
   Future<void> _refresh() async {
     final epoch = widget.controller.accountStateEpoch;
     _accountStateEpoch = epoch;
+    if (_isVerifiedAccount && publicProfileFeatureEnabled()) {
+      PublicProfileCache.instance.invalidate(epoch);
+      ++_publicIdentityRevision;
+    }
     final localGeneration = ++_localLoadGeneration;
     final badgeGeneration = ++_badgeLoadGeneration;
     await Future.wait([
@@ -561,6 +566,7 @@ final class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
   Widget build(BuildContext context) {
     final copy = TournamentCopy.of(context);
     final verified = _isVerifiedAccount;
+    final showPublicIdentity = verified && publicProfileFeatureEnabled();
     final accountLabel = verified
         ? copy.accountStatusVerified
         : copy.accountStatusGuest;
@@ -606,7 +612,7 @@ final class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
                         ).then((_) {
                           if (!mounted || epoch != widget.controller.accountStateEpoch) return;
                           PublicProfileCache.instance.invalidate(epoch);
-                          setState(() {});
+                          setState(() => ++_publicIdentityRevision);
                         });
                       }
                           : null,
@@ -615,19 +621,29 @@ final class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
                   ],
                 ),
                 const SizedBox(height: 8),
-                if (verified && publicProfileFeatureEnabled())
-                  OwnPublicIdentityCard(controller: widget.controller),
-                _ProfileHeader(
-                  accountLabel: accountLabel,
-                  verified: verified,
-                  stats: _stats,
-                  copy: copy,
-                ),
+                if (showPublicIdentity)
+                  OwnPublicIdentityCard(
+                    key: ValueKey((widget.controller, _accountStateEpoch,
+                        _publicIdentityRevision)),
+                    controller: widget.controller,
+                  )
+                else
+                  _ProfileHeader(
+                    accountLabel: accountLabel,
+                    verified: verified,
+                    stats: _stats,
+                    copy: copy,
+                  ),
                 const SizedBox(height: 12),
                 _AccountStatusCard(
                   verified: verified,
                   busy: widget.controller.authUiBusy,
                   copy: copy,
+                  activitySummary: showPublicIdentity
+                      ? (_stats.completedCount == 0
+                          ? copy.profileNoActivity
+                          : copy.profileActivitySummary(_stats.completedCount))
+                      : null,
                   onSignIn:
                       widget.controller.onRequestRankedAuth == null ||
                           widget.controller.authUiBusy
@@ -898,6 +914,7 @@ final class _AccountStatusCard extends StatelessWidget {
     required this.verified,
     required this.busy,
     required this.copy,
+    this.activitySummary,
     this.onSignIn,
     this.onSignOut,
   });
@@ -905,6 +922,7 @@ final class _AccountStatusCard extends StatelessWidget {
   final bool verified;
   final bool busy;
   final TournamentCopy copy;
+  final String? activitySummary;
   final VoidCallback? onSignIn;
   final VoidCallback? onSignOut;
 
@@ -927,7 +945,13 @@ final class _AccountStatusCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
+            if (activitySummary != null)
+              Text(
+                activitySummary!,
+                style: const TextStyle(color: GameTokens.textSecondary),
+              )
+            else
+              Row(
               children: [
                 Icon(
                   verified ? Icons.verified_user_rounded : Icons.person_outline,
@@ -976,6 +1000,16 @@ final class _AccountStatusCard extends StatelessWidget {
                 ),
               ),
             ],
+            if (activitySummary != null && busy)
+              const Padding(
+                padding: EdgeInsets.only(top: 8),
+                child: SizedBox(
+                  key: Key('profile-auth-busy'),
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+              ),
             if (verified && onSignOut != null) ...[
               const SizedBox(height: 8),
               Align(

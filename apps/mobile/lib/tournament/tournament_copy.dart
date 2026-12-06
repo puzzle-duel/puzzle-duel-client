@@ -113,6 +113,14 @@ final class TournamentCopy {
   String get profile => pick('Profile', 'Profil');
   String get editProfile => pick('Edit', 'Düzenle');
   String get publicProfile => pick('Player', 'Oyuncu');
+  String get previewProfile => pick('Preview', 'Önizle');
+  String get publicPreviewExplanation => pick(
+    'This is how other eligible signed-in players see your saved profile.',
+    'Giriş yapmış ve erişim izni olan diğer oyuncular profilini böyle görüyor.',
+  );
+  String get profileShowcaseTitle => pick('Badge showcase', 'Rozet vitrini');
+  String get profilePracticeBadge => pick('Practice', 'Pratik');
+  String get profileActivityBadge => pick('Activity', 'Etkinlik');
   String get saveProfile => pick('Save', 'Kaydet');
   String get cancelProfile => pick('Cancel', 'Vazgeç');
   String get nicknameLabel => pick('Nickname', 'Takma ad');

@@ -1,9 +1,8 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:puzzle_duel_mobile/badges/presentation/badge_medallion.dart';
-import 'package:puzzle_duel_mobile/theme/game_tokens.dart';
-import 'package:puzzle_duel_mobile/tournament/provider_photo.dart';
+import 'package:puzzle_duel_mobile/tournament/profile_hero.dart';
+import 'package:puzzle_duel_mobile/tournament/public_player_profile_screen.dart';
 import 'package:puzzle_duel_mobile/tournament/public_profile.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_controller.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_copy.dart';
@@ -23,6 +22,8 @@ final class _OwnPublicIdentityCardState extends State<OwnPublicIdentityCard> {
   var _loading = true;
   var _failed = false;
   var _epoch = -1;
+  var _generation = 0;
+  var _previewOpen = false;
 
   @override
   void initState() {
@@ -41,24 +42,24 @@ final class _OwnPublicIdentityCardState extends State<OwnPublicIdentityCard> {
   void _onAccount() {
     if (!mounted) return;
     final epoch = widget.controller.accountStateEpoch;
-    if (epoch == _epoch && PublicProfileCache.instance.own != null) {
-      setState(() => _settings = PublicProfileCache.instance.own);
-      return;
-    }
-    if (epoch != _epoch) {
-      PublicProfileCache.instance.invalidate(epoch);
-      _epoch = epoch;
-      setState(() {
-        _settings = null;
-        _loading = true;
-        _failed = false;
-      });
+    if (epoch == _epoch) return;
+    ++_generation;
+    PublicProfileCache.instance.invalidate(epoch);
+    _epoch = epoch;
+    setState(() {
+      _settings = null;
+      _loading = true;
+      _failed = false;
+      _previewOpen = false;
+    });
+    if (widget.controller.sessionAuth?.cachedAccess?.isVerified == true) {
       unawaited(_load());
     }
   }
 
   Future<void> _load() async {
     final epoch = widget.controller.accountStateEpoch;
+    final generation = ++_generation;
     if (!publicProfileOwnsEpoch(
       mounted: mounted,
       startedEpoch: _epoch,
@@ -66,24 +67,23 @@ final class _OwnPublicIdentityCardState extends State<OwnPublicIdentityCard> {
     )) {
       return;
     }
-    final cached = PublicProfileCache.instance;
-    if (cached.epoch == epoch && cached.own != null) {
-      setState(() {
-        _settings = cached.own;
-        _loading = false;
-        _failed = false;
-      });
-      return;
-    }
+    setState(() {
+      _settings = null;
+      _loading = true;
+      _failed = false;
+    });
     final result = await PublicProfileApi(widget.controller.api).loadOwn();
-    if (!publicProfileOwnsEpoch(
-      mounted: mounted,
-      startedEpoch: epoch,
-      currentEpoch: widget.controller.accountStateEpoch,
-    )) {
+    if (generation != _generation ||
+        !publicProfileOwnsEpoch(
+          mounted: mounted,
+          startedEpoch: epoch,
+          currentEpoch: widget.controller.accountStateEpoch,
+        )) {
       return;
     }
-    final parsed = result.status == 200 ? parseOwnPublicSettings(result.json) : null;
+    final parsed = result.status == 200
+        ? parseOwnPublicSettings(result.json)
+        : null;
     if (parsed != null) {
       PublicProfileCache.instance
         ..epoch = epoch
@@ -94,6 +94,39 @@ final class _OwnPublicIdentityCardState extends State<OwnPublicIdentityCard> {
       _loading = false;
       _failed = parsed == null;
     });
+  }
+
+  Future<void> _openPreview() async {
+    final settings = _settings;
+    final epoch = widget.controller.accountStateEpoch;
+    if (settings == null ||
+        _previewOpen ||
+        widget.controller.sessionAuth?.cachedAccess?.isVerified != true ||
+        !publicProfileFeatureEnabled() ||
+        !publicProfileOwnsEpoch(
+          mounted: mounted,
+          startedEpoch: _epoch,
+          currentEpoch: epoch,
+        )) {
+      return;
+    }
+    _previewOpen = true;
+    try {
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute<void>(
+          settings: const RouteSettings(name: 'public-profile-preview'),
+          builder: (context) => PublicPlayerProfileScreen(
+            controller: widget.controller,
+            publicId: settings.publicId,
+            preview: true,
+          ),
+        ),
+      );
+    } finally {
+      if (mounted && epoch == widget.controller.accountStateEpoch) {
+        _previewOpen = false;
+      }
+    }
   }
 
   @override
@@ -119,49 +152,13 @@ final class _OwnPublicIdentityCardState extends State<OwnPublicIdentityCard> {
         ],
       );
     }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            ProviderPhoto(
-              photoUrl: settings.providerPhotoUrl,
-              size: 56,
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(
-                settings.nickname,
-                key: const Key('own-public-nickname'),
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
-            ),
-          ],
-        ),
-        if (settings.showcase.isEmpty)
-          Text(copy.emptyShowcase, style: const TextStyle(color: GameTokens.textMuted))
-        else
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: Row(
-              children: [
-                for (final badge in settings.showcase)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: BadgeMedallion(
-                      badgeId: badge.badgeId,
-                      prestige: badge.prestige,
-                      earnedCount: badge.earnedCount,
-                      prestigeLabel: '',
-                      semanticLabel: badge.badgeId.wire,
-                      width: 56,
-                      showPrestigeLabel: false,
-                    ),
-                  ),
-              ],
-            ),
-          ),
-      ],
+    return ProfileHero(
+      nickname: settings.nickname,
+      nicknameKey: const Key('own-public-nickname'),
+      photoUrl: settings.providerPhotoUrl,
+      showcase: settings.showcase,
+      verified: true,
+      onPreview: _openPreview,
     );
   }
 }

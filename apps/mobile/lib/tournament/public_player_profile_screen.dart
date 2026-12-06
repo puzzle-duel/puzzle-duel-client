@@ -1,14 +1,12 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:puzzle_duel_mobile/badges/domain/badge_definition.dart';
-import 'package:puzzle_duel_mobile/badges/presentation/badge_medallion.dart';
 import 'package:puzzle_duel_mobile/diagnostics/diagnostic_runtime.dart';
 import 'package:puzzle_duel_mobile/diagnostics/puzzle_duel_logger.dart';
 import 'package:puzzle_duel_mobile/presentation/feedback/app_feedback.dart';
 import 'package:puzzle_duel_mobile/presentation/widgets/arcade_backdrop.dart';
 import 'package:puzzle_duel_mobile/theme/game_tokens.dart';
-import 'package:puzzle_duel_mobile/tournament/provider_photo.dart';
+import 'package:puzzle_duel_mobile/tournament/profile_hero.dart';
 import 'package:puzzle_duel_mobile/tournament/public_profile.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_controller.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_copy.dart';
@@ -19,10 +17,12 @@ final class PublicPlayerProfileScreen extends StatefulWidget {
     super.key,
     required this.controller,
     required this.publicId,
+    this.preview = false,
   });
 
   final TournamentController controller;
   final String publicId;
+  final bool preview;
 
   @override
   State<PublicPlayerProfileScreen> createState() =>
@@ -54,27 +54,35 @@ final class _PublicPlayerProfileScreenState extends State<PublicPlayerProfileScr
     if (!mounted) return;
     final epoch = widget.controller.accountStateEpoch;
     if (epoch == _epoch) return;
+    ++_generation;
     PublicProfileCache.instance.invalidate(epoch);
-    if (ModalRoute.of(context)?.isCurrent == true) {
-      Navigator.of(context).pop();
-      return;
-    }
     setState(() {
       _profile = null;
       _failed = true;
       _loading = false;
     });
+    if (ModalRoute.of(context)?.isCurrent == true) {
+      Navigator.of(context).pop();
+    }
   }
 
   Future<void> _load() async {
-    final generation = ++_generation;
     final epoch = widget.controller.accountStateEpoch;
+    if (!mounted || epoch != _epoch) return;
+    final generation = ++_generation;
+    setState(() {
+      _profile = null;
+      _loading = true;
+      _failed = false;
+    });
     unawaited(
       DiagnosticRuntime.logger.log(
         LogEvent(
           level: LogLevel.info,
           code: LogCode.screenOpened,
-          operation: 'public_profile_opened',
+          operation: widget.preview
+              ? 'public_profile_preview_opened'
+              : 'public_profile_opened',
         ),
       ),
     );
@@ -82,15 +90,19 @@ final class _PublicPlayerProfileScreenState extends State<PublicPlayerProfileScr
     if (!mounted || generation != _generation || epoch != widget.controller.accountStateEpoch) {
       return;
     }
-    final parsed = result.status == 200 ? parsePublicPlayerProfile(result.json) : null;
+    final parsed = result.status == 200
+        ? parsePublicPlayerProfile(result.json)
+        : null;
+    final matching = parsed?.publicId == widget.publicId ? parsed : null;
     setState(() {
       _loading = false;
-      _profile = parsed;
-      _failed = parsed == null;
+      _profile = matching;
+      _failed = matching == null;
     });
   }
 
   Future<void> _report() async {
+    if (widget.preview) return;
     final copy = TournamentCopy.of(context);
     final epoch = widget.controller.accountStateEpoch;
     if (!publicProfileOwnsEpoch(
@@ -147,6 +159,7 @@ final class _PublicPlayerProfileScreenState extends State<PublicPlayerProfileScr
   }
 
   Future<void> _block() async {
+    if (widget.preview) return;
     final epoch = widget.controller.accountStateEpoch;
     if (!publicProfileOwnsEpoch(
       mounted: mounted,
@@ -198,12 +211,20 @@ final class _PublicPlayerProfileScreenState extends State<PublicPlayerProfileScr
                   ),
                   Expanded(
                     child: Text(
-                      copy.publicProfile,
+                      widget.preview ? copy.previewProfile : copy.publicProfile,
                       style: Theme.of(context).textTheme.headlineSmall,
                     ),
                   ),
                 ],
               ),
+              if (widget.preview)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Text(
+                    copy.publicPreviewExplanation,
+                    style: const TextStyle(color: GameTokens.textSecondary),
+                  ),
+                ),
               if (_loading)
                 const Padding(
                   padding: EdgeInsets.all(32),
@@ -218,86 +239,47 @@ final class _PublicPlayerProfileScreenState extends State<PublicPlayerProfileScr
                 ),
               ]
               else ...[
-                Row(
-                  children: [
-                    ProviderPhoto(
-                      photoUrl: profile.providerPhotoUrl,
-                      size: 72,
-                    ),
-                    const SizedBox(width: 16),
-                    Expanded(
-                      child: Text(
-                        profile.nickname,
-                        style: Theme.of(context).textTheme.headlineSmall,
-                      ),
-                    ),
-                  ],
+                ProfileHero(
+                  nickname: profile.nickname,
+                  photoUrl: profile.providerPhotoUrl,
+                  showcase: profile.showcase,
                 ),
-                const SizedBox(height: 20),
-                Text(copy.showcaseLabel, style: Theme.of(context).textTheme.titleMedium),
-                const SizedBox(height: 8),
-                if (profile.showcase.isEmpty)
-                  Text(copy.emptyShowcase)
-                else
-                  Wrap(
-                    spacing: 12,
-                    runSpacing: 12,
-                    children: [
-                      for (final badge in profile.showcase)
-                        SizedBox(
-                          width: 120,
-                          child: Column(
-                            children: [
-                              BadgeMedallion(
-                                badgeId: badge.badgeId,
-                                prestige: badge.prestige,
-                                earnedCount: badge.earnedCount,
-                                prestigeLabel: badge.prestige == null
-                                    ? ''
-                                    : copy.badgePrestigeName(badge.prestige!),
-                                semanticLabel: _badgeName(copy, badge.badgeId),
-                                width: 108,
-                              ),
-                              if (badge.presentation != 'tournament')
-                                Text(
-                                  badge.presentation == 'practice'
-                                      ? copy.practiceBadgeNote
-                                      : copy.activityBadgeNote,
-                                  textAlign: TextAlign.center,
-                                  style: const TextStyle(
-                                    color: GameTokens.textMuted,
-                                    fontSize: 11,
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
-                    ],
+                const SizedBox(height: 24),
+                Text(
+                  copy.verifiedRecords,
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
                   ),
-                const SizedBox(height: 20),
-                Text(copy.verifiedRecords, style: Theme.of(context).textTheme.titleMedium),
-                const SizedBox(height: 8),
+                ),
+                const SizedBox(height: 12),
                 if (profile.tournamentRecords.isEmpty)
                   Text(copy.noVerifiedRecord)
                 else
                   for (final record in profile.tournamentRecords)
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: Text(_difficulty(copy, record.difficulty)),
-                      trailing: Text('${record.score}'),
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: PublicTournamentRecordCard(record: record),
                     ),
-                const SizedBox(height: 12),
-                OutlinedButton(
-                  key: const Key('public-profile-report'),
-                  onPressed: _report,
-                  child: Text(copy.reportPlayer),
-                ),
-                const SizedBox(height: 8),
-                OutlinedButton(
-                  key: const Key('public-profile-block'),
-                  onPressed: _block,
-                  child: Text(copy.blockPlayer),
-                ),
+                if (!widget.preview) ...[
+                  const SizedBox(height: 12),
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    spacing: 16,
+                    runSpacing: 8,
+                    children: [
+                      TextButton(
+                        key: const Key('public-profile-report'),
+                        onPressed: _report,
+                        child: Text(copy.reportPlayer),
+                      ),
+                      TextButton(
+                        key: const Key('public-profile-block'),
+                        onPressed: _block,
+                        child: Text(copy.blockPlayer),
+                      ),
+                    ],
+                  ),
+                ],
               ],
             ],
           ),
@@ -307,27 +289,10 @@ final class _PublicPlayerProfileScreenState extends State<PublicPlayerProfileScr
   }
 }
 
-String _badgeName(TournamentCopy copy, BadgeId id) => switch (id) {
-  BadgeId.loyalty => copy.loyaltyBadgeName,
-  BadgeId.onTime => copy.onTime,
-  BadgeId.practiceMaster => copy.practiceMasterBadgeName,
-  BadgeId.tournamentGuru => copy.tournamentGuruBadgeName,
-  BadgeId.champion => copy.championBadgeName,
-  BadgeId.risingStar => copy.risingStarBadgeName,
-  BadgeId.unstoppable => copy.unstoppableBadgeName,
-};
-
 String _reportReason(TournamentCopy copy, String code) => switch (code) {
   'harassment' => copy.isTurkish ? 'Taciz' : 'Harassment',
   'cheating' => copy.isTurkish ? 'Hile' : 'Cheating',
   'inappropriate_name' => copy.isTurkish ? 'Uygunsuz ad' : 'Inappropriate name',
   'inappropriate_image' => copy.isTurkish ? 'Uygunsuz görsel' : 'Inappropriate image',
   _ => copy.isTurkish ? 'Diğer' : 'Other',
-};
-
-String _difficulty(TournamentCopy copy, String value) => switch (value) {
-  'easy' => copy.easy,
-  'medium' => copy.medium,
-  'hard' => copy.hard,
-  _ => value,
 };
