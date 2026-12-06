@@ -471,19 +471,22 @@ final class TournamentController extends ChangeNotifier {
 
   /// Non-blocking banner when results include a newly granted series XP award.
   ///
-  /// Persistent account-scoped dedupe by canonical source identity. Defers
-  /// [notifyListeners] via microtask so ResultsScreen can call this from
-  /// widget lifecycle safely.
+  /// Persistent account-scoped atomic claim by canonical source identity.
+  /// Defers [notifyListeners] via microtask so ResultsScreen can call this
+  /// from widget lifecycle safely. Disposal, account, route/result, and
+  /// identity fences apply before and after the durable claim.
   void maybePresentProgressionAwardBanner(
     TournamentCopy copy, {
     bool? progressionEnabled,
   }) {
+    if (_disposed) return;
     if (!(progressionEnabled ?? playerProgressionFeatureEnabled())) return;
     final receipt = ProgressionAwardReceipt.tryParse(results['progressionAward']);
     if (receipt == null) return;
     final seriesId = results['seriesId']?.toString().toLowerCase() ?? '';
     if (seriesId.isEmpty || seriesId != receipt.sourceId) return;
     final scope = identity.activeScope.storageKey;
+    if (scope.isEmpty) return;
     final epochAtSchedule = accountStateEpoch;
     final presentGeneration = _progressionAwardPresentGeneration;
     final resultsRef = results;
@@ -494,17 +497,27 @@ final class TournamentController extends ChangeNotifier {
     );
     final sourceKey = receipt.canonicalSourceKey;
     unawaited(() async {
-      if (await _progressionAwardNotifyStore.wasNotified(
-        accountScopeKey: scope,
-        canonicalSourceKey: sourceKey,
-      )) {
-        return;
-      }
-      await _progressionAwardNotifyStore.markNotified(
+      if (_disposed) return;
+      if (_progressionAwardPresentGeneration != presentGeneration) return;
+      if (accountStateEpoch != epochAtSchedule) return;
+      if (!identical(results, resultsRef)) return;
+      if (identity.activeScope.storageKey != scope) return;
+
+      final claimed = await _progressionAwardNotifyStore.tryClaimNotification(
         accountScopeKey: scope,
         canonicalSourceKey: sourceKey,
       );
+      if (!claimed) return;
+
+      // Claim consumed a durable slot — only present if fences still hold.
+      if (_disposed) return;
+      if (_progressionAwardPresentGeneration != presentGeneration) return;
+      if (accountStateEpoch != epochAtSchedule) return;
+      if (!identical(results, resultsRef)) return;
+      if (identity.activeScope.storageKey != scope) return;
+
       scheduleMicrotask(() {
+        if (_disposed) return;
         if (_progressionAwardPresentGeneration != presentGeneration) return;
         if (accountStateEpoch != epochAtSchedule) return;
         if (!identical(results, resultsRef)) return;

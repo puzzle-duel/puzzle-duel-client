@@ -163,4 +163,29 @@ void main() {
     await flush();
     expect(controller.appFeedback, isNull);
   });
+
+  test('disposal before async claim completes does not present banner', () async {
+    final disposable = TournamentController(
+      config: const UatConfig(
+        baseUrl: 'http://127.0.0.1',
+        bearer: 'Bearer test',
+        playerLabel: 'Test',
+      ),
+      stateDirectory: temp,
+      identity: identity,
+      kv: kv,
+    );
+    final award = loadAwardFixture();
+    disposable.results = {
+      'seriesId': award['sourceId'],
+      'progressionAward': award,
+    };
+    disposable.maybePresentProgressionAwardBanner(
+      copy,
+      progressionEnabled: true,
+    );
+    disposable.dispose();
+    await flush();
+    expect(disposable.appFeedback, isNull);
+  });
 }

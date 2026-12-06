@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:puzzle_duel_mobile/tournament/local_kv_store.dart';
@@ -7,61 +8,149 @@ import 'package:puzzle_duel_mobile/tournament/local_kv_store.dart';
 /// Keyed by canonical `sourceType|sourceId` so the same official series never
 /// re-notifies across controller recreation, kill/relaunch, or same-account
 /// re-login. Distinct accounts keep separate files.
+///
+/// Policy: notified source keys are retained without FIFO eviction so capacity
+/// trimming cannot resurrect an older receipt toast. [clearScope] is the only
+/// wipe (account purge / test). Claims are serialized per account file.
 final class ProgressionAwardNotifyStore {
   ProgressionAwardNotifyStore(this._kv);
 
   final LocalKvStore _kv;
-  static const int maxEntries = 256;
+
+  /// Soft advisory size for diagnostics/tests; entries are not dropped.
+  static const int maxEntriesAdvisory = 256;
+
+  final Map<String, Future<void>> _locks = <String, Future<void>>{};
 
   String _fileName(String accountScopeKey) =>
       'progression-award-notified.$accountScopeKey.json';
 
-  Future<Set<String>> _load(String accountScopeKey) async {
-    final raw = await _kv.read(_fileName(accountScopeKey));
-    if (raw == null || raw.isEmpty) return <String>{};
+  Future<T> _withLock<T>(String accountScopeKey, Future<T> Function() body) async {
+    final previous = _locks[accountScopeKey] ?? Future<void>.value();
+    final gate = Completer<void>();
+    _locks[accountScopeKey] = gate.future;
     try {
-      final decoded = jsonDecode(raw);
-      if (decoded is! List) return <String>{};
-      return {
-        for (final item in decoded)
-          if (item is String && item.isNotEmpty) item,
-      };
-    } catch (_) {
-      return <String>{};
+      await previous;
+      return await body();
+    } finally {
+      gate.complete();
+      if (identical(_locks[accountScopeKey], gate.future)) {
+        _locks.remove(accountScopeKey);
+      }
     }
   }
 
-  Future<void> _save(String accountScopeKey, Set<String> ids) async {
-    final ordered = ids.toList(growable: false);
-    final trimmed = ordered.length <= maxEntries
-        ? ordered
-        : ordered.sublist(ordered.length - maxEntries);
-    await _kv.writeAtomic(
-      _fileName(accountScopeKey),
-      jsonEncode(trimmed),
-    );
+  Future<_StoreSnapshot> _load(String accountScopeKey) async {
+    try {
+      final raw = await _kv.read(_fileName(accountScopeKey));
+      if (raw == null || raw.isEmpty) {
+        return const _StoreSnapshot(keys: <String>[], highWaterNotifiedAtMs: 0);
+      }
+      final decoded = jsonDecode(raw);
+      if (decoded is List) {
+        // Legacy list-only payload.
+        final keys = <String>[
+          for (final item in decoded)
+            if (item is String && item.isNotEmpty) item,
+        ];
+        return _StoreSnapshot(keys: keys, highWaterNotifiedAtMs: 0);
+      }
+      if (decoded is! Map) {
+        return const _StoreSnapshot(keys: <String>[], highWaterNotifiedAtMs: 0);
+      }
+      final rawKeys = decoded['keys'];
+      final keys = <String>[];
+      if (rawKeys is List) {
+        for (final item in rawKeys) {
+          if (item is String && item.isNotEmpty) keys.add(item);
+        }
+      }
+      final hw = decoded['highWaterNotifiedAtMs'];
+      final highWater = hw is int
+          ? hw
+          : hw is num
+              ? hw.toInt()
+              : 0;
+      return _StoreSnapshot(
+        keys: keys,
+        highWaterNotifiedAtMs: highWater < 0 ? 0 : highWater,
+      );
+    } catch (_) {
+      // Fail closed on corrupt/unreadable payload.
+      return const _StoreSnapshot(keys: <String>[], highWaterNotifiedAtMs: 0);
+    }
   }
 
-  /// Returns true if this canonical source was already presented for [scope].
+  Future<bool> _save(String accountScopeKey, _StoreSnapshot snap) async {
+    try {
+      await _kv.writeAtomic(
+        _fileName(accountScopeKey),
+        jsonEncode(<String, Object?>{
+          'keys': snap.keys,
+          'highWaterNotifiedAtMs': snap.highWaterNotifiedAtMs,
+        }),
+      );
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Atomically claims [canonicalSourceKey] for [accountScopeKey].
+  ///
+  /// Returns `true` only when this call newly persisted the claim (caller may
+  /// present). Returns `false` when already notified, on I/O failure, or when
+  /// another concurrent claim won the race.
+  Future<bool> tryClaimNotification({
+    required String accountScopeKey,
+    required String canonicalSourceKey,
+    int? notifiedAtMs,
+  }) {
+    if (accountScopeKey.isEmpty || canonicalSourceKey.isEmpty) {
+      return Future<bool>.value(false);
+    }
+    final at = notifiedAtMs ?? DateTime.now().millisecondsSinceEpoch;
+    return _withLock(accountScopeKey, () async {
+      final snap = await _load(accountScopeKey);
+      if (snap.keys.contains(canonicalSourceKey)) return false;
+      final nextKeys = List<String>.of(snap.keys)..add(canonicalSourceKey);
+      final nextHw =
+          at > snap.highWaterNotifiedAtMs ? at : snap.highWaterNotifiedAtMs;
+      final saved = await _save(
+        accountScopeKey,
+        _StoreSnapshot(keys: nextKeys, highWaterNotifiedAtMs: nextHw),
+      );
+      return saved;
+    });
+  }
+
+  /// Read-only probe (tests / diagnostics). Prefer [tryClaimNotification].
   Future<bool> wasNotified({
     required String accountScopeKey,
     required String canonicalSourceKey,
-  }) async {
-    final set = await _load(accountScopeKey);
-    return set.contains(canonicalSourceKey);
+  }) {
+    return _withLock(accountScopeKey, () async {
+      final snap = await _load(accountScopeKey);
+      return snap.keys.contains(canonicalSourceKey);
+    });
   }
 
-  Future<void> markNotified({
-    required String accountScopeKey,
-    required String canonicalSourceKey,
-  }) async {
-    final set = await _load(accountScopeKey);
-    if (set.contains(canonicalSourceKey)) return;
-    set.add(canonicalSourceKey);
-    await _save(accountScopeKey, set);
+  Future<void> clearScope(String accountScopeKey) {
+    return _withLock(accountScopeKey, () async {
+      await _save(
+        accountScopeKey,
+        const _StoreSnapshot(keys: <String>[], highWaterNotifiedAtMs: 0),
+      );
+    });
   }
+}
 
-  Future<void> clearScope(String accountScopeKey) async {
-    await _kv.writeAtomic(_fileName(accountScopeKey), '[]');
-  }
+final class _StoreSnapshot {
+  const _StoreSnapshot({
+    required this.keys,
+    required this.highWaterNotifiedAtMs,
+  });
+
+  final List<String> keys;
+  final int highWaterNotifiedAtMs;
 }
