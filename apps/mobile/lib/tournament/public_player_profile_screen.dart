@@ -1,14 +1,12 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:puzzle_duel_mobile/badges/domain/badge_definition.dart';
-import 'package:puzzle_duel_mobile/badges/presentation/badge_medallion.dart';
 import 'package:puzzle_duel_mobile/diagnostics/diagnostic_runtime.dart';
 import 'package:puzzle_duel_mobile/diagnostics/puzzle_duel_logger.dart';
 import 'package:puzzle_duel_mobile/presentation/feedback/app_feedback.dart';
 import 'package:puzzle_duel_mobile/presentation/widgets/arcade_backdrop.dart';
 import 'package:puzzle_duel_mobile/theme/game_tokens.dart';
-import 'package:puzzle_duel_mobile/tournament/provider_photo.dart';
+import 'package:puzzle_duel_mobile/tournament/profile_hero.dart';
 import 'package:puzzle_duel_mobile/tournament/public_profile.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_controller.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_copy.dart';
@@ -19,20 +17,37 @@ final class PublicPlayerProfileScreen extends StatefulWidget {
     super.key,
     required this.controller,
     required this.publicId,
+    this.preview = false,
+    this.visibilityLimited = false,
+    this.showcaseHidden = false,
+    this.reloadToken = 0,
   });
 
   final TournamentController controller;
   final String publicId;
+  final bool preview;
+
+  /// Own preview only. Other players never receive the viewer's consent state.
+  final bool visibilityLimited;
+
+  /// Own preview only, when private settings still contain a showcase that the
+  /// public projection omitted.
+  final bool showcaseHidden;
+
+  /// Same-screen refresh. Does not recreate the element.
+  final int reloadToken;
 
   @override
   State<PublicPlayerProfileScreen> createState() =>
       _PublicPlayerProfileScreenState();
 }
 
-final class _PublicPlayerProfileScreenState extends State<PublicPlayerProfileScreen> {
+final class _PublicPlayerProfileScreenState
+    extends State<PublicPlayerProfileScreen> {
   PublicPlayerProfile? _profile;
   var _loading = true;
   var _failed = false;
+  var _stale = false;
   var _epoch = -1;
   var _generation = 0;
 
@@ -45,6 +60,29 @@ final class _PublicPlayerProfileScreenState extends State<PublicPlayerProfileScr
   }
 
   @override
+  void didUpdateWidget(covariant PublicPlayerProfileScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller ||
+        oldWidget.publicId != widget.publicId) {
+      oldWidget.controller.removeListener(_onAccount);
+      widget.controller.addListener(_onAccount);
+      ++_generation;
+      _epoch = widget.controller.accountStateEpoch;
+      setState(() {
+        _profile = null;
+        _stale = false;
+        _failed = false;
+        _loading = true;
+      });
+      unawaited(_load());
+      return;
+    }
+    if (widget.reloadToken != oldWidget.reloadToken) {
+      unawaited(_load());
+    }
+  }
+
+  @override
   void dispose() {
     widget.controller.removeListener(_onAccount);
     super.dispose();
@@ -54,43 +92,97 @@ final class _PublicPlayerProfileScreenState extends State<PublicPlayerProfileScr
     if (!mounted) return;
     final epoch = widget.controller.accountStateEpoch;
     if (epoch == _epoch) return;
+    ++_generation;
     PublicProfileCache.instance.invalidate(epoch);
-    if (ModalRoute.of(context)?.isCurrent == true) {
-      Navigator.of(context).pop();
+    final navigator = Navigator.of(context);
+    final route = ModalRoute.of(context);
+    if (route != null && navigator.canPop()) {
+      navigator.popUntil((candidate) => candidate == route);
+      if (route.isActive) {
+        navigator.removeRoute(route);
+      }
       return;
     }
     setState(() {
       _profile = null;
       _failed = true;
       _loading = false;
+      _stale = false;
     });
   }
 
   Future<void> _load() async {
+    final owner = widget.controller;
+    final epoch = owner.accountStateEpoch;
+    if (!mounted || epoch != _epoch || !identical(owner, widget.controller)) {
+      return;
+    }
     final generation = ++_generation;
-    final epoch = widget.controller.accountStateEpoch;
+    final keep = _profile != null;
+    if (!keep) {
+      setState(() {
+        _profile = null;
+        _loading = true;
+        _failed = false;
+        _stale = false;
+      });
+    }
     unawaited(
       DiagnosticRuntime.logger.log(
         LogEvent(
           level: LogLevel.info,
           code: LogCode.screenOpened,
-          operation: 'public_profile_opened',
+          operation: widget.preview
+              ? 'public_profile_preview_opened'
+              : 'public_profile_opened',
         ),
       ),
     );
-    final result = await PublicProfileApi(widget.controller.api).loadPlayer(widget.publicId);
-    if (!mounted || generation != _generation || epoch != widget.controller.accountStateEpoch) {
+    final result = await PublicProfileApi(owner.api)
+        .loadPlayer(widget.publicId);
+    if (!mounted ||
+        generation != _generation ||
+        !identical(owner, widget.controller) ||
+        epoch != widget.controller.accountStateEpoch) {
       return;
     }
-    final parsed = result.status == 200 ? parsePublicPlayerProfile(result.json) : null;
+    final parsed = result.status == 200
+        ? parsePublicPlayerProfile(result.json)
+        : null;
+    final matching = parsed?.publicId == widget.publicId ? parsed : null;
+    final applied = matching != null;
+    final transient = publicProfileRefreshIsTransient(
+      status: result.status,
+      parsed: parsed != null && applied,
+      category: result.category,
+    );
+    if (applied) {
+      setState(() {
+        _loading = false;
+        _profile = matching;
+        _failed = false;
+        _stale = false;
+      });
+      return;
+    }
+    if (transient && keep) {
+      setState(() {
+        _loading = false;
+        _failed = false;
+        _stale = true;
+      });
+      return;
+    }
     setState(() {
       _loading = false;
-      _profile = parsed;
-      _failed = parsed == null;
+      _profile = null;
+      _failed = true;
+      _stale = false;
     });
   }
 
   Future<void> _report() async {
+    if (widget.preview) return;
     final copy = TournamentCopy.of(context);
     final epoch = widget.controller.accountStateEpoch;
     if (!publicProfileOwnsEpoch(
@@ -121,14 +213,16 @@ final class _PublicPlayerProfileScreenState extends State<PublicPlayerProfileScr
         ),
       ),
     );
-    if (reason == null || !publicProfileOwnsEpoch(
-      mounted: mounted,
-      startedEpoch: _epoch,
-      currentEpoch: widget.controller.accountStateEpoch,
-    )) {
+    if (reason == null ||
+        !publicProfileOwnsEpoch(
+          mounted: mounted,
+          startedEpoch: _epoch,
+          currentEpoch: widget.controller.accountStateEpoch,
+        )) {
       return;
     }
-    final result = await PublicProfileApi(widget.controller.api).report(widget.publicId, reason);
+    final result = await PublicProfileApi(widget.controller.api)
+        .report(widget.publicId, reason);
     if (!publicProfileOwnsEpoch(
       mounted: mounted,
       startedEpoch: epoch,
@@ -147,6 +241,7 @@ final class _PublicPlayerProfileScreenState extends State<PublicPlayerProfileScr
   }
 
   Future<void> _block() async {
+    if (widget.preview) return;
     final epoch = widget.controller.accountStateEpoch;
     if (!publicProfileOwnsEpoch(
       mounted: mounted,
@@ -155,12 +250,14 @@ final class _PublicPlayerProfileScreenState extends State<PublicPlayerProfileScr
     )) {
       return;
     }
-    final result = await PublicProfileApi(widget.controller.api).block(widget.publicId);
-    if (!mounted || !publicProfileOwnsEpoch(
-      mounted: mounted,
-      startedEpoch: epoch,
-      currentEpoch: widget.controller.accountStateEpoch,
-    )) {
+    final result = await PublicProfileApi(widget.controller.api)
+        .block(widget.publicId);
+    if (!mounted ||
+        !publicProfileOwnsEpoch(
+          mounted: mounted,
+          startedEpoch: epoch,
+          currentEpoch: widget.controller.accountStateEpoch,
+        )) {
       return;
     }
     PublicProfileCache.instance.invalidate(widget.controller.accountStateEpoch);
@@ -181,124 +278,154 @@ final class _PublicPlayerProfileScreenState extends State<PublicPlayerProfileScr
   Widget build(BuildContext context) {
     final copy = TournamentCopy.of(context);
     final profile = _profile;
+    final ownPreview = widget.preview;
+    final hiddenShowcase = ownPreview && widget.showcaseHidden;
+    final limitedProjection = ownPreview && widget.visibilityLimited;
     return Scaffold(
       backgroundColor: GameTokens.bgDeep,
       body: ArcadeBackdrop(
         child: SafeArea(
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
+          child: Column(
             children: [
-              Row(
-                children: [
-                  IconButton(
-                    key: const Key('nav-back'),
-                    tooltip: copy.back,
-                    onPressed: () => Navigator.pop(context),
-                    icon: const Icon(Icons.arrow_back),
-                  ),
-                  Expanded(
-                    child: Text(
-                      copy.publicProfile,
-                      style: Theme.of(context).textTheme.headlineSmall,
-                    ),
-                  ),
-                ],
-              ),
-              if (_loading)
-                const Padding(
-                  padding: EdgeInsets.all(32),
-                  child: Center(child: CircularProgressIndicator()),
-                )
-              else if (_failed || profile == null) ...[
-                Text(copy.profileUnavailable),
-                TextButton(
-                  key: const Key('public-profile-retry'),
-                  onPressed: _load,
-                  child: Text(copy.profileRetry),
-                ),
-              ]
-              else ...[
-                Row(
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 8, 20, 0),
+                child: Row(
                   children: [
-                    ProviderPhoto(
-                      photoUrl: profile.providerPhotoUrl,
-                      size: 72,
+                    IconButton(
+                      key: const Key('nav-back'),
+                      tooltip: copy.back,
+                      onPressed: () => Navigator.pop(context),
+                      icon: const Icon(Icons.arrow_back),
                     ),
-                    const SizedBox(width: 16),
                     Expanded(
                       child: Text(
-                        profile.nickname,
+                        widget.preview
+                            ? copy.previewProfileTitle
+                            : copy.publicProfile,
                         style: Theme.of(context).textTheme.headlineSmall,
                       ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 20),
-                Text(copy.showcaseLabel, style: Theme.of(context).textTheme.titleMedium),
-                const SizedBox(height: 8),
-                if (profile.showcase.isEmpty)
-                  Text(copy.emptyShowcase)
-                else
-                  Wrap(
-                    spacing: 12,
-                    runSpacing: 12,
-                    children: [
-                      for (final badge in profile.showcase)
-                        SizedBox(
-                          width: 120,
+              ),
+              if (widget.preview)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+                  child: Text(
+                    copy.publicPreviewExplanation,
+                    style: const TextStyle(color: GameTokens.textSecondary),
+                  ),
+                ),
+              Expanded(
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
+                  children: [
+                    if (_loading)
+                      const _PublicProfileSkeleton()
+                    else if (_failed || profile == null) ...[
+                      Text(copy.profileUnavailable),
+                      TextButton(
+                        key: const Key('public-profile-retry'),
+                        style: TextButton.styleFrom(minimumSize: Size(48, 48)),
+                        onPressed: _load,
+                        child: Text(copy.profileRetry),
+                      ),
+                    ] else ...[
+                      if (_stale)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
                           child: Column(
                             children: [
-                              BadgeMedallion(
-                                badgeId: badge.badgeId,
-                                prestige: badge.prestige,
-                                earnedCount: badge.earnedCount,
-                                prestigeLabel: badge.prestige == null
-                                    ? ''
-                                    : copy.badgePrestigeName(badge.prestige!),
-                                semanticLabel: _badgeName(copy, badge.badgeId),
-                                width: 108,
-                              ),
-                              if (badge.presentation != 'tournament')
-                                Text(
-                                  badge.presentation == 'practice'
-                                      ? copy.practiceBadgeNote
-                                      : copy.activityBadgeNote,
-                                  textAlign: TextAlign.center,
-                                  style: const TextStyle(
-                                    color: GameTokens.textMuted,
-                                    fontSize: 11,
-                                  ),
+                              Text(
+                                copy.profileStale,
+                                key: const Key('public-profile-stale'),
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(
+                                  color: GameTokens.textSecondary,
                                 ),
+                              ),
+                              TextButton(
+                                key: const Key('public-profile-retry'),
+                                style: TextButton.styleFrom(
+                                  minimumSize: const Size(48, 48),
+                                ),
+                                onPressed: _load,
+                                child: Text(copy.profileRetry),
+                              ),
                             ],
                           ),
                         ),
+                      if (limitedProjection && !hiddenShowcase)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: Text(
+                            copy.previewVisibilityLimited,
+                            key: const Key('preview-visibility-limited'),
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              color: GameTokens.textSecondary,
+                            ),
+                          ),
+                        ),
+                      ProfileHero(
+                        nickname: profile.nickname,
+                        photoUrl: profile.providerPhotoUrl,
+                        showcase: profile.showcase,
+                        emptyShowcaseLabel: hiddenShowcase
+                            ? copy.previewShowcaseHidden
+                            : null,
+                      ),
+                      const SizedBox(height: 24),
+                      Text(
+                        copy.verifiedRecords,
+                        style: Theme.of(context).textTheme.titleMedium
+                            ?.copyWith(fontWeight: FontWeight.w700),
+                      ),
+                      const SizedBox(height: 12),
+                      if (profile.tournamentRecords.isEmpty)
+                        Text(
+                          copy.noVerifiedRecord,
+                          key: const Key('public-records-empty'),
+                        )
+                      else
+                        for (final record in profile.tournamentRecords)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 10),
+                            child: PublicTournamentRecordCard(
+                              key: Key('public-record-${record.difficulty}'),
+                              record: record,
+                            ),
+                          ),
+                      if (!widget.preview) ...[
+                        const SizedBox(height: 12),
+                        Wrap(
+                          alignment: WrapAlignment.center,
+                          spacing: 16,
+                          runSpacing: 8,
+                          children: [
+                            TextButton(
+                              key: const Key('public-profile-report'),
+                              style: TextButton.styleFrom(
+                                minimumSize: const Size(48, 48),
+                              ),
+                              onPressed: _report,
+                              child: Text(copy.reportPlayer),
+                            ),
+                            TextButton(
+                              key: const Key('public-profile-block'),
+                              style: TextButton.styleFrom(
+                                minimumSize: const Size(48, 48),
+                              ),
+                              onPressed: _block,
+                              child: Text(copy.blockPlayer),
+                            ),
+                          ],
+                        ),
+                      ],
                     ],
-                  ),
-                const SizedBox(height: 20),
-                Text(copy.verifiedRecords, style: Theme.of(context).textTheme.titleMedium),
-                const SizedBox(height: 8),
-                if (profile.tournamentRecords.isEmpty)
-                  Text(copy.noVerifiedRecord)
-                else
-                  for (final record in profile.tournamentRecords)
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: Text(_difficulty(copy, record.difficulty)),
-                      trailing: Text('${record.score}'),
-                    ),
-                const SizedBox(height: 12),
-                OutlinedButton(
-                  key: const Key('public-profile-report'),
-                  onPressed: _report,
-                  child: Text(copy.reportPlayer),
+                  ],
                 ),
-                const SizedBox(height: 8),
-                OutlinedButton(
-                  key: const Key('public-profile-block'),
-                  onPressed: _block,
-                  child: Text(copy.blockPlayer),
-                ),
-              ],
+              ),
             ],
           ),
         ),
@@ -307,27 +434,34 @@ final class _PublicPlayerProfileScreenState extends State<PublicPlayerProfileScr
   }
 }
 
-String _badgeName(TournamentCopy copy, BadgeId id) => switch (id) {
-  BadgeId.loyalty => copy.loyaltyBadgeName,
-  BadgeId.onTime => copy.onTime,
-  BadgeId.practiceMaster => copy.practiceMasterBadgeName,
-  BadgeId.tournamentGuru => copy.tournamentGuruBadgeName,
-  BadgeId.champion => copy.championBadgeName,
-  BadgeId.risingStar => copy.risingStarBadgeName,
-  BadgeId.unstoppable => copy.unstoppableBadgeName,
-};
+final class _PublicProfileSkeleton extends StatelessWidget {
+  const _PublicProfileSkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Column(
+      key: Key('public-profile-loading'),
+      children: [
+        SizedBox(height: 12),
+        SizedBox(
+          width: 112,
+          height: 112,
+          child: Center(child: CircularProgressIndicator()),
+        ),
+        SizedBox(height: 12),
+        SizedBox(height: 28),
+        SizedBox(height: 16),
+        SizedBox(height: 160),
+      ],
+    );
+  }
+}
 
 String _reportReason(TournamentCopy copy, String code) => switch (code) {
   'harassment' => copy.isTurkish ? 'Taciz' : 'Harassment',
   'cheating' => copy.isTurkish ? 'Hile' : 'Cheating',
   'inappropriate_name' => copy.isTurkish ? 'Uygunsuz ad' : 'Inappropriate name',
-  'inappropriate_image' => copy.isTurkish ? 'Uygunsuz görsel' : 'Inappropriate image',
+  'inappropriate_image' =>
+    copy.isTurkish ? 'Uygunsuz görsel' : 'Inappropriate image',
   _ => copy.isTurkish ? 'Diğer' : 'Other',
-};
-
-String _difficulty(TournamentCopy copy, String value) => switch (value) {
-  'easy' => copy.easy,
-  'medium' => copy.medium,
-  'hard' => copy.hard,
-  _ => value,
 };

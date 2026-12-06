@@ -24,9 +24,17 @@ import 'package:puzzle_duel_mobile/tournament/uat_api.dart';
 /// Personal overview, version-aware practice bests, and authoritative badges.
 /// Distinct from official Tournament leaderboards.
 final class PlayerProfileScreen extends StatefulWidget {
-  const PlayerProfileScreen({super.key, required this.controller});
+  const PlayerProfileScreen({
+    super.key,
+    required this.controller,
+    this.publicIdentityEnabled,
+  });
 
   final TournamentController controller;
+
+  /// Null follows the compile-time public-profile flag. Widget tests pass
+  /// true because that flag defaults off outside staging builds.
+  final bool? publicIdentityEnabled;
 
   @override
   State<PlayerProfileScreen> createState() => _PlayerProfileScreenState();
@@ -49,6 +57,8 @@ final class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
   var _accountStateEpoch = -1;
   var _localLoadGeneration = 0;
   var _badgeLoadGeneration = 0;
+  var _publicIdentityRevision = 0;
+  final ScrollController _profileScroll = ScrollController();
   String? _activeBadgeCacheKey;
 
   /// Verified remote GET in flight after local paint (All/Tournament empty label).
@@ -93,6 +103,7 @@ final class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
   @override
   void dispose() {
     widget.controller.removeListener(_onControllerChanged);
+    _profileScroll.dispose();
     super.dispose();
   }
 
@@ -242,9 +253,8 @@ final class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
     final status = remoteView.syncStatus;
     if (status == PersonalRecordsSyncStatus.serverError ||
         status == PersonalRecordsSyncStatus.unauthorized) {
-      final message = TournamentCopy.of(
-        context,
-      ).personalRecordsSyncStatus(status);
+      final message = TournamentCopy.of(context)
+          .personalRecordsSyncStatus(status);
       if (message.isNotEmpty) {
         widget.controller.presentAppFeedback(
           kind: AppFeedbackKind.warning,
@@ -468,6 +478,10 @@ final class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
   Future<void> _refresh() async {
     final epoch = widget.controller.accountStateEpoch;
     _accountStateEpoch = epoch;
+    if (_isVerifiedAccount &&
+        (widget.publicIdentityEnabled ?? publicProfileFeatureEnabled())) {
+      ++_publicIdentityRevision;
+    }
     final localGeneration = ++_localLoadGeneration;
     final badgeGeneration = ++_badgeLoadGeneration;
     await Future.wait([
@@ -504,7 +518,10 @@ final class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
     );
     if (data == null) return null;
     return () => openSharePreview(
-      context, controller: controller, expectedEpoch: epoch, copy: copy,
+      context,
+      controller: controller,
+      expectedEpoch: epoch,
+      copy: copy,
       record: data,
     );
   }
@@ -531,7 +548,8 @@ final class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
 
     final status =
         _recordsViewModel?.syncStatus ?? PersonalRecordsSyncStatus.idle;
-    final loading = _awaitingVerifiedRemote ||
+    final loading =
+        _awaitingVerifiedRemote ||
         status == PersonalRecordsSyncStatus.syncing ||
         (!_verifiedRemoteSettled && status == PersonalRecordsSyncStatus.idle);
     if (loading) {
@@ -561,6 +579,9 @@ final class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
   Widget build(BuildContext context) {
     final copy = TournamentCopy.of(context);
     final verified = _isVerifiedAccount;
+    final showPublicIdentity =
+        verified &&
+        (widget.publicIdentityEnabled ?? publicProfileFeatureEnabled());
     final accountLabel = verified
         ? copy.accountStatusVerified
         : copy.accountStatusGuest;
@@ -568,14 +589,11 @@ final class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
       backgroundColor: GameTokens.bgDeep,
       body: ArcadeBackdrop(
         child: SafeArea(
-          child: RefreshIndicator(
-            onRefresh: _refresh,
-            color: GameTokens.accent,
-            child: ListView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
-              children: [
-                Row(
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                child: Row(
                   children: [
                     IconButton(
                       key: const Key('nav-back'),
@@ -592,214 +610,261 @@ final class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
                     ),
                     TextButton(
                       key: const Key('profile-edit'),
-                      onPressed: verified && publicProfileFeatureEnabled()
-                          ? () {
-                        final epoch = widget.controller.accountStateEpoch;
-                        Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                            settings: const RouteSettings(name: 'public-profile-editor'),
-                            builder: (context) => PublicProfileEditor(
-                              controller: widget.controller,
-                              earned: _badges.badges,
-                            ),
-                          ),
-                        ).then((_) {
-                          if (!mounted || epoch != widget.controller.accountStateEpoch) return;
-                          PublicProfileCache.instance.invalidate(epoch);
-                          setState(() {});
-                        });
-                      }
-                          : null,
+                      style: TextButton.styleFrom(
+                        minimumSize: const Size(48, 48),
+                      ),
+                      onPressed: showPublicIdentity ? _openPublicEditor : null,
                       child: Text(copy.editProfile),
                     ),
                   ],
                 ),
-                const SizedBox(height: 8),
-                if (verified && publicProfileFeatureEnabled())
-                  OwnPublicIdentityCard(controller: widget.controller),
-                _ProfileHeader(
-                  accountLabel: accountLabel,
-                  verified: verified,
-                  stats: _stats,
-                  copy: copy,
-                ),
-                const SizedBox(height: 12),
-                _AccountStatusCard(
-                  verified: verified,
-                  busy: widget.controller.authUiBusy,
-                  copy: copy,
-                  onSignIn:
-                      widget.controller.onRequestRankedAuth == null ||
-                          widget.controller.authUiBusy
-                      ? null
-                      : () {
+              ),
+              Expanded(
+                child: RefreshIndicator(
+                  onRefresh: _refresh,
+                  color: GameTokens.accent,
+                  child: ListView(
+                    controller: _profileScroll,
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
+                    children: [
+                      if (showPublicIdentity)
+                        OwnPublicIdentityCard(
+                          key: ValueKey((
+                            widget.controller,
+                            _accountStateEpoch,
+                          )),
+                          controller: widget.controller,
+                          reloadToken: _publicIdentityRevision,
+                          previewFeatureEnabled: widget.publicIdentityEnabled,
+                          onManageVisibility: _openPublicEditor,
+                        )
+                      else
+                        _ProfileHeader(
+                          accountLabel: accountLabel,
+                          verified: verified,
+                          stats: _stats,
+                          copy: copy,
+                        ),
+                      const SizedBox(height: 12),
+                      _AccountStatusCard(
+                        verified: verified,
+                        busy: widget.controller.authUiBusy,
+                        copy: copy,
+                        activitySummary: showPublicIdentity
+                            ? copy.profileLocalPracticeLine(
+                                _stats.completedCount,
+                              )
+                            : null,
+                        onSignIn:
+                            widget.controller.onRequestRankedAuth == null ||
+                                widget.controller.authUiBusy
+                            ? null
+                            : () {
+                                unawaited(
+                                  DiagnosticRuntime.logger.log(
+                                    LogEvent(
+                                      level: LogLevel.info,
+                                      code: LogCode.screenOpened,
+                                      operation: 'profile_signin_tapped',
+                                    ),
+                                  ),
+                                );
+                                widget.controller.onRequestRankedAuth!();
+                              },
+                        onSignOut:
+                            widget.controller.onRequestSignOut == null ||
+                                widget.controller.authUiBusy
+                            ? null
+                            : widget.controller.onRequestSignOut,
+                      ),
+                      const SizedBox(height: 20),
+                      Text(
+                        verified
+                            ? copy.personalRecordsTitle
+                            : copy.practiceRecordsTitle,
+                        style: Theme.of(context).textTheme.titleMedium
+                            ?.copyWith(fontWeight: FontWeight.w700),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        verified
+                            ? copy.personalRecordsBlurb
+                            : copy.practiceRecordsBlurb,
+                        style: const TextStyle(
+                          color: GameTokens.textSecondary,
+                          height: 1.35,
+                        ),
+                      ),
+                      if (verified) ...[
+                        const SizedBox(height: 12),
+                        _PersonalRecordsSegmentedControl(
+                          segment: _recordsSegment,
+                          copy: copy,
+                          onChanged: (segment) =>
+                              setState(() => _recordsSegment = segment),
+                        ),
+                        if (_recordsSyncCaption != null) ...[
+                          const SizedBox(height: 6),
+                          Text(
+                            _recordsSyncCaption!,
+                            key: const Key('profile-records-sync'),
+                            style: const TextStyle(
+                              color: GameTokens.textMuted,
+                              fontSize: 12,
+                              height: 1.35,
+                            ),
+                          ),
+                        ],
+                      ],
+                      const SizedBox(height: 12),
+                      _PersonalBestCard(
+                        key: const Key('profile-best-easy'),
+                        title: copy.easy,
+                        boardLabel: '5×5',
+                        accent: GameTokens.easyAccent,
+                        cardColor: GameTokens.easyCard,
+                        record: _visibleRecords['easy'],
+                        onShare: _shareRecord('easy', copy),
+                        emptyLabel: _emptyRecordLabel(copy),
+                        copy: copy,
+                      ),
+                      const SizedBox(height: 10),
+                      _PersonalBestCard(
+                        key: const Key('profile-best-medium'),
+                        title: copy.medium,
+                        boardLabel: '6×6',
+                        accent: GameTokens.mediumAccent,
+                        cardColor: GameTokens.mediumCard,
+                        record: _visibleRecords['medium'],
+                        onShare: _shareRecord('medium', copy),
+                        emptyLabel: _emptyRecordLabel(copy),
+                        copy: copy,
+                      ),
+                      const SizedBox(height: 10),
+                      _PersonalBestCard(
+                        key: const Key('profile-best-hard'),
+                        title: copy.hard,
+                        boardLabel: '7×7',
+                        accent: GameTokens.hardAccent,
+                        cardColor: GameTokens.hardCard,
+                        record: _visibleRecords['hard'],
+                        onShare: _shareRecord('hard', copy),
+                        emptyLabel: _emptyRecordLabel(copy),
+                        copy: copy,
+                      ),
+                      const SizedBox(height: 24),
+                      Text(
+                        copy.badgeCollectionTitle,
+                        style: Theme.of(context).textTheme.titleMedium
+                            ?.copyWith(fontWeight: FontWeight.w700),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        copy.badgeCollectionBlurb,
+                        style: const TextStyle(
+                          color: GameTokens.textSecondary,
+                          height: 1.35,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      _BadgeStatusBanner(
+                        snapshot: _badges,
+                        loading: _loadingBadges,
+                        copy: copy,
+                        onRetry: () {
+                          final epoch = widget.controller.accountStateEpoch;
+                          _accountStateEpoch = epoch;
+                          final generation = ++_badgeLoadGeneration;
                           unawaited(
-                            DiagnosticRuntime.logger.log(
-                              LogEvent(
-                                level: LogLevel.info,
-                                code: LogCode.screenOpened,
-                                operation: 'profile_signin_tapped',
-                              ),
+                            _loadBadges(
+                              expectedEpoch: epoch,
+                              generation: generation,
                             ),
                           );
-                          widget.controller.onRequestRankedAuth!();
                         },
-                  onSignOut:
-                      widget.controller.onRequestSignOut == null ||
-                          widget.controller.authUiBusy
-                      ? null
-                      : widget.controller.onRequestSignOut,
-                ),
-                const SizedBox(height: 20),
-                Text(
-                  verified ? copy.personalRecordsTitle : copy.practiceRecordsTitle,
-                  style: Theme.of(context).textTheme.titleMedium
-                      ?.copyWith(fontWeight: FontWeight.w700),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  verified ? copy.personalRecordsBlurb : copy.practiceRecordsBlurb,
-                  style: const TextStyle(
-                    color: GameTokens.textSecondary,
-                    height: 1.35,
-                  ),
-                ),
-                if (verified) ...[
-                  const SizedBox(height: 12),
-                  _PersonalRecordsSegmentedControl(
-                    segment: _recordsSegment,
-                    copy: copy,
-                    onChanged: (segment) =>
-                        setState(() => _recordsSegment = segment),
-                  ),
-                  if (_recordsSyncCaption != null) ...[
-                    const SizedBox(height: 6),
-                    Text(
-                      _recordsSyncCaption!,
-                      key: const Key('profile-records-sync'),
-                      style: const TextStyle(
-                        color: GameTokens.textMuted,
-                        fontSize: 12,
-                        height: 1.35,
                       ),
-                    ),
-                  ],
-                ],
-                const SizedBox(height: 12),
-                _PersonalBestCard(
-                  key: const Key('profile-best-easy'),
-                  title: copy.easy,
-                  boardLabel: '5×5',
-                  accent: GameTokens.easyAccent,
-                  cardColor: GameTokens.easyCard,
-                  record: _visibleRecords['easy'],
-                  onShare: _shareRecord('easy', copy),
-                  emptyLabel: _emptyRecordLabel(copy),
-                  copy: copy,
-                ),
-                const SizedBox(height: 10),
-                _PersonalBestCard(
-                  key: const Key('profile-best-medium'),
-                  title: copy.medium,
-                  boardLabel: '6×6',
-                  accent: GameTokens.mediumAccent,
-                  cardColor: GameTokens.mediumCard,
-                  record: _visibleRecords['medium'],
-                  onShare: _shareRecord('medium', copy),
-                  emptyLabel: _emptyRecordLabel(copy),
-                  copy: copy,
-                ),
-                const SizedBox(height: 10),
-                _PersonalBestCard(
-                  key: const Key('profile-best-hard'),
-                  title: copy.hard,
-                  boardLabel: '7×7',
-                  accent: GameTokens.hardAccent,
-                  cardColor: GameTokens.hardCard,
-                  record: _visibleRecords['hard'],
-                  onShare: _shareRecord('hard', copy),
-                  emptyLabel: _emptyRecordLabel(copy),
-                  copy: copy,
-                ),
-                const SizedBox(height: 24),
-                Text(
-                  copy.badgeCollectionTitle,
-                  style: Theme.of(context).textTheme.titleMedium
-                      ?.copyWith(fontWeight: FontWeight.w700),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  copy.badgeCollectionBlurb,
-                  style: const TextStyle(
-                    color: GameTokens.textSecondary,
-                    height: 1.35,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                _BadgeStatusBanner(
-                  snapshot: _badges,
-                  loading: _loadingBadges,
-                  copy: copy,
-                  onRetry: () {
-                    final epoch = widget.controller.accountStateEpoch;
-                    _accountStateEpoch = epoch;
-                    final generation = ++_badgeLoadGeneration;
-                    unawaited(
-                      _loadBadges(expectedEpoch: epoch, generation: generation),
-                    );
-                  },
-                ),
-                const SizedBox(height: 12),
-                if (FirebaseDiagnostics.stagingDiagnosticsEnabled) ...[
-                  const SizedBox(height: 24),
-                  const Text('Developer Diagnostics'),
-                  OutlinedButton(
-                    key: const Key('diagnostics-nonfatal'),
-                    onPressed: () async {
-                      await FirebaseDiagnostics.sendTestNonFatal();
-                    },
-                    child: const Text('Send Test Non-Fatal'),
-                  ),
-                  OutlinedButton(
-                    key: const Key('diagnostics-crash'),
-                    onPressed: () async {
-                      final confirmed = await showDialog<bool>(
-                        context: context,
-                        builder: (context) => AlertDialog(
-                          title: const Text('Force test crash?'),
-                          content: const Text(
-                            'This will close the staging app. Relaunch it to upload the crash report.',
-                          ),
-                          actions: [
-                            TextButton(
-                              onPressed: () => Navigator.pop(context, false),
-                              child: const Text('Cancel'),
-                            ),
-                            TextButton(
-                              onPressed: () => Navigator.pop(context, true),
-                              child: const Text('Crash'),
-                            ),
-                          ],
+                      const SizedBox(height: 12),
+                      if (FirebaseDiagnostics.stagingDiagnosticsEnabled) ...[
+                        const SizedBox(height: 24),
+                        const Text('Developer Diagnostics'),
+                        OutlinedButton(
+                          key: const Key('diagnostics-nonfatal'),
+                          onPressed: () async {
+                            await FirebaseDiagnostics.sendTestNonFatal();
+                          },
+                          child: const Text('Send Test Non-Fatal'),
                         ),
-                      );
-                      if (confirmed == true) {
-                        await FirebaseDiagnostics.forceTestCrash();
-                      }
-                    },
-                    child: const Text('Force Test Crash'),
+                        OutlinedButton(
+                          key: const Key('diagnostics-crash'),
+                          onPressed: () async {
+                            final confirmed = await showDialog<bool>(
+                              context: context,
+                              builder: (context) => AlertDialog(
+                                title: const Text('Force test crash?'),
+                                content: const Text(
+                                  'This will close the staging app. Relaunch it to upload the crash report.',
+                                ),
+                                actions: [
+                                  TextButton(
+                                    onPressed: () =>
+                                        Navigator.pop(context, false),
+                                    child: const Text('Cancel'),
+                                  ),
+                                  TextButton(
+                                    onPressed: () =>
+                                        Navigator.pop(context, true),
+                                    child: const Text('Crash'),
+                                  ),
+                                ],
+                              ),
+                            );
+                            if (confirmed == true) {
+                              await FirebaseDiagnostics.forceTestCrash();
+                            }
+                          },
+                          child: const Text('Force Test Crash'),
+                        ),
+                      ],
+                      _BadgeGrid(
+                        snapshot: _badges,
+                        copy: copy,
+                        onSelect: (badge) =>
+                            _showBadgeDetail(context, badge, copy),
+                      ),
+                    ],
                   ),
-                ],
-                _BadgeGrid(
-                  snapshot: _badges,
-                  copy: copy,
-                  onSelect: (badge) => _showBadgeDetail(context, badge, copy),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),
     );
+  }
+
+  void _openPublicEditor() {
+    if (!_isVerifiedAccount ||
+        !(widget.publicIdentityEnabled ?? publicProfileFeatureEnabled())) {
+      return;
+    }
+    final epoch = widget.controller.accountStateEpoch;
+    Navigator.of(context)
+        .push(
+          MaterialPageRoute<void>(
+            settings: const RouteSettings(name: 'public-profile-editor'),
+            builder: (context) => PublicProfileEditor(
+              controller: widget.controller,
+              earned: _badges.badges,
+            ),
+          ),
+        )
+        .then((_) {
+          if (!mounted || epoch != widget.controller.accountStateEpoch) {
+            return;
+          }
+          setState(() => ++_publicIdentityRevision);
+        });
   }
 
   Future<BadgeCollectionSnapshot> _mergeLocalGuestBadges(
@@ -883,7 +948,9 @@ final class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
                     ],
                   ),
                 ),
-                Expanded(child: BadgeDetailContent(badge: badge, copy: copy)),
+                Expanded(
+                  child: BadgeDetailContent(badge: badge, copy: copy),
+                ),
               ],
             ),
           ),
@@ -898,6 +965,7 @@ final class _AccountStatusCard extends StatelessWidget {
     required this.verified,
     required this.busy,
     required this.copy,
+    this.activitySummary,
     this.onSignIn,
     this.onSignOut,
   });
@@ -905,6 +973,7 @@ final class _AccountStatusCard extends StatelessWidget {
   final bool verified;
   final bool busy;
   final TournamentCopy copy;
+  final String? activitySummary;
   final VoidCallback? onSignIn;
   final VoidCallback? onSignOut;
 
@@ -927,40 +996,48 @@ final class _AccountStatusCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              children: [
-                Icon(
-                  verified ? Icons.verified_user_rounded : Icons.person_outline,
-                  color: verified
-                      ? GameTokens.success
-                      : GameTokens.textSecondary,
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    statusLabel,
-                    key: Key(
-                      verified
-                          ? 'profile-account-verified'
-                          : 'profile-account-guest',
-                    ),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w700,
-                      color: GameTokens.textPrimary,
+            if (activitySummary != null)
+              Text(
+                activitySummary!,
+                style: const TextStyle(color: GameTokens.textSecondary),
+              )
+            else
+              Row(
+                children: [
+                  Icon(
+                    verified
+                        ? Icons.verified_user_rounded
+                        : Icons.person_outline,
+                    color: verified
+                        ? GameTokens.success
+                        : GameTokens.textSecondary,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      statusLabel,
+                      key: Key(
+                        verified
+                            ? 'profile-account-verified'
+                            : 'profile-account-guest',
+                      ),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w700,
+                        color: GameTokens.textPrimary,
+                      ),
                     ),
                   ),
-                ),
-                if (busy)
-                  const SizedBox(
-                    key: Key('profile-auth-busy'),
-                    width: 20,
-                    height: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  ),
-              ],
-            ),
+                  if (busy)
+                    const SizedBox(
+                      key: Key('profile-auth-busy'),
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                ],
+              ),
             if (!verified && onSignIn != null) ...[
               const SizedBox(height: 8),
               Align(
@@ -976,12 +1053,23 @@ final class _AccountStatusCard extends StatelessWidget {
                 ),
               ),
             ],
+            if (activitySummary != null && busy)
+              const Padding(
+                padding: EdgeInsets.only(top: 8),
+                child: SizedBox(
+                  key: Key('profile-auth-busy'),
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+              ),
             if (verified && onSignOut != null) ...[
               const SizedBox(height: 8),
               Align(
                 alignment: Alignment.centerLeft,
                 child: TextButton(
                   key: const Key('profile-sign-out'),
+                  style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
                   onPressed: busy ? null : onSignOut,
                   child: Text(copy.signOut),
                 ),
@@ -1200,10 +1288,11 @@ final class _PersonalBestCard extends StatelessWidget {
                         Text(
                           copy.groupedScore(record!.score),
                           key: Key('profile-score-$boardLabel'),
-                          style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                            fontWeight: FontWeight.w800,
-                            color: GameTokens.textPrimary,
-                          ),
+                          style: Theme.of(context).textTheme.headlineSmall
+                              ?.copyWith(
+                                fontWeight: FontWeight.w800,
+                                color: GameTokens.textPrimary,
+                              ),
                         ),
                         const SizedBox(height: 4),
                         Text(
@@ -1358,4 +1447,3 @@ final class _BadgeGrid extends StatelessWidget {
     );
   }
 }
-
