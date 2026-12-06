@@ -21,9 +21,20 @@ void main() {
     expect(receipt.awardedTotalXP, 100);
     expect(receipt.revision, 1);
     expect(
-      receipt.identityKey,
-      'official_series|aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa|1',
+      receipt.canonicalSourceKey,
+      'official_series|aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
     );
+  });
+
+  test('rejects xpDelta other than +100 and inconsistent totals', () {
+    final bad = Map<String, Object?>.from(
+      jsonDecode(fixtureFile.readAsStringSync()) as Map,
+    );
+    bad['xpDelta'] = 50;
+    expect(ProgressionAwardReceipt.tryParse(bad), isNull);
+    bad['xpDelta'] = 100;
+    bad['awardedTotalXP'] = 999;
+    expect(ProgressionAwardReceipt.tryParse(bad), isNull);
   });
 
   test('rejects granted false, missing fields, and inconsistent frame', () {

@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
+
 import '../advertising/pzd_ad_configuration.dart';
 import '../advertising/pzd_ad_manager.dart';
 import '../advertising/pzd_ad_slot.dart';
@@ -2001,10 +2003,25 @@ final class _TransitionScreen extends StatelessWidget {
   }
 }
 
+/// Test seam for ResultsScreen progression-banner integration (PZD-63).
+@visibleForTesting
+Widget progressionResultsScreenForTest({
+  required TournamentController controller,
+  bool? progressionEnabled,
+}) =>
+    _ResultsScreen(
+      controller: controller,
+      progressionEnabled: progressionEnabled,
+    );
+
 final class _ResultsScreen extends StatefulWidget {
-  const _ResultsScreen({required this.controller});
+  const _ResultsScreen({
+    required this.controller,
+    this.progressionEnabled,
+  });
 
   final TournamentController controller;
+  final bool? progressionEnabled;
 
   @override
   State<_ResultsScreen> createState() => _ResultsScreenState();
@@ -2015,6 +2032,19 @@ final class _ResultsScreenState extends State<_ResultsScreen> {
   TournamentController? _bannerControllerRef;
 
   @override
+  void initState() {
+    super.initState();
+    _bannerControllerRef = widget.controller;
+    widget.controller.addListener(_onControllerTick);
+  }
+
+  @override
+  void dispose() {
+    _bannerControllerRef?.removeListener(_onControllerTick);
+    super.dispose();
+  }
+
+  @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     _maybeProgressionBanner();
@@ -2023,22 +2053,32 @@ final class _ResultsScreenState extends State<_ResultsScreen> {
   @override
   void didUpdateWidget(covariant _ResultsScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!identical(oldWidget.controller, widget.controller) ||
-        !identical(oldWidget.controller.results, widget.controller.results)) {
-      _maybeProgressionBanner();
+    if (!identical(oldWidget.controller, widget.controller)) {
+      oldWidget.controller.removeListener(_onControllerTick);
+      widget.controller.addListener(_onControllerTick);
+      _bannerControllerRef = widget.controller;
+      _bannerResultsRef = null;
     }
+    // Always re-check: same mutable controller may have a new results map.
+    _maybeProgressionBanner();
+  }
+
+  void _onControllerTick() {
+    if (!mounted) return;
+    _maybeProgressionBanner();
   }
 
   void _maybeProgressionBanner() {
     final results = widget.controller.results;
-    final sameController =
-        identical(_bannerControllerRef, widget.controller);
-    if (sameController && identical(_bannerResultsRef, results)) return;
+    if (identical(_bannerResultsRef, results) &&
+        identical(_bannerControllerRef, widget.controller)) {
+      return;
+    }
     _bannerControllerRef = widget.controller;
     _bannerResultsRef = results;
-    // Deferred notifyListeners inside maybePresentProgressionAwardBanner.
     widget.controller.maybePresentProgressionAwardBanner(
       TournamentCopy.of(context),
+      progressionEnabled: widget.progressionEnabled,
     );
   }
 

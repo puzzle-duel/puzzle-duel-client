@@ -33,8 +33,8 @@ final class ProgressionAwardReceipt {
   final int revision;
   final String ruleVersion;
 
-  /// Account-agnostic immutable award identity for dedupe keys.
-  String get identityKey => '$sourceType|$sourceId|$revision';
+  /// Canonical source identity (revision-independent) for persistent dedupe.
+  String get canonicalSourceKey => '$sourceType|$sourceId';
 
   /// Strict parse of backend wire JSON. Returns null on any malformation.
   static ProgressionAwardReceipt? tryParse(Object? raw) {
@@ -56,7 +56,6 @@ final class ProgressionAwardReceipt {
     final tier = ProfileFrameTier.tryParse(raw['frameTier']?.toString());
 
     if (xpDelta == null ||
-        xpDelta <= 0 ||
         previousLevel == null ||
         awardedLevel == null ||
         levelsGained == null ||
@@ -66,11 +65,18 @@ final class ProgressionAwardReceipt {
         ruleVersion.isEmpty) {
       return null;
     }
+    // Official series economy: exactly +100 under progression-001.v1.
+    if (xpDelta != ProgressionRule.xpPerOfficialSeries) return null;
     if (awardedLevel < previousLevel) return null;
     if (levelsGained != awardedLevel - previousLevel) return null;
     if (ruleVersion != ProgressionRule.version) return null;
 
-    // Frame must match progression-001.v1 for awardedLevel.
+    // awardedTotalXP must be consistent with a single +100 grant into previousLevel.
+    final xpBefore = awardedTotalXP - xpDelta;
+    if (xpBefore < 0) return null;
+    if (ProgressionMath.levelForXp(xpBefore) != previousLevel) return null;
+    if (ProgressionMath.levelForXp(awardedTotalXP) != awardedLevel) return null;
+
     final expectedFrame = ProgressionMath.frameTierForLevel(awardedLevel);
     if (tier != expectedFrame) return null;
 
