@@ -1,6 +1,7 @@
 import 'package:puzzle_duel_mobile/badges/domain/badge_definition.dart';
 import 'package:puzzle_duel_mobile/badges/domain/badge_prestige.dart';
 import 'package:puzzle_duel_mobile/progression/domain/profile_frame_tier.dart';
+import 'package:puzzle_duel_mobile/progression/domain/progression_math.dart';
 import 'package:puzzle_duel_mobile/tournament/uat_api.dart';
 
 /// Public projection only — never includes XP totals or progress.
@@ -266,44 +267,61 @@ List<PublicTournamentRecord> _records(Object? raw) {
 
 PublicProgression? parsePublicProgression(Object? raw) {
   if (raw is! Map) return null;
-  final level = raw['level'];
+  final level = _safePositiveInt(raw['level']);
   final tier = ProfileFrameTier.tryParse(raw['frameTier']?.toString());
-  if (level is! num || tier == null || level.toInt() < 1) return null;
-  return PublicProgression(level: level.toInt(), frameTier: tier);
+  if (level == null || tier == null) return null;
+  if (ProgressionMath.frameTierForLevel(level) != tier) return null;
+  return PublicProgression(level: level, frameTier: tier);
 }
 
 PrivateProgression? parsePrivateProgression(Object? raw) {
   if (raw is! Map) return null;
-  final level = raw['level'];
+  final level = _safePositiveInt(raw['level']);
   final tier = ProfileFrameTier.tryParse(raw['frameTier']?.toString());
-  final totalXP = raw['totalXP'] ?? raw['totalXp'];
-  final xpInto = raw['xpIntoLevel'];
-  final xpNext = raw['xpRequiredForNextLevel'];
+  final totalXP = _safeNonNegInt(raw['totalXP'] ?? raw['totalXp']);
+  final xpInto = _safeNonNegInt(raw['xpIntoLevel']);
+  final xpNext = _safePositiveInt(raw['xpRequiredForNextLevel']);
   final ruleVersion = raw['ruleVersion']?.toString() ?? '';
-  final revision = raw['revision'];
-  if (level is! num ||
+  final revision = _safePositiveInt(raw['revision']);
+  if (level == null ||
       tier == null ||
-      level.toInt() < 1 ||
-      totalXP is! num ||
-      totalXP.toInt() < 0 ||
-      xpInto is! num ||
-      xpInto.toInt() < 0 ||
-      xpNext is! num ||
-      xpNext.toInt() <= 0 ||
+      totalXP == null ||
+      xpInto == null ||
+      xpNext == null ||
       ruleVersion.isEmpty ||
-      revision is! num ||
-      revision.toInt() < 1) {
+      revision == null) {
+    return null;
+  }
+  if (ProgressionMath.frameTierForLevel(level) != tier) return null;
+  final snap = ProgressionMath.snapshotForXp(totalXP);
+  if (snap.level != level ||
+      snap.xpIntoLevel != xpInto ||
+      snap.levelCost != xpNext) {
     return null;
   }
   return PrivateProgression(
-    level: level.toInt(),
+    level: level,
     frameTier: tier,
-    totalXP: totalXP.toInt(),
-    xpIntoLevel: xpInto.toInt(),
-    xpRequiredForNextLevel: xpNext.toInt(),
+    totalXP: totalXP,
+    xpIntoLevel: xpInto,
+    xpRequiredForNextLevel: xpNext,
     ruleVersion: ruleVersion,
-    revision: revision.toInt(),
+    revision: revision,
   );
+}
+
+int? _safePositiveInt(Object? raw) {
+  final n = _safeNonNegInt(raw);
+  if (n == null || n < 1) return null;
+  return n;
+}
+
+int? _safeNonNegInt(Object? raw) {
+  if (raw is! num || raw.isNaN || raw.isInfinite) return null;
+  final asInt = raw.toInt();
+  if (asInt != raw) return null;
+  if (asInt < 0 || asInt > 1 << 53) return null;
+  return asInt;
 }
 
 OwnPublicSettings? parseOwnPublicSettings(Object? json) {

@@ -14,6 +14,7 @@ import 'package:puzzle_duel_mobile/application/game_session.dart';
 import 'package:puzzle_duel_mobile/presentation/audio/game_sfx.dart';
 import 'package:puzzle_duel_mobile/presentation/debug/interaction_perf.dart';
 import 'package:puzzle_duel_mobile/presentation/feedback/app_feedback.dart';
+import 'package:puzzle_duel_mobile/progression/domain/progression_award_receipt.dart';
 import 'package:puzzle_duel_mobile/badges/local/badge_sync_repository.dart';
 import 'package:puzzle_duel_mobile/badges/local/local_badge_ledger.dart';
 import 'package:puzzle_duel_mobile/tournament/guest_auth.dart';
@@ -430,8 +431,8 @@ final class TournamentController extends ChangeNotifier {
   AppFeedbackNotice? appFeedback;
   int _appFeedbackGeneration = 0;
 
-  int _progressionAwardNotifyEpoch = -1;
-  String? _progressionAwardNotifiedKey;
+  static const int _progressionAwardDedupeCap = 64;
+  final List<String> _progressionAwardNotifiedIds = <String>[];
 
   void setAuthUiBusy(bool value) {
     if (authUiBusy == value) return;
@@ -441,8 +442,7 @@ final class TournamentController extends ChangeNotifier {
 
   void markAccountStateUpdated() {
     accountStateEpoch++;
-    _progressionAwardNotifiedKey = null;
-    _progressionAwardNotifyEpoch = accountStateEpoch;
+    _progressionAwardNotifiedIds.clear();
     // Drop feedback tied to the previous account scope.
     final pendingFeedback = appFeedback;
     if (pendingFeedback != null &&
@@ -468,38 +468,42 @@ final class TournamentController extends ChangeNotifier {
   }
 
   /// Non-blocking banner when results include a newly granted series XP award.
+  ///
+  /// Uses the canonical [ProgressionAwardReceipt] contract. Defers
+  /// [notifyListeners] via microtask so ResultsScreen can call this from
+  /// [State.didChangeDependencies] / [State.didUpdateWidget] safely.
   void maybePresentProgressionAwardBanner(
     TournamentCopy copy, {
     bool? progressionEnabled,
   }) {
     if (!(progressionEnabled ?? playerProgressionFeatureEnabled())) return;
-    if (_progressionAwardNotifyEpoch != accountStateEpoch) {
-      _progressionAwardNotifyEpoch = accountStateEpoch;
-      _progressionAwardNotifiedKey = null;
+    final receipt = ProgressionAwardReceipt.tryParse(results['progressionAward']);
+    if (receipt == null) return;
+    final scope = identity.activeScope.storageKey;
+    final dedupeId =
+        '$accountStateEpoch|$scope|${receipt.identityKey}';
+    if (_progressionAwardNotifiedIds.contains(dedupeId)) return;
+    _progressionAwardNotifiedIds.add(dedupeId);
+    while (_progressionAwardNotifiedIds.length > _progressionAwardDedupeCap) {
+      _progressionAwardNotifiedIds.removeAt(0);
     }
-    final awardRaw = results['progressionAward'];
-    if (awardRaw is! Map) return;
-    if (awardRaw['granted'] != true) return;
-    final xpDelta = awardRaw['xpDelta'];
-    if (xpDelta is! num || xpDelta.toInt() <= 0) return;
-    final seriesId = results['seriesId']?.toString();
-    if (seriesId == null || seriesId.isEmpty) return;
-    final revision = awardRaw['revision'];
-    if (revision is! num) return;
-    final key = '$seriesId:${revision.toInt()}';
-    if (_progressionAwardNotifiedKey == key) return;
-    _progressionAwardNotifiedKey = key;
-    final newLevel = awardRaw['level'];
-    final levelsGained = awardRaw['levelsGained'];
-    presentAppFeedback(
-      kind: AppFeedbackKind.info,
-      message: copy.progressionSeriesXpAwardBanner(
-        xpGranted: xpDelta.toInt(),
-        newLevel: newLevel is num ? newLevel.toInt() : null,
-        levelsGained: levelsGained is num ? levelsGained.toInt() : 0,
-      ),
-      semanticsKey: 'progression-series-award',
+    final message = copy.progressionSeriesXpAwardBanner(
+      xpGranted: receipt.xpDelta,
+      newLevel: receipt.awardedLevel,
+      levelsGained: receipt.levelsGained,
     );
+    // Capture epoch for stale-account fencing across the deferred present.
+    final epochAtSchedule = accountStateEpoch;
+    // Defer presentation so widget lifecycle callers never hit sync notifyListeners.
+    scheduleMicrotask(() {
+      if (accountStateEpoch != epochAtSchedule) return;
+      if (!_progressionAwardNotifiedIds.contains(dedupeId)) return;
+      presentAppFeedback(
+        kind: AppFeedbackKind.info,
+        message: message,
+        semanticsKey: 'progression-series-award',
+      );
+    });
   }
 
   /// Presents one transient Top Banner. Replaces any visible feedback.

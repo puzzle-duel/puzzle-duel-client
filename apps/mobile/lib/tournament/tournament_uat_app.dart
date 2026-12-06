@@ -2012,6 +2012,7 @@ final class _ResultsScreen extends StatefulWidget {
 
 final class _ResultsScreenState extends State<_ResultsScreen> {
   Map<String, Object?>? _bannerResultsRef;
+  TournamentController? _bannerControllerRef;
 
   @override
   void didChangeDependencies() {
@@ -2022,15 +2023,20 @@ final class _ResultsScreenState extends State<_ResultsScreen> {
   @override
   void didUpdateWidget(covariant _ResultsScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!identical(oldWidget.controller.results, widget.controller.results)) {
+    if (!identical(oldWidget.controller, widget.controller) ||
+        !identical(oldWidget.controller.results, widget.controller.results)) {
       _maybeProgressionBanner();
     }
   }
 
   void _maybeProgressionBanner() {
     final results = widget.controller.results;
-    if (identical(_bannerResultsRef, results)) return;
+    final sameController =
+        identical(_bannerControllerRef, widget.controller);
+    if (sameController && identical(_bannerResultsRef, results)) return;
+    _bannerControllerRef = widget.controller;
     _bannerResultsRef = results;
+    // Deferred notifyListeners inside maybePresentProgressionAwardBanner.
     widget.controller.maybePresentProgressionAwardBanner(
       TournamentCopy.of(context),
     );

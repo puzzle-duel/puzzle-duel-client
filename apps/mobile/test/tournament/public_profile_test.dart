@@ -58,8 +58,8 @@ void main() {
       parsePrivateProgression({
         'level': 5,
         'frameTier': 'bronze',
-        'totalXP': 400,
-        'xpIntoLevel': 10,
+        'totalXP': 500,
+        'xpIntoLevel': 88,
         'xpRequiredForNextLevel': 108,
         'ruleVersion': 'progression-001.v1',
         'revision': 1,
@@ -70,9 +70,22 @@ void main() {
       parsePrivateProgression({
         'level': 5,
         'frameTier': 'bronze',
-        'totalXP': 400,
-        'xpIntoLevel': 10,
+        'totalXP': 500,
+        'xpIntoLevel': 88,
         'xpRequiredForNextLevel': 0,
+        'ruleVersion': 'progression-001.v1',
+        'revision': 1,
+      }),
+      isNull,
+    );
+    // Malformed optional progression must not throw / invent state.
+    expect(
+      parsePrivateProgression({
+        'level': 5,
+        'frameTier': 'gold',
+        'totalXP': 500,
+        'xpIntoLevel': 88,
+        'xpRequiredForNextLevel': 108,
         'ruleVersion': 'progression-001.v1',
         'revision': 1,
       }),
