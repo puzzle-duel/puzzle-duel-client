@@ -1,8 +1,6 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:flutter/foundation.dart' show visibleForTesting;
-
 import '../advertising/pzd_ad_configuration.dart';
 import '../advertising/pzd_ad_manager.dart';
 import '../advertising/pzd_ad_slot.dart';
