@@ -8,7 +8,7 @@ import 'package:puzzle_duel_mobile/diagnostics/puzzle_duel_logger.dart';
 import 'package:puzzle_duel_mobile/presentation/feedback/app_feedback.dart';
 import 'package:puzzle_duel_mobile/presentation/widgets/arcade_backdrop.dart';
 import 'package:puzzle_duel_mobile/theme/game_tokens.dart';
-import 'package:puzzle_duel_mobile/tournament/approved_avatar.dart';
+import 'package:puzzle_duel_mobile/tournament/provider_photo.dart';
 import 'package:puzzle_duel_mobile/tournament/public_profile.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_controller.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_copy.dart';
@@ -220,13 +220,8 @@ final class _PublicPlayerProfileScreenState extends State<PublicPlayerProfileScr
               else ...[
                 Row(
                   children: [
-                    ApprovedAvatar(
-                      api: widget.controller.api,
-                      publicId: profile.publicId,
-                      revision: profile.avatarRevision,
-                      custom: profile.customAvatarPublic,
-                      fallbackKey: profile.avatarKey,
-                      accountEpoch: widget.controller.accountStateEpoch,
+                    ProviderPhoto(
+                      photoUrl: profile.providerPhotoUrl,
                       size: 72,
                     ),
                     const SizedBox(width: 16),

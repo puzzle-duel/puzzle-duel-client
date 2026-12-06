@@ -199,6 +199,7 @@ class UatApi {
     'AVATAR_UGC_DISABLED',
     'MODERATION_FORBIDDEN',
     'SUPPORT_UNCONFIGURED',
+    'AVATAR_RETIRED',
   };
 
   Future<UatHttpResult> get(String path, {String? traceId}) =>
@@ -312,6 +313,7 @@ class UatApi {
     required int status,
     required String requestId,
     String? traceId,
+    String? errorCode,
     required int durationMs,
   }) {
     final verb = switch (method) {
@@ -329,6 +331,7 @@ class UatApi {
       operation: 'tournament_http',
       requestId: requestId,
       traceId: traceId,
+      errorCode: errorCode,
       httpVerb: verb,
       httpStatus: status == 0 ? null : status,
       durationMs: durationMs,
@@ -360,6 +363,7 @@ class UatApi {
     );
     final client = _connectionClient;
     var diagnosticStatus = 0;
+    String? diagnosticErrorCodeValue;
     try {
       final uri = Uri.parse('$baseUrl$path');
       final request = await client
@@ -378,7 +382,10 @@ class UatApi {
         request.headers.set('x-pzd-session-secret', secret);
       }
       if (rawBody != null) {
-        request.headers.contentType = ContentType('application', 'octet-stream');
+        request.headers.contentType = ContentType(
+          'application',
+          'octet-stream',
+        );
         request.contentLength = rawBody.length;
         request.add(rawBody);
       } else if (body == null) {
@@ -412,6 +419,9 @@ class UatApi {
         }
       }
       final category = categoryForStatus(response.statusCode);
+      diagnosticErrorCodeValue = json is Map
+          ? diagnosticErrorCode(json['error']?.toString())
+          : null;
       _structuredAuthStatus(
         response.statusCode,
         json,
@@ -454,6 +464,7 @@ class UatApi {
         status: diagnosticStatus,
         requestId: requestId,
         traceId: traceId,
+        errorCode: diagnosticErrorCodeValue,
         durationMs: started.elapsedMilliseconds,
       );
       // Preserve pooled keep-alive sockets for the next ranked request.
@@ -524,6 +535,7 @@ class UatApi {
     required int status,
     required String requestId,
     String? traceId,
+    String? errorCode,
     required int durationMs,
   }) {
     recordTransportDiagnostic(
@@ -531,6 +543,7 @@ class UatApi {
       status: status,
       requestId: requestId,
       traceId: traceId,
+      errorCode: errorCode,
       durationMs: durationMs,
     );
   }
@@ -606,9 +619,9 @@ class UatApi {
           'AVATAR_RATE_LIMITED',
           'TERMS_REQUIRED',
           'ALREADY_REPORTED',
-    'AVATAR_UGC_DISABLED',
-    'MODERATION_FORBIDDEN',
-    'SUPPORT_UNCONFIGURED',
+          'AVATAR_UGC_DISABLED',
+          'MODERATION_FORBIDDEN',
+          'SUPPORT_UNCONFIGURED',
           'SCHEMA_NOT_READY',
         }.contains(code)
         ? code

@@ -3,12 +3,12 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:puzzle_duel_mobile/badges/presentation/badge_medallion.dart';
 import 'package:puzzle_duel_mobile/theme/game_tokens.dart';
-import 'package:puzzle_duel_mobile/tournament/approved_avatar.dart';
+import 'package:puzzle_duel_mobile/tournament/provider_photo.dart';
 import 'package:puzzle_duel_mobile/tournament/public_profile.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_controller.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_copy.dart';
 
-/// Current public nickname, bundled avatar and showcase for the signed-in player.
+/// Current public nickname, provider photo and showcase for the signed-in player.
 final class OwnPublicIdentityCard extends StatefulWidget {
   const OwnPublicIdentityCard({super.key, required this.controller});
 
@@ -124,13 +124,8 @@ final class _OwnPublicIdentityCardState extends State<OwnPublicIdentityCard> {
       children: [
         Row(
           children: [
-            ApprovedAvatar(
-              api: widget.controller.api,
-              publicId: settings.publicId,
-              revision: settings.avatarRevision,
-              custom: settings.customAvatarPublic,
-              fallbackKey: settings.avatarKey,
-              accountEpoch: widget.controller.accountStateEpoch,
+            ProviderPhoto(
+              photoUrl: settings.providerPhotoUrl,
               size: 56,
             ),
             const SizedBox(width: 12),

@@ -6,7 +6,7 @@ import '../advertising/pzd_ad_configuration.dart';
 import '../advertising/pzd_ad_slot.dart';
 import 'package:puzzle_duel_mobile/presentation/widgets/arcade_backdrop.dart';
 import 'package:puzzle_duel_mobile/theme/game_tokens.dart';
-import 'package:puzzle_duel_mobile/tournament/approved_avatar.dart';
+import 'package:puzzle_duel_mobile/tournament/provider_photo.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_controller.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_copy.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_nav.dart';
@@ -773,7 +773,7 @@ final class _RankRow extends StatelessWidget {
     final hidden = row['identityHidden'] == true;
     final publicId = row['publicId']?.toString();
     final nickname = row['nickname']?.toString();
-    final avatarKey = row['avatarKey']?.toString();
+    final providerPhotoUrl = row['providerPhotoUrl']?.toString();
     final rank = tournamentInt(row['rank']);
     final score = tournamentInt(row['score']);
     final medal = _medal(rank);
@@ -817,19 +817,11 @@ final class _RankRow extends StatelessWidget {
                   ),
                 ),
               ),
-              if (avatarKey != null && !hidden) ...[
+              if (!hidden) ...[
                 const SizedBox(width: 8),
-                ApprovedAvatar(
-                  api: controller.api,
-                  publicId: publicId,
-                  revision: row['avatarRevision'] is num
-                      ? (row['avatarRevision'] as num).toInt()
-                      : 0,
-                  custom: row['customAvatar'] == true,
-                  fallbackKey: avatarKey,
-                  accountEpoch: controller.accountStateEpoch,
+                ProviderPhoto(
+                  photoUrl: providerPhotoUrl,
                   size: 28,
-                  thumb: true,
                 ),
               ],
               const SizedBox(width: 12),

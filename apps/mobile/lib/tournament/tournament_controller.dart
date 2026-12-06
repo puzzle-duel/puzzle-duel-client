@@ -20,7 +20,7 @@ import 'package:puzzle_duel_mobile/tournament/guest_auth.dart';
 import 'package:puzzle_duel_mobile/tournament/local_kv_store.dart';
 import 'package:puzzle_duel_mobile/tournament/local_settings.dart';
 import 'package:puzzle_duel_mobile/tournament/practice_identity.dart';
-import 'package:puzzle_duel_mobile/tournament/approved_avatar.dart';
+import 'package:puzzle_duel_mobile/tournament/provider_photo.dart';
 import 'package:puzzle_duel_mobile/tournament/public_profile.dart';
 import 'package:puzzle_duel_mobile/tournament/personal_records_repository.dart';
 import 'package:puzzle_duel_mobile/tournament/practice_store.dart';
@@ -534,7 +534,7 @@ final class TournamentController extends ChangeNotifier {
     results = const {};
     leaderboard = const {};
     locallyBlockedPublicIds.clear();
-    ApprovedAvatarCache.instance.clear();
+    ProviderPhoto.clearImageCache();
     nextCursor = null;
     seriesId = null;
     category = 'ALL';
@@ -1723,7 +1723,7 @@ final class TournamentController extends ChangeNotifier {
 
   void hideBlockedPublicIdentity(String publicId) {
     locallyBlockedPublicIds.add(publicId);
-    ApprovedAvatarCache.instance.invalidate(publicId);
+    ProviderPhoto.clearImageCache();
     leaderboard = fenceLeaderboardPayload(leaderboard, locallyBlockedPublicIds);
     notifyListeners();
   }

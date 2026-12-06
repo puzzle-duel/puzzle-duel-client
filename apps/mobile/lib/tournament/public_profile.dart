@@ -2,21 +2,6 @@ import 'package:puzzle_duel_mobile/badges/domain/badge_definition.dart';
 import 'package:puzzle_duel_mobile/badges/domain/badge_prestige.dart';
 import 'package:puzzle_duel_mobile/tournament/uat_api.dart';
 
-const bundledAvatarKeys = [
-  'avatar_01',
-  'avatar_02',
-  'avatar_03',
-  'avatar_04',
-  'avatar_05',
-  'avatar_06',
-  'avatar_07',
-  'avatar_08',
-  'avatar_09',
-  'avatar_10',
-  'avatar_11',
-  'avatar_12',
-];
-
 final class PublicShowcaseBadge {
   const PublicShowcaseBadge({
     required this.badgeId,
@@ -51,31 +36,25 @@ final class OwnPublicSettings {
   const OwnPublicSettings({
     required this.publicId,
     required this.nickname,
-    required this.avatarKey,
     required this.profileRevision,
     required this.showcase,
     required this.tournamentRecords,
     required this.tournamentRecordsVisible,
     required this.visibilityTermsAccepted,
     required this.visibilityTermsApproved,
-    required this.customAvatarPending,
-    this.customAvatarPublic = false,
-    this.avatarRevision = 0,
+    this.providerPhotoUrl,
     this.blockedPublicIds = const [],
   });
 
   final String publicId;
   final String nickname;
-  final String avatarKey;
   final int profileRevision;
   final List<PublicShowcaseBadge> showcase;
   final List<PublicTournamentRecord> tournamentRecords;
   final bool tournamentRecordsVisible;
   final bool visibilityTermsAccepted;
   final bool visibilityTermsApproved;
-  final bool customAvatarPending;
-  final bool customAvatarPublic;
-  final int avatarRevision;
+  final String? providerPhotoUrl;
   final List<String> blockedPublicIds;
 }
 
@@ -84,25 +63,12 @@ bool publicProfileFeatureEnabled({bool? override}) {
       const bool.fromEnvironment('PZD_PUBLIC_PROFILE_ENABLED', defaultValue: false);
 }
 
-bool avatarUploadsEnabled({bool? override}) {
-  return override ??
-      const bool.fromEnvironment('PZD_AVATAR_UGC_ENABLED', defaultValue: false);
-}
-
 bool publicProfileOwnsEpoch({
   required bool mounted,
   required int startedEpoch,
   required int currentEpoch,
 }) {
   return mounted && startedEpoch == currentEpoch;
-}
-
-bool shouldUploadAvatar({
-  required bool uploadsEnabled,
-  required bool ownsEpoch,
-  required bool hasPreview,
-}) {
-  return uploadsEnabled && ownsEpoch && hasPreview;
 }
 
 /// Removes one blocked player from the leaderboard payload already on screen.
@@ -116,7 +82,8 @@ Map<String, Object?> stripBlockedLeaderboardIdentity(
         for (final entry in value.entries)
           if (entry.key != 'publicId' &&
               entry.key != 'nickname' &&
-              entry.key != 'avatarKey')
+              entry.key != 'avatarKey' &&
+              entry.key != 'providerPhotoUrl')
             entry.key: entry.value,
         'identityHidden': true,
       };
@@ -162,18 +129,14 @@ final class PublicPlayerProfile {
   const PublicPlayerProfile({
     required this.publicId,
     required this.nickname,
-    required this.avatarKey,
-    this.customAvatarPublic = false,
-    this.avatarRevision = 0,
     required this.showcase,
     required this.tournamentRecords,
+    this.providerPhotoUrl,
   });
 
   final String publicId;
   final String nickname;
-  final String avatarKey;
-  final bool customAvatarPublic;
-  final int avatarRevision;
+  final String? providerPhotoUrl;
   final List<PublicShowcaseBadge> showcase;
   final List<PublicTournamentRecord> tournamentRecords;
 }
@@ -224,10 +187,10 @@ OwnPublicSettings? parseOwnPublicSettings(Object? json) {
   final nickname = json['nickname']?.toString() ?? '';
   final revision = json['profileRevision'];
   if (publicId.isEmpty || nickname.isEmpty || revision is! num) return null;
+  final photo = json['providerPhotoUrl']?.toString();
   return OwnPublicSettings(
     publicId: publicId,
     nickname: nickname,
-    avatarKey: json['avatarKey']?.toString() ?? 'avatar_01',
     profileRevision: revision.toInt(),
     showcase: _showcase(json['showcase']),
     tournamentRecords: json['tournamentRecordsVisible'] == true
@@ -236,11 +199,7 @@ OwnPublicSettings? parseOwnPublicSettings(Object? json) {
     tournamentRecordsVisible: json['tournamentRecordsVisible'] == true,
     visibilityTermsAccepted: json['visibilityTermsAccepted'] == true,
     visibilityTermsApproved: json['visibilityTermsApproved'] == true,
-    customAvatarPending: json['customAvatarPending'] == true,
-    customAvatarPublic: json['customAvatarPublic'] == true,
-    avatarRevision: json['avatarRevision'] is num
-        ? (json['avatarRevision'] as num).toInt()
-        : 0,
+    providerPhotoUrl: (photo != null && photo.startsWith('https://')) ? photo : null,
     blockedPublicIds: [
       for (final item in json['blockedPublicIds'] is List
           ? json['blockedPublicIds'] as List
@@ -255,14 +214,11 @@ PublicPlayerProfile? parsePublicPlayerProfile(Object? json) {
   final publicId = json['publicId']?.toString() ?? '';
   final nickname = json['nickname']?.toString() ?? '';
   if (publicId.isEmpty || nickname.isEmpty) return null;
+  final photo = json['providerPhotoUrl']?.toString();
   return PublicPlayerProfile(
     publicId: publicId,
     nickname: nickname,
-    avatarKey: json['avatarKey']?.toString() ?? 'avatar_01',
-    customAvatarPublic: json['customAvatarPublic'] == true,
-    avatarRevision: json['avatarRevision'] is num
-        ? (json['avatarRevision'] as num).toInt()
-        : 0,
+    providerPhotoUrl: (photo != null && photo.startsWith('https://')) ? photo : null,
     showcase: _showcase(json['showcase']),
     tournamentRecords: _records(json['tournamentRecords']),
   );
@@ -291,8 +247,4 @@ final class PublicProfileApi {
   Future<UatHttpResult> unblock(String publicId) =>
       api.delete('/v1/players/$publicId/block');
 
-  Future<UatHttpResult> uploadAvatar(List<int> bytes) =>
-      api.putBytes('/v1/profile/me/avatar', bytes);
-
-  Future<UatHttpResult> deleteAvatar() => api.delete('/v1/profile/me/avatar');
 }
