@@ -1,0 +1,13 @@
+---
+description: Binding PZD-46 Challenge & Share visual and safety contract
+globs:
+  - apps/mobile/lib/challenge_share/**
+  - apps/mobile/test/challenge_share/**
+  - apps/mobile/lib/tournament/practice_flow.dart
+  - apps/mobile/lib/tournament/player_profile_screen.dart
+  - apps/mobile/lib/tournament/tournament_leaderboard_view.dart
+  - docs/design/CHALLENGE_SHARE_DESIGN_RULE.md
+alwaysApply: false
+---
+
+Read docs/design/CHALLENGE_SHARE_DESIGN_RULE.md and Jira PZD-46 before changing share behavior. Reuse canonical piece renderer and neutral background, existing app locale, dynamic factual scores, two shared template families and exact export dimensions. Never flatten the prototype into a static asset. Preserve gameplay, animations, authentication, account isolation, advertising and ranked publication. Require visual regression evidence and owner UAT. Do not invent external link configuration.
