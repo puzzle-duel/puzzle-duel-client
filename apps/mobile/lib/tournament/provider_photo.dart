@@ -28,8 +28,13 @@ final class ProviderPhoto extends StatelessWidget {
 
   /// Clears Flutter's global image cache on logout / account switch.
   static void clearImageCache() {
-    imageCache.clear();
-    imageCache.clearLiveImages();
+    try {
+      final cache = PaintingBinding.instance.imageCache;
+      cache.clear();
+      cache.clearLiveImages();
+    } catch (_) {
+      // Binding may be unavailable in some unit-test teardown paths.
+    }
   }
 
   @override
