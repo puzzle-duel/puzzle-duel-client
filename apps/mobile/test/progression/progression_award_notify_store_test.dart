@@ -3,16 +3,25 @@ import 'package:puzzle_duel_mobile/progression/domain/progression_award_notify_s
 import 'package:puzzle_duel_mobile/tournament/local_kv_store.dart';
 
 final class _ThrowingKvStore implements LocalKvStore {
-  _ThrowingKvStore({this.failWrites = false});
+  _ThrowingKvStore({
+    this.failWrites = false,
+    this.failReads = false,
+    Map<String, String>? seed,
+  }) : _inner = MemoryKvStore(seed);
 
   final bool failWrites;
-  final MemoryKvStore _inner = MemoryKvStore();
+  final bool failReads;
+  final MemoryKvStore _inner;
 
   @override
   Future<bool> exists(String name) => _inner.exists(name);
 
   @override
-  Future<String?> read(String name) => _inner.read(name);
+  Future<String?> read(String name) async {
+    if (failReads) throw StateError('read failed');
+    return _inner.read(name);
+  }
+
   @override
   Future<void> writeAtomic(String name, String contents) async {
     if (failWrites) throw StateError('write failed');
@@ -113,6 +122,55 @@ void main() {
       ),
       isFalse,
     );
+  });
+
+  test('corrupt existing file fails closed and is not overwritten', () async {
+    const scope = 'verified:player-a';
+    const name = 'progression-award-notified.$scope.json';
+    final kv = MemoryKvStore({name: '{not-json'});
+    final store = ProgressionAwardNotifyStore(kv);
+    expect(
+      await store.tryClaimNotification(
+        accountScopeKey: scope,
+        canonicalSourceKey: 'official_series|aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      ),
+      isFalse,
+    );
+    expect(await kv.read(name), '{not-json');
+  });
+
+  test('read failure fails closed without claiming', () async {
+    const scope = 'verified:player-a';
+    const name = 'progression-award-notified.$scope.json';
+    final kv = _ThrowingKvStore(
+      failReads: true,
+      seed: {
+        name:
+            '{"keys":["official_series|aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"],"highWaterNotifiedAtMs":1}',
+      },
+    );
+    final store = ProgressionAwardNotifyStore(kv);
+    expect(
+      await store.tryClaimNotification(
+        accountScopeKey: scope,
+        canonicalSourceKey: 'official_series|bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+      ),
+      isFalse,
+    );
+  });
+
+  test('overlapping store instances serialize the same account claim', () async {
+    final kv = MemoryKvStore();
+    final a = ProgressionAwardNotifyStore(kv);
+    final b = ProgressionAwardNotifyStore(kv);
+    const scope = 'verified:player-a';
+    const key = 'official_series|aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+
+    final results = await Future.wait([
+      a.tryClaimNotification(accountScopeKey: scope, canonicalSourceKey: key),
+      b.tryClaimNotification(accountScopeKey: scope, canonicalSourceKey: key),
+    ]);
+    expect(results.where((claimed) => claimed).length, 1);
   });
 
   test('legacy list payload remains readable', () async {

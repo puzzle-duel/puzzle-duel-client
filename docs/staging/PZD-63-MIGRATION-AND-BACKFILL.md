@@ -3,6 +3,10 @@
 **Status:** Plan only. **Do not execute** against `pzd_staging` or production until
 explicit owner approval on Jira PZD-63.
 
+**Staging readiness (inventory, roles, backup, branch policy, plan/apply/verify,
+flag/LIVE_SINCE, measurements, UAT):** see
+[`PZD-63-STAGING-MIGRATION-READINESS.md`](./PZD-63-STAGING-MIGRATION-READINESS.md).
+
 ## Scope
 
 - DDL: `migrations/staging/0014_player_progression.sql`

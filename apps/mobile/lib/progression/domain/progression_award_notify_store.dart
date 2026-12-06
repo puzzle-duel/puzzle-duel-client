@@ -11,7 +11,11 @@ import 'package:puzzle_duel_mobile/tournament/local_kv_store.dart';
 ///
 /// Policy: notified source keys are retained without FIFO eviction so capacity
 /// trimming cannot resurrect an older receipt toast. [clearScope] is the only
-/// wipe (account purge / test). Claims are serialized per account file.
+/// wipe (account purge / test). Claims are serialized per account file across
+/// overlapping store instances (static lock map).
+///
+/// Fail-closed on read/parse errors: a corrupt or unreadable existing file
+/// suppresses new claims and is never overwritten by an empty snapshot.
 final class ProgressionAwardNotifyStore {
   ProgressionAwardNotifyStore(this._kv);
 
@@ -20,64 +24,76 @@ final class ProgressionAwardNotifyStore {
   /// Soft advisory size for diagnostics/tests; entries are not dropped.
   static const int maxEntriesAdvisory = 256;
 
-  final Map<String, Future<void>> _locks = <String, Future<void>>{};
+  /// Cross-instance serialization for the same account file.
+  static final Map<String, Future<void>> _globalLocks = <String, Future<void>>{};
 
   String _fileName(String accountScopeKey) =>
       'progression-award-notified.$accountScopeKey.json';
 
   Future<T> _withLock<T>(String accountScopeKey, Future<T> Function() body) async {
-    final previous = _locks[accountScopeKey] ?? Future<void>.value();
+    final previous = _globalLocks[accountScopeKey] ?? Future<void>.value();
     final gate = Completer<void>();
-    _locks[accountScopeKey] = gate.future;
+    _globalLocks[accountScopeKey] = gate.future;
     try {
       await previous;
       return await body();
     } finally {
       gate.complete();
-      if (identical(_locks[accountScopeKey], gate.future)) {
-        _locks.remove(accountScopeKey);
+      if (identical(_globalLocks[accountScopeKey], gate.future)) {
+        _globalLocks.remove(accountScopeKey);
       }
     }
   }
 
-  Future<_StoreSnapshot> _load(String accountScopeKey) async {
+  Future<_LoadOutcome> _load(String accountScopeKey) async {
+    final name = _fileName(accountScopeKey);
     try {
-      final raw = await _kv.read(_fileName(accountScopeKey));
+      final exists = await _kv.exists(name);
+      if (!exists) {
+        return const _LoadOutcome.ok(
+          _StoreSnapshot(keys: <String>[], highWaterNotifiedAtMs: 0),
+        );
+      }
+      final raw = await _kv.read(name);
       if (raw == null || raw.isEmpty) {
-        return const _StoreSnapshot(keys: <String>[], highWaterNotifiedAtMs: 0);
+        // File exists but empty/unreadable content — fail closed.
+        return const _LoadOutcome.unavailable();
       }
       final decoded = jsonDecode(raw);
       if (decoded is List) {
-        // Legacy list-only payload.
         final keys = <String>[
           for (final item in decoded)
             if (item is String && item.isNotEmpty) item,
         ];
-        return _StoreSnapshot(keys: keys, highWaterNotifiedAtMs: 0);
+        return _LoadOutcome.ok(
+          _StoreSnapshot(keys: keys, highWaterNotifiedAtMs: 0),
+        );
       }
       if (decoded is! Map) {
-        return const _StoreSnapshot(keys: <String>[], highWaterNotifiedAtMs: 0);
+        return const _LoadOutcome.unavailable();
       }
       final rawKeys = decoded['keys'];
-      final keys = <String>[];
-      if (rawKeys is List) {
-        for (final item in rawKeys) {
-          if (item is String && item.isNotEmpty) keys.add(item);
-        }
+      if (rawKeys is! List) {
+        return const _LoadOutcome.unavailable();
       }
+      final keys = <String>[
+        for (final item in rawKeys)
+          if (item is String && item.isNotEmpty) item,
+      ];
       final hw = decoded['highWaterNotifiedAtMs'];
       final highWater = hw is int
           ? hw
           : hw is num
               ? hw.toInt()
               : 0;
-      return _StoreSnapshot(
-        keys: keys,
-        highWaterNotifiedAtMs: highWater < 0 ? 0 : highWater,
+      return _LoadOutcome.ok(
+        _StoreSnapshot(
+          keys: keys,
+          highWaterNotifiedAtMs: highWater < 0 ? 0 : highWater,
+        ),
       );
     } catch (_) {
-      // Fail closed on corrupt/unreadable payload.
-      return const _StoreSnapshot(keys: <String>[], highWaterNotifiedAtMs: 0);
+      return const _LoadOutcome.unavailable();
     }
   }
 
@@ -99,8 +115,8 @@ final class ProgressionAwardNotifyStore {
   /// Atomically claims [canonicalSourceKey] for [accountScopeKey].
   ///
   /// Returns `true` only when this call newly persisted the claim (caller may
-  /// present). Returns `false` when already notified, on I/O failure, or when
-  /// another concurrent claim won the race.
+  /// present). Returns `false` when already notified, on I/O/parse failure
+  /// (fail-closed, no overwrite), or when another concurrent claim won.
   Future<bool> tryClaimNotification({
     required String accountScopeKey,
     required String canonicalSourceKey,
@@ -111,7 +127,9 @@ final class ProgressionAwardNotifyStore {
     }
     final at = notifiedAtMs ?? DateTime.now().millisecondsSinceEpoch;
     return _withLock(accountScopeKey, () async {
-      final snap = await _load(accountScopeKey);
+      final loaded = await _load(accountScopeKey);
+      if (!loaded.isOk) return false;
+      final snap = loaded.snapshot!;
       if (snap.keys.contains(canonicalSourceKey)) return false;
       final nextKeys = List<String>.of(snap.keys)..add(canonicalSourceKey);
       final nextHw =
@@ -125,13 +143,15 @@ final class ProgressionAwardNotifyStore {
   }
 
   /// Read-only probe (tests / diagnostics). Prefer [tryClaimNotification].
+  /// On load failure returns `true` (treat as already notified / suppress).
   Future<bool> wasNotified({
     required String accountScopeKey,
     required String canonicalSourceKey,
   }) {
     return _withLock(accountScopeKey, () async {
-      final snap = await _load(accountScopeKey);
-      return snap.keys.contains(canonicalSourceKey);
+      final loaded = await _load(accountScopeKey);
+      if (!loaded.isOk) return true;
+      return loaded.snapshot!.keys.contains(canonicalSourceKey);
     });
   }
 
@@ -153,4 +173,14 @@ final class _StoreSnapshot {
 
   final List<String> keys;
   final int highWaterNotifiedAtMs;
+}
+
+final class _LoadOutcome {
+  const _LoadOutcome.ok(this.snapshot) : isOk = true;
+  const _LoadOutcome.unavailable()
+      : snapshot = null,
+        isOk = false;
+
+  final bool isOk;
+  final _StoreSnapshot? snapshot;
 }
