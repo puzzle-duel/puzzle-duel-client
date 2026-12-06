@@ -143,6 +143,22 @@ void main() {
       expect(record['seed'], 1);
       expect(record['score'], state.score);
 
+      // A real completed round exposes the challenge action; opening/closing
+      // its preview cannot create a ranked claim or consume a replay.
+      final shareButton = find.byKey(const Key('practice-challenge-share'));
+      for (var i = 0; i < 100 && shareButton.evaluate().isEmpty; i++) {
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+      await tester.ensureVisible(shareButton);
+      await tester.tap(shareButton);
+      await _pumpFrames(tester);
+      expect(find.byKey(const Key('challenge-native-share')), findsOneWidget);
+      expect(find.text('CAN YOU BEAT MY RECORD?'), findsOneWidget);
+      expect(api.claimPosts, 0);
+      await tester.pageBack();
+      await _pumpFrames(tester);
+      await tester.ensureVisible(find.byKey(const Key('practice-replay')));
+
       await tester.tap(find.byKey(const Key('practice-replay')));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 50));

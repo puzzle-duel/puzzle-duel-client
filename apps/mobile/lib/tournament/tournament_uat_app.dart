@@ -6,6 +6,8 @@ import '../advertising/pzd_ad_manager.dart';
 import '../advertising/pzd_ad_slot.dart';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:puzzle_duel_mobile/challenge_share/share_card_data.dart';
+import 'package:puzzle_duel_mobile/challenge_share/share_preview.dart';
 import 'package:puzzle_duel_mobile/diagnostics/crash_reporter.dart';
 import 'package:puzzle_duel_mobile/diagnostics/diagnostic_runtime.dart';
 import 'package:puzzle_duel_mobile/diagnostics/puzzle_duel_logger.dart';
@@ -2012,6 +2014,15 @@ final class _ResultsScreen extends StatelessWidget {
     final games = results['games'];
     final published = total != null;
     final onTime = results['onTimeAwarded'] == true;
+    final epoch = controller.accountStateEpoch;
+    final share = controller.resultsError == null &&
+            results['seriesId'] == controller.seriesId
+        ? TournamentShareData.fromPublished(
+            result: results,
+            date: controller.activeManifestUtcDate,
+            verified: controller.sessionAuth?.cachedAccess?.isVerified == true,
+          )
+        : null;
     return _Page(
       title: copy.resultsTitle,
       onBack: () => unawaited(_continueTournamentResult(
@@ -2113,6 +2124,18 @@ final class _ResultsScreen extends StatelessWidget {
             )),
             child: Text(copy.viewLeaderboard),
           ),
+          if (share != null) ...[
+            const SizedBox(height: 10),
+            OutlinedButton.icon(
+              key: const Key('tournament-challenge-share'),
+              onPressed: () => openSharePreview(
+                context, controller: controller,
+                expectedEpoch: epoch, copy: copy, tournament: share,
+              ),
+              icon: const Icon(Icons.share),
+              label: Text(copy.pick('Take the challenge', 'Meydan Oku')),
+            ),
+          ],
           const SizedBox(height: 10),
           OutlinedButton(
             key: const Key('practice'),

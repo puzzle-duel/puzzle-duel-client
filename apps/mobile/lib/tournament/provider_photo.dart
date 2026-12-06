@@ -71,7 +71,7 @@ final class ProviderPhoto extends StatelessWidget {
       var current = Uri.parse(url);
       for (var hop = 0; hop <= maxRedirects; hop += 1) {
         if (!isAllowedProviderPhotoUri(current)) {
-          throw SocketException('unsafe provider photo redirect: $current');
+          throw const SocketException('unsafe provider photo redirect');
         }
         final request = await http.getUrl(current);
         request.followRedirects = false;
@@ -89,17 +89,16 @@ final class ProviderPhoto extends StatelessWidget {
           }
           final next = current.resolve(location);
           if (!isAllowedProviderPhotoUri(next)) {
-            throw SocketException('unsafe provider photo redirect destination: $next');
+            throw const SocketException(
+              'unsafe provider photo redirect destination',
+            );
           }
           current = next;
           continue;
         }
         if (response.statusCode != HttpStatus.ok) {
           await response.drain<void>();
-          throw HttpException(
-            'provider photo HTTP ${response.statusCode}',
-            uri: current,
-          );
+          throw HttpException('provider photo HTTP ${response.statusCode}');
         }
         final builder = BytesBuilder(copy: false);
         await for (final chunk in response) {
@@ -200,11 +199,7 @@ final class _ProviderPhotoNetworkImage
       codec: _loadAsync(key, decode, chunkEvents),
       chunkEvents: chunkEvents.stream,
       scale: 1,
-      debugLabel: url,
-      informationCollector: () => <DiagnosticsNode>[
-        DiagnosticsProperty<ImageProvider>('Image provider', this),
-        DiagnosticsProperty<String>('URL', url),
-      ],
+      debugLabel: 'provider-photo',
     );
   }
 
@@ -229,7 +224,7 @@ final class _ProviderPhotoNetworkImage
       scheduleMicrotask(() {
         PaintingBinding.instance.imageCache.evict(key);
       });
-      rethrow;
+      throw StateError('Provider photo unavailable');
     } finally {
       unawaited(chunkEvents.close());
     }

@@ -1,5 +1,10 @@
 package app.puzzleduel.puzzle_duel_mobile
 
+import android.content.ClipData
+import android.content.Intent
+import androidx.core.content.FileProvider
+import java.io.File
+import java.util.UUID
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
@@ -27,6 +32,38 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "pzd/challenge_share")
+            .setMethodCallHandler { call, result ->
+                if (call.method != "sharePng") {
+                    result.notImplemented()
+                } else {
+                    try {
+                        val png = call.argument<ByteArray>("png")
+                            ?: throw IllegalArgumentException("png")
+                        val text = call.argument<String>("text") ?: ""
+                        require(png.size in 8..(12 * 1024 * 1024) && text.length <= 300)
+                        val directory = File(cacheDir, "challenge_share").apply { mkdirs() }
+                        val expired = System.currentTimeMillis() - 24 * 60 * 60 * 1000L
+                        directory.listFiles()?.forEach { f ->
+                            if (f.isFile && f.lastModified() < expired) f.delete()
+                        }
+                        val file = File(directory, "PuzzleDuel-${UUID.randomUUID()}.png")
+                        file.writeBytes(png)
+                        val uri = FileProvider.getUriForFile(this, "$packageName.challenge_share", file)
+                        val send = Intent(Intent.ACTION_SEND).apply {
+                            type = "image/png"
+                            putExtra(Intent.EXTRA_STREAM, uri)
+                            putExtra(Intent.EXTRA_TEXT, text)
+                            clipData = ClipData.newRawUri("Puzzle Duel", uri)
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        startActivity(Intent.createChooser(send, null))
+                        result.success(null) // Opening chooser is not proof of sharing.
+                    } catch (_: Exception) {
+                        result.error("SHARE_FAILED", null, null)
+                    }
+                }
+            }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
             .setMethodCallHandler { call, result ->
                 try {
@@ -127,3 +164,6 @@ class MainActivity : FlutterActivity() {
     private fun b64(data: ByteArray): String =
         Base64.encodeToString(data, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
 }
+
+/** Separate provider authority and class avoid manifest merge collisions. */
+class PzdShareFileProvider : FileProvider()

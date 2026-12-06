@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:puzzle_duel_mobile/challenge_share/share_card_data.dart';
+import 'package:puzzle_duel_mobile/challenge_share/share_preview.dart';
 import 'package:puzzle_duel_mobile/diagnostics/diagnostic_runtime.dart';
 import 'package:puzzle_duel_mobile/diagnostics/firebase_crashlytics_adapter.dart';
 import 'package:puzzle_duel_mobile/diagnostics/puzzle_duel_logger.dart';
@@ -492,6 +494,21 @@ final class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
     return view.forSegment(_effectiveRecordsSegment);
   }
 
+  VoidCallback? _shareRecord(String difficulty, TournamentCopy copy) {
+    final controller = widget.controller;
+    final epoch = _accountStateEpoch;
+    final data = RecordShareData.fromProfile(
+      _visibleRecords[difficulty],
+      currentScopeConfirmed: epoch == controller.accountStateEpoch,
+      verifiedAccount: _isVerifiedAccount,
+    );
+    if (data == null) return null;
+    return () => openSharePreview(
+      context, controller: controller, expectedEpoch: epoch, copy: copy,
+      record: data,
+    );
+  }
+
   String? get _recordsSyncCaption {
     if (!_isVerifiedAccount) return null;
     final status =
@@ -676,6 +693,7 @@ final class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
                   accent: GameTokens.easyAccent,
                   cardColor: GameTokens.easyCard,
                   record: _visibleRecords['easy'],
+                  onShare: _shareRecord('easy', copy),
                   emptyLabel: _emptyRecordLabel(copy),
                   copy: copy,
                 ),
@@ -687,6 +705,7 @@ final class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
                   accent: GameTokens.mediumAccent,
                   cardColor: GameTokens.mediumCard,
                   record: _visibleRecords['medium'],
+                  onShare: _shareRecord('medium', copy),
                   emptyLabel: _emptyRecordLabel(copy),
                   copy: copy,
                 ),
@@ -698,6 +717,7 @@ final class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
                   accent: GameTokens.hardAccent,
                   cardColor: GameTokens.hardCard,
                   record: _visibleRecords['hard'],
+                  onShare: _shareRecord('hard', copy),
                   emptyLabel: _emptyRecordLabel(copy),
                   copy: copy,
                 ),
@@ -1101,6 +1121,7 @@ final class _PersonalBestCard extends StatelessWidget {
     required this.record,
     required this.copy,
     this.emptyLabel,
+    this.onShare,
   });
 
   final String title;
@@ -1110,6 +1131,7 @@ final class _PersonalBestCard extends StatelessWidget {
   final PersonalRecordCardModel? record;
   final TournamentCopy copy;
   final String? emptyLabel;
+  final VoidCallback? onShare;
 
   @override
   Widget build(BuildContext context) {
@@ -1145,6 +1167,7 @@ final class _PersonalBestCard extends StatelessWidget {
                             PersonalRecordDisplaySource.tournament
                         ? copy.personalRecordsSourceTournament
                         : copy.personalRecordsSourcePractice,
+                    key: Key('profile-source-$boardLabel'),
                     style: const TextStyle(
                       color: GameTokens.textMuted,
                       fontSize: 11,
@@ -1166,27 +1189,52 @@ final class _PersonalBestCard extends StatelessWidget {
                 emptyText,
                 style: const TextStyle(color: GameTokens.textSecondary),
               )
-            else ...[
-              Text(
-                copy.groupedScore(record!.score),
-                style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                  fontWeight: FontWeight.w800,
-                  color: GameTokens.textPrimary,
-                ),
+            else
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          copy.groupedScore(record!.score),
+                          key: Key('profile-score-$boardLabel'),
+                          style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                            fontWeight: FontWeight.w800,
+                            color: GameTokens.textPrimary,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          copy.recordMeta(
+                            completedAt: record!.achievedAt ?? '',
+                            rulesVersion: record!.rulesVersion,
+                            moveCount: record!.moveCount,
+                          ),
+                          style: const TextStyle(
+                            color: GameTokens.textSecondary,
+                            height: 1.35,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (onShare != null)
+                    SizedBox.square(
+                      dimension: 48,
+                      child: IconButton(
+                        key: Key('profile-share-$boardLabel'),
+                        tooltip: copy.pick('Take the challenge', 'Meydan Oku'),
+                        onPressed: onShare,
+                        color: GameTokens.textSecondary,
+                        padding: EdgeInsets.zero,
+                        alignment: AlignmentDirectional.centerEnd,
+                        icon: const Icon(Icons.share),
+                      ),
+                    ),
+                ],
               ),
-              const SizedBox(height: 4),
-              Text(
-                copy.recordMeta(
-                  completedAt: record!.achievedAt ?? '',
-                  rulesVersion: record!.rulesVersion,
-                  moveCount: record!.moveCount,
-                ),
-                style: const TextStyle(
-                  color: GameTokens.textSecondary,
-                  height: 1.35,
-                ),
-              ),
-            ],
           ],
         ),
       ),
