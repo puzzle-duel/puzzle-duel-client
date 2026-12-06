@@ -116,7 +116,11 @@ final class TournamentCopy {
   String get saveProfile => pick('Save', 'Kaydet');
   String get cancelProfile => pick('Cancel', 'Vazgeç');
   String get nicknameLabel => pick('Nickname', 'Takma ad');
-  String get avatarLabel => pick('Avatar', 'Avatar');
+  String get providerPhotoLabel => pick('Profile photo', 'Profil fotoğrafı');
+  String get providerPhotoReadOnlyHint => pick(
+    'Shown from your Google account when available. Sign in with Apple does not provide a photo.',
+    'Varsa Google hesabındaki fotoğraf gösterilir. Apple ile giriş fotoğraf sağlamaz.',
+  );
   String get showcaseLabel => pick('Showcase', 'Vitrin');
   String get showcaseHint => pick(
     'Choose up to three earned badges. Prestige stays current.',
@@ -137,42 +141,16 @@ final class TournamentCopy {
     'Etkinlik rozeti. Doğrulanmış turnuva sonucu değildir.',
   );
   String get visibilityTerms => pick(
-    'My nickname, avatar and showcase are visible to signed-in players.',
-    'Takma adım, avatarım ve vitrinim giriş yapmış oyunculara görünür.',
-  );
-  String get galleryPending => pick(
-    'Gallery photos stay private until storage and moderation are approved.',
-    'Galeri fotoğrafları, depolama ve moderasyon onaylanana kadar gizli kalır.',
-  );
-  String get cancelAvatarPreview =>
-      pick('Cancel preview', 'Önizlemeyi iptal et');
-  String get cancelPendingAvatarUpload =>
-      pick('Cancel pending upload', 'Bekleyen yüklemeyi iptal et');
-  String get removePublishedAvatar =>
-      pick('Remove published avatar', 'Yayınlanan avatarı kaldır');
-  String get avatarPendingModeration => pick(
-    'Avatar upload is pending moderation. Your current published avatar stays visible.',
-    'Avatar yüklemesi moderasyon bekliyor. Mevcut yayınlanan avatarın görünür kalır.',
-  );
-  String get avatarDeleteConfirmTitle =>
-      pick('Remove published avatar?', 'Yayınlanan avatar kaldırılsın mı?');
-  String get avatarDeleteConfirmBody => pick(
-    'This removes your currently published custom avatar. Choose this only if you want to remove it now.',
-    'Bu işlem yayınlanan özel avatarını kaldırır. Yalnızca şimdi kaldırmak istiyorsan devam et.',
-  );
-  String get avatarDeleteConfirmAction =>
-      pick('Remove avatar', 'Avatarı kaldır');
-  String get avatarSyncFailed => pick(
-    'Avatar updated, but profile sync failed. Pull to refresh and try again.',
-    'Avatar güncellendi, ancak profil eşitlemesi başarısız oldu. Yenileyip tekrar dene.',
-  );
-  String get avatarPendingCancelKeptPublished => pick(
-    'Pending upload was not removed because your approved avatar is still published.',
-    'Onaylı avatarın korunması için bekleyen yükleme kaldırılmadı.',
+    'My nickname, Google profile photo (if available) and showcase are visible to signed-in players. I can revoke this by clearing visibility consent.',
+    'Takma adım, Google profil fotoğrafım (varsa) ve vitrinim giriş yapmış oyunculara görünür. Görünürlük onayını kaldırarak bunu geri alabilirim.',
   );
   String get termsNotApproved => pick(
     'Visibility terms are not approved yet.',
     'Görünürlük koşulları henüz onaylanmadı.',
+  );
+  String get profileSyncFailed => pick(
+    'Profile sync failed. Pull to refresh and try again.',
+    'Profil eşitlemesi başarısız oldu. Yenileyip tekrar dene.',
   );
   String get profileRetry => pick('Try again', 'Yeniden dene');
   String get publicProfileEmpty =>
@@ -218,33 +196,6 @@ final class TournamentCopy {
       'Yalnızca kazanılmış rozetleri seç.',
     ),
     _ => pick('Could not save the profile.', 'Profil kaydedilemedi.'),
-  };
-  String avatarError(String? code) => switch (code) {
-    'AVATAR_RATE_LIMITED' => pick(
-      'Daily avatar upload limit reached. Try again tomorrow.',
-      'Günlük avatar yükleme sınırına ulaşıldı. Yarın yeniden dene.',
-    ),
-    'AVATAR_INVALID' => pick(
-      'Use a valid square JPEG image.',
-      'Geçerli kare JPEG görsel kullan.',
-    ),
-    'AVATAR_TOO_LARGE' => pick(
-      'Avatar image is too large.',
-      'Avatar görseli çok büyük.',
-    ),
-    'TERMS_REQUIRED' => pick(
-      'Accept visibility before uploading an avatar.',
-      'Avatar yüklemeden önce görünürlüğü kabul et.',
-    ),
-    'AVATAR_STORAGE_UNCONFIGURED' || 'AVATAR_UGC_DISABLED' => pick(
-      'Avatar uploads are temporarily unavailable.',
-      'Avatar yükleme geçici olarak kullanılamıyor.',
-    ),
-    'MODERATION_FORBIDDEN' => pick(
-      'Avatar moderation is not available right now.',
-      'Avatar moderasyonu şu anda kullanılamıyor.',
-    ),
-    _ => pick('Could not upload the avatar.', 'Avatar yüklenemedi.'),
   };
   String get profileLater => pick(
     'Player profile arrives in a later update.',

@@ -199,6 +199,7 @@ class UatApi {
     'AVATAR_UGC_DISABLED',
     'MODERATION_FORBIDDEN',
     'SUPPORT_UNCONFIGURED',
+    'AVATAR_RETIRED',
   };
 
   Future<UatHttpResult> get(String path, {String? traceId}) =>
