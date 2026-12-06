@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:puzzle_duel_mobile/badges/domain/badge_prestige.dart';
+import 'package:puzzle_duel_mobile/progression/domain/profile_frame_tier.dart';
 import 'package:puzzle_duel_mobile/tournament/personal_records_repository.dart';
 
 enum BadgeProvenanceLabel {
@@ -388,6 +389,38 @@ final class TournamentCopy {
     BadgePrestige.diamond => pick('Diamond', 'Elmas'),
     BadgePrestige.mythic => pick('Mythic', 'Efsanevi'),
   };
+  String profileFramePrestigeName(ProfileFrameTier tier) => switch (tier) {
+    ProfileFrameTier.neutral => pick('Neutral', 'Nötr'),
+    ProfileFrameTier.bronze => pick('Bronze', 'Bronz'),
+    ProfileFrameTier.silver => pick('Silver', 'Gümüş'),
+    ProfileFrameTier.gold => pick('Gold', 'Altın'),
+    ProfileFrameTier.platinum => pick('Platinum', 'Platin'),
+    ProfileFrameTier.diamond => pick('Diamond', 'Elmas'),
+    ProfileFrameTier.legendary => pick('Legendary', 'Efsanevi'),
+    ProfileFrameTier.mythic => pick('Mythic', 'Mistik'),
+    ProfileFrameTier.immortal => pick('Immortal', 'Ölümsüz'),
+    ProfileFrameTier.infinity => pick('Infinity', 'Sonsuzluk'),
+  };
+  String profileXpRemaining(int xp) => pick(
+    '$xp XP to next level',
+    'Sonraki seviyeye $xp XP',
+  );
+  String progressionSeriesXpAwardBanner({
+    required int xpGranted,
+    int? newLevel,
+    int levelsGained = 0,
+  }) {
+    if (levelsGained > 0 && newLevel != null) {
+      return pick(
+        '+$xpGranted XP · Level up! You reached level $newLevel.',
+        '+$xpGranted XP · Seviye atladın! Seviye $newLevel oldun.',
+      );
+    }
+    return pick(
+      '+$xpGranted XP toward your next level.',
+      'Sonraki seviyene +$xpGranted XP.',
+    );
+  }
   String get profileNoActivity => pick(
     'No completed practice games on this device yet.',
     'Bu cihazda henüz tamamlanmış pratik oyunu yok.',

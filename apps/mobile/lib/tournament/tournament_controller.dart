@@ -25,6 +25,7 @@ import 'package:puzzle_duel_mobile/tournament/public_profile.dart';
 import 'package:puzzle_duel_mobile/tournament/personal_records_repository.dart';
 import 'package:puzzle_duel_mobile/tournament/practice_store.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_home_snapshot.dart';
+import 'package:puzzle_duel_mobile/tournament/tournament_copy.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_nav.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_request_policy.dart';
 import 'package:puzzle_duel_mobile/tournament/uat_api.dart';
@@ -429,6 +430,9 @@ final class TournamentController extends ChangeNotifier {
   AppFeedbackNotice? appFeedback;
   int _appFeedbackGeneration = 0;
 
+  int _progressionAwardNotifyEpoch = -1;
+  String? _progressionAwardNotifiedKey;
+
   void setAuthUiBusy(bool value) {
     if (authUiBusy == value) return;
     authUiBusy = value;
@@ -437,6 +441,8 @@ final class TournamentController extends ChangeNotifier {
 
   void markAccountStateUpdated() {
     accountStateEpoch++;
+    _progressionAwardNotifiedKey = null;
+    _progressionAwardNotifyEpoch = accountStateEpoch;
     // Drop feedback tied to the previous account scope.
     final pendingFeedback = appFeedback;
     if (pendingFeedback != null &&
@@ -459,6 +465,41 @@ final class TournamentController extends ChangeNotifier {
     );
     _kickPersonalRecordsSync();
     notifyListeners();
+  }
+
+  /// Non-blocking banner when results include a newly granted series XP award.
+  void maybePresentProgressionAwardBanner(
+    TournamentCopy copy, {
+    bool? progressionEnabled,
+  }) {
+    if (!(progressionEnabled ?? playerProgressionFeatureEnabled())) return;
+    if (_progressionAwardNotifyEpoch != accountStateEpoch) {
+      _progressionAwardNotifyEpoch = accountStateEpoch;
+      _progressionAwardNotifiedKey = null;
+    }
+    final awardRaw = results['progressionAward'];
+    if (awardRaw is! Map) return;
+    if (awardRaw['granted'] != true) return;
+    final xpDelta = awardRaw['xpDelta'];
+    if (xpDelta is! num || xpDelta.toInt() <= 0) return;
+    final seriesId = results['seriesId']?.toString();
+    if (seriesId == null || seriesId.isEmpty) return;
+    final revision = awardRaw['revision'];
+    if (revision is! num) return;
+    final key = '$seriesId:${revision.toInt()}';
+    if (_progressionAwardNotifiedKey == key) return;
+    _progressionAwardNotifiedKey = key;
+    final newLevel = awardRaw['level'];
+    final levelsGained = awardRaw['levelsGained'];
+    presentAppFeedback(
+      kind: AppFeedbackKind.info,
+      message: copy.progressionSeriesXpAwardBanner(
+        xpGranted: xpDelta.toInt(),
+        newLevel: newLevel is num ? newLevel.toInt() : null,
+        levelsGained: levelsGained is num ? levelsGained.toInt() : 0,
+      ),
+      semanticsKey: 'progression-series-award',
+    );
   }
 
   /// Presents one transient Top Banner. Replaces any visible feedback.

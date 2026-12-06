@@ -2001,20 +2001,51 @@ final class _TransitionScreen extends StatelessWidget {
   }
 }
 
-final class _ResultsScreen extends StatelessWidget {
+final class _ResultsScreen extends StatefulWidget {
   const _ResultsScreen({required this.controller});
 
   final TournamentController controller;
 
   @override
+  State<_ResultsScreen> createState() => _ResultsScreenState();
+}
+
+final class _ResultsScreenState extends State<_ResultsScreen> {
+  Map<String, Object?>? _bannerResultsRef;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _maybeProgressionBanner();
+  }
+
+  @override
+  void didUpdateWidget(covariant _ResultsScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.controller.results, widget.controller.results)) {
+      _maybeProgressionBanner();
+    }
+  }
+
+  void _maybeProgressionBanner() {
+    final results = widget.controller.results;
+    if (identical(_bannerResultsRef, results)) return;
+    _bannerResultsRef = results;
+    widget.controller.maybePresentProgressionAwardBanner(
+      TournamentCopy.of(context),
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
     final copy = TournamentCopy.of(context);
+    final controller = widget.controller;
     final results = controller.results;
+    final epoch = controller.accountStateEpoch;
     final total = tournamentInt(results['all']);
     final games = results['games'];
     final published = total != null;
     final onTime = results['onTimeAwarded'] == true;
-    final epoch = controller.accountStateEpoch;
     final share = controller.resultsError == null &&
             results['seriesId'] == controller.seriesId
         ? TournamentShareData.fromPublished(

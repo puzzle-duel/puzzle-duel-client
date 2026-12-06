@@ -6,7 +6,10 @@ import '../advertising/pzd_ad_configuration.dart';
 import '../advertising/pzd_ad_slot.dart';
 import 'package:puzzle_duel_mobile/presentation/widgets/arcade_backdrop.dart';
 import 'package:puzzle_duel_mobile/theme/game_tokens.dart';
+import 'package:puzzle_duel_mobile/progression/presentation/profile_frame.dart';
+import 'package:puzzle_duel_mobile/progression/presentation/profile_level_chip.dart';
 import 'package:puzzle_duel_mobile/tournament/provider_photo.dart';
+import 'package:puzzle_duel_mobile/tournament/public_profile.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_controller.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_copy.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_nav.dart';
@@ -819,9 +822,10 @@ final class _RankRow extends StatelessWidget {
               ),
               if (!hidden) ...[
                 const SizedBox(width: 8),
-                ProviderPhoto(
+                _LeaderboardIdentityAvatar(
+                  copy: copy,
                   photoUrl: providerPhotoUrl,
-                  size: 28,
+                  row: row,
                 ),
               ],
               const SizedBox(width: 12),
@@ -910,4 +914,52 @@ Color? _medal(int? rank) {
     3 => const Color(0xFFE0A36A),
     _ => null,
   };
+}
+
+final class _LeaderboardIdentityAvatar extends StatelessWidget {
+  const _LeaderboardIdentityAvatar({
+    required this.copy,
+    required this.photoUrl,
+    required this.row,
+  });
+
+  final TournamentCopy copy;
+  final String? photoUrl;
+  final Map<dynamic, dynamic> row;
+
+  @override
+  Widget build(BuildContext context) {
+    final progression =
+        playerProgressionFeatureEnabled() ? parseRowProgression(row) : null;
+    if (progression == null) {
+      return ProviderPhoto(
+        photoUrl: photoUrl,
+        size: ProfileFrame.compactPhotoSize,
+      );
+    }
+    return SizedBox(
+      width: ProfileFrame.compactOuterSize,
+      height: ProfileFrame.compactOuterSize,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          ProfileFrame(
+            photoUrl: photoUrl,
+            semanticLabel: copy.providerPhotoLabel,
+            frameTier: progression.frameTier,
+            layout: ProfileFrameLayout.compact,
+          ),
+          Positioned(
+            right: -4,
+            bottom: -3,
+            child: ProfileLevelChip(
+              level: progression.level,
+              maxWidth: 48,
+              compact: true,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }

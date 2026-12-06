@@ -1,6 +1,50 @@
 import 'package:puzzle_duel_mobile/badges/domain/badge_definition.dart';
 import 'package:puzzle_duel_mobile/badges/domain/badge_prestige.dart';
+import 'package:puzzle_duel_mobile/progression/domain/profile_frame_tier.dart';
 import 'package:puzzle_duel_mobile/tournament/uat_api.dart';
+
+/// Public projection only — never includes XP totals or progress.
+final class PublicProgression {
+  const PublicProgression({
+    required this.level,
+    required this.frameTier,
+  });
+
+  final int level;
+  final ProfileFrameTier frameTier;
+}
+
+/// Own-account progression detail from server.
+final class PrivateProgression {
+  const PrivateProgression({
+    required this.level,
+    required this.frameTier,
+    required this.totalXP,
+    required this.xpIntoLevel,
+    required this.xpRequiredForNextLevel,
+    required this.ruleVersion,
+    required this.revision,
+  });
+
+  final int level;
+  final ProfileFrameTier frameTier;
+  final int totalXP;
+  final int xpIntoLevel;
+  final int xpRequiredForNextLevel;
+  final String ruleVersion;
+  final int revision;
+
+  PublicProgression get asPublic =>
+      PublicProgression(level: level, frameTier: frameTier);
+}
+
+bool playerProgressionFeatureEnabled({bool? override}) {
+  return override ??
+      const bool.fromEnvironment(
+        'PZD_PLAYER_PROGRESSION_ENABLED',
+        defaultValue: false,
+      );
+}
 
 final class PublicShowcaseBadge {
   const PublicShowcaseBadge({
@@ -44,6 +88,7 @@ final class OwnPublicSettings {
     required this.visibilityTermsApproved,
     this.providerPhotoUrl,
     this.blockedPublicIds = const [],
+    this.progression,
   });
 
   final String publicId;
@@ -56,6 +101,7 @@ final class OwnPublicSettings {
   final bool visibilityTermsApproved;
   final String? providerPhotoUrl;
   final List<String> blockedPublicIds;
+  final PrivateProgression? progression;
 }
 
 bool publicProfileFeatureEnabled({bool? override}) {
@@ -115,7 +161,10 @@ Map<String, Object?> stripBlockedLeaderboardIdentity(
           if (entry.key != 'publicId' &&
               entry.key != 'nickname' &&
               entry.key != 'avatarKey' &&
-              entry.key != 'providerPhotoUrl')
+              entry.key != 'providerPhotoUrl' &&
+              entry.key != 'level' &&
+              entry.key != 'frameTier' &&
+              entry.key != 'progression')
             entry.key: entry.value,
         'identityHidden': true,
       };
@@ -162,6 +211,7 @@ final class PublicPlayerProfile {
     required this.showcase,
     required this.tournamentRecords,
     this.providerPhotoUrl,
+    this.progression,
   });
 
   final String publicId;
@@ -169,6 +219,7 @@ final class PublicPlayerProfile {
   final String? providerPhotoUrl;
   final List<PublicShowcaseBadge> showcase;
   final List<PublicTournamentRecord> tournamentRecords;
+  final PublicProgression? progression;
 }
 
 List<PublicShowcaseBadge> _showcase(Object? raw) {
@@ -213,6 +264,48 @@ List<PublicTournamentRecord> _records(Object? raw) {
   return items;
 }
 
+PublicProgression? parsePublicProgression(Object? raw) {
+  if (raw is! Map) return null;
+  final level = raw['level'];
+  final tier = ProfileFrameTier.tryParse(raw['frameTier']?.toString());
+  if (level is! num || tier == null || level.toInt() < 1) return null;
+  return PublicProgression(level: level.toInt(), frameTier: tier);
+}
+
+PrivateProgression? parsePrivateProgression(Object? raw) {
+  if (raw is! Map) return null;
+  final level = raw['level'];
+  final tier = ProfileFrameTier.tryParse(raw['frameTier']?.toString());
+  final totalXP = raw['totalXP'] ?? raw['totalXp'];
+  final xpInto = raw['xpIntoLevel'];
+  final xpNext = raw['xpRequiredForNextLevel'];
+  final ruleVersion = raw['ruleVersion']?.toString() ?? '';
+  final revision = raw['revision'];
+  if (level is! num ||
+      tier == null ||
+      level.toInt() < 1 ||
+      totalXP is! num ||
+      totalXP.toInt() < 0 ||
+      xpInto is! num ||
+      xpInto.toInt() < 0 ||
+      xpNext is! num ||
+      xpNext.toInt() <= 0 ||
+      ruleVersion.isEmpty ||
+      revision is! num ||
+      revision.toInt() < 1) {
+    return null;
+  }
+  return PrivateProgression(
+    level: level.toInt(),
+    frameTier: tier,
+    totalXP: totalXP.toInt(),
+    xpIntoLevel: xpInto.toInt(),
+    xpRequiredForNextLevel: xpNext.toInt(),
+    ruleVersion: ruleVersion,
+    revision: revision.toInt(),
+  );
+}
+
 OwnPublicSettings? parseOwnPublicSettings(Object? json) {
   if (json is! Map) return null;
   final publicId = json['publicId']?.toString() ?? '';
@@ -241,7 +334,24 @@ OwnPublicSettings? parseOwnPublicSettings(Object? json) {
               : const [])
         if (item != null) item.toString(),
     ],
+    progression: playerProgressionFeatureEnabled()
+        ? parsePrivateProgression(json['progression'])
+        : null,
   );
+}
+
+/// Leaderboard identity row may expose `progression` or top-level level/frame.
+PublicProgression? parseRowProgression(Map<dynamic, dynamic> row) {
+  if (row['progression'] is Map) {
+    final nested = parsePublicProgression(row['progression']);
+    if (nested != null) return nested;
+  }
+  final level = row['level'];
+  final tier = ProfileFrameTier.tryParse(row['frameTier']?.toString());
+  if (level is num && tier != null && level.toInt() >= 1) {
+    return PublicProgression(level: level.toInt(), frameTier: tier);
+  }
+  return null;
 }
 
 PublicPlayerProfile? parsePublicPlayerProfile(Object? json) {
@@ -258,6 +368,9 @@ PublicPlayerProfile? parsePublicPlayerProfile(Object? json) {
         : null,
     showcase: _showcase(json['showcase']),
     tournamentRecords: _records(json['tournamentRecords']),
+    progression: playerProgressionFeatureEnabled()
+        ? parsePublicProgression(json['progression'])
+        : null,
   );
 }
 

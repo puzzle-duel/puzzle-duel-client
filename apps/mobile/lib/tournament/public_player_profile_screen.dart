@@ -374,6 +374,7 @@ final class _PublicPlayerProfileScreenState
                         emptyShowcaseLabel: hiddenShowcase
                             ? copy.previewShowcaseHidden
                             : null,
+                        publicProgression: profile.progression,
                       ),
                       const SizedBox(height: 24),
                       Text(

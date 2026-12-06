@@ -4,7 +4,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:puzzle_duel_mobile/badges/domain/badge_definition.dart';
 import 'package:puzzle_duel_mobile/badges/presentation/badge_medallion.dart';
 import 'package:puzzle_duel_mobile/theme/game_tokens.dart';
-import 'package:puzzle_duel_mobile/tournament/provider_photo.dart';
+import 'package:puzzle_duel_mobile/progression/presentation/profile_frame.dart';
+import 'package:puzzle_duel_mobile/progression/presentation/profile_level_chip.dart';
 import 'package:puzzle_duel_mobile/tournament/public_profile.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_copy.dart';
 
@@ -20,6 +21,9 @@ final class ProfileHero extends StatelessWidget {
     this.nicknameKey,
     this.onPreview,
     this.emptyShowcaseLabel,
+    this.progressionEnabled,
+    this.publicProgression,
+    this.privateProgression,
   });
 
   final String nickname;
@@ -33,27 +37,41 @@ final class ProfileHero extends StatelessWidget {
   /// the server hid a non-empty showcase because visibility consent is off.
   final String? emptyShowcaseLabel;
 
+  /// Null follows compile-time [playerProgressionFeatureEnabled].
+  final bool? progressionEnabled;
+
+  /// Other players / preview — never includes XP fields.
+  final PublicProgression? publicProgression;
+
+  /// Signed-in own profile — may include XP progress when server supplies it.
+  final PrivateProgression? privateProgression;
+
   @override
   Widget build(BuildContext context) {
     final copy = TournamentCopy.of(context);
     final typography = Theme.of(context).textTheme;
+    final progressionOn =
+        progressionEnabled ?? playerProgressionFeatureEnabled();
+    final own = privateProgression;
+    final pub = publicProgression ?? own?.asPublic;
+    final showProgression = progressionOn && pub != null;
     return Column(
       key: const Key('profile-hero'),
       children: [
         const SizedBox(height: 12),
-        Container(
-          key: const Key('profile-hero-photo-frame'),
-          padding: const EdgeInsets.all(4),
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            border: Border.all(color: GameTokens.border, width: 2),
-          ),
-          child: ProviderPhoto(
+        if (showProgression)
+          ProfileFrame(
+            frameKey: const Key('profile-hero-photo-frame'),
             photoUrl: photoUrl,
-            size: 104,
+            semanticLabel: copy.providerPhotoLabel,
+            frameTier: pub.frameTier,
+            layout: ProfileFrameLayout.profile,
+          )
+        else
+          ProfileNeutralPhotoFrame(
+            photoUrl: photoUrl,
             semanticLabel: copy.providerPhotoLabel,
           ),
-        ),
         const SizedBox(height: 12),
         Text(
           nickname,
@@ -65,6 +83,45 @@ final class ProfileHero extends StatelessWidget {
             color: GameTokens.textPrimary,
           ),
         ),
+        if (showProgression) ...[
+          const SizedBox(height: 8),
+          ProfileLevelChip(level: pub.level, maxWidth: 140),
+          const SizedBox(height: 4),
+          Text(
+            copy.profileFramePrestigeName(pub.frameTier),
+            key: const Key('profile-hero-prestige-label'),
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              color: GameTokens.textSecondary,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
+        if (showProgression && own != null) ...[
+          const SizedBox(height: 10),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(999),
+            child: LinearProgressIndicator(
+              key: const Key('profile-hero-xp-progress'),
+              value: own.xpRequiredForNextLevel <= 0
+                  ? 0
+                  : (own.xpIntoLevel / own.xpRequiredForNextLevel).clamp(
+                      0.0,
+                      0.999999,
+                    ),
+              minHeight: 8,
+              backgroundColor: GameTokens.surfaceHigh,
+              color: GameTokens.accent,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            copy.profileXpRemaining(own.xpRequiredForNextLevel - own.xpIntoLevel),
+            key: const Key('profile-hero-xp-remaining'),
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: GameTokens.textSecondary),
+          ),
+        ],
         if (verified) ...[
           const SizedBox(height: 6),
           Row(

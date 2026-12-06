@@ -279,6 +279,7 @@ final class _OwnPublicIdentityCardState extends State<OwnPublicIdentityCard>
           showcase: settings.showcase,
           verified: true,
           onPreview: _openPreview,
+          privateProgression: settings.progression,
         ),
         if (limited)
           Padding(
