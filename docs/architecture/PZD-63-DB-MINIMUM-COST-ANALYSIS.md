@@ -1,6 +1,7 @@
 # PZD-63 — DB minimum-cost analysis (no live writes)
 
-**Status:** Analysis for owner storage-plan approval. **Not an apply authorization.**  
+**Status:** **Alternative B selected** (2026-12-06). Storage design accepted with
+ADR-P63. Live apply/backfill/runtime activation remain **not authorized**.  
 **Baseline:** backend `origin/version/0.0.5` @ `17d8e76c307f77d14e1efbce2b212e4a88708118`  
 **Latest staging migration inventory:** `0013_provider_photo_url` (+ verify). Candidate next number: **0014**.  
 **Date:** 2026-12-06
@@ -30,12 +31,16 @@ client-reported events, token refresh.
 | Backfill | Trivial (recompute) |
 | Verdict | Rejected for hot public/leaderboard paths unless measured EXPLAIN proves cheap at 100k–1m players |
 
-### B — One progression row / player + minimal award ledger (**recommended**)
+### B — One progression row / player + minimal award ledger (**selected**)
 
 | Table | Role |
 | --- | --- |
 | `player_progression` | `player_id` PK TEXT, `xp BIGINT CHECK (xp >= 0)`, `rule_version TEXT`, `revision BIGINT`, timestamps |
-| `player_progression_award` | Unique `(player_id, rule_version, source_type, source_id)` — insert then increment XP atomically |
+| `player_progression_award` | **Global** PK `(source_type, source_id)`; `player_id` + `rule_version` stored for recipient/audit only |
+
+**Global source uniqueness:** the same canonical official series cannot mint XP twice even if `player_id` remaps (account link) or `rule_version` changes. Official grants verify `tournament_daily_series_completion.player_id` in the award transaction.
+A future `progression-002` rule change must not mint a second +100 for the same
+`series_id`; reconciliation and backfill remain idempotent on source identity.
 
 | Aspect | Assessment |
 | --- | --- |
@@ -88,13 +93,13 @@ executed in this task; no SSH).
 | Gate | State |
 | --- | --- |
 | Economy / math | **Owner approved** 2026-12-06 |
-| Storage plan / migration apply | Pending |
-| Historical backfill | Pending |
-| Runtime award activation | Pending |
+| Storage plan / migration apply | Design accepted; live apply gated |
+| Historical backfill | Plan documented; live run gated |
+| Runtime award activation | Code present; flag default OFF |
 | Final artwork | Pending (prototypes only) |
 | Merge / deploy | Pending |
 
 ## Draft SQL location
 
-`migrations/staging/0014_player_progression.proposal.sql` — marked **NOT FOR APPLY**.
-Rename/remove `.proposal` only after owner storage approval and verify twin.
+`migrations/staging/0014_player_progression.sql` + `0014_player_progression.verify.sql`.
+Live apply steps: `docs/staging/PZD-63-MIGRATION-AND-BACKFILL.md` (**NOT TO RUN** until owner gate).

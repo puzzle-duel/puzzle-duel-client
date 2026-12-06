@@ -1,8 +1,10 @@
 # ADR-P63 — Player Level, XP & Prestige Profile Frames
 
-Status: **Accepted (economy + math)** — 2026-12-06 owner approval for
-`progression-001.v1`. Artwork, storage-plan apply, historical backfill, migration
-apply, merge, deploy and runtime award activation remain **separate owner gates**.
+Status: **Accepted (economy + math + storage design)** — 2026-12-06 owner approval
+for `progression-001.v1` and Alternative **B** (`player_progression` +
+`player_progression_award`, migration **0014** draft). Live migration apply,
+historical backfill, runtime award activation (`PZD_PLAYER_PROGRESSION_ENABLED`,
+default **OFF**), final artwork, merge, and deploy remain **separate owner gates**.
 
 - **Date:** 2026-12-06
 - **Jira:** [PZD-63](https://puzzle-duel-app.atlassian.net/browse/PZD-63)
@@ -67,10 +69,8 @@ boundaries (99/100/101, 249/250, 499/500, 999/1000/1001, large values).
 
 After Level 1000 the **Infinity** frame is retained while Level/XP continue.
 New tiers require explicit owner approval. Final frame artwork is **not**
-accepted by this ADR — see prototype studio / design doc. Client ships
-`ProfileFrame` + `ProfileFramePainter` (tier→prototype geometry map in
-`PLAYER_LEVEL_FRAME_PROTOTYPES.md`) behind `PZD_PLAYER_PROGRESSION_ENABLED`
-(default off); owner device UAT gates default-on builds.
+accepted by this ADR — see prototype studio / design doc; production painters
+must wait for visual UAT.
 
 ## Decision — authority & privacy
 
@@ -91,12 +91,17 @@ Preferred minimum-cost shape (see
 1. One progression projection row per `player_id` (`xp BIGINT`, `rule_version`,
    `revision`) — level/frame derived in pure math, not redundantly persisted as
    authority.
-2. Minimal exactly-once award ledger keyed by canonical series
-   (`player_id`, `rule_version`, `source_type`, `source_id`) with atomic
-   insert+increment.
-3. Candidate staging migration **0014** after inventory (latest applied series is
-   0013). **Do not apply** without owner storage-plan approval.
-4. Historical backfill is a separate plan/apply/verify gate.
+2. Minimal exactly-once award ledger with **global** `PRIMARY KEY (source_type, source_id)`.
+   The same canonical official series cannot mint XP twice even if `player_id` or
+   `rule_version` changes (account link / identity remap / rule bump). `player_id`
+   and `rule_version` are stored columns for audit/recipient, not uniqueness keys.
+3. Official-series grants verify `tournament_daily_series_completion.player_id`
+   inside the same transaction as ledger insert + projection increment. Source
+   advisory lock serializes concurrent remaps.
+4. Staging migration **0014** (`0014_player_progression.sql` + verify twin) drafted
+   after inventory **0013**. **Do not apply live** without owner apply/verify gate.
+5. Historical backfill is a separate plan/apply/verify gate. XP failures never fail
+   committed F2-B publication.
 
 ## Consequences
 
