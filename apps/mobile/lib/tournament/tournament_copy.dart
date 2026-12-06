@@ -2,7 +2,12 @@ import 'package:material_ui/material_ui.dart';
 import 'package:puzzle_duel_mobile/badges/domain/badge_prestige.dart';
 import 'package:puzzle_duel_mobile/tournament/personal_records_repository.dart';
 
-enum BadgeProvenanceLabel { f2bPublication, serverAward, localGuest, unavailable }
+enum BadgeProvenanceLabel {
+  f2bPublication,
+  serverAward,
+  localGuest,
+  unavailable,
+}
 
 /// English and Turkish copy for the tournament UAT.
 ///
@@ -47,18 +52,14 @@ final class TournamentCopy {
     'Şekilleri eşleştir. Satırları temizle.',
   );
   String get dailyChallenge => pick('Daily challenge', 'Günlük mücadele');
-  String get weeklyTournament =>
-      pick('Weekly tournament', 'Haftalık turnuva');
+  String get weeklyTournament => pick('Weekly tournament', 'Haftalık turnuva');
   String get sixGames => pick('Six games', 'Altı oyun');
-  String get playToday =>
-      pick('Start tournament', 'Turnuvaya başla');
-  String get startChallenge =>
-      pick('Start challenge', 'Mücadeleye başla');
+  String get playToday => pick('Start tournament', 'Turnuvaya başla');
+  String get startChallenge => pick('Start challenge', 'Mücadeleye başla');
   String get continueTournament =>
       pick('Continue tournament', 'Turnuvaya devam et');
   String get resume => pick('Resume tournament', 'Turnuvaya devam et');
-  String get notAvailableYet =>
-      pick('Not available yet', 'Henüz açılmadı');
+  String get notAvailableYet => pick('Not available yet', 'Henüz açılmadı');
   String get playDayLabel => pick('Play', 'Oyna');
   String get completedDayLabel => pick('Completed', 'Tamamlandı');
   String get readyHeadline =>
@@ -100,6 +101,7 @@ final class TournamentCopy {
       '$count geçmiş mücadele oynanabilir.',
     );
   }
+
   String get weekClosed => pick('This week is closed', 'Bu hafta kapandı');
   String get weeklyRankings => pick('Weekly rankings', 'Haftalık sıralama');
   String get practiceLevels =>
@@ -109,6 +111,119 @@ final class TournamentCopy {
   String get rankCaption => pick('Verified rank', 'Doğrulanmış sıra');
   String get settingsTitle => pick('Settings', 'Ayarlar');
   String get profile => pick('Profile', 'Profil');
+  String get editProfile => pick('Edit', 'Düzenle');
+  String get publicProfile => pick('Player', 'Oyuncu');
+  String get previewProfile => pick('Preview', 'Önizle');
+  String get previewProfileTitle => pick('Preview', 'Önizleme');
+  String get publicPreviewExplanation => pick(
+    'This is how other eligible signed-in players see your saved profile.',
+    'Giriş yapmış ve erişim izni olan diğer oyuncular profilini böyle görüyor.',
+  );
+  String get visibilityLimitedNotice => pick(
+    'Other players currently see a system nickname and no showcase. Your nickname and showcase above stay private until you turn visibility on.',
+    'Diğer oyuncular şu an sistem takma adını ve boş vitrini görüyor. Yukarıdaki takma adın ve vitrinin, görünürlüğü açana kadar sana özel kalır.',
+  );
+  String get visibilitySettingsAction =>
+      pick('Visibility settings', 'Görünürlük ayarları');
+  String get previewShowcaseHidden => pick(
+    'Your showcase is hidden from other players until visibility is on. This is not an empty showcase.',
+    'Vitrinin, görünürlük açılana kadar diğer oyunculardan gizli. Bu boş bir vitrin değildir.',
+  );
+  String get previewVisibilityLimited => pick(
+    'Other players see a system nickname until you turn visibility on.',
+    'Görünürlüğü açana kadar diğer oyuncular sistem takma adını görür.',
+  );
+  String get profileShowcaseTitle => pick('Badge showcase', 'Rozet vitrini');
+  String get profilePracticeBadge => pick('Practice', 'Pratik');
+  String get profileActivityBadge => pick('Activity', 'Etkinlik');
+  String get saveProfile => pick('Save', 'Kaydet');
+  String get cancelProfile => pick('Cancel', 'Vazgeç');
+  String get nicknameLabel => pick('Nickname', 'Takma ad');
+  String get providerPhotoLabel => pick('Profile photo', 'Profil fotoğrafı');
+  String get providerPhotoReadOnlyHint => pick(
+    'Shown from your Google account when available. Sign in with Apple does not provide a photo.',
+    'Varsa Google hesabındaki fotoğraf gösterilir. Apple ile giriş fotoğraf sağlamaz.',
+  );
+  String get showcaseLabel => pick('Showcase', 'Vitrin');
+  String get showcaseHint => pick(
+    'Choose up to three earned badges. Prestige stays current.',
+    'En fazla üç kazanılmış rozet seç. Prestij güncel kalır.',
+  );
+  String get emptyShowcase =>
+      pick('No badges in the showcase yet.', 'Vitrinde henüz rozet yok.');
+  String get verifiedRecords =>
+      pick('Verified tournament bests', 'Doğrulanmış turnuva rekorları');
+  String get noVerifiedRecord =>
+      pick('No verified record yet.', 'Henüz doğrulanmış rekor yok.');
+  String get practiceBadgeNote => pick(
+    'Practice badge. Not a verified tournament result.',
+    'Pratik rozeti. Doğrulanmış turnuva sonucu değildir.',
+  );
+  String get activityBadgeNote => pick(
+    'Activity badge. Not a verified tournament result.',
+    'Etkinlik rozeti. Doğrulanmış turnuva sonucu değildir.',
+  );
+  String get visibilityTerms => pick(
+    'My nickname, Google profile photo (if available) and showcase are visible to signed-in players. I can revoke this by clearing visibility consent.',
+    'Takma adım, Google profil fotoğrafım (varsa) ve vitrinim giriş yapmış oyunculara görünür. Görünürlük onayını kaldırarak bunu geri alabilirim.',
+  );
+  String get termsNotApproved => pick(
+    'Visibility terms are not approved yet.',
+    'Görünürlük koşulları henüz onaylanmadı.',
+  );
+  String get profileSyncFailed => pick(
+    'Profile sync failed. Pull to refresh and try again.',
+    'Profil eşitlemesi başarısız oldu. Yenileyip tekrar dene.',
+  );
+  String get profileRetry => pick('Try again', 'Yeniden dene');
+  String get profileStale => pick(
+    'Couldn\'t refresh. Showing the last loaded profile for this account.',
+    'Yenilenemedi. Bu hesap için son yüklenen profil gösteriliyor.',
+  );
+  String get publicProfileEmpty =>
+      pick('No public nickname yet.', 'Henüz herkese açık takma ad yok.');
+  String get reportPlayer => pick('Report', 'Bildir');
+  String get blockPlayer => pick('Block', 'Engelle');
+  String get unblockPlayer => pick('Unblock', 'Engeli kaldır');
+  String get reportSent => pick('Report sent.', 'Bildirim iletildi.');
+  String get profileSaved => pick('Profile saved.', 'Profil kaydedildi.');
+  String get guestPublicDenied => pick(
+    'Public profiles are available on a verified account.',
+    'Herkese açık profiller doğrulanmış hesapta açılır.',
+  );
+  String get profileUnavailable =>
+      pick('This profile is not available.', 'Bu profil kullanılamıyor.');
+  String nicknameError(String? code) => switch (code) {
+    'NICKNAME_TAKEN' => pick(
+      'That nickname is taken.',
+      'Bu takma ad kullanılıyor.',
+    ),
+    'NICKNAME_RESERVED' => pick(
+      'That nickname is reserved.',
+      'Bu takma ad ayrılmış.',
+    ),
+    'NICKNAME_COOLDOWN' => pick(
+      'You can change this nickname again in 7 days.',
+      'Bu takma adı 7 gün sonra yeniden değiştirebilirsin.',
+    ),
+    'NICKNAME_INVALID' => pick(
+      'Use 3–20 letters or numbers.',
+      '3–20 harf veya rakam kullan.',
+    ),
+    'TERMS_REQUIRED' => pick(
+      'Accept visibility before saving.',
+      'Kaydetmeden önce görünürlüğü kabul et.',
+    ),
+    'REVISION_CONFLICT' => pick(
+      'This profile changed. Refresh and try again.',
+      'Profil değişti. Yenile ve yeniden dene.',
+    ),
+    'SHOWCASE_INVALID' => pick(
+      'Choose only earned badges.',
+      'Yalnızca kazanılmış rozetleri seç.',
+    ),
+    _ => pick('Could not save the profile.', 'Profil kaydedilemedi.'),
+  };
   String get profileLater => pick(
     'Player profile arrives in a later update.',
     'Oyuncu profili sonraki güncellemede gelecek.',
@@ -116,6 +231,7 @@ final class TournamentCopy {
   String get playerFallback => pick('Player', 'Oyuncu');
   String get personalRecordsTitle =>
       pick('Personal records', 'Kişisel rekorlar');
+
   /// Guest / logged-out profile — Practice-only list (no All/Tournament segments).
   String get practiceRecordsTitle =>
       pick('Practice records', 'Pratik rekorları');
@@ -161,10 +277,8 @@ final class TournamentCopy {
         ),
       };
   String get noPersonalBest => pick('No record yet.', 'Henüz rekorun yok.');
-  String get personalRecordsLoading => pick(
-    'Loading records…',
-    'Rekorlar yükleniyor…',
-  );
+  String get personalRecordsLoading =>
+      pick('Loading records…', 'Rekorlar yükleniyor…');
   String get unverifiedLocal => pick('Local only', 'Yalnızca yerel');
   String get badgeCollectionTitle =>
       pick('Badge collection', 'Rozet koleksiyonu');
@@ -215,10 +329,8 @@ final class TournamentCopy {
     'One award for every 10 distinct completed Practice games.',
     'Her 10 ayrı tamamlanmış Pratik oyunu için bir ödül.',
   );
-  String get practiceMasterBadgeUnlock => pick(
-    'Complete 10 Practice games.',
-    '10 Pratik oyunu tamamla.',
-  );
+  String get practiceMasterBadgeUnlock =>
+      pick('Complete 10 Practice games.', '10 Pratik oyunu tamamla.');
   String get tournamentGuruBadgeName =>
       pick('Tournament Guru', 'Turnuva Gurusu');
   String get tournamentGuruBadgeDescription => pick(
@@ -257,8 +369,7 @@ final class TournamentCopy {
     'Yedi ardışık UTC gününde oyun tamamla.',
   );
   String get badgeNextPrestige => pick('Next prestige', 'Sonraki prestij');
-  String get badgeMaxPrestige =>
-      pick('Maximum prestige', 'Azami prestij');
+  String get badgeMaxPrestige => pick('Maximum prestige', 'Azami prestij');
   String badgeRemainingToNext(int remaining) => pick(
     '$remaining more to next prestige',
     'Sonraki prestije $remaining kaldı',
@@ -285,6 +396,19 @@ final class TournamentCopy {
     '$completed completed practice game${completed == 1 ? '' : 's'} on this device.',
     'Bu cihazda $completed tamamlanmış pratik oyunu.',
   );
+
+  /// Device-local practice completion count. Showcase earned counts are
+  /// account achievements and must not be described as this history.
+  String profileLocalPracticeLine(int localCompletedCount) =>
+      localCompletedCount == 0
+      ? pick(
+          'No completed practice games are stored on this device. Showcase counts are account achievements, not this device\'s history.',
+          'Bu cihazda kayıtlı tamamlanmış pratik oyunu yok. Vitrindeki sayılar hesap başarısıdır; bu cihazın geçmişi değildir.',
+        )
+      : pick(
+          '$localCompletedCount completed practice game${localCompletedCount == 1 ? '' : 's'} are stored on this device. Showcase counts are account achievements.',
+          'Bu cihazda $localCompletedCount tamamlanmış pratik oyunu kayıtlı. Vitrindeki sayılar hesap başarısıdır.',
+        );
   String badgeEarnedCount(int count) => pick(
     count == 1 ? 'Earned once' : 'Earned $count times',
     count == 1 ? '1 kez kazanıldı' : '$count kez kazanıldı',

@@ -20,6 +20,8 @@ import 'package:puzzle_duel_mobile/tournament/guest_auth.dart';
 import 'package:puzzle_duel_mobile/tournament/local_kv_store.dart';
 import 'package:puzzle_duel_mobile/tournament/local_settings.dart';
 import 'package:puzzle_duel_mobile/tournament/practice_identity.dart';
+import 'package:puzzle_duel_mobile/tournament/provider_photo.dart';
+import 'package:puzzle_duel_mobile/tournament/public_profile.dart';
 import 'package:puzzle_duel_mobile/tournament/personal_records_repository.dart';
 import 'package:puzzle_duel_mobile/tournament/practice_store.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_home_snapshot.dart';
@@ -531,6 +533,8 @@ final class TournamentController extends ChangeNotifier {
     board = const {};
     results = const {};
     leaderboard = const {};
+    locallyBlockedPublicIds.clear();
+    ProviderPhoto.clearImageCache();
     nextCursor = null;
     seriesId = null;
     category = 'ALL';
@@ -1713,6 +1717,20 @@ final class TournamentController extends ChangeNotifier {
 
   void _haptic(void Function(TournamentHaptics feel) call) {
     if (settings.haptics) call(haptics);
+  }
+
+  final Set<String> locallyBlockedPublicIds = {};
+
+  void hideBlockedPublicIdentity(String publicId) {
+    locallyBlockedPublicIds.add(publicId);
+    ProviderPhoto.clearImageCache();
+    leaderboard = fenceLeaderboardPayload(leaderboard, locallyBlockedPublicIds);
+    notifyListeners();
+  }
+
+  void releaseBlockedPublicIdentity(String publicId) {
+    locallyBlockedPublicIds.remove(publicId);
+    notifyListeners();
   }
 
   Future<void> openDaily() => _openLeaderboard(weekly: false);
@@ -3633,7 +3651,7 @@ final class TournamentController extends ChangeNotifier {
       notifyListeners();
       return;
     }
-    leaderboard = response.map;
+    leaderboard = fenceLeaderboardPayload(response.map, locallyBlockedPublicIds);
     nextCursor = _cursor(response.map['nextCursor']);
     weeklyFinal = response.map['state'] == 'FINAL';
     tournamentNoticeCode = null;
@@ -3669,10 +3687,10 @@ final class TournamentController extends ChangeNotifier {
     if (!_accepted(response, const {200}, degradedOnFailure: true)) return;
     final existing = leaderboard['rows'];
     final more = response.map['rows'];
-    leaderboard = {
+    leaderboard = fenceLeaderboardPayload({
       ...response.map,
       'rows': [if (existing is List) ...existing, if (more is List) ...more],
-    };
+    }, locallyBlockedPublicIds);
     nextCursor = _cursor(response.map['nextCursor']);
     weeklyFinal = response.map['state'] == 'FINAL';
     busy = false;

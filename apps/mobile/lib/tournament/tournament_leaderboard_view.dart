@@ -6,6 +6,7 @@ import '../advertising/pzd_ad_configuration.dart';
 import '../advertising/pzd_ad_slot.dart';
 import 'package:puzzle_duel_mobile/presentation/widgets/arcade_backdrop.dart';
 import 'package:puzzle_duel_mobile/theme/game_tokens.dart';
+import 'package:puzzle_duel_mobile/tournament/provider_photo.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_controller.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_copy.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_nav.dart';
@@ -16,12 +17,16 @@ final class TournamentLeaderboardView extends StatelessWidget {
     super.key,
     required this.controller,
     this.onClose,
+    this.onOpenPlayer,
   });
 
   final TournamentController controller;
 
   /// When set (pushed from Home), back pops the Navigator instead of shell place.
   final VoidCallback? onClose;
+
+  /// Opens a public profile. Hidden rows stay on the board with rank and score.
+  final void Function({required bool self, String? publicId})? onOpenPlayer;
 
   @override
   Widget build(BuildContext context) {
@@ -104,7 +109,11 @@ final class TournamentLeaderboardView extends StatelessWidget {
                     ),
                     if (rows.length >= 3) ...[
                       const SizedBox(height: 14),
-                      _Podium(copy: copy, rows: rows),
+                      _Podium(
+                        copy: copy,
+                        rows: rows,
+                        onOpenPlayer: onOpenPlayer,
+                      ),
                     ],
                     const SizedBox(height: 14),
                     if (controller.busy && rows.isEmpty)
@@ -122,7 +131,13 @@ final class TournamentLeaderboardView extends StatelessWidget {
                             ),
                           ),
                         ),
-                      for (final row in rows) _RankRow(copy: copy, row: row),
+                      for (final row in rows)
+                        _RankRow(
+                          copy: copy,
+                          row: row,
+                          controller: controller,
+                          onOpenPlayer: onOpenPlayer,
+                        ),
                     ],
                     if (controller.nextCursor != null)
                       Padding(
@@ -632,10 +647,11 @@ final class LeaderboardRankCard extends StatelessWidget {
 }
 
 final class _Podium extends StatelessWidget {
-  const _Podium({required this.copy, required this.rows});
+  const _Podium({required this.copy, required this.rows, this.onOpenPlayer});
 
   final TournamentCopy copy;
   final List<Map<dynamic, dynamic>> rows;
+  final void Function({required bool self, String? publicId})? onOpenPlayer;
 
   @override
   Widget build(BuildContext context) {
@@ -658,6 +674,7 @@ final class _Podium extends StatelessWidget {
                 copy: copy,
                 row: row,
                 tall: identical(row, top[0]),
+                onOpenPlayer: onOpenPlayer,
               ),
             ),
           ),
@@ -671,18 +688,29 @@ final class _PodiumPlace extends StatelessWidget {
     required this.copy,
     required this.row,
     required this.tall,
+    this.onOpenPlayer,
   });
 
   final TournamentCopy copy;
   final Map<dynamic, dynamic> row;
   final bool tall;
+  final void Function({required bool self, String? publicId})? onOpenPlayer;
 
   @override
   Widget build(BuildContext context) {
     final rank = tournamentInt(row['rank']) ?? 0;
     final score = tournamentInt(row['score']);
     final color = _medal(rank) ?? GameTokens.textSecondary;
-    return DecoratedBox(
+    final hidden = row['identityHidden'] == true;
+    final publicId = row['publicId']?.toString();
+    final nickname = row['nickname']?.toString();
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: hidden || onOpenPlayer == null || (publicId == null && row['self'] != true)
+            ? null
+            : () => onOpenPlayer!(self: row['self'] == true, publicId: publicId),
+        child: DecoratedBox(
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.16),
         borderRadius: BorderRadius.circular(GameTokens.radiusMd),
@@ -701,7 +729,11 @@ final class _PodiumPlace extends StatelessWidget {
               ),
             ),
             Text(
-              row['self'] == true ? copy.you : copy.verifiedPlayer,
+              hidden
+                  ? copy.verifiedPlayer
+                  : row['self'] == true
+                  ? copy.you
+                  : (nickname == null || nickname.isEmpty ? copy.verifiedPlayer : nickname),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(fontWeight: FontWeight.w700),
@@ -716,25 +748,44 @@ final class _PodiumPlace extends StatelessWidget {
           ],
         ),
       ),
+        ),
+      ),
     );
   }
 }
 
 final class _RankRow extends StatelessWidget {
-  const _RankRow({required this.copy, required this.row});
+  const _RankRow({
+    required this.copy,
+    required this.row,
+    required this.controller,
+    this.onOpenPlayer,
+  });
 
   final TournamentCopy copy;
   final Map<dynamic, dynamic> row;
+  final TournamentController controller;
+  final void Function({required bool self, String? publicId})? onOpenPlayer;
 
   @override
   Widget build(BuildContext context) {
     final mine = row['self'] == true;
+    final hidden = row['identityHidden'] == true;
+    final publicId = row['publicId']?.toString();
+    final nickname = row['nickname']?.toString();
+    final providerPhotoUrl = row['providerPhotoUrl']?.toString();
     final rank = tournamentInt(row['rank']);
     final score = tournamentInt(row['score']);
     final medal = _medal(rank);
+    final open = !hidden && onOpenPlayer != null && (mine || publicId != null);
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
-      child: DecoratedBox(
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          key: Key('leaderboard-row-${rank ?? 'x'}'),
+          onTap: open ? () => onOpenPlayer!(self: mine, publicId: publicId) : null,
+          child: DecoratedBox(
         decoration: BoxDecoration(
           color: mine
               ? GameTokens.accent.withValues(alpha: 0.12)
@@ -766,13 +817,26 @@ final class _RankRow extends StatelessWidget {
                   ),
                 ),
               ),
+              if (!hidden) ...[
+                const SizedBox(width: 8),
+                ProviderPhoto(
+                  photoUrl: providerPhotoUrl,
+                  size: 28,
+                ),
+              ],
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      mine ? copy.you : copy.verifiedPlayer,
+                      hidden
+                          ? copy.verifiedPlayer
+                          : mine
+                          ? copy.you
+                          : (nickname == null || nickname.isEmpty
+                                ? copy.verifiedPlayer
+                                : nickname),
                       style: const TextStyle(
                         fontWeight: FontWeight.w800,
                         fontSize: 16,
@@ -799,6 +863,8 @@ final class _RankRow extends StatelessWidget {
               ),
             ],
           ),
+        ),
+      ),
         ),
       ),
     );

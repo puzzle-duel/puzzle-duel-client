@@ -1,0 +1,286 @@
+import 'package:puzzle_duel_mobile/badges/domain/badge_definition.dart';
+import 'package:puzzle_duel_mobile/badges/domain/badge_prestige.dart';
+import 'package:puzzle_duel_mobile/tournament/uat_api.dart';
+
+final class PublicShowcaseBadge {
+  const PublicShowcaseBadge({
+    required this.badgeId,
+    required this.earnedCount,
+    required this.prestige,
+    required this.presentation,
+    required this.slot,
+  });
+
+  final BadgeId badgeId;
+  final int earnedCount;
+  final BadgePrestige? prestige;
+  final String presentation;
+  final int slot;
+}
+
+final class PublicTournamentRecord {
+  const PublicTournamentRecord({
+    required this.difficulty,
+    required this.score,
+    required this.rulesVersion,
+    required this.generatorVersion,
+  });
+
+  final String difficulty;
+  final int score;
+  final String rulesVersion;
+  final String generatorVersion;
+}
+
+final class OwnPublicSettings {
+  const OwnPublicSettings({
+    required this.publicId,
+    required this.nickname,
+    required this.profileRevision,
+    required this.showcase,
+    required this.tournamentRecords,
+    required this.tournamentRecordsVisible,
+    required this.visibilityTermsAccepted,
+    required this.visibilityTermsApproved,
+    this.providerPhotoUrl,
+    this.blockedPublicIds = const [],
+  });
+
+  final String publicId;
+  final String nickname;
+  final int profileRevision;
+  final List<PublicShowcaseBadge> showcase;
+  final List<PublicTournamentRecord> tournamentRecords;
+  final bool tournamentRecordsVisible;
+  final bool visibilityTermsAccepted;
+  final bool visibilityTermsApproved;
+  final String? providerPhotoUrl;
+  final List<String> blockedPublicIds;
+}
+
+bool publicProfileFeatureEnabled({bool? override}) {
+  return override ??
+      const bool.fromEnvironment(
+        'PZD_PUBLIC_PROFILE_ENABLED',
+        defaultValue: false,
+      );
+}
+
+bool publicProfileOwnsEpoch({
+  required bool mounted,
+  required int startedEpoch,
+  required int currentEpoch,
+}) {
+  return mounted && startedEpoch == currentEpoch;
+}
+
+/// A blip may keep the last projection for the same account.
+/// 401/403/404, a 200 that does not parse, and other access failures must not.
+bool publicProfileRefreshIsTransient({
+  required int status,
+  required bool parsed,
+  UatFailureCategory category = UatFailureCategory.ok,
+}) {
+  if (parsed && status == 200) return false;
+  if (status == 200 ||
+      status == 401 ||
+      status == 403 ||
+      status == 404 ||
+      category == UatFailureCategory.unauthenticated ||
+      category == UatFailureCategory.malformed) {
+    return false;
+  }
+  if (status == 0 || status == 408 || status == 429 || status >= 500) {
+    return true;
+  }
+  if (category == UatFailureCategory.offline ||
+      category == UatFailureCategory.connectTimeout ||
+      category == UatFailureCategory.responseTimeout ||
+      category == UatFailureCategory.server) {
+    return true;
+  }
+  if (status >= 400 && status < 500) return false;
+  return true;
+}
+
+/// Removes one blocked player from the leaderboard payload already on screen.
+Map<String, Object?> stripBlockedLeaderboardIdentity(
+  Map<String, Object?> source,
+  String publicId,
+) {
+  Object? strip(Object? value) {
+    if (value is Map && value['publicId']?.toString() == publicId) {
+      return {
+        for (final entry in value.entries)
+          if (entry.key != 'publicId' &&
+              entry.key != 'nickname' &&
+              entry.key != 'avatarKey' &&
+              entry.key != 'providerPhotoUrl')
+            entry.key: entry.value,
+        'identityHidden': true,
+      };
+    }
+    if (value is List) {
+      return [for (final item in value) strip(item)];
+    }
+    return value;
+  }
+
+  return {for (final entry in source.entries) entry.key: strip(entry.value)};
+}
+
+/// Keeps rank and score from a late payload and drops identities blocked since.
+Map<String, Object?> fenceLeaderboardPayload(
+  Map<String, Object?> payload,
+  Set<String> blockedPublicIds,
+) {
+  var next = payload;
+  for (final publicId in blockedPublicIds) {
+    next = stripBlockedLeaderboardIdentity(next, publicId);
+  }
+  return next;
+}
+
+/// Identity shown on the signed-in profile. Cleared on account change.
+final class PublicProfileCache {
+  PublicProfileCache._();
+
+  static final instance = PublicProfileCache._();
+  int epoch = -1;
+  OwnPublicSettings? own;
+
+  void invalidate(int epoch) {
+    this.epoch = epoch;
+    own = null;
+  }
+}
+
+final class PublicPlayerProfile {
+  const PublicPlayerProfile({
+    required this.publicId,
+    required this.nickname,
+    required this.showcase,
+    required this.tournamentRecords,
+    this.providerPhotoUrl,
+  });
+
+  final String publicId;
+  final String nickname;
+  final String? providerPhotoUrl;
+  final List<PublicShowcaseBadge> showcase;
+  final List<PublicTournamentRecord> tournamentRecords;
+}
+
+List<PublicShowcaseBadge> _showcase(Object? raw) {
+  if (raw is! List) return const [];
+  final items = <PublicShowcaseBadge>[];
+  for (final entry in raw) {
+    if (entry is! Map) continue;
+    final badgeId = BadgeId.tryParse(entry['badgeId']?.toString());
+    if (badgeId == null) continue;
+    final count = entry['earnedCount'];
+    items.add(
+      PublicShowcaseBadge(
+        badgeId: badgeId,
+        earnedCount: count is num ? count.toInt() : 0,
+        prestige: BadgePrestige.tryParse(entry['prestige']?.toString()),
+        presentation: entry['presentation']?.toString() ?? 'activity',
+        slot: entry['slot'] is num
+            ? (entry['slot'] as num).toInt()
+            : items.length + 1,
+      ),
+    );
+  }
+  return items;
+}
+
+List<PublicTournamentRecord> _records(Object? raw) {
+  if (raw is! List) return const [];
+  final items = <PublicTournamentRecord>[];
+  for (final entry in raw) {
+    if (entry is! Map) continue;
+    final score = entry['score'];
+    if (score is! num) continue;
+    items.add(
+      PublicTournamentRecord(
+        difficulty: entry['difficulty']?.toString() ?? '',
+        score: score.toInt(),
+        rulesVersion: entry['rulesVersion']?.toString() ?? '',
+        generatorVersion: entry['generatorVersion']?.toString() ?? '',
+      ),
+    );
+  }
+  return items;
+}
+
+OwnPublicSettings? parseOwnPublicSettings(Object? json) {
+  if (json is! Map) return null;
+  final publicId = json['publicId']?.toString() ?? '';
+  final nickname = json['nickname']?.toString() ?? '';
+  final revision = json['profileRevision'];
+  if (publicId.isEmpty || nickname.isEmpty || revision is! num) return null;
+  final photo = json['providerPhotoUrl']?.toString();
+  return OwnPublicSettings(
+    publicId: publicId,
+    nickname: nickname,
+    profileRevision: revision.toInt(),
+    showcase: _showcase(json['showcase']),
+    tournamentRecords: json['tournamentRecordsVisible'] == true
+        ? _records(json['tournamentRecords'])
+        : const [],
+    tournamentRecordsVisible: json['tournamentRecordsVisible'] == true,
+    visibilityTermsAccepted: json['visibilityTermsAccepted'] == true,
+    visibilityTermsApproved: json['visibilityTermsApproved'] == true,
+    providerPhotoUrl: (photo != null && photo.startsWith('https://'))
+        ? photo
+        : null,
+    blockedPublicIds: [
+      for (final item
+          in json['blockedPublicIds'] is List
+              ? json['blockedPublicIds'] as List
+              : const [])
+        if (item != null) item.toString(),
+    ],
+  );
+}
+
+PublicPlayerProfile? parsePublicPlayerProfile(Object? json) {
+  if (json is! Map) return null;
+  final publicId = json['publicId']?.toString() ?? '';
+  final nickname = json['nickname']?.toString() ?? '';
+  if (publicId.isEmpty || nickname.isEmpty) return null;
+  final photo = json['providerPhotoUrl']?.toString();
+  return PublicPlayerProfile(
+    publicId: publicId,
+    nickname: nickname,
+    providerPhotoUrl: (photo != null && photo.startsWith('https://'))
+        ? photo
+        : null,
+    showcase: _showcase(json['showcase']),
+    tournamentRecords: _records(json['tournamentRecords']),
+  );
+}
+
+/// Account-scoped public profile calls. Does not open a tournament session.
+final class PublicProfileApi {
+  const PublicProfileApi(this.api);
+
+  final UatApi api;
+
+  Future<UatHttpResult> loadOwn() => api.get('/v1/profile/me/public-settings');
+
+  Future<UatHttpResult> saveOwn(Map<String, Object?> body) =>
+      api.patchJson('/v1/profile/me/public-settings', body);
+
+  Future<UatHttpResult> loadPlayer(String publicId) =>
+      api.get('/v1/players/$publicId/profile');
+
+  Future<UatHttpResult> report(String publicId, String reasonCode) =>
+      api.post('/v1/players/$publicId/reports', {'reasonCode': reasonCode});
+
+  Future<UatHttpResult> block(String publicId) =>
+      api.put('/v1/players/$publicId/block');
+
+  Future<UatHttpResult> unblock(String publicId) =>
+      api.delete('/v1/players/$publicId/block');
+}

@@ -41,6 +41,50 @@ void main() {
       TournamentRequestPolicy.accountAuthenticated,
     );
     expect(
+      policyForTournamentRequest('PATCH', '/v1/profile/me/public-settings'),
+      TournamentRequestPolicy.accountAuthenticated,
+    );
+    expect(
+      policyForTournamentRequest(
+        'GET',
+        '/v1/players/11111111-1111-4111-8111-111111111111/profile',
+      ),
+      TournamentRequestPolicy.accountAuthenticated,
+    );
+    expect(
+      policyForTournamentRequest('PUT', '/v1/profile/me/avatar'),
+      TournamentRequestPolicy.accountAuthenticated,
+    );
+    expect(
+      policyForTournamentRequest(
+        'GET',
+        '/v1/players/11111111-1111-4111-8111-111111111111/avatar',
+      ),
+      TournamentRequestPolicy.accountAuthenticated,
+    );
+    expect(
+      policyForTournamentRequest('DELETE', '/v1/profile/me/public-data'),
+      TournamentRequestPolicy.accountAuthenticated,
+    );
+    expect(
+      policyForTournamentRequest(
+        'POST',
+        '/v1/moderation/reports/11111111-1111-4111-8111-111111111111/resolve',
+      ),
+      TournamentRequestPolicy.accountAuthenticated,
+    );
+    expect(
+      policyForTournamentRequest('GET', '/v1/moderation/avatars'),
+      TournamentRequestPolicy.accountAuthenticated,
+    );
+    expect(
+      policyForTournamentRequest(
+        'POST',
+        '/v1/moderation/avatars/11111111-1111-4111-8111-111111111111/resolve',
+      ),
+      TournamentRequestPolicy.accountAuthenticated,
+    );
+    expect(
       policyForTournamentRequest('POST', '/v1/diagnostics/reports'),
       TournamentRequestPolicy.diagnostic,
     );

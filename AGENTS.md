@@ -35,6 +35,7 @@ Before planning or editing any screen, route, API call, error handling, CI, Fire
 ## Workflow / quality gates
 Before code: cite feature ID, impacted blueprint rules, ADRs and test plan. Make minimum scoped diff. Provide unit tests for each ruleset change, widget/e2e tests for relevant UX, and contract/golden fixture parity with backend. Run formatting/lint/tests and report exact results; do not claim unrun tests passed.
 Do NOT push to main, merge PR, modify organization settings, deploy or publish without explicit approval. Ask before adding dependencies, analytics SDKs, IAP or changing auth/privacy.
+Before promoting any `version/*` branch, list every owner-accepted feature PR for that release and verify each PR head commit is an ancestor of the candidate release tip (`git merge-base --is-ancestor <pr-head> <version-tip>`). Green CI alone is not sufficient evidence of release completeness.
 
 ## RC PRE-FLIGHT — every feature (owner 2026-11-28)
 Binding for every development milestone. Record completion in `docs/DEVELOPMENT-HISTORY.md`. Device-only checks stay NOT_RUN until owner UAT; never auto-PASS them. Happy-path-only delivery is forbidden.

@@ -166,7 +166,7 @@ Before giving ANY build, login, troubleshooting or deployment instruction, read 
 
 Two different credentials are required:
 
-- Account access token (`Authorization: Bearer`). Profile, badges, personal records, weekly calendar and Log Gönder use this and do not need a tournament session.
+- Account access token (`Authorization: Bearer`). Profile, badges, personal records, weekly calendar, public profile settings and Log Gönder use this and do not need a tournament session. Public profile calls must not enter tournament-session recovery. Client flag `PZD_PUBLIC_PROFILE_ENABLED` defaults off. **2026-12-06 scope:** provider photo only (Google OIDC `picture` URL when consent allows); no gallery/bundled avatar selection/upload. Obsolete `PZD_AVATAR_UGC_ENABLED` stays unset; legacy avatar endpoints are retired server-side (`410 AVATAR_RETIRED`). Neutral person icon when no photo. Visibility terms wording must cover provider photo + revocation. Moderator accounts and final visibility terms version stay owner-gated.
 - Tournament session secret (`x-pzd-session-secret`). Leaderboards, series board/results and writer mutations use this in addition to the bearer.
 
 Source default maximum session TTL is `1_800_000` ms (30 minutes), capped by the access-token expiry. `PZD_UAT_SESSION_TTL_MS` applies only when `PZD_SAME_DEVICE_RECOVERY_ENABLED=true`. The in-repo staging workflow does not set either variable. This hotfix does not change TTL. A lock of about 15 minutes fails when the session was already near that cap or the renewal timer did not run while suspended. The client now replaces an expired readable session before leaderboard reads. It does not mint a new session under an active playing/transition writer, and it does not replay commands.

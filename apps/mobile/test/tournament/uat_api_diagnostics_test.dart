@@ -4,13 +4,24 @@ import 'package:puzzle_duel_mobile/tournament/uat_api.dart';
 
 void main() {
   test('recovery and writer rejection codes are safe to diagnose', () {
-    expect(UatApi.diagnosticErrorCode('WRITER_STILL_ACTIVE'),
-        'WRITER_STILL_ACTIVE');
-    expect(UatApi.diagnosticErrorCode('RECOVERY_NOT_ELIGIBLE'),
-        'RECOVERY_NOT_ELIGIBLE');
+    expect(
+      UatApi.diagnosticErrorCode('WRITER_STILL_ACTIVE'),
+      'WRITER_STILL_ACTIVE',
+    );
+    expect(
+      UatApi.diagnosticErrorCode('RECOVERY_NOT_ELIGIBLE'),
+      'RECOVERY_NOT_ELIGIBLE',
+    );
     expect(UatApi.diagnosticErrorCode('IDLE_EXPIRED'), 'IDLE_EXPIRED');
-    expect(UatApi.diagnosticErrorCode('WRITER_NOT_AUTHORIZED'),
-        'WRITER_NOT_AUTHORIZED');
+    expect(
+      UatApi.diagnosticErrorCode('WRITER_NOT_AUTHORIZED'),
+      'WRITER_NOT_AUTHORIZED',
+    );
+    expect(
+      UatApi.diagnosticErrorCode('AVATAR_RATE_LIMITED'),
+      'AVATAR_RATE_LIMITED',
+    );
+    expect(UatApi.diagnosticErrorCode('AVATAR_INVALID'), 'AVATAR_INVALID');
   });
 
   test('arbitrary HTTP response strings are never exposed', () {
@@ -42,27 +53,30 @@ void main() {
     expect(report.last, failure.toJson());
   });
 
-  test('report retains valid correlation and removes incompatible metadata', () {
-    final report = UatApi.diagnosticReportEvents([
-      LogEvent(
-        level: LogLevel.info,
-        code: LogCode.httpStarted,
-        operation: 'http_start',
-      ),
-      LogEvent(
-        level: LogLevel.warning,
-        code: LogCode.diagnosticFailure,
-        operation: 'diagnostic_report_failed',
-        requestId: 'local-id',
-        traceId: '00112233445566778899aabbccddeeff',
-        errorCode: 'AUTH_SQLSTATE_23505',
-      ),
-    ]);
-    expect(report, hasLength(1));
-    expect(report.single.containsKey('requestId'), isFalse);
-    expect(report.single['traceId'], '00112233445566778899aabbccddeeff');
-    expect(report.single['errorCode'], 'AUTH_SQLSTATE_23505');
-  });
+  test(
+    'report retains valid correlation and removes incompatible metadata',
+    () {
+      final report = UatApi.diagnosticReportEvents([
+        LogEvent(
+          level: LogLevel.info,
+          code: LogCode.httpStarted,
+          operation: 'http_start',
+        ),
+        LogEvent(
+          level: LogLevel.warning,
+          code: LogCode.diagnosticFailure,
+          operation: 'diagnostic_report_failed',
+          requestId: 'local-id',
+          traceId: '00112233445566778899aabbccddeeff',
+          errorCode: 'AUTH_SQLSTATE_23505',
+        ),
+      ]);
+      expect(report, hasLength(1));
+      expect(report.single.containsKey('requestId'), isFalse);
+      expect(report.single['traceId'], '00112233445566778899aabbccddeeff');
+      expect(report.single['errorCode'], 'AUTH_SQLSTATE_23505');
+    },
+  );
 
   test('ad lifecycle projects to the existing report contract', () {
     final event = LogEvent(
@@ -89,5 +103,23 @@ void main() {
     expect(report, hasLength(64));
     expect(report.first['operation'], 'request_6');
     expect(report.last['operation'], 'request_69');
+  });
+
+  test('transport diagnostics preserve safe server error codes', () {
+    UatApi.captureTransportDiagnostics = true;
+    UatApi.capturedTransportDiagnostics.clear();
+    UatApi.recordTransportDiagnostic(
+      method: 'PATCH',
+      status: 429,
+      requestId: '00112233445566778899aabbccddeeff',
+      errorCode: 'AVATAR_RATE_LIMITED',
+      durationMs: 12,
+    );
+    expect(UatApi.capturedTransportDiagnostics, hasLength(1));
+    final event = UatApi.capturedTransportDiagnostics.single;
+    expect(event.code, LogCode.httpFailed);
+    expect(event.errorCode, 'AVATAR_RATE_LIMITED');
+    UatApi.captureTransportDiagnostics = false;
+    UatApi.capturedTransportDiagnostics.clear();
   });
 }
