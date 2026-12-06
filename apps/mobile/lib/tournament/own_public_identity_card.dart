@@ -9,9 +9,17 @@ import 'package:puzzle_duel_mobile/tournament/tournament_copy.dart';
 
 /// Current public nickname, provider photo and showcase for the signed-in player.
 final class OwnPublicIdentityCard extends StatefulWidget {
-  const OwnPublicIdentityCard({super.key, required this.controller});
+  const OwnPublicIdentityCard({
+    super.key,
+    required this.controller,
+    this.previewFeatureEnabled,
+  });
 
   final TournamentController controller;
+
+  /// Null follows the compile-time public-profile flag. Widget tests pass
+  /// true because that flag defaults off outside staging builds.
+  final bool? previewFeatureEnabled;
 
   @override
   State<OwnPublicIdentityCard> createState() => _OwnPublicIdentityCardState();
@@ -46,16 +54,21 @@ final class _OwnPublicIdentityCardState extends State<OwnPublicIdentityCard> {
     ++_generation;
     PublicProfileCache.instance.invalidate(epoch);
     _epoch = epoch;
+    final verified =
+        widget.controller.sessionAuth?.cachedAccess?.isVerified == true;
     setState(() {
       _settings = null;
-      _loading = true;
+      _loading = verified;
       _failed = false;
       _previewOpen = false;
     });
-    if (widget.controller.sessionAuth?.cachedAccess?.isVerified == true) {
+    if (verified) {
       unawaited(_load());
     }
   }
+
+  bool get _previewFeatureEnabled =>
+      widget.previewFeatureEnabled ?? publicProfileFeatureEnabled();
 
   Future<void> _load() async {
     final epoch = widget.controller.accountStateEpoch;
@@ -102,7 +115,7 @@ final class _OwnPublicIdentityCardState extends State<OwnPublicIdentityCard> {
     if (settings == null ||
         _previewOpen ||
         widget.controller.sessionAuth?.cachedAccess?.isVerified != true ||
-        !publicProfileFeatureEnabled() ||
+        !_previewFeatureEnabled ||
         !publicProfileOwnsEpoch(
           mounted: mounted,
           startedEpoch: _epoch,
@@ -135,17 +148,20 @@ final class _OwnPublicIdentityCardState extends State<OwnPublicIdentityCard> {
     final settings = _settings;
     if (_loading) {
       return const Padding(
+        key: Key('own-public-loading'),
         padding: EdgeInsets.symmetric(vertical: 12),
         child: Center(child: CircularProgressIndicator()),
       );
     }
     if (_failed || settings == null) {
       return Column(
+        key: const Key('own-public-error'),
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(_failed ? copy.profileUnavailable : copy.publicProfileEmpty),
           TextButton(
             key: const Key('own-public-retry'),
+            style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
             onPressed: _load,
             child: Text(copy.profileRetry),
           ),

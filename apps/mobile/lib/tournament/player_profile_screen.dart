@@ -243,9 +243,8 @@ final class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
     final status = remoteView.syncStatus;
     if (status == PersonalRecordsSyncStatus.serverError ||
         status == PersonalRecordsSyncStatus.unauthorized) {
-      final message = TournamentCopy.of(
-        context,
-      ).personalRecordsSyncStatus(status);
+      final message = TournamentCopy.of(context)
+          .personalRecordsSyncStatus(status);
       if (message.isNotEmpty) {
         widget.controller.presentAppFeedback(
           kind: AppFeedbackKind.warning,
@@ -509,7 +508,10 @@ final class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
     );
     if (data == null) return null;
     return () => openSharePreview(
-      context, controller: controller, expectedEpoch: epoch, copy: copy,
+      context,
+      controller: controller,
+      expectedEpoch: epoch,
+      copy: copy,
       record: data,
     );
   }
@@ -536,7 +538,8 @@ final class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
 
     final status =
         _recordsViewModel?.syncStatus ?? PersonalRecordsSyncStatus.idle;
-    final loading = _awaitingVerifiedRemote ||
+    final loading =
+        _awaitingVerifiedRemote ||
         status == PersonalRecordsSyncStatus.syncing ||
         (!_verifiedRemoteSettled && status == PersonalRecordsSyncStatus.idle);
     if (loading) {
@@ -598,23 +601,38 @@ final class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
                     ),
                     TextButton(
                       key: const Key('profile-edit'),
+                      style: TextButton.styleFrom(
+                        minimumSize: const Size(48, 48),
+                      ),
                       onPressed: verified && publicProfileFeatureEnabled()
                           ? () {
-                        final epoch = widget.controller.accountStateEpoch;
-                        Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                            settings: const RouteSettings(name: 'public-profile-editor'),
-                            builder: (context) => PublicProfileEditor(
-                              controller: widget.controller,
-                              earned: _badges.badges,
-                            ),
-                          ),
-                        ).then((_) {
-                          if (!mounted || epoch != widget.controller.accountStateEpoch) return;
-                          PublicProfileCache.instance.invalidate(epoch);
-                          setState(() => ++_publicIdentityRevision);
-                        });
-                      }
+                              final epoch = widget.controller.accountStateEpoch;
+                              Navigator.of(context)
+                                  .push(
+                                    MaterialPageRoute<void>(
+                                      settings: const RouteSettings(
+                                        name: 'public-profile-editor',
+                                      ),
+                                      builder: (context) => PublicProfileEditor(
+                                        controller: widget.controller,
+                                        earned: _badges.badges,
+                                      ),
+                                    ),
+                                  )
+                                  .then((_) {
+                                    if (!mounted ||
+                                        epoch !=
+                                            widget
+                                                .controller
+                                                .accountStateEpoch) {
+                                      return;
+                                    }
+                                    PublicProfileCache.instance.invalidate(
+                                      epoch,
+                                    );
+                                    setState(() => ++_publicIdentityRevision);
+                                  });
+                            }
                           : null,
                       child: Text(copy.editProfile),
                     ),
@@ -623,8 +641,11 @@ final class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
                 const SizedBox(height: 8),
                 if (showPublicIdentity)
                   OwnPublicIdentityCard(
-                    key: ValueKey((widget.controller, _accountStateEpoch,
-                        _publicIdentityRevision)),
+                    key: ValueKey((
+                      widget.controller,
+                      _accountStateEpoch,
+                      _publicIdentityRevision,
+                    )),
                     controller: widget.controller,
                   )
                 else
@@ -641,8 +662,10 @@ final class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
                   copy: copy,
                   activitySummary: showPublicIdentity
                       ? (_stats.completedCount == 0
-                          ? copy.profileNoActivity
-                          : copy.profileActivitySummary(_stats.completedCount))
+                            ? copy.profileNoActivity
+                            : copy.profileActivitySummary(
+                                _stats.completedCount,
+                              ))
                       : null,
                   onSignIn:
                       widget.controller.onRequestRankedAuth == null ||
@@ -668,13 +691,17 @@ final class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
                 ),
                 const SizedBox(height: 20),
                 Text(
-                  verified ? copy.personalRecordsTitle : copy.practiceRecordsTitle,
+                  verified
+                      ? copy.personalRecordsTitle
+                      : copy.practiceRecordsTitle,
                   style: Theme.of(context).textTheme.titleMedium
                       ?.copyWith(fontWeight: FontWeight.w700),
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  verified ? copy.personalRecordsBlurb : copy.practiceRecordsBlurb,
+                  verified
+                      ? copy.personalRecordsBlurb
+                      : copy.practiceRecordsBlurb,
                   style: const TextStyle(
                     color: GameTokens.textSecondary,
                     height: 1.35,
@@ -899,7 +926,9 @@ final class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
                     ],
                   ),
                 ),
-                Expanded(child: BadgeDetailContent(badge: badge, copy: copy)),
+                Expanded(
+                  child: BadgeDetailContent(badge: badge, copy: copy),
+                ),
               ],
             ),
           ),
@@ -952,39 +981,41 @@ final class _AccountStatusCard extends StatelessWidget {
               )
             else
               Row(
-              children: [
-                Icon(
-                  verified ? Icons.verified_user_rounded : Icons.person_outline,
-                  color: verified
-                      ? GameTokens.success
-                      : GameTokens.textSecondary,
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    statusLabel,
-                    key: Key(
-                      verified
-                          ? 'profile-account-verified'
-                          : 'profile-account-guest',
-                    ),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w700,
-                      color: GameTokens.textPrimary,
+                children: [
+                  Icon(
+                    verified
+                        ? Icons.verified_user_rounded
+                        : Icons.person_outline,
+                    color: verified
+                        ? GameTokens.success
+                        : GameTokens.textSecondary,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      statusLabel,
+                      key: Key(
+                        verified
+                            ? 'profile-account-verified'
+                            : 'profile-account-guest',
+                      ),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w700,
+                        color: GameTokens.textPrimary,
+                      ),
                     ),
                   ),
-                ),
-                if (busy)
-                  const SizedBox(
-                    key: Key('profile-auth-busy'),
-                    width: 20,
-                    height: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  ),
-              ],
-            ),
+                  if (busy)
+                    const SizedBox(
+                      key: Key('profile-auth-busy'),
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                ],
+              ),
             if (!verified && onSignIn != null) ...[
               const SizedBox(height: 8),
               Align(
@@ -1016,6 +1047,7 @@ final class _AccountStatusCard extends StatelessWidget {
                 alignment: Alignment.centerLeft,
                 child: TextButton(
                   key: const Key('profile-sign-out'),
+                  style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
                   onPressed: busy ? null : onSignOut,
                   child: Text(copy.signOut),
                 ),
@@ -1234,10 +1266,11 @@ final class _PersonalBestCard extends StatelessWidget {
                         Text(
                           copy.groupedScore(record!.score),
                           key: Key('profile-score-$boardLabel'),
-                          style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                            fontWeight: FontWeight.w800,
-                            color: GameTokens.textPrimary,
-                          ),
+                          style: Theme.of(context).textTheme.headlineSmall
+                              ?.copyWith(
+                                fontWeight: FontWeight.w800,
+                                color: GameTokens.textPrimary,
+                              ),
                         ),
                         const SizedBox(height: 4),
                         Text(
@@ -1392,4 +1425,3 @@ final class _BadgeGrid extends StatelessWidget {
     );
   }
 }
-

@@ -29,7 +29,8 @@ final class PublicPlayerProfileScreen extends StatefulWidget {
       _PublicPlayerProfileScreenState();
 }
 
-final class _PublicPlayerProfileScreenState extends State<PublicPlayerProfileScreen> {
+final class _PublicPlayerProfileScreenState
+    extends State<PublicPlayerProfileScreen> {
   PublicPlayerProfile? _profile;
   var _loading = true;
   var _failed = false;
@@ -56,14 +57,20 @@ final class _PublicPlayerProfileScreenState extends State<PublicPlayerProfileScr
     if (epoch == _epoch) return;
     ++_generation;
     PublicProfileCache.instance.invalidate(epoch);
+    final navigator = Navigator.of(context);
+    final route = ModalRoute.of(context);
+    if (route != null && navigator.canPop()) {
+      navigator.popUntil((candidate) => candidate == route);
+      if (route.isActive) {
+        navigator.removeRoute(route);
+      }
+      return;
+    }
     setState(() {
       _profile = null;
       _failed = true;
       _loading = false;
     });
-    if (ModalRoute.of(context)?.isCurrent == true) {
-      Navigator.of(context).pop();
-    }
   }
 
   Future<void> _load() async {
@@ -86,8 +93,11 @@ final class _PublicPlayerProfileScreenState extends State<PublicPlayerProfileScr
         ),
       ),
     );
-    final result = await PublicProfileApi(widget.controller.api).loadPlayer(widget.publicId);
-    if (!mounted || generation != _generation || epoch != widget.controller.accountStateEpoch) {
+    final result = await PublicProfileApi(widget.controller.api)
+        .loadPlayer(widget.publicId);
+    if (!mounted ||
+        generation != _generation ||
+        epoch != widget.controller.accountStateEpoch) {
       return;
     }
     final parsed = result.status == 200
@@ -133,14 +143,16 @@ final class _PublicPlayerProfileScreenState extends State<PublicPlayerProfileScr
         ),
       ),
     );
-    if (reason == null || !publicProfileOwnsEpoch(
-      mounted: mounted,
-      startedEpoch: _epoch,
-      currentEpoch: widget.controller.accountStateEpoch,
-    )) {
+    if (reason == null ||
+        !publicProfileOwnsEpoch(
+          mounted: mounted,
+          startedEpoch: _epoch,
+          currentEpoch: widget.controller.accountStateEpoch,
+        )) {
       return;
     }
-    final result = await PublicProfileApi(widget.controller.api).report(widget.publicId, reason);
+    final result = await PublicProfileApi(widget.controller.api)
+        .report(widget.publicId, reason);
     if (!publicProfileOwnsEpoch(
       mounted: mounted,
       startedEpoch: epoch,
@@ -168,12 +180,14 @@ final class _PublicPlayerProfileScreenState extends State<PublicPlayerProfileScr
     )) {
       return;
     }
-    final result = await PublicProfileApi(widget.controller.api).block(widget.publicId);
-    if (!mounted || !publicProfileOwnsEpoch(
-      mounted: mounted,
-      startedEpoch: epoch,
-      currentEpoch: widget.controller.accountStateEpoch,
-    )) {
+    final result = await PublicProfileApi(widget.controller.api)
+        .block(widget.publicId);
+    if (!mounted ||
+        !publicProfileOwnsEpoch(
+          mounted: mounted,
+          startedEpoch: epoch,
+          currentEpoch: widget.controller.accountStateEpoch,
+        )) {
       return;
     }
     PublicProfileCache.instance.invalidate(widget.controller.accountStateEpoch);
@@ -211,7 +225,9 @@ final class _PublicPlayerProfileScreenState extends State<PublicPlayerProfileScr
                   ),
                   Expanded(
                     child: Text(
-                      widget.preview ? copy.previewProfile : copy.publicProfile,
+                      widget.preview
+                          ? copy.previewProfileTitle
+                          : copy.publicProfile,
                       style: Theme.of(context).textTheme.headlineSmall,
                     ),
                   ),
@@ -227,6 +243,7 @@ final class _PublicPlayerProfileScreenState extends State<PublicPlayerProfileScr
                 ),
               if (_loading)
                 const Padding(
+                  key: Key('public-profile-loading'),
                   padding: EdgeInsets.all(32),
                   child: Center(child: CircularProgressIndicator()),
                 )
@@ -234,11 +251,11 @@ final class _PublicPlayerProfileScreenState extends State<PublicPlayerProfileScr
                 Text(copy.profileUnavailable),
                 TextButton(
                   key: const Key('public-profile-retry'),
+                  style: TextButton.styleFrom(minimumSize: Size(48, 48)),
                   onPressed: _load,
                   child: Text(copy.profileRetry),
                 ),
-              ]
-              else ...[
+              ] else ...[
                 ProfileHero(
                   nickname: profile.nickname,
                   photoUrl: profile.providerPhotoUrl,
@@ -247,18 +264,23 @@ final class _PublicPlayerProfileScreenState extends State<PublicPlayerProfileScr
                 const SizedBox(height: 24),
                 Text(
                   copy.verifiedRecords,
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
+                  style: Theme.of(context).textTheme.titleMedium
+                      ?.copyWith(fontWeight: FontWeight.w700),
                 ),
                 const SizedBox(height: 12),
                 if (profile.tournamentRecords.isEmpty)
-                  Text(copy.noVerifiedRecord)
+                  Text(
+                    copy.noVerifiedRecord,
+                    key: const Key('public-records-empty'),
+                  )
                 else
                   for (final record in profile.tournamentRecords)
                     Padding(
                       padding: const EdgeInsets.only(bottom: 10),
-                      child: PublicTournamentRecordCard(record: record),
+                      child: PublicTournamentRecordCard(
+                        key: Key('public-record-${record.difficulty}'),
+                        record: record,
+                      ),
                     ),
                 if (!widget.preview) ...[
                   const SizedBox(height: 12),
@@ -269,11 +291,17 @@ final class _PublicPlayerProfileScreenState extends State<PublicPlayerProfileScr
                     children: [
                       TextButton(
                         key: const Key('public-profile-report'),
+                        style: TextButton.styleFrom(
+                          minimumSize: const Size(48, 48),
+                        ),
                         onPressed: _report,
                         child: Text(copy.reportPlayer),
                       ),
                       TextButton(
                         key: const Key('public-profile-block'),
+                        style: TextButton.styleFrom(
+                          minimumSize: const Size(48, 48),
+                        ),
                         onPressed: _block,
                         child: Text(copy.blockPlayer),
                       ),
@@ -293,6 +321,7 @@ String _reportReason(TournamentCopy copy, String code) => switch (code) {
   'harassment' => copy.isTurkish ? 'Taciz' : 'Harassment',
   'cheating' => copy.isTurkish ? 'Hile' : 'Cheating',
   'inappropriate_name' => copy.isTurkish ? 'Uygunsuz ad' : 'Inappropriate name',
-  'inappropriate_image' => copy.isTurkish ? 'Uygunsuz görsel' : 'Inappropriate image',
+  'inappropriate_image' =>
+    copy.isTurkish ? 'Uygunsuz görsel' : 'Inappropriate image',
   _ => copy.isTurkish ? 'Diğer' : 'Other',
 };

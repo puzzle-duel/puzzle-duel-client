@@ -41,7 +41,7 @@ final class ProfileHero extends StatelessWidget {
           padding: const EdgeInsets.all(4),
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            border: Border.all(color: GameTokens.borderBright, width: 2),
+            border: Border.all(color: GameTokens.border, width: 2),
           ),
           child: ProviderPhoto(
             photoUrl: photoUrl,
@@ -54,6 +54,7 @@ final class ProfileHero extends StatelessWidget {
           nickname,
           key: nicknameKey,
           textAlign: TextAlign.center,
+          softWrap: true,
           style: typography.headlineSmall?.copyWith(
             fontWeight: FontWeight.w800,
             color: GameTokens.textPrimary,
@@ -143,9 +144,8 @@ final class ProfileShowcase extends StatelessWidget {
           Text(
             copy.profileShowcaseTitle,
             textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.w700,
-            ),
+            style: Theme.of(context).textTheme.titleMedium
+                ?.copyWith(fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 12),
           if (earned.isEmpty)
@@ -161,15 +161,23 @@ final class ProfileShowcase extends StatelessWidget {
           else
             LayoutBuilder(
               builder: (context, constraints) {
-                final width = constraints.maxWidth;
-                final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
+                final rawWidth = constraints.maxWidth;
+                final width = rawWidth.isFinite ? rawWidth : 320.0;
+                final textScale =
+                    MediaQuery.textScalerOf(context).scale(14) / 14;
                 final minSlot = textScale > 1.4 ? 138.0 : 86.0;
                 const spacing = 8.0;
                 final columns = math.min(
                   3,
-                  math.max(1, ((width + spacing) / (minSlot + spacing)).floor()),
+                  math.max(
+                    1,
+                    ((width + spacing) / (minSlot + spacing)).floor(),
+                  ),
                 );
-                final slotWidth = (width - (columns - 1) * spacing) / columns;
+                final slotWidth = math.max(
+                  1.0,
+                  (width - (columns - 1) * spacing) / columns,
+                );
                 final medalWidth = math.min(124.0, slotWidth);
                 return Wrap(
                   alignment: WrapAlignment.center,
@@ -180,46 +188,53 @@ final class ProfileShowcase extends StatelessWidget {
                       SizedBox(
                         key: ValueKey('profile-showcase-slot-${badge.slot}'),
                         width: slotWidth,
-                        child: Column(
-                          children: [
-                            BadgeMedallion(
-                              badgeId: badge.badgeId,
-                              prestige: badge.prestige,
-                              earnedCount: badge.earnedCount,
-                              prestigeLabel: copy.badgePrestigeName(
-                                badge.prestige!,
-                              ),
-                              semanticLabel: _badgeName(copy, badge.badgeId),
-                              width: medalWidth,
-                              showPrestigeLabel: false,
-                            ),
-                            Text(
-                              _badgeName(copy, badge.badgeId),
-                              textAlign: TextAlign.center,
-                              style: Theme.of(context).textTheme.labelMedium,
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              copy.badgePrestigeName(badge.prestige!),
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(
-                                color: GameTokens.textSecondary,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                            if (badge.presentation != 'tournament')
-                              Padding(
-                                padding: const EdgeInsets.only(top: 4),
-                                child: Semantics(
-                                  label: badge.presentation == 'practice'
-                                      ? copy.practiceBadgeNote
-                                      : copy.activityBadgeNote,
-                                  child: ExcludeSemantics(
+                        child: Semantics(
+                          container: true,
+                          label: _showcaseSemantics(copy, badge),
+                          child: ExcludeSemantics(
+                            child: Column(
+                              children: [
+                                BadgeMedallion(
+                                  badgeId: badge.badgeId,
+                                  prestige: badge.prestige,
+                                  earnedCount: badge.earnedCount,
+                                  prestigeLabel: copy.badgePrestigeName(
+                                    badge.prestige!,
+                                  ),
+                                  semanticLabel: _badgeName(
+                                    copy,
+                                    badge.badgeId,
+                                  ),
+                                  width: medalWidth,
+                                  showPrestigeLabel: false,
+                                ),
+                                Text(
+                                  _badgeName(copy, badge.badgeId),
+                                  textAlign: TextAlign.center,
+                                  softWrap: true,
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .labelMedium,
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  copy.badgePrestigeName(badge.prestige!),
+                                  textAlign: TextAlign.center,
+                                  softWrap: true,
+                                  style: const TextStyle(
+                                    color: GameTokens.textSecondary,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                if (badge.presentation != 'tournament')
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 4),
                                     child: Text(
                                       badge.presentation == 'practice'
                                           ? copy.profilePracticeBadge
                                           : copy.profileActivityBadge,
                                       textAlign: TextAlign.center,
+                                      softWrap: true,
                                       style: Theme.of(context)
                                           .textTheme
                                           .labelSmall
@@ -228,9 +243,9 @@ final class ProfileShowcase extends StatelessWidget {
                                           ),
                                     ),
                                   ),
-                                ),
-                              ),
-                          ],
+                              ],
+                            ),
+                          ),
                         ),
                       ),
                   ],
@@ -241,6 +256,18 @@ final class ProfileShowcase extends StatelessWidget {
       ),
     );
   }
+}
+
+String _showcaseSemantics(TournamentCopy copy, PublicShowcaseBadge badge) {
+  final name = _badgeName(copy, badge.badgeId);
+  final prestige = copy.badgePrestigeName(badge.prestige!);
+  final kind = switch (badge.presentation) {
+    'practice' => copy.practiceBadgeNote,
+    'tournament' => '',
+    _ => copy.activityBadgeNote,
+  };
+  final suffix = kind.isEmpty ? '' : ', $kind';
+  return '$name, ×${badge.earnedCount}, $prestige$suffix';
 }
 
 String _badgeName(TournamentCopy copy, BadgeId id) => switch (id) {
@@ -272,7 +299,12 @@ final class PublicTournamentRecordCard extends StatelessWidget {
         GameTokens.mediumCard,
       ),
       'hard' => (copy.hard, '7×7', GameTokens.hardAccent, GameTokens.hardCard),
-      _ => (record.difficulty, '', GameTokens.textSecondary, GameTokens.surface),
+      _ => (
+        record.difficulty,
+        '',
+        GameTokens.textSecondary,
+        GameTokens.surface,
+      ),
     };
     return Container(
       padding: const EdgeInsets.all(GameTokens.spaceMd),
@@ -286,10 +318,9 @@ final class PublicTournamentRecordCard extends StatelessWidget {
         children: [
           Text(
             board.isEmpty ? title : '$title · $board',
-            style: Theme.of(context).textTheme.titleMedium?.copyWith(
-              color: accent,
-              fontWeight: FontWeight.w700,
-            ),
+            softWrap: true,
+            style: Theme.of(context).textTheme.titleMedium
+                ?.copyWith(color: accent, fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 6),
           Text(

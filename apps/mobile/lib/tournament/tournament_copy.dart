@@ -114,6 +114,7 @@ final class TournamentCopy {
   String get editProfile => pick('Edit', 'Düzenle');
   String get publicProfile => pick('Player', 'Oyuncu');
   String get previewProfile => pick('Preview', 'Önizle');
+  String get previewProfileTitle => pick('Preview', 'Önizleme');
   String get publicPreviewExplanation => pick(
     'This is how other eligible signed-in players see your saved profile.',
     'Giriş yapmış ve erişim izni olan diğer oyuncular profilini böyle görüyor.',
@@ -142,7 +143,7 @@ final class TournamentCopy {
       pick('No verified record yet.', 'Henüz doğrulanmış rekor yok.');
   String get practiceBadgeNote => pick(
     'Practice badge. Not a verified tournament result.',
-    'Practice rozeti. Doğrulanmış turnuva sonucu değildir.',
+    'Pratik rozeti. Doğrulanmış turnuva sonucu değildir.',
   );
   String get activityBadgeNote => pick(
     'Activity badge. Not a verified tournament result.',
