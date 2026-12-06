@@ -19,11 +19,29 @@ final class ProviderPhoto extends StatelessWidget {
     final uri = Uri.tryParse(url);
     if (uri == null || uri.scheme != 'https') return false;
     if (uri.userInfo.isNotEmpty) return false;
+    if (uri.hasPort && uri.port != 443) return false;
     final host = uri.host.toLowerCase();
-    return host == 'lh3.googleusercontent.com' ||
+    final allowedHost = host == 'lh3.googleusercontent.com' ||
         host == 'lh4.googleusercontent.com' ||
         host == 'lh5.googleusercontent.com' ||
         host == 'lh6.googleusercontent.com';
+    if (!allowedHost) return false;
+    // Reject redirect/open-proxy shaped query keys; Image.network must not
+    // follow unsafe outbound redirects from non-allowlisted hosts.
+    for (final key in uri.queryParameters.keys) {
+      final lower = key.toLowerCase();
+      if (lower.contains('token') ||
+          lower.contains('access') ||
+          lower.contains('secret') ||
+          lower.contains('password') ||
+          lower.contains('auth') ||
+          lower.contains('redirect') ||
+          lower.contains('continue') ||
+          lower.contains('url')) {
+        return false;
+      }
+    }
+    return true;
   }
 
   /// Clears Flutter's global image cache on logout / account switch.
@@ -49,11 +67,14 @@ final class ProviderPhoto extends StatelessWidget {
           height: size,
           child: allowed
               ? Image.network(
-                  url!,
+                  // Keyed by URL so a change/logout/switch never keeps a prior
+                  // frame via gapless playback across accounts or blocked rows.
+                  key: ValueKey<String>(url!),
+                  url,
                   width: size,
                   height: size,
                   fit: BoxFit.cover,
-                  gaplessPlayback: true,
+                  gaplessPlayback: false,
                   errorBuilder: (context, error, stackTrace) =>
                       _NeutralPersonIcon(size: size),
                   loadingBuilder: (context, child, progress) {
