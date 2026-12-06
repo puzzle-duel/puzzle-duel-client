@@ -3,21 +3,16 @@ import 'package:puzzle_duel_mobile/progression/domain/progression_award_notify_s
 import 'package:puzzle_duel_mobile/tournament/local_kv_store.dart';
 
 final class _ThrowingKvStore implements LocalKvStore {
-  _ThrowingKvStore({this.failWrites = false, this.failReads = false});
+  _ThrowingKvStore({this.failWrites = false});
 
   final bool failWrites;
-  final bool failReads;
   final MemoryKvStore _inner = MemoryKvStore();
 
   @override
   Future<bool> exists(String name) => _inner.exists(name);
 
   @override
-  Future<String?> read(String name) async {
-    if (failReads) throw StateError('read failed');
-    return _inner.read(name);
-  }
-
+  Future<String?> read(String name) => _inner.read(name);
   @override
   Future<void> writeAtomic(String name, String contents) async {
     if (failWrites) throw StateError('write failed');
