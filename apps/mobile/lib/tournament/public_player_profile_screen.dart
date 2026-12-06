@@ -20,6 +20,7 @@ final class PublicPlayerProfileScreen extends StatefulWidget {
     this.preview = false,
     this.visibilityLimited = false,
     this.showcaseHidden = false,
+    this.reloadToken = 0,
   });
 
   final TournamentController controller;
@@ -33,6 +34,9 @@ final class PublicPlayerProfileScreen extends StatefulWidget {
   /// public projection omitted.
   final bool showcaseHidden;
 
+  /// Same-screen refresh. Does not recreate the element.
+  final int reloadToken;
+
   @override
   State<PublicPlayerProfileScreen> createState() =>
       _PublicPlayerProfileScreenState();
@@ -43,6 +47,7 @@ final class _PublicPlayerProfileScreenState
   PublicPlayerProfile? _profile;
   var _loading = true;
   var _failed = false;
+  var _stale = false;
   var _epoch = -1;
   var _generation = 0;
 
@@ -52,6 +57,29 @@ final class _PublicPlayerProfileScreenState
     _epoch = widget.controller.accountStateEpoch;
     widget.controller.addListener(_onAccount);
     unawaited(_load());
+  }
+
+  @override
+  void didUpdateWidget(covariant PublicPlayerProfileScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller ||
+        oldWidget.publicId != widget.publicId) {
+      oldWidget.controller.removeListener(_onAccount);
+      widget.controller.addListener(_onAccount);
+      ++_generation;
+      _epoch = widget.controller.accountStateEpoch;
+      setState(() {
+        _profile = null;
+        _stale = false;
+        _failed = false;
+        _loading = true;
+      });
+      unawaited(_load());
+      return;
+    }
+    if (widget.reloadToken != oldWidget.reloadToken) {
+      unawaited(_load());
+    }
   }
 
   @override
@@ -79,12 +107,16 @@ final class _PublicPlayerProfileScreenState
       _profile = null;
       _failed = true;
       _loading = false;
+      _stale = false;
     });
   }
 
   Future<void> _load() async {
-    final epoch = widget.controller.accountStateEpoch;
-    if (!mounted || epoch != _epoch) return;
+    final owner = widget.controller;
+    final epoch = owner.accountStateEpoch;
+    if (!mounted || epoch != _epoch || !identical(owner, widget.controller)) {
+      return;
+    }
     final generation = ++_generation;
     final keep = _profile != null;
     if (!keep) {
@@ -92,6 +124,7 @@ final class _PublicPlayerProfileScreenState
         _profile = null;
         _loading = true;
         _failed = false;
+        _stale = false;
       });
     }
     unawaited(
@@ -105,10 +138,11 @@ final class _PublicPlayerProfileScreenState
         ),
       ),
     );
-    final result = await PublicProfileApi(widget.controller.api)
+    final result = await PublicProfileApi(owner.api)
         .loadPlayer(widget.publicId);
     if (!mounted ||
         generation != _generation ||
+        !identical(owner, widget.controller) ||
         epoch != widget.controller.accountStateEpoch) {
       return;
     }
@@ -116,15 +150,34 @@ final class _PublicPlayerProfileScreenState
         ? parsePublicPlayerProfile(result.json)
         : null;
     final matching = parsed?.publicId == widget.publicId ? parsed : null;
-    setState(() {
-      _loading = false;
-      if (matching != null) {
+    final applied = matching != null;
+    final transient = publicProfileRefreshIsTransient(
+      status: result.status,
+      parsed: parsed != null && applied,
+      category: result.category,
+    );
+    if (applied) {
+      setState(() {
+        _loading = false;
         _profile = matching;
         _failed = false;
-      } else if (!keep) {
-        _profile = null;
-        _failed = true;
-      }
+        _stale = false;
+      });
+      return;
+    }
+    if (transient && keep) {
+      setState(() {
+        _loading = false;
+        _failed = false;
+        _stale = true;
+      });
+      return;
+    }
+    setState(() {
+      _loading = false;
+      _profile = null;
+      _failed = true;
+      _stale = false;
     });
   }
 
@@ -278,6 +331,30 @@ final class _PublicPlayerProfileScreenState
                         child: Text(copy.profileRetry),
                       ),
                     ] else ...[
+                      if (_stale)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: Column(
+                            children: [
+                              Text(
+                                copy.profileStale,
+                                key: const Key('public-profile-stale'),
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(
+                                  color: GameTokens.textSecondary,
+                                ),
+                              ),
+                              TextButton(
+                                key: const Key('public-profile-retry'),
+                                style: TextButton.styleFrom(
+                                  minimumSize: const Size(48, 48),
+                                ),
+                                onPressed: _load,
+                                child: Text(copy.profileRetry),
+                              ),
+                            ],
+                          ),
+                        ),
                       if (limitedProjection && !hiddenShowcase)
                         Padding(
                           padding: const EdgeInsets.only(bottom: 8),

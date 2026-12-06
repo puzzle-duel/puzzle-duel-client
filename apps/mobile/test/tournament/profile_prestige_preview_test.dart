@@ -11,10 +11,12 @@ import 'package:puzzle_duel_mobile/badges/presentation/badge_medallion.dart';
 import 'package:puzzle_duel_mobile/theme/game_tokens.dart';
 import 'package:puzzle_duel_mobile/tournament/guest_auth.dart';
 import 'package:puzzle_duel_mobile/tournament/own_public_identity_card.dart';
+import 'package:puzzle_duel_mobile/tournament/player_profile_screen.dart';
 import 'package:puzzle_duel_mobile/tournament/practice_identity.dart';
 import 'package:puzzle_duel_mobile/tournament/profile_hero.dart';
 import 'package:puzzle_duel_mobile/tournament/provider_photo.dart';
 import 'package:puzzle_duel_mobile/tournament/public_player_profile_screen.dart';
+import 'package:puzzle_duel_mobile/tournament/public_profile_editor.dart';
 import 'package:puzzle_duel_mobile/tournament/public_profile.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_controller.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_copy.dart';
@@ -639,15 +641,15 @@ void main() {
       addTearDown(controller.dispose);
       await tester.pumpWidget(
         MaterialApp(
-      home: Scaffold(
-        body: SingleChildScrollView(
-          child: OwnPublicIdentityCard(
-            controller: controller,
-            previewFeatureEnabled: true,
-            onManageVisibility: () {},
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: OwnPublicIdentityCard(
+                controller: controller,
+                previewFeatureEnabled: true,
+                onManageVisibility: () {},
+              ),
+            ),
           ),
-        ),
-      ),
         ),
       );
       await tester.pumpAndSettle();
@@ -726,6 +728,437 @@ void main() {
     expect(find.text('Preview'), findsOneWidget);
   });
 
+  test('refresh classification separates blips from rejected projections', () {
+    expect(publicProfileRefreshIsTransient(status: 200, parsed: true), isFalse);
+    expect(
+      publicProfileRefreshIsTransient(status: 200, parsed: false),
+      isFalse,
+    );
+    for (final status in [401, 403, 404, 400]) {
+      expect(
+        publicProfileRefreshIsTransient(status: status, parsed: false),
+        isFalse,
+      );
+    }
+    expect(
+      publicProfileRefreshIsTransient(
+        status: 200,
+        parsed: false,
+        category: UatFailureCategory.malformed,
+      ),
+      isFalse,
+    );
+    for (final status in [0, 408, 429, 500, 503]) {
+      expect(
+        publicProfileRefreshIsTransient(status: status, parsed: false),
+        isTrue,
+      );
+    }
+    expect(
+      publicProfileRefreshIsTransient(
+        status: 0,
+        parsed: false,
+        category: UatFailureCategory.offline,
+      ),
+      isTrue,
+    );
+  });
+
+  testWidgets(
+    'same epoch cache cannot paint another controller before its response',
+    (tester) async {
+      final gate = Completer<void>();
+      final api = _SwitchingApi(
+        ownNickname: 'BetaOnly',
+        ownPhoto: 'https://beta.example/photo.png',
+        gate: gate.future,
+      );
+      final controller = _controller(api, sessionAuth: _verifiedSession());
+      addTearDown(controller.dispose);
+      PublicProfileCache.instance
+        ..epoch = controller.accountStateEpoch
+        ..own = OwnPublicSettings(
+          publicId: _id,
+          nickname: 'AlphaFromCache',
+          profileRevision: 4,
+          showcase: _badges(3),
+          tournamentRecords: const [],
+          tournamentRecordsVisible: false,
+          visibilityTermsAccepted: true,
+          visibilityTermsApproved: true,
+          providerPhotoUrl: 'https://alpha.example/photo.png',
+        );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: OwnPublicIdentityCard(
+              controller: controller,
+              previewFeatureEnabled: true,
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(find.byKey(const Key('own-public-loading')), findsOneWidget);
+      expect(find.text('AlphaFromCache'), findsNothing);
+      expect(find.text('Practice Master'), findsNothing);
+      expect(find.text('BetaOnly'), findsNothing);
+      expect(_photoUrl('alpha.example'), findsNothing);
+      gate.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('BetaOnly'), findsOneWidget);
+      expect(find.text('AlphaFromCache'), findsNothing);
+      expect(find.text('Practice Master'), findsNothing);
+      expect(_photoUrl('alpha.example'), findsNothing);
+      expect(_photoUrl('beta.example'), findsOneWidget);
+    },
+  );
+
+  testWidgets('replacing the controller drops the previous in-flight profile', (
+    tester,
+  ) async {
+    final gateA = Completer<void>();
+    final gateB = Completer<void>();
+    final apiA = _SwitchingApi(
+      ownNickname: 'AlphaName',
+      ownPhoto: 'https://alpha.example/photo.png',
+      ownShowcase: _badgeJson(),
+      gate: gateA.future,
+    );
+    final apiB = _SwitchingApi(
+      ownNickname: 'BetaNameX',
+      ownPhoto: 'https://beta.example/photo.png',
+      gate: gateB.future,
+    );
+    final controllerA = _controller(apiA, sessionAuth: _verifiedSession());
+    final controllerB = _controller(apiB, sessionAuth: _verifiedSession());
+    addTearDown(controllerA.dispose);
+    addTearDown(controllerB.dispose);
+    expect(controllerA.accountStateEpoch, controllerB.accountStateEpoch);
+
+    Future<void> mount(TournamentController controller) {
+      return tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: OwnPublicIdentityCard(
+              controller: controller,
+              previewFeatureEnabled: true,
+            ),
+          ),
+        ),
+      );
+    }
+
+    await mount(controllerA);
+    await tester.pump();
+    await mount(controllerB);
+    await tester.pump();
+    expect(find.text('AlphaName'), findsNothing);
+    expect(_photoUrl('alpha.example'), findsNothing);
+    expect(find.byType(BadgeMedallion), findsNothing);
+    gateA.complete();
+    await tester.pump();
+    expect(find.text('AlphaName'), findsNothing);
+    expect(_photoUrl('alpha.example'), findsNothing);
+    expect(find.byType(BadgeMedallion), findsNothing);
+    expect(find.byKey(const Key('own-public-loading')), findsOneWidget);
+    gateB.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('BetaNameX'), findsOneWidget);
+    expect(find.text('AlphaName'), findsNothing);
+    expect(_photoUrl('alpha.example'), findsNothing);
+    expect(_photoUrl('beta.example'), findsOneWidget);
+  });
+
+  testWidgets('rejected refresh clears consent actions and cached identity', (
+    tester,
+  ) async {
+    Future<void> expectCleared({
+      int status = 200,
+      bool malformed = false,
+    }) async {
+      final api = _SwitchingApi(
+        ownNickname: 'ConsentName',
+        ownPhoto: 'https://alpha.example/photo.png',
+        ownShowcase: _badgeJson(),
+        termsAccepted: false,
+      );
+      final controller = _controller(api, sessionAuth: _verifiedSession());
+      addTearDown(controller.dispose);
+      Future<void> mount(int token) {
+        return tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: OwnPublicIdentityCard(
+                  controller: controller,
+                  previewFeatureEnabled: true,
+                  reloadToken: token,
+                  onManageVisibility: () {},
+                ),
+              ),
+            ),
+          ),
+        );
+      }
+
+      await mount(0);
+      await tester.pumpAndSettle();
+      expect(find.text('ConsentName'), findsOneWidget);
+      expect(find.byKey(const Key('own-visibility-settings')), findsOneWidget);
+      expect(find.byKey(const Key('profile-public-preview')), findsOneWidget);
+      api.ownStatus = status;
+      api.ownMalformed = malformed;
+      await mount(1);
+      await tester.pumpAndSettle();
+      expect(find.text('ConsentName'), findsNothing);
+      expect(find.byKey(const Key('own-visibility-settings')), findsNothing);
+      expect(find.byKey(const Key('own-visibility-limited')), findsNothing);
+      expect(find.byKey(const Key('profile-public-preview')), findsNothing);
+      expect(_photoUrl('alpha.example'), findsNothing);
+      expect(find.byKey(const Key('own-public-error')), findsOneWidget);
+      expect(find.byKey(const Key('own-public-stale')), findsNothing);
+      expect(PublicProfileCache.instance.own, isNull);
+    }
+
+    await expectCleared(status: 401);
+    await expectCleared(status: 403);
+    await expectCleared(status: 404);
+    await expectCleared(malformed: true);
+  });
+
+  testWidgets(
+    'a transient refresh keeps the same account and says it is stale',
+    (tester) async {
+      final api = _SwitchingApi(
+        ownNickname: 'StillHere',
+        ownPhoto: 'https://beta.example/photo.png',
+        ownShowcase: _badgeJson(),
+        termsAccepted: false,
+      );
+      final controller = _controller(api, sessionAuth: _verifiedSession());
+      addTearDown(controller.dispose);
+      Future<void> mount(int token) {
+        return tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: OwnPublicIdentityCard(
+                  controller: controller,
+                  previewFeatureEnabled: true,
+                  reloadToken: token,
+                  onManageVisibility: () {},
+                ),
+              ),
+            ),
+          ),
+        );
+      }
+
+      await mount(0);
+      await tester.pumpAndSettle();
+      api.ownStatus = 503;
+      await mount(1);
+      await tester.pumpAndSettle();
+      expect(find.text('StillHere'), findsOneWidget);
+      expect(find.byKey(const Key('own-public-stale')), findsOneWidget);
+      expect(find.byKey(const Key('own-public-retry')), findsOneWidget);
+      expect(find.byKey(const Key('own-visibility-settings')), findsOneWidget);
+      expect(_photoUrl('beta.example'), findsOneWidget);
+      expect(find.byKey(const Key('own-public-error')), findsNothing);
+      api.ownStatus = 0;
+      await mount(2);
+      await tester.pumpAndSettle();
+      expect(find.text('StillHere'), findsOneWidget);
+      expect(find.byKey(const Key('own-public-stale')), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'public profile keeps a blip and clears an unauthorized projection',
+    (tester) async {
+      final api = _ProfileApi(nickname: 'PublicSeen');
+      final controller = _controller(api);
+      addTearDown(controller.dispose);
+      Future<void> mount(int token) {
+        return tester.pumpWidget(
+          MaterialApp(
+            home: PublicPlayerProfileScreen(
+              controller: controller,
+              publicId: _id,
+              preview: true,
+              visibilityLimited: true,
+              showcaseHidden: true,
+              reloadToken: token,
+            ),
+          ),
+        );
+      }
+
+      await mount(0);
+      await tester.pumpAndSettle();
+      expect(find.text('PublicSeen'), findsOneWidget);
+      expect(find.byKey(const Key('preview-showcase-hidden')), findsOneWidget);
+      api.status = 503;
+      await mount(1);
+      await tester.pumpAndSettle();
+      expect(find.text('PublicSeen'), findsOneWidget);
+      expect(find.byKey(const Key('public-profile-stale')), findsOneWidget);
+      expect(find.byKey(const Key('preview-showcase-hidden')), findsOneWidget);
+      final gate = Completer<void>();
+      api.gate = gate.future;
+      api.status = 401;
+      await mount(2);
+      await tester.pump();
+      expect(find.text('PublicSeen'), findsOneWidget);
+      gate.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('PublicSeen'), findsNothing);
+      expect(find.byKey(const Key('preview-showcase-hidden')), findsNothing);
+      expect(find.byKey(const Key('preview-visibility-limited')), findsNothing);
+      expect(find.byKey(const Key('public-profile-stale')), findsNothing);
+      expect(find.text('This profile is not available.'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'public profile drops a malformed body and a replaced controller',
+    (tester) async {
+      final gateA = Completer<void>();
+      final apiA = _ProfileApi(nickname: 'AlphaPublic', gate: gateA.future);
+      final apiB = _ProfileApi(nickname: 'BetaPublic');
+      final controllerA = _controller(apiA);
+      final controllerB = _controller(apiB);
+      addTearDown(controllerA.dispose);
+      addTearDown(controllerB.dispose);
+
+      Future<void> mount(TournamentController controller) {
+        return tester.pumpWidget(
+          MaterialApp(
+            home: PublicPlayerProfileScreen(
+              controller: controller,
+              publicId: _id,
+            ),
+          ),
+        );
+      }
+
+      await mount(controllerA);
+      await tester.pump();
+      await mount(controllerB);
+      await tester.pump();
+      expect(find.text('AlphaPublic'), findsNothing);
+      gateA.complete();
+      await tester.pump();
+      expect(find.text('AlphaPublic'), findsNothing);
+      await tester.pumpAndSettle();
+      expect(find.text('BetaPublic'), findsOneWidget);
+      expect(find.text('AlphaPublic'), findsNothing);
+
+      apiB.malformed = true;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: PublicPlayerProfileScreen(
+            controller: controllerB,
+            publicId: _id,
+            reloadToken: 1,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('BetaPublic'), findsNothing);
+      expect(find.byKey(const Key('public-profile-stale')), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'player profile keeps its offset across drag, edit, preview and refresh',
+    (tester) async {
+      tester.view.physicalSize = const Size(400, 360);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final api = _SwitchingApi(
+        ownNickname: 'AlphaName',
+        ownPhoto: 'https://beta.example/photo.png',
+      );
+      final controller = _controller(api, sessionAuth: _verifiedSession());
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: PlayerProfileScreen(
+            controller: controller,
+            publicIdentityEnabled: true,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('AlphaName'), findsOneWidget);
+      final back = tester.getTopLeft(find.byKey(const Key('nav-back')));
+      final list = find.descendant(
+        of: find.byType(PlayerProfileScreen),
+        matching: find.byType(Scrollable),
+      );
+      ScrollPosition position() => tester.state<ScrollableState>(list).position;
+      await tester.drag(list, const Offset(0, -80));
+      await tester.pumpAndSettle();
+      await tester.fling(list, const Offset(0, -500), 1500);
+      await tester.pumpAndSettle();
+      final held = position().pixels;
+      expect(held, greaterThan(0));
+      expect(tester.getTopLeft(find.byKey(const Key('nav-back'))), back);
+
+      await tester.tap(find.byKey(const Key('profile-edit')));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.descendant(
+          of: find.byType(PublicProfileEditor),
+          matching: find.byKey(const Key('nav-back')),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(position().pixels, held);
+      expect(tester.getTopLeft(find.byKey(const Key('nav-back'))), back);
+
+      tester
+          .widget<OutlinedButton>(
+            find.byKey(
+              const Key('profile-public-preview'),
+              skipOffstage: false,
+            ),
+          )
+          .onPressed
+          ?.call();
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.descendant(
+          of: find.byType(PublicPlayerProfileScreen),
+          matching: find.byKey(const Key('nav-back')),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(position().pixels, held);
+      expect(find.text('AlphaName', skipOffstage: false), findsOneWidget);
+
+      final gate = Completer<void>();
+      api.gate = gate.future;
+      api.ownNickname = 'AfterRefresh';
+      final refresh = tester
+          .widget<RefreshIndicator>(find.byType(RefreshIndicator))
+          .onRefresh();
+      await tester.pump();
+      expect(position().pixels, held);
+      expect(find.text('AlphaName', skipOffstage: false), findsOneWidget);
+      expect(find.text('AfterRefresh', skipOffstage: false), findsNothing);
+      gate.complete();
+      await refresh;
+      await tester.pumpAndSettle();
+      expect(position().pixels, held);
+      expect(find.text('AfterRefresh', skipOffstage: false), findsOneWidget);
+      expect(tester.getTopLeft(find.byKey(const Key('nav-back'))), back);
+    },
+  );
+
   test('local practice copy stays separate from account showcase counts', () {
     final english = TournamentCopy(const Locale('en'));
     final turkish = TournamentCopy(const Locale('tr'));
@@ -740,6 +1173,13 @@ void main() {
 
 int _settingsGets(_SwitchingApi api) =>
     api.paths.where((path) => path == '/v1/profile/me/public-settings').length;
+
+Finder _photoUrl(String host) {
+  return find.byWidgetPredicate(
+    (widget) =>
+        widget is ProviderPhoto && (widget.photoUrl?.contains(host) ?? false),
+  );
+}
 
 const _otherId = '22222222-2222-4222-8222-222222222222';
 const _playerId = '33333333-3333-4333-8333-333333333333';
@@ -844,14 +1284,17 @@ final class _ProfileApi extends UatApi {
     this.photoUrl,
     this.records = _defaultRecords,
     this.showcase = const [],
+    this.nickname = 'Public fallback',
   }) : super(baseUrl: 'http://127.0.0.1', bearer: 'Bearer test');
 
-  final int status;
-  final Future<void>? gate;
+  int status;
+  Future<void>? gate;
   final String publicId;
   final String? photoUrl;
   final List<Map<String, Object?>> records;
   final List<Map<String, Object?>> showcase;
+  String nickname;
+  bool malformed = false;
   final List<String> paths = [];
 
   static const _defaultRecords = [
@@ -867,13 +1310,24 @@ final class _ProfileApi extends UatApi {
   Future<UatHttpResult> get(String path, {String? traceId}) async {
     paths.add(path);
     if (gate != null) await gate;
-    return UatHttpResult(status, {
-      'publicId': publicId,
-      'nickname': 'Public fallback',
-      'providerPhotoUrl': photoUrl,
-      'showcase': showcase,
-      'tournamentRecords': records,
-    });
+    if (malformed) {
+      return UatHttpResult(200, {
+        'publicId': publicId,
+      }, category: UatFailureCategory.malformed);
+    }
+    return UatHttpResult(
+      status,
+      status == 200
+          ? {
+              'publicId': publicId,
+              'nickname': nickname,
+              'providerPhotoUrl': photoUrl,
+              'showcase': showcase,
+              'tournamentRecords': records,
+            }
+          : const <String, Object?>{},
+      category: UatApi.categoryForStatus(status),
+    );
   }
 }
 
@@ -895,6 +1349,8 @@ final class _SwitchingApi extends UatApi {
   Future<void>? gate;
   bool termsAccepted;
   bool termsApproved = true;
+  int ownStatus = 200;
+  bool ownMalformed = false;
   List<Map<String, Object?>> ownShowcase;
   List<Map<String, Object?>> publicShowcase = [];
   final List<String> paths = [];
@@ -905,18 +1361,32 @@ final class _SwitchingApi extends UatApi {
     paths.add(path);
     if (gate != null) await gate;
     if (path == '/v1/profile/me/public-settings') {
-      return UatHttpResult(200, {
-        'publicId': _id,
-        'nickname': ownNickname,
-        'profileRevision': 1,
-        'providerPhotoUrl': ownPhoto,
-        'showcase': ownShowcase,
-        'tournamentRecords': <Object?>[],
-        'tournamentRecordsVisible': false,
-        'visibilityTermsAccepted': termsAccepted,
-        'visibilityTermsApproved': termsApproved,
-        'blockedPublicIds': <String>[],
-      });
+      if (ownMalformed) {
+        return const UatHttpResult(200, {
+          'publicId': _id,
+        }, category: UatFailureCategory.malformed);
+      }
+      return UatHttpResult(
+        ownStatus,
+        ownStatus == 200
+            ? {
+                'publicId': _id,
+                'nickname': ownNickname,
+                'profileRevision': 1,
+                'providerPhotoUrl': ownPhoto,
+                'showcase': ownShowcase,
+                'tournamentRecords': <Object?>[],
+                'tournamentRecordsVisible': false,
+                'visibilityTermsAccepted': termsAccepted,
+                'visibilityTermsApproved': termsApproved,
+                'blockedPublicIds': <String>[],
+              }
+            : const <String, Object?>{},
+        category: UatApi.categoryForStatus(ownStatus),
+      );
+    }
+    if (path.contains('/badges') || path.contains('personal-records')) {
+      return const UatHttpResult(404, {});
     }
     return UatHttpResult(200, {
       'publicId': _id,

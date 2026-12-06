@@ -40,9 +40,11 @@ final class _OwnPublicIdentityCardState extends State<OwnPublicIdentityCard>
   OwnPublicSettings? _settings;
   var _loading = true;
   var _failed = false;
+  var _stale = false;
   var _epoch = -1;
   var _generation = 0;
   var _previewOpen = false;
+  TournamentController? _loadOwner;
 
   /// ListView unmounts children that leave the cache. Losing this state
   /// rebuilt a short spinner, shrank maxScrollExtent and clamped the offset
@@ -56,12 +58,7 @@ final class _OwnPublicIdentityCardState extends State<OwnPublicIdentityCard>
     super.initState();
     _epoch = widget.controller.accountStateEpoch;
     widget.controller.addListener(_onAccount);
-    final cached = PublicProfileCache.instance;
-    if (cached.epoch == _epoch && cached.own != null) {
-      _settings = cached.own;
-      _loading = false;
-    }
-    unawaited(_load(preserveVisible: _settings != null));
+    unawaited(_load());
   }
 
   @override
@@ -70,6 +67,20 @@ final class _OwnPublicIdentityCardState extends State<OwnPublicIdentityCard>
     if (oldWidget.controller != widget.controller) {
       oldWidget.controller.removeListener(_onAccount);
       widget.controller.addListener(_onAccount);
+      ++_generation;
+      _loadOwner = null;
+      _epoch = widget.controller.accountStateEpoch;
+      final verified =
+          widget.controller.sessionAuth?.cachedAccess?.isVerified == true;
+      setState(() {
+        _settings = null;
+        _stale = false;
+        _failed = !verified;
+        _loading = verified;
+        _previewOpen = false;
+      });
+      if (verified) unawaited(_load());
+      return;
     }
     if (widget.reloadToken != oldWidget.reloadToken) {
       unawaited(_load(preserveVisible: _settings != null));
@@ -95,6 +106,7 @@ final class _OwnPublicIdentityCardState extends State<OwnPublicIdentityCard>
       _settings = null;
       _loading = verified;
       _failed = false;
+      _stale = false;
       _previewOpen = false;
     });
     if (verified) {
@@ -105,9 +117,20 @@ final class _OwnPublicIdentityCardState extends State<OwnPublicIdentityCard>
   bool get _previewFeatureEnabled =>
       widget.previewFeatureEnabled ?? publicProfileFeatureEnabled();
 
+  bool _ownsLoad(TournamentController owner, int epoch, int generation) {
+    return mounted &&
+        identical(owner, widget.controller) &&
+        identical(owner, _loadOwner) &&
+        generation == _generation &&
+        epoch == _epoch &&
+        epoch == widget.controller.accountStateEpoch;
+  }
+
   Future<void> _load({bool preserveVisible = false}) async {
-    final epoch = widget.controller.accountStateEpoch;
+    final owner = widget.controller;
+    final epoch = owner.accountStateEpoch;
     final generation = ++_generation;
+    _loadOwner = owner;
     if (!publicProfileOwnsEpoch(
       mounted: mounted,
       startedEpoch: _epoch,
@@ -115,41 +138,52 @@ final class _OwnPublicIdentityCardState extends State<OwnPublicIdentityCard>
     )) {
       return;
     }
-    final keep = preserveVisible && _settings != null;
+    final keep =
+        preserveVisible &&
+        _settings != null &&
+        identical(owner, widget.controller);
     if (!keep) {
       setState(() {
         _settings = null;
         _loading = true;
         _failed = false;
+        _stale = false;
       });
     }
-    final result = await PublicProfileApi(widget.controller.api).loadOwn();
-    if (generation != _generation ||
-        !publicProfileOwnsEpoch(
-          mounted: mounted,
-          startedEpoch: epoch,
-          currentEpoch: widget.controller.accountStateEpoch,
-        )) {
-      return;
-    }
+    final result = await PublicProfileApi(owner.api).loadOwn();
+    if (!_ownsLoad(owner, epoch, generation)) return;
     final parsed = result.status == 200
         ? parseOwnPublicSettings(result.json)
         : null;
-    if (parsed != null) {
-      PublicProfileCache.instance
-        ..epoch = epoch
-        ..own = parsed;
-    }
-    setState(() {
-      if (parsed != null) {
+    final applied = parsed != null;
+    final transient = publicProfileRefreshIsTransient(
+      status: result.status,
+      parsed: applied,
+      category: result.category,
+    );
+    if (applied) {
+      setState(() {
         _settings = parsed;
         _loading = false;
         _failed = false;
-      } else if (!keep) {
-        _settings = null;
+        _stale = false;
+      });
+      return;
+    }
+    if (transient && keep) {
+      setState(() {
         _loading = false;
-        _failed = true;
-      }
+        _failed = false;
+        _stale = true;
+      });
+      return;
+    }
+    PublicProfileCache.instance.invalidate(epoch);
+    setState(() {
+      _settings = null;
+      _loading = false;
+      _failed = true;
+      _stale = false;
     });
   }
 
@@ -208,7 +242,7 @@ final class _OwnPublicIdentityCardState extends State<OwnPublicIdentityCard>
           TextButton(
             key: const Key('own-public-retry'),
             style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-            onPressed: () => _load(),
+            onPressed: () => _load(preserveVisible: _settings != null),
             child: Text(copy.profileRetry),
           ),
         ],
@@ -218,6 +252,26 @@ final class _OwnPublicIdentityCardState extends State<OwnPublicIdentityCard>
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
+        if (_stale)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Column(
+              children: [
+                Text(
+                  copy.profileStale,
+                  key: const Key('own-public-stale'),
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: GameTokens.textSecondary),
+                ),
+                TextButton(
+                  key: const Key('own-public-retry'),
+                  style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+                  onPressed: () => _load(preserveVisible: true),
+                  child: Text(copy.profileRetry),
+                ),
+              ],
+            ),
+          ),
         ProfileHero(
           nickname: settings.nickname,
           nicknameKey: const Key('own-public-nickname'),

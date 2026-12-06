@@ -60,7 +60,10 @@ final class OwnPublicSettings {
 
 bool publicProfileFeatureEnabled({bool? override}) {
   return override ??
-      const bool.fromEnvironment('PZD_PUBLIC_PROFILE_ENABLED', defaultValue: false);
+      const bool.fromEnvironment(
+        'PZD_PUBLIC_PROFILE_ENABLED',
+        defaultValue: false,
+      );
 }
 
 bool publicProfileOwnsEpoch({
@@ -69,6 +72,35 @@ bool publicProfileOwnsEpoch({
   required int currentEpoch,
 }) {
   return mounted && startedEpoch == currentEpoch;
+}
+
+/// A blip may keep the last projection for the same account.
+/// 401/403/404, a 200 that does not parse, and other access failures must not.
+bool publicProfileRefreshIsTransient({
+  required int status,
+  required bool parsed,
+  UatFailureCategory category = UatFailureCategory.ok,
+}) {
+  if (parsed && status == 200) return false;
+  if (status == 200 ||
+      status == 401 ||
+      status == 403 ||
+      status == 404 ||
+      category == UatFailureCategory.unauthenticated ||
+      category == UatFailureCategory.malformed) {
+    return false;
+  }
+  if (status == 0 || status == 408 || status == 429 || status >= 500) {
+    return true;
+  }
+  if (category == UatFailureCategory.offline ||
+      category == UatFailureCategory.connectTimeout ||
+      category == UatFailureCategory.responseTimeout ||
+      category == UatFailureCategory.server) {
+    return true;
+  }
+  if (status >= 400 && status < 500) return false;
+  return true;
 }
 
 /// Removes one blocked player from the leaderboard payload already on screen.
@@ -94,9 +126,7 @@ Map<String, Object?> stripBlockedLeaderboardIdentity(
     return value;
   }
 
-  return {
-    for (final entry in source.entries) entry.key: strip(entry.value),
-  };
+  return {for (final entry in source.entries) entry.key: strip(entry.value)};
 }
 
 /// Keeps rank and score from a late payload and drops identities blocked since.
@@ -155,7 +185,9 @@ List<PublicShowcaseBadge> _showcase(Object? raw) {
         earnedCount: count is num ? count.toInt() : 0,
         prestige: BadgePrestige.tryParse(entry['prestige']?.toString()),
         presentation: entry['presentation']?.toString() ?? 'activity',
-        slot: entry['slot'] is num ? (entry['slot'] as num).toInt() : items.length + 1,
+        slot: entry['slot'] is num
+            ? (entry['slot'] as num).toInt()
+            : items.length + 1,
       ),
     );
   }
@@ -199,11 +231,14 @@ OwnPublicSettings? parseOwnPublicSettings(Object? json) {
     tournamentRecordsVisible: json['tournamentRecordsVisible'] == true,
     visibilityTermsAccepted: json['visibilityTermsAccepted'] == true,
     visibilityTermsApproved: json['visibilityTermsApproved'] == true,
-    providerPhotoUrl: (photo != null && photo.startsWith('https://')) ? photo : null,
+    providerPhotoUrl: (photo != null && photo.startsWith('https://'))
+        ? photo
+        : null,
     blockedPublicIds: [
-      for (final item in json['blockedPublicIds'] is List
-          ? json['blockedPublicIds'] as List
-          : const [])
+      for (final item
+          in json['blockedPublicIds'] is List
+              ? json['blockedPublicIds'] as List
+              : const [])
         if (item != null) item.toString(),
     ],
   );
@@ -218,7 +253,9 @@ PublicPlayerProfile? parsePublicPlayerProfile(Object? json) {
   return PublicPlayerProfile(
     publicId: publicId,
     nickname: nickname,
-    providerPhotoUrl: (photo != null && photo.startsWith('https://')) ? photo : null,
+    providerPhotoUrl: (photo != null && photo.startsWith('https://'))
+        ? photo
+        : null,
     showcase: _showcase(json['showcase']),
     tournamentRecords: _records(json['tournamentRecords']),
   );
@@ -246,5 +283,4 @@ final class PublicProfileApi {
 
   Future<UatHttpResult> unblock(String publicId) =>
       api.delete('/v1/players/$publicId/block');
-
 }

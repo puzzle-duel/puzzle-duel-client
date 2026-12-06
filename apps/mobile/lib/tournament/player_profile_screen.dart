@@ -24,9 +24,17 @@ import 'package:puzzle_duel_mobile/tournament/uat_api.dart';
 /// Personal overview, version-aware practice bests, and authoritative badges.
 /// Distinct from official Tournament leaderboards.
 final class PlayerProfileScreen extends StatefulWidget {
-  const PlayerProfileScreen({super.key, required this.controller});
+  const PlayerProfileScreen({
+    super.key,
+    required this.controller,
+    this.publicIdentityEnabled,
+  });
 
   final TournamentController controller;
+
+  /// Null follows the compile-time public-profile flag. Widget tests pass
+  /// true because that flag defaults off outside staging builds.
+  final bool? publicIdentityEnabled;
 
   @override
   State<PlayerProfileScreen> createState() => _PlayerProfileScreenState();
@@ -470,7 +478,8 @@ final class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
   Future<void> _refresh() async {
     final epoch = widget.controller.accountStateEpoch;
     _accountStateEpoch = epoch;
-    if (_isVerifiedAccount && publicProfileFeatureEnabled()) {
+    if (_isVerifiedAccount &&
+        (widget.publicIdentityEnabled ?? publicProfileFeatureEnabled())) {
       ++_publicIdentityRevision;
     }
     final localGeneration = ++_localLoadGeneration;
@@ -570,7 +579,9 @@ final class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
   Widget build(BuildContext context) {
     final copy = TournamentCopy.of(context);
     final verified = _isVerifiedAccount;
-    final showPublicIdentity = verified && publicProfileFeatureEnabled();
+    final showPublicIdentity =
+        verified &&
+        (widget.publicIdentityEnabled ?? publicProfileFeatureEnabled());
     final accountLabel = verified
         ? copy.accountStatusVerified
         : copy.accountStatusGuest;
@@ -602,9 +613,7 @@ final class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
                       style: TextButton.styleFrom(
                         minimumSize: const Size(48, 48),
                       ),
-                      onPressed: verified && publicProfileFeatureEnabled()
-                          ? _openPublicEditor
-                          : null,
+                      onPressed: showPublicIdentity ? _openPublicEditor : null,
                       child: Text(copy.editProfile),
                     ),
                   ],
@@ -627,6 +636,7 @@ final class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
                           )),
                           controller: widget.controller,
                           reloadToken: _publicIdentityRevision,
+                          previewFeatureEnabled: widget.publicIdentityEnabled,
                           onManageVisibility: _openPublicEditor,
                         )
                       else
@@ -834,7 +844,10 @@ final class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
   }
 
   void _openPublicEditor() {
-    if (!_isVerifiedAccount || !publicProfileFeatureEnabled()) return;
+    if (!_isVerifiedAccount ||
+        !(widget.publicIdentityEnabled ?? publicProfileFeatureEnabled())) {
+      return;
+    }
     final epoch = widget.controller.accountStateEpoch;
     Navigator.of(context)
         .push(

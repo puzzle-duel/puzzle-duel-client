@@ -176,6 +176,10 @@ final class TournamentCopy {
     'Profil eşitlemesi başarısız oldu. Yenileyip tekrar dene.',
   );
   String get profileRetry => pick('Try again', 'Yeniden dene');
+  String get profileStale => pick(
+    'Couldn\'t refresh. Showing the last loaded profile for this account.',
+    'Yenilenemedi. Bu hesap için son yüklenen profil gösteriliyor.',
+  );
   String get publicProfileEmpty =>
       pick('No public nickname yet.', 'Henüz herkese açık takma ad yok.');
   String get reportPlayer => pick('Report', 'Bildir');
