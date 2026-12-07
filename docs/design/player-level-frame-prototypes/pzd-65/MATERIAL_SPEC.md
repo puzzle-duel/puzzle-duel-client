@@ -1,104 +1,88 @@
-# PZD-65 material specification
+# PZD-65 material specification — three uncombined directions
 
-Binding ids and thresholds are unchanged. Mythic stays Mythic / Mistik. Key light is upper-left (about 225° with y increasing downward) on every tier.
+The thin circular band is withdrawn. Adjusting its stroke, gradient or highlight is not this revision.
 
-Shared construction, outside the photo, from the outside inward:
+Production thresholds are display-only here. They are not edited.
 
-1. Dark outer rim.
-2. Outer bevel. Bright on the upper left, dark on the lower right.
-3. Body metal.
-4. Dark groove. This is the layer that stops the ring reading as one flat band.
-5. Inner bevel. The light is inverted, because the inner face points the other way.
-6. Dark inner lip against the photo.
+| Tier | Levels | TR |
+| --- | --- | --- |
+| Neutral | 1–4 | Nötr |
+| Bronze | 5–9 | Bronz |
+| Silver | 10–19 | Gümüş |
+| Gold | 20–34 | Altın |
+| Platinum | 35–49 | Platin |
+| Diamond | 50–99 | Elmas |
+| Legendary | 100–249 | Efsanevi |
+| Mythic | 250–499 | Mistik |
+| Immortal | 500–999 | Ölümsüz |
+| Infinity | 1000+ | Sonsuzluk |
 
-Reduced motion deletes the upper-left catchlight and the faint lower-right bounce. It does not remove the groove, the bevels, or the inlay. Ornament opacity drops to 0.72.
+Mythic stays Mistik. That name is not the PZD-56 badge prestige name. Badge artwork is not modified.
 
-The glyph is a separate 24×24 master. Profile uses 22 px. Compact uses 14 px. It sits beside the avatar. Dark and light each have their own ink. Light ink is a darker metal of the same family, not a pale tint, so it stays readable on Studio `#F3F5F8`. No plate or chip is added behind the glyph.
+Shared construction rules:
 
-| Tier | Levels | Primary | Secondary | Inlay inside the ring | Glyph |
-| --- | --- | --- | --- | --- | --- |
-| `neutral` | 1–4 | Satin gunmetal | Graphite lip | None | Vertical plate |
-| `bronze` | 5–9 | Forged copper | Cuprite recess | Four rivets; brushed body on the profile master | Forged chevron with a base bar |
-| `silver` | 10–19 | Polished silver | Cool graphite recess | Crisp outer hairline | Open double chevron |
-| `gold` | 20–34 | Champagne gold | Antique recess | Eight facet wedges inside the body band | Faceted rhombus |
-| `platinum` | 35–49 | Cool platinum | Wider dark channel | Solid bright rail and one north gem | Machined register |
-| `diamond` | 50–99 | Ice crystal | Steel-blue recess | Six ice wedges; blue catchlight | Hex crystal |
-| `legendary` | 100–249 | Antique gold | Burgundy enamel | Enamel sector at the north of the band | Heraldic shield |
-| `mythic` | 250–499 | Amethyst metal | Violet cabochon | One cabochon inside the band | Twin crescents |
-| `immortal` | 500–999 | Titanium | Gold inner rail | Gold rail and three gold ticks at the crown | Three closed gold rings |
-| `infinity` | 1000+ | Dark platinum | Near-white inner rail | Narrow white catchlight, no ribbon | Lemniscate |
+- Photo hole is unpainted. Profile r=34 inside a 120 box. Compact r=10 inside a 36 box.
+- Key light is upper left. Reduced motion drops the specular wedge and the cast shadow. Structure stays.
+- Light theme uses a darker body of the same metal plus a dark keyline, so the shape survives `#F3F5F8`. Dark theme keeps the bright metal.
+- Infinity is the darkest housing and the only tier whose signature is an architectural infinity clasp, not a side glyph.
 
-## Per tier
+## Direction A — mechanical
 
-### Neutral
+| Tier | Structure |
+| --- | --- |
+| Neutral | Thick satin case. No ornament. |
+| Bronze | Same case, four hex bolts on the wall. |
+| Silver | Fluted coin edge. The silhouette is scalloped. |
+| Gold | Octagonal case and a crown on the top flat. |
+| Platinum | Round case, north and south lugs, one baguette. |
+| Diamond | Eight-point brilliant. The outer shape is a star. |
+| Legendary | Round case plus a red enamel crest above the photo. |
+| Mythic | Case with two crescent shoulders and a cabochon. |
+| Immortal | Thick case and eight heavy gold spokes. A turbine, not three hairline rings. |
+| Infinity | Soft squircle housing and infinity clasps above and below the photo. |
 
-Satin. Specular opacity 0.16. No rivets, no brush. The plate glyph is intentionally blank. At 36 px the tier is the cool gray metal plus that plate.
+## Direction B — heraldic
 
-### Bronze
+| Tier | Structure |
+| --- | --- |
+| Neutral | Seal with a beaded rim. |
+| Bronze | Seal, square rivets, ribbon under the photo. |
+| Silver | Laurel leaves on the sides of a seal. |
+| Gold | Heater shield. The photo sits in the shield. |
+| Platinum | Octagonal seal with a stone at the top. |
+| Diamond | Hexagonal crystal seal with a pale inner cut. |
+| Legendary | Shield, crown, burgundy chief above the photo. |
+| Mythic | Seal plus one moon in the side margin. |
+| Immortal | Seal with set gold stones around it. |
+| Infinity | Dark seal and infinity clasps above and below. |
 
-Warm copper, short copper-tinted catchlight, brushed lines on the profile master only. Four rivets sit in the body band, clear of the photo. Compact rivets are larger (radius 0.82) so the four dark dots survive at 36 px. The chevron glyph is still the prestige mark.
+A full diamond (rhombus) cannot keep a thick wall around this photo inside a 120 box. Direction B uses a hexagonal crystal instead of a thin rhombus.
 
-### Silver
+## Direction C — artifact
 
-The highest white catchlight of the early tiers, plus a hairline on the outer bevel. Compact hairline stroke is 0.62. Distinguished from Neutral by that white edge: Neutral’s brightest ring pixels stay near `#A8A8C0`, Silver’s sit near white. The double open chevron is the glyph so it is not the same mark as Bronze.
+| Tier | Structure |
+| --- | --- |
+| Neutral | Graphite rounded-square chassis. |
+| Bronze | Chassis with copper corner brackets. |
+| Silver | Hexagonal housing. |
+| Gold | House plate: a pointed roof over a squared body. |
+| Platinum | Hex housing and a sensor bar above the photo. |
+| Diamond | Hex crystal with facet seams that stop outside the photo. |
+| Legendary | Chassis and a burgundy banner above the photo. |
+| Mythic | Core plus angular chevron plates in the side margins. |
+| Immortal | Three broken orbital bands with gold edges. Not a closed neon ring. |
+| Infinity | Hard rectangle with small corners and infinity clasps. |
 
-### Gold
+## Compact
 
-Facet wedges are tonal cuts inside the body. They do not leave the circle. Compact wedges are wider (±14°) and alternate a light champagne with a dark antique cut, so the band reads as faceted rather than one flat gold ring. The rhombus glyph is separate.
+The 36 px slot is not a scaled screenshot of the 120 px art. Counts drop (fewer flutes, leaves, stones and spokes). The outer family stays recognizable: coin versus shield versus housing. A 20 px photo is the proposal so the compact frame has a wall. The leaderboard row box is not taller because of that.
 
-### Platinum
+## Light contrast
 
-The groove is wider than the shared default, so the two bright rails read as a machined pair. The rail stroke is 0.85 on both sizes. Compact uses a dark stone (about 1.45 radius, pulled inward so it stays outside the photo) with a white facet, which separates Platinum from Silver’s plain bright hairline. A dashed rail was tried and looked perforated, so the rail is solid. The register glyph carries the tier.
-
-### Diamond
-
-Ice wedges alternate white and blue-gray on the profile master. Compact wedges are wider (±16°) and the dark cut is `#102838`, so the ice breaks stay visible at 36 px and Platinum’s bright rail does not look like Diamond. The catchlight is `#D7ECF8`, not a cyan bloom. The hex glyph is separate.
-
-### Legendary
-
-One burgundy enamel sector at the top of the band, edged in gold. Compact widens that sector to 224–316° so the red cap is the largest inlay at 36 px. The shield is the glyph, not the frame silhouette. The frame enamel stays `#6E1C32`. The dark-theme glyph shield uses `#A84858` so the badge itself clears 3:1 on `#070B14`.
-
-### Mythic
-
-Violet metal and a restrained violet catchlight. One cabochon at north. Compact radius is 1.18, still outside the photo. The name stays Mistik. The twin-crescent glyph is the prestige mark.
-
-### Immortal
-
-Titanium body, gold inner bevel, three gold ticks around the crown. Compact gold rail stroke is 0.85 and the ticks are 0.52, which is what separates Immortal from Infinity’s white rail. The glyph is three closed gold rings plus a core. An open-ring version was rasterized and read as a wifi mark at 14 px, so the candidate uses closed rings. Light-theme rings use antique gold `#6E5018` (6.81:1 on `#F3F5F8`).
-
-### Infinity
-
-Darkest body, near-white inner rail (compact stroke 0.8). The compact catchlight is widened to 200–256° so the white glint survives 36 px. There is no lemniscate on the frame. The infinity glyph is beside the photo. Light-theme glyph stroke is charcoal `#3A4450` (9.06:1 on `#F3F5F8`), not the pale dark-theme highlight.
-
-## Compact limits that are accepted under Option A
-
-A 4 px radial band cannot hold a shield, a lemniscate, or a readable triple inscription. Those marks are glyphs. The ring's job at 36 px is metal color, the dark groove, and one inlay (enamel cap, gold edge, or glint). Anything thinner than that is documented above rather than drawn larger and then shrunk in the presentation.
-
-## Localization and type
-
-Labels use Roboto Regular / Medium / Bold, converted to paths so the PNG does not depend on the system font. Turkish copy matches `TournamentCopy`: Nötr, Bronz, Gümüş, Altın, Platin, Elmas, Efsanevi, Mistik, Ölümsüz, Sonsuzluk. Preview uses Material Icons `visibility_outlined` (U+F4A1). Verified uses `verified_user_rounded` (U+F026F). Light sheets use the Studio light scaffold `#F3F5F8` and ink `#152038`. Dark sheets use `GameTokens` (`#070B14`, `#F2F6FF`, `#FFD166`).
-
-The own-profile mock shows level 42, cost 182, 82 XP into the level, 100 XP remaining. That is `progression-001.v1` for level 42 (`C(L) = min(100 + 2*(L-1), 200)`). It is an illustration, not a new curve.
+Measured on the profile light-theme PNG, 90th percentile of opaque pixels composited on `#F3F5F8`. Silver, platinum, diamond and infinity, all three directions, are between 13.8:1 and 16.3:1. Full lines are in `explore/DIMENSIONS.md`. Pale highlights still exist inside the metal. The keyline is what separates the shape from the Studio background.
 
 ## Masters
 
-Editable SVG:
+`explore_directions.py` writes `explore/svg/` and `explore/png/`. `render_pzd65.py build()` still generates the withdrawn thin ring and is not the review entry point. Running `render_pzd65.py` now runs the exploration.
 
-- `svg/frames/profile/{tier}.svg` — 120 viewBox, transparent aperture
-- `svg/frames/compact/{tier}.svg` — 36 viewBox
-- `svg/frames/profile-reduced/` and `svg/frames/compact-reduced/`
-- `svg/glyphs/{tier}.svg` — 24 viewBox, dark-theme ink, transparent
-- `svg/glyphs-light/{tier}.svg` — same drawing, light-theme ink
-
-## Light glyph contrast
-
-Measured against Studio `#F3F5F8`. The binding number is the authored ink and the median of raster pixels with alpha ≥ 200. Full table is in `DIMENSIONS.md`. Lowest light ink in the set is Diamond’s ice facet `#5E8094` at 3.85:1. Every light palette entry and every 14 px / 22 px raster at DPR 1, 2 and 3 is at least 3:1.
-
-| Glyph | Light primary | Contrast vs `#F3F5F8` | 14 px core @1× |
-| --- | --- | ---: | ---: |
-| Silver | `#2F3A46` | 10.60:1 | 7.75:1 |
-| Platinum | `#2F3A46` | 10.60:1 | 7.93:1 |
-| Diamond | `#243848` | 11.09:1 | 11.09:1 |
-| Infinity | `#3A4450` | 9.06:1 | 8.64:1 |
-
-`render_pzd65.py` regenerates the PNG previews. It is a design tool. It is not the production painter.
+This file is a design tool. It is not the production painter.

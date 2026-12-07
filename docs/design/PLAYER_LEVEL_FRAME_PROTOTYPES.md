@@ -1,8 +1,11 @@
 # PZD-63 — Player Level Profile Frame Prototypes
 
-**Status (2026-12-07):** Production uses the pre-premium shared geometry. The premium hybrid CustomPainter remains **candidate-only** in the staging Level Frame Studio and is not wired into production. Owner performed physical iPhone Studio UAT and **REJECTED the current premium candidate** as below the agreed material depth, prestige differentiation and visual quality. New artwork remediation is tracked in [PZD-65](https://puzzle-duel-app.atlassian.net/browse/PZD-65). The replacement design candidate is **artwork only** under [`player-level-frame-prototypes/pzd-65/`](player-level-frame-prototypes/pzd-65/README.md). It is not wired into `ProfileFrame`, the production painter, or the Studio.  
-**Prior:** CONTACT_SHEET_V2 rejected; thin-stroke V3 candidate rejected vs concept depth; current physical-device premium candidate rejected by owner.  
+**Status (2026-12-07):** Production uses the pre-premium shared geometry. The premium hybrid CustomPainter remains **candidate-only** in the staging Level Frame Studio and is not wired into production. Owner performed physical iPhone Studio UAT and **REJECTED the current premium candidate** as below the agreed material depth, prestige differentiation and visual quality. New artwork remediation is tracked in [PZD-65](https://puzzle-duel-app.atlassian.net/browse/PZD-65). The thin-ring artwork under [`player-level-frame-prototypes/pzd-65/`](player-level-frame-prototypes/pzd-65/README.md) was **not accepted**. Three separate directions (mechanical, heraldic, artifact) are an unapproved exploration in `pzd-65/explore/`. They propose a smaller photo inside the same 120 and 36 component boxes. That proportion is not production geometry.
+
+**Prior:** CONTACT_SHEET_V2 rejected; thin-stroke V3 candidate rejected vs concept depth; current physical-device premium candidate rejected by owner.
+
 **Owner decision:** Option A remains binding (104/120 profile, 28/36 compact). This is a geometry choice, not visual approval. New artwork is required; production remains pre-premium until explicit approval.
+
 **Economy:** Binding `progression-001.v1` — unchanged. Photo wells **104 / 28**, outer **120 / 36**.
 
 ## Architecture

@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="36.00" height="36.00" viewBox="0 0 36.00 36.00" role="img" aria-label="c Silver compact">
+<linearGradient id="sil1" x1="0.12" y1="0.04" x2="0.88" y2="0.96"><stop offset="0" stop-color="#F7FAFC"/><stop offset="0.42" stop-color="#D5DEE8"/><stop offset="1" stop-color="#3A4450"/></linearGradient>
+<path fill="url(#sil1)" fill-rule="evenodd" d="M 32.20,26.20 L 18.00,34.40 L 3.80,26.20 L 3.80,9.80 L 18.00,1.60 L 32.20,9.80 Z M 8.00,18.00 A 10.00,10.00 0 1 1 28.00,18.00 A 10.00,10.00 0 1 1 8.00,18.00 Z"/>
+<path d="M 32.20,26.20 L 18.00,34.40 L 3.80,26.20 L 3.80,9.80 L 18.00,1.60 L 32.20,9.80 Z" fill="none" stroke="#14181E" stroke-width="1.15" stroke-linejoin="round"/>
+<circle cx="18.00" cy="18.00" r="11.15" fill="none" stroke="#101418" stroke-width="0.90"/>
+</svg>

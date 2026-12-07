@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="120.00" height="120.00" viewBox="0 0 120.00 120.00" role="img" aria-label="c Mythic profile">
+<linearGradient id="myt1" x1="0.12" y1="0.04" x2="0.88" y2="0.96"><stop offset="0" stop-color="#F0E4F8"/><stop offset="0.42" stop-color="#A07CB8"/><stop offset="1" stop-color="#2A1838"/></linearGradient>
+<path fill="url(#myt1)" fill-rule="evenodd" d="M 18.00,60.00 A 42.00,42.00 0 1 1 102.00,60.00 A 42.00,42.00 0 1 1 18.00,60.00 Z M 26.00,60.00 A 34.00,34.00 0 1 1 94.00,60.00 A 34.00,34.00 0 1 1 26.00,60.00 Z"/>
+<path d="M 18.00,60.00 A 42.00,42.00 0 1 1 102.00,60.00 A 42.00,42.00 0 1 1 18.00,60.00 Z" fill="none" stroke="#14181E" stroke-width="1.70" stroke-linejoin="round"/>
+<circle cx="60.00" cy="60.00" r="36.20" fill="none" stroke="#101418" stroke-width="1.60"/>
+<path d="M 18.00,60.00 L 4.00,50.00 L 4.00,54.50 L 22.50,60.00 L 4.00,65.50 L 4.00,70.00 Z" fill="#D4B6E4" stroke="#2A1838" stroke-width="0.5"/>
+<path d="M 102.00,60.00 L 116.00,50.00 L 116.00,54.50 L 97.50,60.00 L 116.00,65.50 L 116.00,70.00 Z" fill="#D4B6E4" stroke="#2A1838" stroke-width="0.5"/>
+</svg>

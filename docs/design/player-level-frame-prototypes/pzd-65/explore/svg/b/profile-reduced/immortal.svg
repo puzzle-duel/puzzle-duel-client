@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="120.00" height="120.00" viewBox="0 0 120.00 120.00" role="img" aria-label="b Immortal profile">
+<linearGradient id="imm1" x1="0.12" y1="0.04" x2="0.88" y2="0.96"><stop offset="0" stop-color="#F4F6F8"/><stop offset="0.42" stop-color="#C5CCD2"/><stop offset="1" stop-color="#2A3036"/></linearGradient>
+<path fill="url(#imm1)" fill-rule="evenodd" d="M 17.00,60.00 A 43.00,43.00 0 1 1 103.00,60.00 A 43.00,43.00 0 1 1 17.00,60.00 Z M 26.00,60.00 A 34.00,34.00 0 1 1 94.00,60.00 A 34.00,34.00 0 1 1 26.00,60.00 Z"/>
+<path d="M 17.00,60.00 A 43.00,43.00 0 1 1 103.00,60.00 A 43.00,43.00 0 1 1 17.00,60.00 Z" fill="none" stroke="#14181E" stroke-width="1.70" stroke-linejoin="round"/>
+<circle cx="60.00" cy="60.00" r="36.20" fill="none" stroke="#101418" stroke-width="1.60"/>
+<path d="M 63.10,11.00 L 60.00,14.10 L 56.90,11.00 L 60.00,7.90 Z" fill="#F0D48A" stroke="#5C4212" stroke-width="0.45"/>
+<path d="M 91.90,20.36 L 88.80,23.46 L 85.70,20.36 L 88.80,17.26 Z" fill="#F0D48A" stroke="#5C4212" stroke-width="0.45"/>
+<path d="M 109.70,44.86 L 106.60,47.96 L 103.50,44.86 L 106.60,41.76 Z" fill="#F0D48A" stroke="#5C4212" stroke-width="0.45"/>
+<path d="M 109.70,75.14 L 106.60,78.24 L 103.50,75.14 L 106.60,72.04 Z" fill="#F0D48A" stroke="#5C4212" stroke-width="0.45"/>
+<path d="M 91.90,99.64 L 88.80,102.74 L 85.70,99.64 L 88.80,96.54 Z" fill="#F0D48A" stroke="#5C4212" stroke-width="0.45"/>
+<path d="M 63.10,109.00 L 60.00,112.10 L 56.90,109.00 L 60.00,105.90 Z" fill="#F0D48A" stroke="#5C4212" stroke-width="0.45"/>
+<path d="M 34.30,99.64 L 31.20,102.74 L 28.10,99.64 L 31.20,96.54 Z" fill="#F0D48A" stroke="#5C4212" stroke-width="0.45"/>
+<path d="M 16.50,75.14 L 13.40,78.24 L 10.30,75.14 L 13.40,72.04 Z" fill="#F0D48A" stroke="#5C4212" stroke-width="0.45"/>
+<path d="M 16.50,44.86 L 13.40,47.96 L 10.30,44.86 L 13.40,41.76 Z" fill="#F0D48A" stroke="#5C4212" stroke-width="0.45"/>
+<path d="M 34.30,20.36 L 31.20,23.46 L 28.10,20.36 L 31.20,17.26 Z" fill="#F0D48A" stroke="#5C4212" stroke-width="0.45"/>
+</svg>

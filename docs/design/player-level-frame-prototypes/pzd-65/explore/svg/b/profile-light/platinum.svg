@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="120.00" height="120.00" viewBox="0 0 120.00 120.00" role="img" aria-label="b Platinum profile">
+<g transform="translate(1.60,2.20)" opacity="0.30"><path fill="#000" fill-rule="evenodd" d="M 109.89,80.66 L 80.66,109.89 L 39.34,109.89 L 10.11,80.66 L 10.11,39.34 L 39.34,10.11 L 80.66,10.11 L 109.89,39.34 Z M 24.40,57.80 A 34.00,34.00 0 1 1 92.40,57.80 A 34.00,34.00 0 1 1 24.40,57.80 Z"/></g>
+<linearGradient id="pla1" x1="0.12" y1="0.04" x2="0.88" y2="0.96"><stop offset="0" stop-color="#F4F7FA"/><stop offset="0.42" stop-color="#2E3C4A"/><stop offset="1" stop-color="#2C3844"/></linearGradient>
+<path fill="url(#pla1)" fill-rule="evenodd" d="M 109.89,80.66 L 80.66,109.89 L 39.34,109.89 L 10.11,80.66 L 10.11,39.34 L 39.34,10.11 L 80.66,10.11 L 109.89,39.34 Z M 26.00,60.00 A 34.00,34.00 0 1 1 94.00,60.00 A 34.00,34.00 0 1 1 26.00,60.00 Z"/>
+<path d="M 109.89,80.66 L 80.66,109.89 L 39.34,109.89 L 10.11,80.66 L 10.11,39.34 L 39.34,10.11 L 80.66,10.11 L 109.89,39.34 Z" fill="none" stroke="#14181E" stroke-width="1.70" stroke-linejoin="round"/>
+<circle cx="60.00" cy="60.00" r="36.20" fill="none" stroke="#101418" stroke-width="1.60"/>
+<path d="M 18.66,39.83 A 46.00,46.00 0 0 1 44.27,16.77 L 47.89,26.73 A 35.40,35.40 0 0 0 28.18,44.48 Z" fill="#FFFFFF" opacity="0.42"/>
+<path d="M 64.20,10.00 L 60.00,14.20 L 55.80,10.00 L 60.00,5.80 Z" fill="#D5E4EE" stroke="#2C3844" stroke-width="0.76"/>
+<path d="M 61.60,10.00 L 60.00,11.60 L 58.40,10.00 L 60.00,8.40 Z" fill="#FFFFFF" opacity="0.85"/>
+</svg>

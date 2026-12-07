@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="36.00" height="36.00" viewBox="0 0 36.00 36.00" role="img" aria-label="b Platinum compact">
+<g transform="translate(0.70,1.00)" opacity="0.30"><path fill="#000" fill-rule="evenodd" d="M 32.97,24.20 L 24.20,32.97 L 11.80,32.97 L 3.03,24.20 L 3.03,11.80 L 11.80,3.03 L 24.20,3.03 L 32.97,11.80 Z M 7.30,17.00 A 10.00,10.00 0 1 1 27.30,17.00 A 10.00,10.00 0 1 1 7.30,17.00 Z"/></g>
+<linearGradient id="pla1" x1="0.12" y1="0.04" x2="0.88" y2="0.96"><stop offset="0" stop-color="#F4F7FA"/><stop offset="0.42" stop-color="#2E3C4A"/><stop offset="1" stop-color="#2C3844"/></linearGradient>
+<path fill="url(#pla1)" fill-rule="evenodd" d="M 32.97,24.20 L 24.20,32.97 L 11.80,32.97 L 3.03,24.20 L 3.03,11.80 L 11.80,3.03 L 24.20,3.03 L 32.97,11.80 Z M 8.00,18.00 A 10.00,10.00 0 1 1 28.00,18.00 A 10.00,10.00 0 1 1 8.00,18.00 Z"/>
+<path d="M 32.97,24.20 L 24.20,32.97 L 11.80,32.97 L 3.03,24.20 L 3.03,11.80 L 11.80,3.03 L 24.20,3.03 L 32.97,11.80 Z" fill="none" stroke="#14181E" stroke-width="1.15" stroke-linejoin="round"/>
+<circle cx="18.00" cy="18.00" r="11.15" fill="none" stroke="#101418" stroke-width="0.90"/>
+<path d="M 3.62,10.99 A 16.00,16.00 0 0 1 12.53,2.96 L 14.10,7.29 A 11.40,11.40 0 0 0 7.75,13.00 Z" fill="#FFFFFF" opacity="0.42"/>
+<path d="M 19.50,2.60 L 18.00,4.10 L 16.50,2.60 L 18.00,1.10 Z" fill="#D5E4EE" stroke="#2C3844" stroke-width="0.40"/>
+<path d="M 18.57,2.60 L 18.00,3.17 L 17.43,2.60 L 18.00,2.03 Z" fill="#FFFFFF" opacity="0.85"/>
+</svg>

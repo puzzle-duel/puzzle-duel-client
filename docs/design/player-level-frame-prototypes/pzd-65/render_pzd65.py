@@ -1433,4 +1433,7 @@ def build() -> None:
 
 
 if __name__ == "__main__":
-    build()
+    # The thin-ring builder remains available as build(). It is the withdrawn candidate.
+    import explore_directions
+
+    explore_directions.build(quick="--quick" in sys.argv)

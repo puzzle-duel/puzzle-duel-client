@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="120.00" height="120.00" viewBox="0 0 120.00 120.00" role="img" aria-label="c Platinum profile">
+<linearGradient id="pla1" x1="0.12" y1="0.04" x2="0.88" y2="0.96"><stop offset="0" stop-color="#F4F7FA"/><stop offset="0.42" stop-color="#D5DDE6"/><stop offset="1" stop-color="#2C3844"/></linearGradient>
+<path fill="url(#pla1)" fill-rule="evenodd" d="M 107.63,87.50 L 60.00,115.00 L 12.37,87.50 L 12.37,32.50 L 60.00,5.00 L 107.63,32.50 Z M 26.00,60.00 A 34.00,34.00 0 1 1 94.00,60.00 A 34.00,34.00 0 1 1 26.00,60.00 Z"/>
+<path d="M 107.63,87.50 L 60.00,115.00 L 12.37,87.50 L 12.37,32.50 L 60.00,5.00 L 107.63,32.50 Z" fill="none" stroke="#14181E" stroke-width="1.60" stroke-linejoin="round"/>
+<circle cx="60.00" cy="60.00" r="36.20" fill="none" stroke="#101418" stroke-width="1.60"/>
+<rect x="38.00" y="6.00" width="44.00" height="7.00" rx="1" fill="#2C3844" stroke="#F4F7FA" stroke-width="0.8"/>
+<path d="M 62.60,9.50 L 60.00,12.10 L 57.40,9.50 L 60.00,6.90 Z" fill="#D5E4EE" stroke="#2C3844" stroke-width="0.47"/>
+<path d="M 60.99,9.50 L 60.00,10.49 L 59.01,9.50 L 60.00,8.51 Z" fill="#FFFFFF" opacity="0.85"/>
+</svg>
