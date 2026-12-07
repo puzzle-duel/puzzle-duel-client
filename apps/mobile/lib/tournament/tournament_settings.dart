@@ -204,10 +204,8 @@ final class _TournamentSettingsScreenState
                     ListTile(
                       key: const Key('settings-level-frame-studio'),
                       leading: const Icon(Icons.workspace_premium_outlined),
-                      title: const Text('Level Frame Studio (STAGING)'),
-                      subtitle: const Text(
-                        'PZD-63 profile frame prototypes — visual UAT only',
-                      ),
+                      title: Text(copy.levelFrameStudioTitle),
+                      subtitle: Text(copy.levelFrameStudioSubtitle),
                       onTap: () {
                         Navigator.of(context).push(
                           MaterialPageRoute<void>(

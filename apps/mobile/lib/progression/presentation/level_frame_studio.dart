@@ -4,14 +4,16 @@ import 'package:puzzle_duel_mobile/diagnostics/puzzle_duel_logger.dart';
 import 'package:puzzle_duel_mobile/progression/domain/profile_frame_tier.dart';
 import 'package:puzzle_duel_mobile/progression/domain/progression_math.dart';
 import 'package:puzzle_duel_mobile/progression/presentation/profile_frame.dart';
-import 'package:puzzle_duel_mobile/progression/presentation/profile_frame_prototype.dart';
+import 'package:puzzle_duel_mobile/progression/presentation/profile_frame_v3_candidate_painter.dart';
 import 'package:puzzle_duel_mobile/progression/presentation/profile_level_chip.dart';
 import 'package:puzzle_duel_mobile/theme/game_tokens.dart';
+import 'package:puzzle_duel_mobile/tournament/provider_photo.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_copy.dart';
 
-/// Staging-only visual comparison for PZD-63 frame prototypes.
-/// Uses the same [ProfileFrame] production sizes as profile/leaderboard.
-/// Never mutates real XP / awards / public profile state.
+/// Staging-only Option A UAT: production vs premium-candidate frames.
+///
+/// Does **not** mutate live XP / awards / public profile state and does **not**
+/// wire the premium painter into production [ProfileFrame].
 final class LevelFrameStudioScreen extends StatefulWidget {
   const LevelFrameStudioScreen({super.key});
 
@@ -20,9 +22,10 @@ final class LevelFrameStudioScreen extends StatefulWidget {
 }
 
 final class _LevelFrameStudioScreenState extends State<LevelFrameStudioScreen> {
-  ProfileFramePrototypeId _prototype = ProfileFramePrototypeId.proto01Hairline;
-  ProfileFrameTier _tier = ProfileFrameTier.infinity;
-  int _previewLevel = 1000;
+  ProfileFrameTier _focusTier = ProfileFrameTier.legendary;
+  bool _forceReduceMotion = false;
+  /// `null` inherits ambient brightness; otherwise forces light/dark Studio chrome.
+  Brightness? _studioBrightness;
 
   @override
   void initState() {
@@ -39,137 +42,447 @@ final class _LevelFrameStudioScreenState extends State<LevelFrameStudioScreen> {
   @override
   Widget build(BuildContext context) {
     final copy = TournamentCopy.of(context);
-    final snap = ProgressionMath.snapshotForXp(
-      ProgressionMath.thresholdXp(_previewLevel),
-    );
-    final localeIsTr = Localizations.localeOf(context).languageCode == 'tr';
-    final protoTitle = localeIsTr ? _prototype.titleTr : _prototype.titleEn;
-
-    return Scaffold(
-      backgroundColor: GameTokens.surface,
-      appBar: AppBar(
-        title: Text(copy.levelFrameStudioTitle),
+    final ambient = Theme.of(context);
+    final brightness = _studioBrightness ?? ambient.brightness;
+    final dark = brightness == Brightness.dark;
+    final theme = ThemeData(
+      brightness: brightness,
+      useMaterial3: ambient.useMaterial3,
+      colorScheme: ColorScheme.fromSeed(
+        seedColor: GameTokens.accent,
+        brightness: brightness,
       ),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          Text(
-            copy.levelFrameStudioSubtitle,
-            style: const TextStyle(color: GameTokens.textSecondary),
+      scaffoldBackgroundColor: dark ? GameTokens.bgDeep : const Color(0xFFF3F5F8),
+      appBarTheme: AppBarTheme(
+        backgroundColor: dark ? GameTokens.surface : Colors.white,
+        foregroundColor: dark ? GameTokens.textPrimary : const Color(0xFF152038),
+      ),
+    );
+    final media = MediaQuery.of(context);
+    final studioMedia = media.copyWith(disableAnimations: _forceReduceMotion);
+
+    return MediaQuery(
+      data: studioMedia,
+      child: Theme(
+        data: theme,
+        child: Scaffold(
+          key: const Key('level-frame-studio-scaffold'),
+          backgroundColor: theme.scaffoldBackgroundColor,
+          appBar: AppBar(
+            title: Text(copy.levelFrameStudioTitle),
           ),
-          const SizedBox(height: 16),
-          Center(
-            child: Column(
-              children: [
-                ProfileFrame(
-                  frameKey: Key('frame-proto-${_prototype.wire}'),
-                  photoUrl: null,
-                  semanticLabel: copy.providerPhotoLabel,
-                  frameTier: _tier,
-                  layout: ProfileFrameLayout.profile,
-                  prototypeOverride: _prototype,
+          body: ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              Text(
+                copy.levelFrameStudioSubtitle,
+                style: TextStyle(
+                  color: dark ? GameTokens.textSecondary : const Color(0xFF3A4A62),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                copy.levelFrameStudioFootprintLine,
+                style: TextStyle(
+                  color: dark ? GameTokens.textSecondary : const Color(0xFF3A4A62),
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 16),
+              _StudioControls(
+                forceReduceMotion: _forceReduceMotion,
+                studioBrightness: _studioBrightness,
+                onReduceMotionChanged: (v) =>
+                    setState(() => _forceReduceMotion = v),
+                onBrightnessChanged: (v) =>
+                    setState(() => _studioBrightness = v),
+              ),
+              const SizedBox(height: 20),
+              Text(
+                copy.levelFrameStudioFocusCompareSection,
+                style: theme.textTheme.titleMedium,
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final tier in ProfileFrameTier.values)
+                    ChoiceChip(
+                      key: Key('studio-tier-${tier.wire}'),
+                      label: Text(copy.profileFramePrestigeName(tier)),
+                      selected: tier == _focusTier,
+                      onSelected: (_) => setState(() => _focusTier = tier),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              _FocusCompareCard(
+                tier: _focusTier,
+                reduceMotion: _forceReduceMotion,
+                dark: dark,
+              ),
+              const SizedBox(height: 24),
+              Text(
+                copy.levelFrameStudioAllTiersSection,
+                style: theme.textTheme.titleMedium,
+              ),
+              const SizedBox(height: 8),
+              for (final tier in ProfileFrameTier.values) ...[
+                _TierCompareRow(
+                  tier: tier,
+                  reduceMotion: _forceReduceMotion,
+                  dark: dark,
+                  focused: tier == _focusTier,
                 ),
                 const SizedBox(height: 12),
-                ProfileLevelChip(level: snap.level),
-                const SizedBox(height: 8),
-                Text(
-                  '${_prototype.wire} · $protoTitle',
-                  style: const TextStyle(
-                    color: GameTokens.textPrimary,
-                    fontWeight: FontWeight.w700,
+              ],
+              const SizedBox(height: 8),
+              Text(
+                copy.levelFrameStudioLevelSamples,
+                style: theme.textTheme.titleMedium,
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 12,
+                runSpacing: 12,
+                children: [
+                  for (final level in [9, 99, 999, 9999, 10000, 100000])
+                    ProfileLevelChip(level: level),
+                ],
+              ),
+              const SizedBox(height: 24),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+final class _StudioControls extends StatelessWidget {
+  const _StudioControls({
+    required this.forceReduceMotion,
+    required this.studioBrightness,
+    required this.onReduceMotionChanged,
+    required this.onBrightnessChanged,
+  });
+
+  final bool forceReduceMotion;
+  final Brightness? studioBrightness;
+  final ValueChanged<bool> onReduceMotionChanged;
+  final ValueChanged<Brightness?> onBrightnessChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final copy = TournamentCopy.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          copy.levelFrameStudioAppearanceSection,
+          style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            ChoiceChip(
+              key: const Key('studio-brightness-system'),
+              label: Text(copy.levelFrameStudioBrightnessSystem),
+              selected: studioBrightness == null,
+              onSelected: (_) => onBrightnessChanged(null),
+            ),
+            ChoiceChip(
+              key: const Key('studio-brightness-light'),
+              label: Text(copy.levelFrameStudioBrightnessLight),
+              selected: studioBrightness == Brightness.light,
+              onSelected: (_) => onBrightnessChanged(Brightness.light),
+            ),
+            ChoiceChip(
+              key: const Key('studio-brightness-dark'),
+              label: Text(copy.levelFrameStudioBrightnessDark),
+              selected: studioBrightness == Brightness.dark,
+              onSelected: (_) => onBrightnessChanged(Brightness.dark),
+            ),
+          ],
+        ),
+        SwitchListTile(
+          key: const Key('studio-reduce-motion'),
+          contentPadding: EdgeInsets.zero,
+          title: Text(copy.levelFrameStudioReduceMotion),
+          value: forceReduceMotion,
+          onChanged: onReduceMotionChanged,
+        ),
+      ],
+    );
+  }
+}
+
+final class _FocusCompareCard extends StatelessWidget {
+  const _FocusCompareCard({
+    required this.tier,
+    required this.reduceMotion,
+    required this.dark,
+  });
+
+  final ProfileFrameTier tier;
+  final bool reduceMotion;
+  final bool dark;
+
+  @override
+  Widget build(BuildContext context) {
+    final copy = TournamentCopy.of(context);
+    final level = tier.minLevel;
+    final labelColor = dark ? GameTokens.textSecondary : const Color(0xFF3A4A62);
+    return Card(
+      key: Key('studio-focus-${tier.wire}'),
+      color: dark ? GameTokens.surface : Colors.white,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          children: [
+            Text(
+              '${copy.profileFramePrestigeName(tier)} · L$level',
+              style: TextStyle(
+                color: dark ? GameTokens.textPrimary : const Color(0xFF152038),
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: _LabeledPair(
+                    title: copy.levelFrameStudioProductionLabel,
+                    profile: ProfileFrame(
+                      key: Key('studio-prod-profile-${tier.wire}'),
+                      photoUrl: null,
+                      semanticLabel: copy.providerPhotoLabel,
+                      frameTier: tier,
+                      layout: ProfileFrameLayout.profile,
+                    ),
+                    compact: ProfileFrame(
+                      key: Key('studio-prod-compact-${tier.wire}'),
+                      photoUrl: null,
+                      semanticLabel: copy.providerPhotoLabel,
+                      frameTier: tier,
+                      layout: ProfileFrameLayout.compact,
+                    ),
+                    labelColor: labelColor,
                   ),
                 ),
-                Text(
-                  copy.levelFrameStudioPaletteLine(
-                    tierWire: _tier.wire,
-                    level: snap.level,
+                Expanded(
+                  child: _LabeledPair(
+                    title: copy.levelFrameStudioPremiumCandidateLabel,
+                    profile: _PremiumCandidateFrame(
+                      key: Key('studio-premium-profile-${tier.wire}'),
+                      tier: tier,
+                      layout: ProfileFrameLayout.profile,
+                      reduceMotion: reduceMotion,
+                      semanticLabel: copy.providerPhotoLabel,
+                    ),
+                    compact: _PremiumCandidateFrame(
+                      key: Key('studio-premium-compact-${tier.wire}'),
+                      tier: tier,
+                      layout: ProfileFrameLayout.compact,
+                      reduceMotion: reduceMotion,
+                      semanticLabel: copy.providerPhotoLabel,
+                    ),
+                    labelColor: labelColor,
                   ),
-                  style: const TextStyle(color: GameTokens.textSecondary),
                 ),
               ],
             ),
-          ),
-          const SizedBox(height: 20),
-          Text(
-            copy.levelFrameStudioPrototypeSection,
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final proto in ProfileFramePrototypeId.values)
-                ChoiceChip(
-                  key: Key('studio-proto-${proto.wire}'),
-                  label: Text(proto.wire),
-                  selected: proto == _prototype,
-                  onSelected: (_) => setState(() => _prototype = proto),
+            const SizedBox(height: 8),
+            ProfileLevelChip(level: level),
+            Text(
+              copy.levelFrameStudioPaletteLine(
+                tierWire: tier.wire,
+                level: ProgressionMath.snapshotForXp(
+                  ProgressionMath.thresholdXp(level),
+                ).level,
+              ),
+              style: TextStyle(color: labelColor),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+final class _TierCompareRow extends StatelessWidget {
+  const _TierCompareRow({
+    required this.tier,
+    required this.reduceMotion,
+    required this.dark,
+    required this.focused,
+  });
+
+  final ProfileFrameTier tier;
+  final bool reduceMotion;
+  final bool dark;
+  final bool focused;
+
+  @override
+  Widget build(BuildContext context) {
+    final copy = TournamentCopy.of(context);
+    final border = focused
+        ? Border.all(color: GameTokens.accent, width: 1.5)
+        : null;
+    return DecoratedBox(
+      key: Key('studio-row-${tier.wire}'),
+      decoration: BoxDecoration(
+        color: dark ? GameTokens.surface.withValues(alpha: 0.55) : Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: border,
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        child: Row(
+          children: [
+            SizedBox(
+              width: 88,
+              child: Text(
+                copy.profileFramePrestigeName(tier),
+                style: TextStyle(
+                  color: dark ? GameTokens.textPrimary : const Color(0xFF152038),
+                  fontWeight: FontWeight.w700,
+                  fontSize: 12,
                 ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          Text(
-            copy.levelFrameStudioTierSection,
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final tier in ProfileFrameTier.values)
-                ChoiceChip(
-                  key: Key('studio-tier-${tier.wire}'),
-                  label: Text(copy.profileFramePrestigeName(tier)),
-                  selected: tier == _tier,
-                  onSelected: (_) {
-                    setState(() {
-                      _tier = tier;
-                      _previewLevel = tier.minLevel;
-                    });
-                  },
-                ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          Text(
-            copy.levelFrameStudioLevelSamples,
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 12,
-            runSpacing: 12,
-            children: [
-              for (final level in [9, 99, 999, 9999, 10000, 100000])
-                ProfileLevelChip(level: level),
-            ],
-          ),
-          const SizedBox(height: 24),
-          Text(
-            copy.levelFrameStudioCompactHint,
-            style: const TextStyle(color: GameTokens.textSecondary),
-          ),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              for (final proto in [
-                ProfileFramePrototypeId.proto01Hairline,
-                ProfileFramePrototypeId.proto07CrestShield,
-                ProfileFramePrototypeId.proto10InfinityRibbon,
-              ])
-                Padding(
-                  padding: const EdgeInsets.only(right: 12),
-                  child: ProfileFrame(
+              ),
+            ),
+            Expanded(
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                children: [
+                  ProfileFrame(
                     photoUrl: null,
                     semanticLabel: copy.providerPhotoLabel,
-                    frameTier: _tier,
-                    layout: ProfileFrameLayout.compact,
-                    prototypeOverride: proto,
+                    frameTier: tier,
+                    layout: ProfileFrameLayout.profile,
                   ),
-                ),
-            ],
+                  ProfileFrame(
+                    photoUrl: null,
+                    semanticLabel: copy.providerPhotoLabel,
+                    frameTier: tier,
+                    layout: ProfileFrameLayout.compact,
+                  ),
+                  _PremiumCandidateFrame(
+                    tier: tier,
+                    layout: ProfileFrameLayout.profile,
+                    reduceMotion: reduceMotion,
+                    semanticLabel: copy.providerPhotoLabel,
+                  ),
+                  _PremiumCandidateFrame(
+                    tier: tier,
+                    layout: ProfileFrameLayout.compact,
+                    reduceMotion: reduceMotion,
+                    semanticLabel: copy.providerPhotoLabel,
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+final class _LabeledPair extends StatelessWidget {
+  const _LabeledPair({
+    required this.title,
+    required this.profile,
+    required this.compact,
+    required this.labelColor,
+  });
+
+  final String title;
+  final Widget profile;
+  final Widget compact;
+  final Color labelColor;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        Text(
+          title,
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            color: labelColor,
+            fontWeight: FontWeight.w700,
+            fontSize: 12,
           ),
-        ],
+        ),
+        const SizedBox(height: 8),
+        profile,
+        const SizedBox(height: 8),
+        compact,
+        const SizedBox(height: 4),
+        Text(
+          '104/120 · 28/36',
+          style: TextStyle(color: labelColor, fontSize: 10),
+        ),
+      ],
+    );
+  }
+}
+
+/// Studio-only premium candidate preview — never used by production ProfileFrame.
+final class _PremiumCandidateFrame extends StatelessWidget {
+  const _PremiumCandidateFrame({
+    super.key,
+    required this.tier,
+    required this.layout,
+    required this.reduceMotion,
+    required this.semanticLabel,
+  });
+
+  final ProfileFrameTier tier;
+  final ProfileFrameLayout layout;
+  final bool reduceMotion;
+  final String semanticLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final photo = layout == ProfileFrameLayout.profile
+        ? ProfileFrame.profilePhotoSize
+        : ProfileFrame.compactPhotoSize;
+    final outer = layout == ProfileFrameLayout.profile
+        ? ProfileFrame.profileOuterSize
+        : ProfileFrame.compactOuterSize;
+    return RepaintBoundary(
+      child: SizedBox(
+        width: outer,
+        height: outer,
+        child: Stack(
+          alignment: Alignment.center,
+          clipBehavior: Clip.hardEdge,
+          children: [
+            ProviderPhoto(
+              photoUrl: null,
+              size: photo,
+              semanticLabel: semanticLabel,
+            ),
+            IgnorePointer(
+              child: CustomPaint(
+                size: Size(outer, outer),
+                painter: ProfileFrameV3CandidatePainter(
+                  tier: tier,
+                  reduceMotion: reduceMotion,
+                  photoRadius: photo / 2,
+                  simplify: layout == ProfileFrameLayout.compact,
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

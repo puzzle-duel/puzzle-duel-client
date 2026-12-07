@@ -414,8 +414,39 @@ final class TournamentCopy {
     'Seviye Çerçeve Stüdyosu (STAGING)',
   );
   String get levelFrameStudioSubtitle => pick(
-    'Prototypes only. Final artwork requires owner UAT. No live XP mutation.',
-    'Yalnızca prototip. Final artwork owner UAT onayı ister. Canlı XP değişmez.',
+    'Option A UAT: compare production vs premium candidate. No live XP mutation; production ProfileFrame unchanged.',
+    'Option A UAT: production ile premium adayı yan yana. Canlı XP değişmez; production ProfileFrame aynı kalır.',
+  );
+  String get levelFrameStudioFootprintLine => pick(
+    'Locked footprints: profile photo 104 / outer 120 · compact 28 / 36',
+    'Sabit ölçüler: profil foto 104 / dış 120 · kompakt 28 / 36',
+  );
+  String get levelFrameStudioAppearanceSection => pick(
+    'Studio appearance',
+    'Stüdyo görünümü',
+  );
+  String get levelFrameStudioBrightnessSystem => pick('System', 'Sistem');
+  String get levelFrameStudioBrightnessLight => pick('Light', 'Aydınlık');
+  String get levelFrameStudioBrightnessDark => pick('Dark', 'Karanlık');
+  String get levelFrameStudioReduceMotion => pick(
+    'Reduced motion (Studio override)',
+    'Azaltılmış hareket (Stüdyo geçersiz kılma)',
+  );
+  String get levelFrameStudioFocusCompareSection => pick(
+    'Focus compare (production | premium candidate)',
+    'Odak karşılaştırma (production | premium aday)',
+  );
+  String get levelFrameStudioAllTiersSection => pick(
+    'All tiers — production profile/compact · premium profile/compact',
+    'Tüm katmanlar — production profil/kompakt · premium profil/kompakt',
+  );
+  String get levelFrameStudioProductionLabel => pick(
+    'Production',
+    'Production',
+  );
+  String get levelFrameStudioPremiumCandidateLabel => pick(
+    'Premium candidate',
+    'Premium aday',
   );
   String get levelFrameStudioPrototypeSection => pick('Prototype', 'Prototip');
   String get levelFrameStudioTierSection => pick('Tier palette', 'Katman paleti');
@@ -424,8 +455,8 @@ final class TournamentCopy {
     'Büyük seviye etiket örnekleri',
   );
   String get levelFrameStudioCompactHint => pick(
-    'Leaderboard compact size (production 24 px photo / 36 outer)',
-    'Liderlik kompakt boyutu (production 24 px foto / 36 dış)',
+    'Leaderboard compact size (production 28 px photo / 36 outer)',
+    'Liderlik kompakt boyutu (production 28 px foto / 36 dış)',
   );
   String levelFrameStudioPaletteLine({
     required String tierWire,
