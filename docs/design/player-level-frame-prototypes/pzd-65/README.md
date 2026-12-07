@@ -8,11 +8,11 @@ The owner rejected the Level Frame Studio premium candidate on a physical iPhone
 
 | Question | File |
 | --- | --- |
-| Are the new rings actually better at the same size? | `png/sheets/dpr1/compare-profile-dark.png` and `compare-compact-dark.png` |
+| Are the new rings actually better at the same size? | `png/sheets/dpr1/compare-profile-dark.png` and `compare-compact-dark.png`. All three rows share one avatar, one crop, one `#070B14` background and one scale. The frame is the only variable. |
 | Profile 104/120, all 10 tiers | `png/sheets/dpr1/contact-profile-dark-en.png` (also `-tr`, `-light-`) |
 | Compact 28/36, all 10 tiers | `png/sheets/dpr1/contact-compact-dark-en.png` |
 | iPhone-scale pixels of those sheets | same names under `png/sheets/dpr3/` |
-| Glyphs | `png/sheets/dpr1/glyphs-dark.png` and `svg/glyphs/` |
+| Glyphs | `png/sheets/dpr1/glyphs-dark.png`, `glyphs-light.png`, `svg/glyphs/` (dark) and `svg/glyphs-light/` |
 | Own / public / preview | `png/sheets/dpr1/profile-own-dark-en.png`, `profile-public-dark-en.png`, `profile-preview-dark-en.png` |
 | Leaderboard row | `png/sheets/dpr1/leaderboard-dark-en.png` |
 | Reduced motion | `png/sheets/dpr1/contact-profile-reduced-dark-en.png` |
@@ -39,7 +39,7 @@ The frame is near-circular on purpose. Prestige that cannot fit in the ring is a
 
 ## What was rejected, and what this changes
 
-The production frame is a thin stroke. The rejected premium candidate is a single colored band with a highlight. At 120 px those two are hard to tell apart.
+The production frame is a thin stroke. The rejected premium candidate is a single colored band with a highlight. The comparison sheets punch the photo disk out of those two crops and place the same illustrated avatar under all three frames, so a different face cannot be mistaken for a better ring.
 
 PZD-65 keeps the circle and puts the difference in the metal: outer rim, outer bevel, body, dark groove, inverted inner bevel, inner lip, one material-specific inlay, and a separate glyph. Light comes from the upper left on every tier. Reduced motion removes the catchlight and the faint opposite bounce. Bevels and inlays stay.
 

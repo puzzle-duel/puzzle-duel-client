@@ -24,7 +24,7 @@
 <circle cx="18.00" cy="18.00" r="14.84" fill="none" stroke="url(#platinum-compact-rm-inner)" stroke-width="0.95"/>
 <circle cx="18.00" cy="18.00" r="14.26" fill="none" stroke="#12181E" stroke-width="0.21"/>
 <circle cx="18.0" cy="18.0" r="15.79" fill="none" stroke="#F7FAFD" stroke-width="0.28" opacity="0.55"/>
-<circle cx="18.0" cy="18.0" r="17.08" fill="none" stroke="#FAFCFE" stroke-width="0.4" opacity="0.65"/>
-<path d="M 18.00,1.06 L 18.62,1.68 L 18.00,2.30 L 17.38,1.68 Z" fill="#E7F2F8" stroke="#8AA4B4" stroke-width="0.11" opacity="0.72"/>
-<path d="M 18.00,1.40 L 18.28,1.68 L 18.00,1.96 L 17.72,1.68 Z" fill="#FFFFFF" opacity="0.61"/>
+<circle cx="18.0" cy="18.0" r="17.08" fill="none" stroke="#FAFCFE" stroke-width="0.85" opacity="0.65"/>
+<path d="M 18.00,0.48 L 19.45,1.93 L 18.00,3.38 L 16.55,1.93 Z" fill="#1E3A4A" stroke="#0E2430" stroke-width="0.26" opacity="0.72"/>
+<path d="M 18.00,1.32 L 18.61,1.93 L 18.00,2.54 L 17.39,1.93 Z" fill="#FFFFFF" opacity="0.65"/>
 </svg>

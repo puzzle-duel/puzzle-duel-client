@@ -459,6 +459,10 @@ def frame_svg(tier: dict, kind: str, reduced: bool) -> str:
 
     if not reduced and tier["spec"] > 0:
         a0, a1 = tier["spec_span"]
+        if kind == "compact" and tier["id"] == "infinity":
+            # Wider white glint so Infinity separates from Immortal at 36 px.
+            # The wedge stays on the outer bevel, outside the photo.
+            a0, a1 = 200, 256
         spec_in, spec_out = b["bevel0"], b["bevel1"]
         parts.append(
             f'<path fill="{tier["spec_tint"]}" opacity="{tier["spec"]:.2f}" '
@@ -487,7 +491,8 @@ def ornament(parts: list[str], tier: dict, box: dict, b: dict, reduced: bool) ->
     mid_r = (b["body0"] + b["body1"]) / 2
     name = tier["ornament"]
     if name == "rivets":
-        rad = 1.28 if kind == "profile" else 0.48
+        # Compact rivets stay inside the body band (mid ≈ 16.2, photo r = 14).
+        rad = 1.28 if kind == "profile" else 0.82
         for deg in (0, 90, 180, 270):
             x, y = polar(cx, cy, mid_r, deg)
             hx, hy = polar(x, y, rad * 0.35, 225)
@@ -500,47 +505,62 @@ def ornament(parts: list[str], tier: dict, box: dict, b: dict, reduced: bool) ->
     elif name == "polished-edge":
         parts.append(
             f'<circle cx="{cx}" cy="{cy}" r="{b["bevel1"] - 0.15:.2f}" fill="none" '
-            f'stroke="#FFFFFF" stroke-width="{"0.55" if kind == "profile" else "0.32"}" opacity="{0.85 * fade:.2f}"/>'
+            f'stroke="#FFFFFF" stroke-width="{"0.55" if kind == "profile" else "0.62"}" opacity="{0.85 * fade:.2f}"/>'
         )
     elif name == "facets":
+        span = 14 if kind == "compact" else 9
         for i, deg in enumerate(range(0, 360, 45)):
-            fill = tier["hi"] if i % 2 == 0 else darken(tier["lo"], 0.15)
-            parts.append(
-                f'<path fill="{fill}" opacity="{0.82 * fade:.2f}" '
-                f'd="{annular_sector(cx, cy, b["body1"], b["body0"], deg - 9, deg + 9)}"/>'
-            )
-    elif name == "dual-rail":
-        gem_r = 1.55 if kind == "profile" else 0.62
-        x, y = polar(cx, cy, mid_r, 270)
-        parts.append(
-            f'<circle cx="{cx}" cy="{cy}" r="{(b["bevel0"] + b["bevel1"]) / 2:.2f}" fill="none" '
-            f'stroke="{lighten(tier["hi"], 0.55)}" stroke-width="{"0.85" if kind == "profile" else "0.4"}" '
-            f'opacity="{0.9 * fade:.2f}"/>'
-        )
-        # Diamond gem, kept inside the body band (clear of the photo).
-        d = gem_path(x, y, gem_r)
-        parts.append(f'<path d="{d}" fill="#E7F2F8" stroke="#8AA4B4" stroke-width="{gem_r * 0.18:.2f}" opacity="{fade:.2f}"/>')
-        parts.append(
-            f'<path d="{gem_path(x, y, gem_r * 0.45)}" fill="#FFFFFF" opacity="{0.85 * fade:.2f}"/>'
-        )
-    elif name == "crystal":
-        for i, deg in enumerate((270, 330, 30, 90, 150, 210)):
-            fill = "#F7FBFF" if i % 2 == 0 else "#7E9AAD"
+            if kind == "compact":
+                fill = lighten(tier["hi"], 0.2) if i % 2 == 0 else darken(tier["lo"], 0.4)
+            else:
+                fill = tier["hi"] if i % 2 == 0 else darken(tier["lo"], 0.15)
             parts.append(
                 f'<path fill="{fill}" opacity="{0.9 * fade:.2f}" '
-                f'd="{annular_sector(cx, cy, b["body1"], b["body0"], deg - 8, deg + 8)}"/>'
+                f'd="{annular_sector(cx, cy, b["body1"], b["body0"], deg - span, deg + span)}"/>'
+            )
+    elif name == "dual-rail":
+        gem_r = 1.55 if kind == "profile" else 1.45
+        rail_w = 0.85 if kind == "profile" else 0.85
+        # Compact gem is pulled inward so a larger stone still clears the photo.
+        place_r = mid_r if kind == "profile" else mid_r - 0.25
+        x, y = polar(cx, cy, place_r, 270)
+        parts.append(
+            f'<circle cx="{cx}" cy="{cy}" r="{(b["bevel0"] + b["bevel1"]) / 2:.2f}" fill="none" '
+            f'stroke="{lighten(tier["hi"], 0.55)}" stroke-width="{rail_w}" '
+            f'opacity="{0.9 * fade:.2f}"/>'
+        )
+        # Gem stays inside the body band (compact inner edge ≈ 15.2 > photo 14).
+        d = gem_path(x, y, gem_r)
+        gem_fill = "#1E3A4A" if kind == "compact" else "#E7F2F8"
+        gem_edge = "#0E2430" if kind == "compact" else "#8AA4B4"
+        parts.append(f'<path d="{d}" fill="{gem_fill}" stroke="{gem_edge}" stroke-width="{gem_r * 0.18:.2f}" opacity="{fade:.2f}"/>')
+        parts.append(
+            f'<path d="{gem_path(x, y, gem_r * 0.42)}" fill="#FFFFFF" opacity="{0.9 * fade:.2f}"/>'
+        )
+    elif name == "crystal":
+        span = 16 if kind == "compact" else 8
+        for i, deg in enumerate((270, 330, 30, 90, 150, 210)):
+            if kind == "compact":
+                fill = "#F4FBFF" if i % 2 == 0 else "#102838"
+            else:
+                fill = "#F7FBFF" if i % 2 == 0 else "#7E9AAD"
+            parts.append(
+                f'<path fill="{fill}" opacity="{0.95 * fade:.2f}" '
+                f'd="{annular_sector(cx, cy, b["body1"], b["body0"], deg - span, deg + span)}"/>'
             )
     elif name == "enamel":
+        a0, a1 = (224, 316) if kind == "compact" else (242, 298)
         parts.append(
             f'<path fill="{tier["enamel"]}" opacity="{fade:.2f}" '
-            f'd="{annular_sector(cx, cy, b["body1"], b["body0"], 242, 298)}"/>'
+            f'd="{annular_sector(cx, cy, b["body1"], b["body0"], a0, a1)}"/>'
         )
+        edge_w = 0.55 if kind == "profile" else 0.7
         parts.append(
-            f'<path fill="none" stroke="{tier["enamel_edge"]}" stroke-width="{"0.55" if kind == "profile" else "0.32"}" '
-            f'opacity="{fade:.2f}" d="{arc_d(cx, cy, mid_r, 252, 288)}"/>'
+            f'<path fill="none" stroke="{tier["enamel_edge"]}" stroke-width="{edge_w}" '
+            f'opacity="{fade:.2f}" d="{arc_d(cx, cy, mid_r, a0 + 8, a1 - 8)}"/>'
         )
     elif name == "cabochon":
-        gem_r = 2.15 if kind == "profile" else 0.78
+        gem_r = 2.15 if kind == "profile" else 1.18
         x, y = polar(cx, cy, mid_r, 270)
         parts.append(
             f'<circle cx="{x:.2f}" cy="{y:.2f}" r="{gem_r:.2f}" fill="{tier["gem"]}" opacity="{fade:.2f}"/>'
@@ -552,9 +572,9 @@ def ornament(parts: list[str], tier: dict, box: dict, b: dict, reduced: bool) ->
     elif name == "gold-rail":
         parts.append(
             f'<circle cx="{cx}" cy="{cy}" r="{(b["inner0"] + b["inner1"]) / 2:.2f}" fill="none" '
-            f'stroke="{tier["gold"]}" stroke-width="{"1.15" if kind == "profile" else "0.55"}" opacity="{fade:.2f}"/>'
+            f'stroke="{tier["gold"]}" stroke-width="{"1.15" if kind == "profile" else "0.85"}" opacity="{fade:.2f}"/>'
         )
-        tick_r = 0.72 if kind == "profile" else 0.32
+        tick_r = 0.72 if kind == "profile" else 0.52
         for deg in (250, 270, 290):
             x, y = polar(cx, cy, mid_r, deg)
             parts.append(
@@ -563,7 +583,7 @@ def ornament(parts: list[str], tier: dict, box: dict, b: dict, reduced: bool) ->
     elif name == "mirror-rail":
         parts.append(
             f'<circle cx="{cx}" cy="{cy}" r="{(b["inner0"] + b["inner1"]) / 2:.2f}" fill="none" '
-            f'stroke="{lighten(tier["hi"], 0.65)}" stroke-width="{"0.9" if kind == "profile" else "0.45"}" opacity="{fade:.2f}"/>'
+            f'stroke="{lighten(tier["hi"], 0.65)}" stroke-width="{"0.9" if kind == "profile" else "0.8"}" opacity="{fade:.2f}"/>'
         )
 
 
@@ -572,19 +592,81 @@ def gem_path(x: float, y: float, r: float) -> str:
     return "M " + " L ".join(f"{px:.2f},{py:.2f}" for px, py in pts) + " Z"
 
 
-def glyph_svg(tier: dict) -> str:
-    hi, mid, lo = tier["hi"], tier["mid"], tier["lo"]
-    kind = tier["glyph"]
-    body = _glyph_body(kind, hi, mid, lo, tier)
+# Light inks are darker metal, not a pale tint of the dark-theme highlight.
+# Every value below is at least 3:1 against Studio light #F3F5F8 (measured in build()).
+LIGHT_GLYPH = {
+    "neutral": dict(hi="#5A6572", mid="#3A424C", lo="#2A313A"),
+    "bronze": dict(hi="#A86A3A", mid="#6B3A1C", lo="#5C3A18"),
+    "silver": dict(hi="#2F3A46", mid="#4A5564", lo="#5A6572"),
+    "gold": dict(hi="#9A7030", mid="#7A5410", lo="#5C3A18"),
+    "platinum": dict(hi="#4E6274", mid="#2F3A46", lo="#3E4C5C"),
+    "diamond": dict(hi="#3E5C72", mid="#243848", lo="#1A2C3A", facet="#5E8094"),
+    "legendary": dict(hi="#8A6A28", mid="#5A1830", lo="#8A6A28", enamel="#5A1830", edge="#8A6A28"),
+    "mythic": dict(hi="#6A4A88", mid="#4A3068", lo="#3E2854"),
+    "immortal": dict(hi="#8A6420", mid="#6E5018", lo="#5C4212", gold="#6E5018"),
+    "infinity": dict(hi="#3A4450", mid="#2A313A", lo="#1E242C"),
+}
+
+LIGHT_BG = "#F3F5F8"
+DARK_BG = "#070B14"
+
+
+def rel_luminance(hex_color: str) -> float:
+    h = hex_color.lstrip("#")
+    channels = [int(h[i : i + 2], 16) / 255 for i in (0, 2, 4)]
+
+    def channel(value: float) -> float:
+        if value <= 0.04045:
+            return value / 12.92
+        return ((value + 0.055) / 1.055) ** 2.4
+
+    red, green, blue = (channel(value) for value in channels)
+    return 0.2126 * red + 0.7152 * green + 0.0722 * blue
+
+
+def contrast_ratio(a: str, b: str) -> float:
+    left, right = rel_luminance(a), rel_luminance(b)
+    hi, lo = max(left, right), min(left, right)
+    return (hi + 0.05) / (lo + 0.05)
+
+
+def glyph_ink(tier: dict, dark: bool) -> dict:
+    if dark:
+        ink = dict(
+            hi=tier["hi"],
+            mid=tier["mid"],
+            lo=tier["lo"],
+            gold=tier.get("gold", tier["hi"]),
+            enamel=tier.get("enamel", tier["mid"]),
+            edge=tier.get("enamel_edge", tier["hi"]),
+            facet="#F7FBFF" if tier["id"] == "diamond" else tier["hi"],
+        )
+        # Frame recesses can stay dark. Glyph fills that sit on #070B14 cannot.
+        if tier["id"] == "bronze":
+            ink["lo"] = "#C46A3A"
+        if tier["id"] == "legendary":
+            ink["enamel"] = "#A84858"
+        return ink
+    base = LIGHT_GLYPH[tier["id"]]
+    ink = dict(gold=base["hi"], enamel=base["mid"], edge=base["hi"], facet=base["hi"])
+    ink.update(base)
+    return ink
+
+
+def glyph_svg(tier: dict, dark: bool = True) -> str:
+    ink = glyph_ink(tier, dark)
+    body = _glyph_body(tier["glyph"], ink)
+    theme = "dark" if dark else "light"
     return (
         '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" '
-        f'role="img" aria-label="{tier["en"]} prestige glyph">\n'
-        f"<!-- PZD-65 glyph {tier['id']}. Transparent. Place beside the photo, never over it. -->\n"
+        f'role="img" aria-label="{tier["en"]} prestige glyph {theme}">\n'
+        f"<!-- PZD-65 glyph {tier['id']} {theme}. Transparent. Beside the photo, never over it. -->\n"
         f"{body}\n</svg>"
     )
 
 
-def _glyph_body(kind: str, hi: str, mid: str, lo: str, tier: dict) -> str:
+def _glyph_body(kind: str, ink: dict) -> str:
+    hi, mid, lo = ink["hi"], ink["mid"], ink["lo"]
     if kind == "ingot":
         # One vertical plate. A short horizontal bar was reading as an equals sign.
         return (
@@ -622,15 +704,15 @@ def _glyph_body(kind: str, hi: str, mid: str, lo: str, tier: dict) -> str:
             f'<path fill="{mid}" stroke="{lo}" stroke-width="0.55" stroke-linejoin="round" '
             f'd="M12,2.4 L19.6,7 V17 L12,21.6 L4.4,17 V7 Z"/>'
             f'<path fill="{hi}" d="M12,2.4 L19.6,7 L12,12 L4.4,7 Z"/>'
-            f'<path fill="#F7FBFF" d="M12,5.2 L15.4,7.4 L12,9.6 L8.6,7.4 Z"/>'
+            f'<path fill="{ink["facet"]}" d="M12,5.2 L15.4,7.4 L12,9.6 L8.6,7.4 Z"/>'
             f'<path d="M12,9.6 V18.4" stroke="{lo}" stroke-width="0.7"/>'
         )
     if kind == "shield":
         return (
-            f'<path fill="{tier["enamel"]}" stroke="{tier["enamel_edge"]}" stroke-width="1.15" '
+            f'<path fill="{ink["enamel"]}" stroke="{ink["edge"]}" stroke-width="1.15" '
             f'stroke-linejoin="round" d="M12,2.4 L20.2,5.8 V13.2 C20.2,17.2 12,21.6 12,21.6 '
             f'C12,21.6 3.8,17.2 3.8,13.2 V5.8 Z"/>'
-            f'<path fill="{tier["enamel_edge"]}" d="M12,7.2 L16.4,13.4 H13.4 L12,11.2 L10.6,13.4 H7.6 Z"/>'
+            f'<path fill="{ink["edge"]}" d="M12,7.2 L16.4,13.4 H13.4 L12,11.2 L10.6,13.4 H7.6 Z"/>'
         )
     if kind == "crescents":
         # Chord must be shorter than the diameter or Cairo drops the arc.
@@ -640,7 +722,7 @@ def _glyph_body(kind: str, hi: str, mid: str, lo: str, tier: dict) -> str:
             f'<path fill="{hi}" d="M13.97,7.22 A6,6 0 1 1 13.97,16.78 A4.8,4.8 0 1 0 13.97,7.22 Z"/>'
         )
     if kind == "halo":
-        gold = tier["gold"]
+        gold = ink["gold"]
         # Closed rings. A bottom gap was tested and read as a wifi mark at 14 px.
         return (
             f'<circle cx="12" cy="12" r="9.3" fill="none" stroke="{gold}" stroke-width="1.7"/>'
@@ -733,8 +815,8 @@ def paint_frame_at(tier: dict, kind: str, reduced: bool, x: float, y: float) -> 
     return f'<g transform="translate({x:.2f},{y:.2f})">{inner_body}</g>'
 
 
-def paint_glyph_at(tier: dict, x: float, y: float, size: float) -> str:
-    raw = glyph_svg(tier)
+def paint_glyph_at(tier: dict, x: float, y: float, size: float, dark: bool = True) -> str:
+    raw = glyph_svg(tier, dark)
     body = raw.split(">", 1)[1].rsplit("</svg>", 1)[0]
     return f'<g transform="translate({x:.2f},{y:.2f}) scale({size / 24:.4f})">{body}</g>'
 
@@ -815,6 +897,7 @@ def contact_sheet(kind: str, dark: bool, reduced: bool, locale: str) -> str:
                 frame_x + box["size"] + 8,
                 frame_y + (box["size"] - glyph) / 2,
                 glyph,
+                dark,
             )
         )
         label = tier["tr"] if locale == "tr" else tier["en"]
@@ -871,7 +954,7 @@ def profile_mock(kind: str, dark: bool, locale: str) -> str:
         f'<g fill="{theme["muted"]}">{text_paths(caption.upper(), 11, width / 2, 28, 700, "middle")}</g>',
         avatar(cx, frame_y + 60, 52),
         paint_frame_at(tier, "profile", False, cx - 60, frame_y),
-        paint_glyph_at(tier, cx + 60 + 6, frame_y + (120 - 22) / 2, 22),
+        paint_glyph_at(tier, cx + 60 + 6, frame_y + (120 - 22) / 2, 22, dark),
     ]
     y = frame_y + 120 + 28
     parts.append(f'<g fill="{theme["text"]}">{text_paths(nickname, 22, width / 2, y, 700, "middle")}</g>')
@@ -977,7 +1060,7 @@ def leaderboard_mock(dark: bool, locale: str, reduced: bool) -> str:
         parts.append(avatar(ax + 18, ay + 18, 14, hair=["#4A3428", "#2C2418", "#5A3A28", "#3A2A22", "#243040"][i]))
         parts.append(paint_frame_at(tier, "compact", reduced, ax, ay))
         # Glyph: 14 px, left edge overlaps outer ring by 2 px, right edge ends where the name begins.
-        parts.append(paint_glyph_at(tier, ax + 36 - 2, ay + (36 - 14) / 2, 14))
+        parts.append(paint_glyph_at(tier, ax + 36 - 2, ay + (36 - 14) / 2, 14, dark))
         name_x = ax + 36 + 12
         shown = you if is_self else name
         parts.append(f'<g fill="{theme["text"]}">{text_paths(shown, 16, name_x, ay + 16, 700)}</g>')
@@ -1003,8 +1086,8 @@ def glyph_sheet(dark: bool) -> str:
         x = 24 + (i % 5) * 180
         y = 48 + (i // 5) * 110
         parts.append(f'<rect x="{x}" y="{y}" width="36" height="36" fill="none"/>')
-        parts.append(paint_glyph_at(tier, x, y, 22))
-        parts.append(paint_glyph_at(tier, x, y + 40, 14))
+        parts.append(paint_glyph_at(tier, x, y, 22, dark))
+        parts.append(paint_glyph_at(tier, x, y + 40, 14, dark))
         parts.append(f'<g fill="{theme["text"]}">{text_paths(tier["en"], 12, x + 44, y + 16, 700)}</g>')
         parts.append(f'<g fill="{theme["secondary"]}">{text_paths(tier["tr"], 11, x + 44, y + 32, 400)}</g>')
         parts.append(f'<g fill="{theme["muted"]}">{text_paths(tier["glyph"], 10, x + 44, y + 52, 400)}</g>')
@@ -1085,30 +1168,86 @@ def crop_baselines() -> None:
     from PIL import ImageDraw, ImageFont
     import io
 
+    def punch_photo(image: Image.Image, kind: str) -> Image.Image:
+        """Drop the photo disk so a shared avatar can sit under the ring."""
+        box = layout_box(kind)
+        punched = image.convert("RGBA").copy()
+        scale = punched.width / box["size"]
+        cx = box["cx"] * scale
+        cy = box["cy"] * scale
+        limit = box["photo"] * scale
+        pixels = punched.load()
+        r2 = limit * limit
+        for y in range(punched.height):
+            dy = y + 0.5 - cy
+            for x in range(punched.width):
+                dx = x + 0.5 - cx
+                if dx * dx + dy * dy <= r2:
+                    pixels[x, y] = (0, 0, 0, 0)
+        return punched
+
+    def shared_avatar(kind: str, size: int) -> Image.Image:
+        box = layout_box(kind)
+        svg = wrap_svg(
+            box["size"],
+            box["size"],
+            avatar(box["cx"], box["cy"], box["photo"]),
+            "shared avatar",
+        )
+        png = cairosvg.svg2png(bytestring=svg.encode("utf-8"), output_width=size)
+        return Image.open(io.BytesIO(png)).convert("RGBA")
+
+    def compose(ring: Image.Image, face: Image.Image) -> Image.Image:
+        canvas = Image.new("RGBA", ring.size, (7, 11, 20, 255))
+        canvas.alpha_composite(face)
+        canvas.alpha_composite(ring)
+        return canvas
+
     bold = ImageFont.truetype(FONTS / "Roboto-Bold.ttf", 15)
     regular = ImageFont.truetype(FONTS / "Roboto-Regular.ttf", 12)
     small = ImageFont.truetype(FONTS / "Roboto-Medium.ttf", 11)
+    mismatches = []
     for kind, size in (("profile", 120), ("compact", 36)):
         box = layout_box(kind)
+        face = shared_avatar(kind, size)
         for tier in TIERS:
             svg = wrap_svg(
                 box["size"],
                 box["size"],
-                avatar(box["cx"], box["cy"], box["photo"])
-                + paint_frame_at(tier, kind, False, 0, 0),
+                paint_frame_at(tier, kind, False, 0, 0),
                 tier["id"],
             )
             png = cairosvg.svg2png(bytestring=svg.encode("utf-8"), output_width=size)
-            Image.open(io.BytesIO(png)).save(out / f"pzd65-{kind}-{tier['id']}.png")
+            ring = punch_photo(Image.open(io.BytesIO(png)), kind)
+            compose(ring, face).save(out / f"pzd65-{kind}-{tier['id']}.png")
+        for key in ("production", "premium"):
+            for tid in order:
+                src = Image.open(out / f"{key}-{kind}-{tid}.png")
+                compose(punch_photo(src, kind), face).save(out / f"{key}-{kind}-{tid}.png")
+        # The face is the only interior. Sample inside the photo, clear of the ring.
+        probes = [
+            (size // 2, size // 2),
+            (int(box["cx"] + box["photo"] * 0.4), int(box["cy"])),
+            (int(box["cx"]), int(box["cy"] - box["photo"] * 0.35)),
+        ]
+        for tid in order:
+            colors = []
+            for key in ("production", "premium", "pzd65"):
+                cell = Image.open(out / f"{key}-{kind}-{tid}.png").convert("RGBA")
+                if cell.size != (size, size):
+                    mismatches.append(f"{key} {kind} {tid} size {cell.size}")
+                colors.append(tuple(cell.getpixel(p)[:3] for p in probes))
+            if len(set(colors)) != 1:
+                mismatches.append(f"avatar mismatch {kind} {tid} {colors}")
         cell = size + 18
-        label_w = 148
+        label_w = 168
         width = label_w + 10 * cell + 8
         row_h = size + 22
         height = 48 + 3 * row_h
         sheet = Image.new("RGBA", (width, height), (7, 11, 20, 255))
         draw = ImageDraw.Draw(sheet)
-        draw.text((10, 6), "Same pixel box · Production / rejected premium / PZD-65", font=bold, fill=(242, 246, 255, 255))
-        draw.text((10, 26), f"{kind} · each cell is exactly {size}×{size} px", font=regular, fill=(168, 182, 212, 255))
+        draw.text((10, 6), "Same avatar, crop, background and scale", font=bold, fill=(242, 246, 255, 255))
+        draw.text((10, 26), f"{kind} · each cell is exactly {size}×{size} px · frame is the only variable", font=regular, fill=(168, 182, 212, 255))
         for row, label in enumerate(("Production", "Rejected premium", "PZD-65")):
             y = 48 + row * row_h
             draw.text((8, y + max(0, size / 2 - 8)), label, font=regular, fill=(168, 182, 212, 255))
@@ -1122,6 +1261,39 @@ def crop_baselines() -> None:
         dest = ROOT / "png" / "sheets" / "dpr1" / f"compare-{kind}-dark.png"
         dest.parent.mkdir(parents=True, exist_ok=True)
         sheet.save(dest)
+    if mismatches:
+        print("COMPARISON FAILURES")
+        print("\n".join(mismatches))
+        sys.exit(1)
+
+
+def median_glyph_contrast(path: Path, background: str) -> tuple[float, int, str]:
+    """Contrast of the painted core, not the antialiased fringe."""
+    glyph = Image.open(path).convert("RGBA")
+    plate = Image.new("RGBA", glyph.size, background)
+    plate.alpha_composite(glyph)
+    source = glyph.load()
+    painted = plate.load()
+    solid: list[float] = []
+    visible: list[float] = []
+    for y in range(glyph.height):
+        for x in range(glyph.width):
+            alpha = source[x, y][3]
+            if alpha < 128:
+                continue
+            red, green, blue, _alpha = painted[x, y]
+            ratio = contrast_ratio(f"#{red:02X}{green:02X}{blue:02X}", background)
+            visible.append(ratio)
+            if alpha >= 200:
+                solid.append(ratio)
+    if len(solid) >= 8:
+        solid.sort()
+        return solid[len(solid) // 2], len(solid), "core"
+    if not visible:
+        return 0.0, 0, "empty"
+    visible.sort()
+    index = min(len(visible) - 1, int(len(visible) * 0.9))
+    return visible[index], len(visible), "p90"
 
 
 def build() -> None:
@@ -1131,25 +1303,29 @@ def build() -> None:
             for reduced, folder in ((False, kind), (True, f"{kind}-reduced")):
                 svg = frame_svg(tier, kind, reduced)
                 write_svg(svg_root / "frames" / folder / f"{tier['id']}.svg", svg)
-                if reduced and kind == "compact":
-                    dprs = (1, 3)
-                elif reduced:
-                    dprs = (1, 3)
-                else:
-                    dprs = (1, 2, 3)
                 box = layout_box(kind)
-                for dpr in dprs:
+                for dpr in (1, 2, 3):
                     folder_name = folder if not reduced else f"{kind}-reduced"
                     rasterize(
                         svg,
                         ROOT / "png" / f"dpr{dpr}" / folder_name / f"{tier['id']}.png",
                         int(box["size"] * dpr),
                     )
-        write_svg(svg_root / "glyphs" / f"{tier['id']}.svg", glyph_svg(tier))
-        for dpr, px in ((1, 24), (2, 48), (3, 72)):
-            rasterize(glyph_svg(tier), ROOT / "png" / f"dpr{dpr}" / "glyphs" / f"{tier['id']}.png", px)
-        rasterize(glyph_svg(tier), ROOT / "png" / "dpr1" / "glyphs-14" / f"{tier['id']}.png", 14)
-        rasterize(glyph_svg(tier), ROOT / "png" / "dpr3" / "glyphs-14" / f"{tier['id']}.png", 42)
+        for dark, folder_name in ((True, "glyphs"), (False, "glyphs-light")):
+            svg = glyph_svg(tier, dark)
+            write_svg(svg_root / folder_name / f"{tier['id']}.svg", svg)
+            for dpr in (1, 2, 3):
+                rasterize(svg, ROOT / "png" / f"dpr{dpr}" / folder_name / f"{tier['id']}.png", 24 * dpr)
+                rasterize(
+                    svg,
+                    ROOT / "png" / f"dpr{dpr}" / f"{folder_name}-14" / f"{tier['id']}.png",
+                    14 * dpr,
+                )
+                rasterize(
+                    svg,
+                    ROOT / "png" / f"dpr{dpr}" / f"{folder_name}-22" / f"{tier['id']}.png",
+                    22 * dpr,
+                )
 
     sheets = {
         "contact-profile-dark-en": contact_sheet("profile", True, False, "en"),
@@ -1206,10 +1382,51 @@ def build() -> None:
                     report.append(
                         f"- {kind} {tier['id']} 1× {image.size[0]}×{image.size[1]} aperture {'clear' if clear else 'DIRTY ' + str(dirty)}"
                     )
+    report.append("")
+    report.append("## Glyph contrast")
+    report.append("")
+    report.append(
+        "WCAG relative luminance. Informative ink must be at least 3:1. "
+        "Light background is Studio `#F3F5F8`. Dark background is `#070B14`. "
+        "Light palette colors are all required to clear 3:1 against `#F3F5F8`. "
+        "Raster rows use the median of pixels with alpha ≥ 200 (the painted core). "
+        "A thin 1× stroke with no solid core uses the 90th percentile of visible pixels instead, "
+        "so antialiased fringe does not decide the result."
+    )
+    report.append("")
+    contrast_failures = []
+    for tier in TIERS:
+        for dark, bg, folder_name in ((True, DARK_BG, "glyphs"), (False, LIGHT_BG, "glyphs-light")):
+            ink = glyph_ink(tier, dark)
+            for name, color in ink.items():
+                ratio = contrast_ratio(color, bg)
+                mark = "PASS" if ratio >= 3 else "FAIL"
+                # Light glyphs have no dark recess: every authored ink must clear 3:1.
+                # Dark glyphs keep a dark recess; only the raster core is binding there.
+                if not dark and ratio < 3:
+                    contrast_failures.append(f"palette {folder_name} {tier['id']} {name} {color} {ratio:.2f}")
+                if not dark:
+                    report.append(
+                        f"- palette {folder_name} {tier['id']} {name} `{color}` vs `{bg}` {ratio:.2f}:1 {mark}"
+                    )
+            for logical in (14, 22):
+                for dpr in (1, 2, 3):
+                    path = ROOT / "png" / f"dpr{dpr}" / f"{folder_name}-{logical}" / f"{tier['id']}.png"
+                    ratio, count, kind = median_glyph_contrast(path, bg)
+                    mark = "PASS" if ratio >= 3 else "FAIL"
+                    if ratio < 3:
+                        contrast_failures.append(
+                            f"raster {folder_name} {tier['id']} {logical}px {dpr}x {ratio:.2f} {kind} n={count}"
+                        )
+                    if (not dark) or dpr == 3:
+                        report.append(
+                            f"- raster {folder_name} {tier['id']} {logical}px @{dpr}× {kind} {ratio:.2f}:1 "
+                            f"(n={count}) {mark}"
+                        )
     (ROOT / "DIMENSIONS.md").write_text("\n".join(report) + "\n", encoding="utf-8")
-    if failures:
-        print("APERTURE/SIZE FAILURES")
-        print("\n".join(failures))
+    if failures or contrast_failures:
+        print("VALIDATION FAILURES")
+        print("\n".join(failures + contrast_failures))
         sys.exit(1)
     crop_baselines()
     print("rendered", len(list((ROOT / "png").rglob("*.png"))), "pngs")

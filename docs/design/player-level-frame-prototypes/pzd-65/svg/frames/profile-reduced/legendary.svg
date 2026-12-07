@@ -25,5 +25,5 @@
 <circle cx="60.00" cy="60.00" r="52.44" fill="none" stroke="#140E06" stroke-width="0.58"/>
 <circle cx="60.0" cy="60.0" r="55.12" fill="none" stroke="#F4E0B3" stroke-width="0.45" opacity="0.55"/>
 <path fill="#6E1C32" opacity="0.72" d="M 32.93,9.09 A 57.66,57.66 0 0 1 87.07,9.09 L 85.88,11.33 A 55.12,55.12 0 0 0 34.12,11.33 Z"/>
-<path fill="none" stroke="#E6C56A" stroke-width="0.55" opacity="0.72" d="M 42.58,6.37 A 56.39,56.39 0 0 1 77.42,6.37"/>
+<path fill="none" stroke="#E6C56A" stroke-width="0.55" opacity="0.72" d="M 40.71,7.01 A 56.39,56.39 0 0 1 79.29,7.01"/>
 </svg>

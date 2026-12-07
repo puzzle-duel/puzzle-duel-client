@@ -24,12 +24,12 @@
 <circle cx="18.00" cy="18.00" r="14.73" fill="none" stroke="url(#bronze-compact-rm-inner)" stroke-width="0.73"/>
 <circle cx="18.00" cy="18.00" r="14.26" fill="none" stroke="#140C08" stroke-width="0.21"/>
 <circle cx="18.0" cy="18.0" r="15.57" fill="none" stroke="#E8BC92" stroke-width="0.28" opacity="0.55"/>
-<circle cx="34.21" cy="18.00" r="0.48" fill="#4A2814" opacity="0.72"/>
-<circle cx="34.09" cy="17.88" r="0.18" fill="#E0A56E" opacity="0.72"/>
-<circle cx="18.00" cy="34.21" r="0.48" fill="#4A2814" opacity="0.72"/>
-<circle cx="17.88" cy="34.09" r="0.18" fill="#E0A56E" opacity="0.72"/>
-<circle cx="1.79" cy="18.00" r="0.48" fill="#4A2814" opacity="0.72"/>
-<circle cx="1.67" cy="17.88" r="0.18" fill="#E0A56E" opacity="0.72"/>
-<circle cx="18.00" cy="1.79" r="0.48" fill="#4A2814" opacity="0.72"/>
-<circle cx="17.88" cy="1.67" r="0.18" fill="#E0A56E" opacity="0.72"/>
+<circle cx="34.21" cy="18.00" r="0.82" fill="#4A2814" opacity="0.72"/>
+<circle cx="34.01" cy="17.80" r="0.31" fill="#E0A56E" opacity="0.72"/>
+<circle cx="18.00" cy="34.21" r="0.82" fill="#4A2814" opacity="0.72"/>
+<circle cx="17.80" cy="34.01" r="0.31" fill="#E0A56E" opacity="0.72"/>
+<circle cx="1.79" cy="18.00" r="0.82" fill="#4A2814" opacity="0.72"/>
+<circle cx="1.59" cy="17.80" r="0.31" fill="#E0A56E" opacity="0.72"/>
+<circle cx="18.00" cy="1.79" r="0.82" fill="#4A2814" opacity="0.72"/>
+<circle cx="17.80" cy="1.59" r="0.31" fill="#E0A56E" opacity="0.72"/>
 </svg>

@@ -24,8 +24,8 @@
 <circle cx="18.00" cy="18.00" r="14.73" fill="none" stroke="url(#immortal-compact-rm-inner)" stroke-width="0.73"/>
 <circle cx="18.00" cy="18.00" r="14.26" fill="none" stroke="#101214" stroke-width="0.21"/>
 <circle cx="18.0" cy="18.0" r="15.57" fill="none" stroke="#EBEEF1" stroke-width="0.28" opacity="0.55"/>
-<circle cx="18.0" cy="18.0" r="14.73" fill="none" stroke="#D4B15E" stroke-width="0.55" opacity="0.72"/>
-<circle cx="12.46" cy="2.77" r="0.32" fill="#D4B15E" opacity="0.72"/>
-<circle cx="18.00" cy="1.79" r="0.32" fill="#D4B15E" opacity="0.72"/>
-<circle cx="23.54" cy="2.77" r="0.32" fill="#D4B15E" opacity="0.72"/>
+<circle cx="18.0" cy="18.0" r="14.73" fill="none" stroke="#D4B15E" stroke-width="0.85" opacity="0.72"/>
+<circle cx="12.46" cy="2.77" r="0.52" fill="#D4B15E" opacity="0.72"/>
+<circle cx="18.00" cy="1.79" r="0.52" fill="#D4B15E" opacity="0.72"/>
+<circle cx="23.54" cy="2.77" r="0.52" fill="#D4B15E" opacity="0.72"/>
 </svg>

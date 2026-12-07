@@ -24,8 +24,8 @@
 <circle cx="18.00" cy="18.00" r="14.68" fill="none" stroke="url(#infinity-compact-full-inner)" stroke-width="0.62"/>
 <circle cx="18.00" cy="18.00" r="14.26" fill="none" stroke="#08090C" stroke-width="0.21"/>
 <circle cx="18.0" cy="18.0" r="15.46" fill="none" stroke="#E0E5EB" stroke-width="0.28" opacity="0.55"/>
-<circle cx="18.0" cy="18.0" r="14.68" fill="none" stroke="#F0F3F6" stroke-width="0.45" opacity="1.00"/>
-<path fill="#FFFFFF" opacity="0.78" d="M 3.99,7.82 A 17.32,17.32 0 0 1 9.34,3.00 L 9.58,3.41 A 16.85,16.85 0 0 0 4.37,8.10 Z"/>
-<path fill="#FFFFFF" opacity="0.85" d="M 5.27,6.25 A 17.32,17.32 0 0 1 7.64,4.12 L 7.79,4.31 A 17.08,17.08 0 0 0 5.45,6.41 Z"/>
+<circle cx="18.0" cy="18.0" r="14.68" fill="none" stroke="#F0F3F6" stroke-width="0.8" opacity="1.00"/>
+<path fill="#FFFFFF" opacity="0.78" d="M 1.72,12.08 A 17.32,17.32 0 0 1 13.81,1.19 L 13.92,1.65 A 16.85,16.85 0 0 0 2.17,12.24 Z"/>
+<path fill="#FFFFFF" opacity="0.85" d="M 3.93,7.90 A 17.32,17.32 0 0 1 9.42,2.95 L 9.54,3.16 A 17.08,17.08 0 0 0 4.12,8.04 Z"/>
 <path fill="#FFFFFF" opacity="0.14" d="M 34.47,23.35 A 17.32,17.32 0 0 1 28.66,31.65 L 28.37,31.28 A 16.85,16.85 0 0 0 34.02,23.21 Z"/>
 </svg>

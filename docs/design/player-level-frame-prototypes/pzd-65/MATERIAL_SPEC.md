@@ -13,7 +13,7 @@ Shared construction, outside the photo, from the outside inward:
 
 Reduced motion deletes the upper-left catchlight and the faint lower-right bounce. It does not remove the groove, the bevels, or the inlay. Ornament opacity drops to 0.72.
 
-The glyph is a separate 24×24 master. Profile uses 22 px. Compact uses 14 px. It sits beside the avatar.
+The glyph is a separate 24×24 master. Profile uses 22 px. Compact uses 14 px. It sits beside the avatar. Dark and light each have their own ink. Light ink is a darker metal of the same family, not a pale tint, so it stays readable on Studio `#F3F5F8`. No plate or chip is added behind the glyph.
 
 | Tier | Levels | Primary | Secondary | Inlay inside the ring | Glyph |
 | --- | --- | --- | --- | --- | --- |
@@ -36,39 +36,39 @@ Satin. Specular opacity 0.16. No rivets, no brush. The plate glyph is intentiona
 
 ### Bronze
 
-Warm copper, short copper-tinted catchlight, brushed lines on the profile master only. Four rivets sit in the body band, clear of the photo. At 1× compact they shrink to specks. At 3× they remain four dots. The chevron glyph is the reliable mark.
+Warm copper, short copper-tinted catchlight, brushed lines on the profile master only. Four rivets sit in the body band, clear of the photo. Compact rivets are larger (radius 0.82) so the four dark dots survive at 36 px. The chevron glyph is still the prestige mark.
 
 ### Silver
 
-The highest white catchlight of the early tiers, plus a hairline on the outer bevel. Distinguished from Neutral by polish, not by a different shape. The double open chevron is the glyph so it is not the same mark as Bronze.
+The highest white catchlight of the early tiers, plus a hairline on the outer bevel. Compact hairline stroke is 0.62. Distinguished from Neutral by that white edge: Neutral’s brightest ring pixels stay near `#A8A8C0`, Silver’s sit near white. The double open chevron is the glyph so it is not the same mark as Bronze.
 
 ### Gold
 
-Facet wedges are tonal cuts inside the body. They do not leave the circle. At 1× compact they merge into a warm broken band. At 2×/3× the cuts remain. The rhombus glyph is separate.
+Facet wedges are tonal cuts inside the body. They do not leave the circle. Compact wedges are wider (±14°) and alternate a light champagne with a dark antique cut, so the band reads as faceted rather than one flat gold ring. The rhombus glyph is separate.
 
 ### Platinum
 
-The groove is wider than the shared default, so the two bright rails read as a machined pair. One pale gem sits at north, inside the band. A dashed rail was tried and looked perforated, so the rail is solid. At 1× compact the gem is a speck. The register glyph carries the tier.
+The groove is wider than the shared default, so the two bright rails read as a machined pair. The rail stroke is 0.85 on both sizes. Compact uses a dark stone (about 1.45 radius, pulled inward so it stays outside the photo) with a white facet, which separates Platinum from Silver’s plain bright hairline. A dashed rail was tried and looked perforated, so the rail is solid. The register glyph carries the tier.
 
 ### Diamond
 
-Ice wedges alternate white and blue-gray. The catchlight is `#D7ECF8`, not a cyan bloom. At 1× compact the wedges become a pale broken highlight. The hex glyph and the blue tint separate it from Silver.
+Ice wedges alternate white and blue-gray on the profile master. Compact wedges are wider (±16°) and the dark cut is `#102838`, so the ice breaks stay visible at 36 px and Platinum’s bright rail does not look like Diamond. The catchlight is `#D7ECF8`, not a cyan bloom. The hex glyph is separate.
 
 ### Legendary
 
-One burgundy enamel sector at the top of the band, edged in gold. The shield is the glyph, not the frame silhouette. At 36 px the enamel remains a dark red cap.
+One burgundy enamel sector at the top of the band, edged in gold. Compact widens that sector to 224–316° so the red cap is the largest inlay at 36 px. The shield is the glyph, not the frame silhouette. The frame enamel stays `#6E1C32`. The dark-theme glyph shield uses `#A84858` so the badge itself clears 3:1 on `#070B14`.
 
 ### Mythic
 
-Violet metal and a restrained violet catchlight. One cabochon at north. The name stays Mistik. The twin-crescent glyph is the prestige mark. At 1× compact the cabochon is a single violet dot.
+Violet metal and a restrained violet catchlight. One cabochon at north. Compact radius is 1.18, still outside the photo. The name stays Mistik. The twin-crescent glyph is the prestige mark.
 
 ### Immortal
 
-Titanium body, gold inner bevel, three small gold ticks around the crown. The glyph is three closed gold rings plus a core. An open-ring version was rasterized and read as a wifi mark at 14 px, so the candidate uses closed rings. At 1× compact the two outer rings nearly touch; they separate at 2× and 3×.
+Titanium body, gold inner bevel, three gold ticks around the crown. Compact gold rail stroke is 0.85 and the ticks are 0.52, which is what separates Immortal from Infinity’s white rail. The glyph is three closed gold rings plus a core. An open-ring version was rasterized and read as a wifi mark at 14 px, so the candidate uses closed rings. Light-theme rings use antique gold `#6E5018` (6.81:1 on `#F3F5F8`).
 
 ### Infinity
 
-Darkest body, narrowest and brightest catchlight, near-white inner rail. There is no lemniscate on the frame. The infinity glyph is beside the photo. At 36 px the ring is a dark mirror with a hard white glint.
+Darkest body, near-white inner rail (compact stroke 0.8). The compact catchlight is widened to 200–256° so the white glint survives 36 px. There is no lemniscate on the frame. The infinity glyph is beside the photo. Light-theme glyph stroke is charcoal `#3A4450` (9.06:1 on `#F3F5F8`), not the pale dark-theme highlight.
 
 ## Compact limits that are accepted under Option A
 
@@ -87,6 +87,18 @@ Editable SVG:
 - `svg/frames/profile/{tier}.svg` — 120 viewBox, transparent aperture
 - `svg/frames/compact/{tier}.svg` — 36 viewBox
 - `svg/frames/profile-reduced/` and `svg/frames/compact-reduced/`
-- `svg/glyphs/{tier}.svg` — 24 viewBox, transparent
+- `svg/glyphs/{tier}.svg` — 24 viewBox, dark-theme ink, transparent
+- `svg/glyphs-light/{tier}.svg` — same drawing, light-theme ink
+
+## Light glyph contrast
+
+Measured against Studio `#F3F5F8`. The binding number is the authored ink and the median of raster pixels with alpha ≥ 200. Full table is in `DIMENSIONS.md`. Lowest light ink in the set is Diamond’s ice facet `#5E8094` at 3.85:1. Every light palette entry and every 14 px / 22 px raster at DPR 1, 2 and 3 is at least 3:1.
+
+| Glyph | Light primary | Contrast vs `#F3F5F8` | 14 px core @1× |
+| --- | --- | ---: | ---: |
+| Silver | `#2F3A46` | 10.60:1 | 7.75:1 |
+| Platinum | `#2F3A46` | 10.60:1 | 7.93:1 |
+| Diamond | `#243848` | 11.09:1 | 11.09:1 |
+| Infinity | `#3A4450` | 9.06:1 | 8.64:1 |
 
 `render_pzd65.py` regenerates the PNG previews. It is a design tool. It is not the production painter.

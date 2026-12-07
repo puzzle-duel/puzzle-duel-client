@@ -24,6 +24,6 @@
 <circle cx="18.00" cy="18.00" r="14.73" fill="none" stroke="url(#legendary-compact-rm-inner)" stroke-width="0.73"/>
 <circle cx="18.00" cy="18.00" r="14.26" fill="none" stroke="#140E06" stroke-width="0.21"/>
 <circle cx="18.0" cy="18.0" r="15.57" fill="none" stroke="#F4E0B3" stroke-width="0.28" opacity="0.55"/>
-<path fill="#6E1C32" opacity="0.72" d="M 10.09,3.12 A 16.85,16.85 0 0 1 25.91,3.12 L 25.31,4.25 A 15.57,15.57 0 0 0 10.69,4.25 Z"/>
-<path fill="none" stroke="#E6C56A" stroke-width="0.32" opacity="0.72" d="M 12.99,2.59 A 16.21,16.21 0 0 1 23.01,2.59"/>
+<path fill="#6E1C32" opacity="0.72" d="M 5.88,6.30 A 16.85,16.85 0 0 1 30.12,6.30 L 29.20,7.18 A 15.57,15.57 0 0 0 6.80,7.18 Z"/>
+<path fill="none" stroke="#E6C56A" stroke-width="0.7" opacity="0.72" d="M 8.02,5.23 A 16.21,16.21 0 0 1 27.98,5.23"/>
 </svg>

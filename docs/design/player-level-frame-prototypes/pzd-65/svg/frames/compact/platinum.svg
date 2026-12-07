@@ -24,9 +24,9 @@
 <circle cx="18.00" cy="18.00" r="14.84" fill="none" stroke="url(#platinum-compact-full-inner)" stroke-width="0.95"/>
 <circle cx="18.00" cy="18.00" r="14.26" fill="none" stroke="#12181E" stroke-width="0.21"/>
 <circle cx="18.0" cy="18.0" r="15.79" fill="none" stroke="#F7FAFD" stroke-width="0.28" opacity="0.55"/>
-<circle cx="18.0" cy="18.0" r="17.08" fill="none" stroke="#FAFCFE" stroke-width="0.4" opacity="0.90"/>
-<path d="M 18.00,1.06 L 18.62,1.68 L 18.00,2.30 L 17.38,1.68 Z" fill="#E7F2F8" stroke="#8AA4B4" stroke-width="0.11" opacity="1.00"/>
-<path d="M 18.00,1.40 L 18.28,1.68 L 18.00,1.96 L 17.72,1.68 Z" fill="#FFFFFF" opacity="0.85"/>
+<circle cx="18.0" cy="18.0" r="17.08" fill="none" stroke="#FAFCFE" stroke-width="0.85" opacity="0.90"/>
+<path d="M 18.00,0.48 L 19.45,1.93 L 18.00,3.38 L 16.55,1.93 Z" fill="#1E3A4A" stroke="#0E2430" stroke-width="0.26" opacity="1.00"/>
+<path d="M 18.00,1.32 L 18.61,1.93 L 18.00,2.54 L 17.39,1.93 Z" fill="#FFFFFF" opacity="0.90"/>
 <path fill="#FFFFFF" opacity="0.58" d="M 2.43,10.41 A 17.32,17.32 0 0 1 11.51,1.94 L 11.69,2.38 A 16.85,16.85 0 0 0 2.86,10.61 Z"/>
 <path fill="#FFFFFF" opacity="0.83" d="M 4.31,7.39 A 17.32,17.32 0 0 1 8.37,3.60 L 8.51,3.80 A 17.08,17.08 0 0 0 4.49,7.54 Z"/>
 <path fill="#FFFFFF" opacity="0.10" d="M 34.47,23.35 A 17.32,17.32 0 0 1 28.66,31.65 L 28.37,31.28 A 16.85,16.85 0 0 0 34.02,23.21 Z"/>
