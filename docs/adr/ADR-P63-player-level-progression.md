@@ -69,8 +69,19 @@ boundaries (99/100/101, 249/250, 499/500, 999/1000/1001, large values).
 
 After Level 1000 the **Infinity** frame is retained while Level/XP continue.
 New tiers require explicit owner approval. Final frame artwork is **not**
-accepted by this ADR — see prototype studio / design doc; production painters
-must wait for visual UAT.
+accepted by this ADR — see `docs/design/PLAYER_LEVEL_FRAME_PROTOTYPES.md`.
+`CONTACT_SHEET_V2` was visually rejected. V3 candidate pack
+(`docs/design/player-level-frame-prototypes/v3/`) is pending owner visual
+approval; production painters must not wire V3 until that gate passes.
+
+### Forward compatibility (PZD-64)
+
+Gameplay 2.0 (special stones, combo/wave scoring, generator) may change
+scores but **must not** reopen Level/XP. Awards consume only trusted
+completed official series under `progression-001.v1` (+100, global
+`(source_type, source_id)` idempotency). Contract suites:
+`progression-pzd64-compat.contract.test.mts` and
+`progression_pzd64_compat_contract_test.dart`.
 
 ## Decision — authority & privacy
 
