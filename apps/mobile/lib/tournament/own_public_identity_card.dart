@@ -324,6 +324,7 @@ final class _ProfileHeroSkeleton extends StatelessWidget {
       children: [
         SizedBox(height: 12),
         SizedBox(
+          // Match ProfileFrame.profileOuterSize while settings load.
           width: 120,
           height: 120,
           child: Center(child: CircularProgressIndicator()),

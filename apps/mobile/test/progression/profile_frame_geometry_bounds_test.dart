@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+import 'dart:typed_data';
 import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -7,60 +9,136 @@ import 'package:puzzle_duel_mobile/progression/presentation/profile_frame_geomet
 import 'package:puzzle_duel_mobile/progression/presentation/profile_frame_painter.dart';
 import 'package:puzzle_duel_mobile/progression/presentation/profile_frame_prototype.dart';
 
+Future<ByteData> _renderRawRgba({
+  required double outerSize,
+  required double photoSize,
+  required ProfileFramePrototypeId prototype,
+  required bool simplify,
+}) async {
+  final recorder = PictureRecorder();
+  final canvas = Canvas(recorder);
+  final outerRadius = outerSize / 2;
+  final photoRadius = photoSize / 2;
+  final center = Offset(outerRadius, outerRadius);
+  paintProfileFrameGeometry(
+    canvas: canvas,
+    center: center,
+    outerRadius: outerRadius,
+    photoRadius: photoRadius,
+    prototype: prototype,
+    palette: ProfileFramePrototypePalette.forTier(ProfileFrameTier.legendary),
+    reduceMotion: true,
+    simplify: simplify,
+  );
+  final picture = recorder.endRecording();
+  final image = await picture.toImage(outerSize.ceil(), outerSize.ceil());
+  final bytes = await image.toByteData(format: ImageByteFormat.rawRgba);
+  expect(bytes, isNotNull);
+  return bytes!;
+}
+
+void _assertApertureAndBounds({
+  required ByteData rgba,
+  required int width,
+  required int height,
+  required double outerRadius,
+  required double photoRadius,
+}) {
+  final centerX = width / 2.0;
+  final centerY = height / 2.0;
+  // Conservative AA margins: aperture interior and outside outer edge must be clear.
+  final apertureLimit = photoRadius - 2.0;
+  final outerLimit = outerRadius + 1.0;
+  var apertureOpaque = 0;
+  var outsideOpaque = 0;
+  for (var y = 0; y < height; y++) {
+    for (var x = 0; x < width; x++) {
+      final offset = (y * width + x) * 4;
+      final alpha = rgba.getUint8(offset + 3);
+      if (alpha == 0) continue;
+      final dx = x + 0.5 - centerX;
+      final dy = y + 0.5 - centerY;
+      final d = math.sqrt(dx * dx + dy * dy);
+      if (d < apertureLimit) apertureOpaque++;
+      if (d > outerLimit) outsideOpaque++;
+    }
+  }
+  expect(
+    apertureOpaque,
+    0,
+    reason: 'frame ink entered transparent photo aperture '
+        '(photoR=$photoRadius, opaque=$apertureOpaque)',
+  );
+  expect(
+    outsideOpaque,
+    0,
+    reason: 'frame ink escaped outer radius '
+        '(outerR=$outerRadius, opaque=$outsideOpaque)',
+  );
+}
+
 void main() {
-  test('profile and compact sizes leave a clear photo aperture band', () {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('preserves approved 104 / 28 photo wells', () {
+    expect(ProfileFrame.profilePhotoSize, 104);
+    expect(ProfileFrame.compactPhotoSize, 28);
     expect(ProfileFrame.profileOuterSize, 120);
-    expect(ProfileFrame.profilePhotoSize, 96);
     expect(ProfileFrame.compactOuterSize, 36);
-    expect(ProfileFrame.compactPhotoSize, 24);
-    expect(
-      ProfileFrame.profileOuterSize - ProfileFrame.profilePhotoSize,
-      greaterThanOrEqualTo(16),
-    );
-    expect(
-      ProfileFrame.compactOuterSize - ProfileFrame.compactPhotoSize,
-      greaterThanOrEqualTo(6),
-    );
   });
 
-  test('geometry max ink stays within outer radius for every tier × size', () {
+  test('rendered pixels keep clear aperture and outer bounds for all tiers',
+      () async {
     for (final tier in ProfileFrameTier.values) {
       for (final layout in ProfileFrameLayout.values) {
         final outer = layout == ProfileFrameLayout.profile
-            ? ProfileFrame.profileOuterSize / 2
-            : ProfileFrame.compactOuterSize / 2;
+            ? ProfileFrame.profileOuterSize
+            : ProfileFrame.compactOuterSize;
         final photo = layout == ProfileFrameLayout.profile
-            ? ProfileFrame.profilePhotoSize / 2
-            : ProfileFrame.compactPhotoSize / 2;
+            ? ProfileFrame.profilePhotoSize
+            : ProfileFrame.compactPhotoSize;
         final proto = ProfileFramePainter.prototypeForTier(tier);
-        final maxInk = profileFrameMaxInkRadius(
-          outerRadius: outer,
-          photoRadius: photo,
+        final rgba = await _renderRawRgba(
+          outerSize: outer,
+          photoSize: photo,
           prototype: proto,
           simplify: layout == ProfileFrameLayout.compact,
         );
-        expect(maxInk, lessThanOrEqualTo(outer));
-        expect(maxInk, greaterThan(photo));
+        _assertApertureAndBounds(
+          rgba: rgba,
+          width: outer.ceil(),
+          height: outer.ceil(),
+          outerRadius: outer / 2,
+          photoRadius: photo / 2,
+        );
       }
     }
   });
 
-  test('shared geometry paints without throw for all prototypes', () {
-    final recorder = PictureRecorder();
-    final canvas = Canvas(recorder);
-    for (final proto in ProfileFramePrototypeId.values) {
+  test('Crest Shield and Infinity ornaments also clear the aperture', () async {
+    for (final proto in [
+      ProfileFramePrototypeId.proto07CrestShield,
+      ProfileFramePrototypeId.proto10InfinityRibbon,
+    ]) {
       for (final simplify in [false, true]) {
-        final outer = simplify ? 18.0 : 60.0;
-        final photo = simplify ? 12.0 : 48.0;
-        paintProfileFrameGeometry(
-          canvas: canvas,
-          center: Offset.zero,
-          outerRadius: outer,
-          photoRadius: photo,
+        final outer = simplify
+            ? ProfileFrame.compactOuterSize
+            : ProfileFrame.profileOuterSize;
+        final photo = simplify
+            ? ProfileFrame.compactPhotoSize
+            : ProfileFrame.profilePhotoSize;
+        final rgba = await _renderRawRgba(
+          outerSize: outer,
+          photoSize: photo,
           prototype: proto,
-          palette: ProfileFramePrototypePalette.forTier(ProfileFrameTier.gold),
-          reduceMotion: true,
           simplify: simplify,
+        );
+        _assertApertureAndBounds(
+          rgba: rgba,
+          width: outer.ceil(),
+          height: outer.ceil(),
+          outerRadius: outer / 2,
+          photoRadius: photo / 2,
         );
       }
     }

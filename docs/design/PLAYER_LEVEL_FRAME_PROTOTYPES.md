@@ -44,11 +44,12 @@ Legacy SVGs under `docs/design/player-level-frame-prototypes/` remain v1 sketche
 
 ### Shared layout constraints (all prototypes)
 
-- Production photo well: **96** logical px (profile) / **24** (leaderboard compact).
-- Outer frame: **120** profile / **36** compact (ring band ≥ 12 / 6 px).
-- Photo aperture stays fully open; frame ink is clamped outside the photo radius.
+- Production photo well: **104** logical px (profile) / **28** (leaderboard compact) — approved PZD-61 sizes; do not shrink without owner approval.
+- Outer frame: **120** profile / **36** compact (ring band outside the photo).
+- Photo aperture stays fully open; frame ink is clamped outside the photo radius (pixel/alpha tests).
 - Strokes scale with outer radius; compact uses simplified ornament density.
 - Studio previews use the same `ProfileFrame` production sizes (no separate 168/40 painter).
+- Contact sheet golden: `apps/mobile/test/progression/goldens/profile_frame_contact_sheet_v2.png` (UAT artifact; **not** approved artwork).
 - Level chip sits below the frame (profile) or adjacent without changing row height (leaderboard).
 - Static art only; no continuous glow, ticker, blur, or `saveLayer`.
 - Never imply purchase, boost, or competitive advantage.

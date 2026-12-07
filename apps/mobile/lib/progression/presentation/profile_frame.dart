@@ -32,12 +32,12 @@ final class ProfileFrame extends StatelessWidget {
   /// Studio-only geometry override; production always maps tier → prototype.
   final ProfileFramePrototypeId? prototypeOverride;
 
-  /// Photo 96 / outer 120 → 12 px ring band (within photo+16 budget).
-  static const double profilePhotoSize = 96;
+  /// Approved PZD-61 photo well is 104 px; outer 120 leaves a 16 px ring band.
+  static const double profilePhotoSize = 104;
   static const double profileOuterSize = 120;
 
-  /// Photo 24 / outer 36 → 6 px ring band (stable leaderboard row).
-  static const double compactPhotoSize = 24;
+  /// Approved leaderboard photo well is 28 px; outer 36 leaves an 8 px ring band.
+  static const double compactPhotoSize = 28;
   static const double compactOuterSize = 36;
 
   double get _photoSize => layout == ProfileFrameLayout.profile
