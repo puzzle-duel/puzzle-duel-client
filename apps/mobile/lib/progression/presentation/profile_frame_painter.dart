@@ -8,8 +8,8 @@ import 'package:puzzle_duel_mobile/progression/presentation/profile_frame_protot
 /// Production profile photo frame geometry (PZD-63).
 ///
 /// Single shared painter used by profile / public / preview / leaderboard /
-/// Studio. Artwork is not owner-approved; do not iterate looks without
-/// owner-approved premium references.
+/// Studio. Premium hybrid CustomPainter (metallic gradients / silhouettes).
+/// Visual owner approval still required before Done; footprints stay 104/28.
 final class ProfileFramePainter extends CustomPainter {
   ProfileFramePainter({
     required this.tier,

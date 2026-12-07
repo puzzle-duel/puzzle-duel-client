@@ -1,68 +1,43 @@
 # PZD-63 — Player Level Profile Frame Prototypes
 
-**Status:** V2 artwork **REJECTED**. V3 **candidate** pack prepared for owner visual approval.  
-**Production wiring:** Still on prior geometry until owner explicitly approves V3 (or a revised pack).  
-**Economy:** Binding `progression-001.v1` (see ADR-P63) — unchanged.  
-**Scope:** Cosmetic rings around the ProviderPhoto / person icon. Do **not**
-alter PZD-56 badge medallion geometry. Photo wells remain **104 / 28**.
+**Status:** Production **premium hybrid CustomPainter** wired (Jira 10943 remediation).  
+**Prior:** CONTACT_SHEET_V2 rejected; thin-stroke V3 candidate rejected vs concept depth.  
+**Owner visual approval:** still required on **production render goldens** (not concept JPGs).  
+**Economy:** Binding `progression-001.v1` — unchanged. Photo wells **104 / 28**, outer **120 / 36**.
 
-## Binding tier list (thresholds approved; look pending V3 approval)
+## Architecture
 
-| Min level | Wire id | EN | TR |
-| ---: | --- | --- | --- |
-| 1 | `neutral` | Neutral | Nötr |
-| 5 | `bronze` | Bronze | Bronz |
-| 10 | `silver` | Silver | Gümüş |
-| 20 | `gold` | Gold | Altın |
-| 35 | `platinum` | Platinum | Platin |
-| 50 | `diamond` | Diamond | Elmas |
-| 100 | `legendary` | Legendary | Efsanevi |
-| 250 | `mythic` | Mythic | Mistik |
-| 500 | `immortal` | Immortal | Ölümsüz |
-| 1000 | `infinity` | Infinity | Sonsuzluk |
+See [`PZD-63-FRAME-RENDERER-ARCHITECTURE.md`](PZD-63-FRAME-RENDERER-ARCHITECTURE.md): hybrid CustomPainter chosen over pre-rendered PNG default (memory/size/DPR). PNG hybrid remains a documented fallback only.
 
-After Level 1000 the Infinity frame remains while Level continues.
+## Binding tiers
 
-## V3 candidate pack (current UAT target)
+| Min level | Wire id | EN | TR | Silhouette |
+| ---: | --- | --- | --- | --- |
+| 1 | `neutral` | Neutral | Nötr | Matte metal annulus + bevel |
+| 5 | `bronze` | Bronze | Bronz | Dual band + rivets |
+| 10 | `silver` | Silver | Gümüş | Thick beveled coin |
+| 20 | `gold` | Gold | Altın | Faceted octagon + inner rail |
+| 35 | `platinum` | Platinum | Platin | Twin rails + diamond gems |
+| 50 | `diamond` | Diamond | Elmas | Crystal hex + orbit gems |
+| 100 | `legendary` | Legendary | Efsanevi | Heraldic shield + crown |
+| 250 | `mythic` | Mythic | Mistik | Twin crescents + apex gems |
+| 500 | `immortal` | Immortal | Ölümsüz | Triple halo + star flares |
+| 1000 | `infinity` | Infinity | Sonsuzluk | Metal ring + lemniscate ribbon |
 
-Authoritative notes + concept JPGs: [`player-level-frame-prototypes/v3/README.md`](player-level-frame-prototypes/v3/README.md).
+## Production UAT goldens (authoritative for approval)
 
-Exact-size Flutter candidate golden (profile 104/120 + compact 28/36 per tier):
-`apps/mobile/test/progression/goldens/profile_frame_contact_sheet_v3_candidate.png`
+| File | Content |
+| --- | --- |
+| `apps/mobile/test/progression/goldens/production_frame_contact_sheet_dark.png` | All 10 tiers profile+compact, realistic avatars, Lv labels |
+| `apps/mobile/test/progression/goldens/production_frame_contact_sheet_light.png` | Light theme + TR prestige labels |
+| `apps/mobile/test/progression/goldens/production_frame_own_public_preview_dark.png` | Own (XP) / public / preview heroes |
+| `apps/mobile/test/progression/goldens/production_frame_leaderboard_compact_dark.png` | Compact leaderboard rows |
 
-Candidate painter only: `profile_frame_geometry_v3.dart` + `ProfileFrameV3CandidatePainter`.  
-**Not** used by production `ProfileFrame` until owner visual approval.
+Concept JPGs under `player-level-frame-prototypes/v3/` are directional only.
 
-| Tier | V3 title | Geometry intent |
-| --- | --- | --- |
-| `neutral` | Matte Hairline | Single thin steel ring |
-| `bronze` | Riveted Dual Band | Dual metal + hex rivets |
-| `silver` | Beveled Coin | Thick coin + specular arc |
-| `gold` | Faceted Hex | Hex outer + inner rail |
-| `platinum` | Twin Rail Diamonds | Parallel rails + diamond ticks |
-| `diamond` | Crystal Hex Gems | Hex crystal + facet gems |
-| `legendary` | Heraldic Shield | Pointed shield + crown |
-| `mythic` | Twin Crescent | Left/right crescents + gems |
-| `immortal` | Triple Halo | Nested arcs + flares |
-| `infinity` | Lemniscate Ribbon | Ring + horizontal ∞ lobes |
+## Constraints
 
-### Shared layout constraints (all candidates)
-
-- Production photo well: **104** logical px (profile) / **28** (leaderboard compact).
-- Outer frame: **120** profile / **36** compact.
-- Photo aperture stays fully open; frame ink outside photo radius (pixel/alpha tests).
-- Strokes scale with outer radius; compact uses simplified ornament density.
-- Static art only; no continuous glow, ticker, blur, or `saveLayer`.
-- Never imply purchase, boost, or competitive advantage.
-
-## Rejected history (do not resurrect as approved)
-
-- V1 SVG sketches under `docs/design/player-level-frame-prototypes/proto_*.svg`
-- V2 contact sheet `CONTACT_SHEET_V2_UAT.png` / golden `profile_frame_contact_sheet_v2.png`
-
-## Production activation gate
-
-1. Owner visual approval of V3 candidate sheet (or successor) at profile + compact sizes.
-2. Wire approved geometry into shared production renderer + Studio; regenerate production goldens.
-3. Runtime flag `PZD_PLAYER_PROGRESSION_ENABLED` defaults **off** until separate activation gate.
-4. Server initial projection (revision=0) + award activation remain separate gates.
+- Aperture clear; ink outside photo radius (RGBA bounds tests).
+- Static only; reduced-motion drops specular.
+- No PZD-56 badge artwork changes.
+- Flag `PZD_PLAYER_PROGRESSION_ENABLED` default off until activation gate.

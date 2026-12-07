@@ -1,47 +1,28 @@
-# PZD-63 Frame Artwork V3 — Candidate pack (pending owner visual approval)
+# PZD-63 Frame Artwork — production render pack (for owner visual approval)
 
-**Status:** Candidate references for owner UAT. **Not approved.**  
-**Do not** treat these files as production artwork authority.  
-**Rejected prior pack:** `CONTACT_SHEET_V2_UAT.png` / `profile_frame_contact_sheet_v2.png` — do not reuse as approved.
+**Status:** Production hybrid CustomPainter wired (10943 remediation).  
+**Approve against production PNGs below — not concept JPGs.**
 
-## Binding constraints (unchanged)
+## Authoritative production renders
 
-| Item | Value |
+| File | What |
 | --- | --- |
-| Economy | `progression-001.v1` |
-| Photo wells | **104** profile / **28** compact |
-| Outer footprints | **120** / **36** |
-| Aperture | Fully clear — no ink inside photo radius |
-| Motion | Static; reduced-motion drops specular/extra ornaments only |
-| Production wiring | Remains on prior geometry until **explicit owner visual approval** |
+| `production/production_frame_contact_sheet_dark.png` | All 10 tiers, profile+compact, Lv chips |
+| `production/production_frame_contact_sheet_light.png` | Light theme + TR prestige labels |
+| `production/production_frame_own_public_preview_dark.png` | Own (with XP) / public / preview |
+| `production/production_frame_leaderboard_compact_dark.png` | Compact leaderboard rows |
 
-## Files in this folder
+Same bytes live under `apps/mobile/test/progression/goldens/production_frame_*.png`.
 
-| File | Role |
-| --- | --- |
-| `CONTACT_SHEET_V3_PREMIUM_UAT.jpg` | Concept contact sheet (directional look) |
-| `PZD63_V3_OWN_PROFILE_MOCKUP.jpg` | Own-profile placement concept (directional) |
-| `PZD63_V3_LEADERBOARD_COMPACT_MOCKUP.jpg` | Compact leaderboard differentiation concept |
-| Exact Flutter golden | `apps/mobile/test/progression/goldens/profile_frame_contact_sheet_v3_candidate.png` (+ reduced-motion twin) — **authoritative for 104/28 footprints** |
+## Architecture
 
-Concept JPGs may include decorative chrome for mood; **footprint / aperture authority is the Flutter candidate golden**, rendered from `profile_frame_geometry_v3.dart` via `ProfileFrameV3CandidatePainter` (Studio/UAT only).
+See `docs/design/PZD-63-FRAME-RENDERER-ARCHITECTURE.md` — hybrid CustomPainter chosen vs pre-rendered PNG default.
 
-## V3 silhouette language (10 tiers)
+## Constraints preserved
 
-| Tier | Working title | Distinctive silhouette |
-| --- | --- | --- |
-| neutral | Matte Hairline | Single thin steel ring |
-| bronze | Riveted Dual Band | Outer+inner metal + hex rivets |
-| silver | Beveled Coin | Thick coin rim + specular arc |
-| gold | Faceted Hex | Hex outer (+ rotated accent hex) + inner rail |
-| platinum | Twin Rail Diamonds | Parallel rails + cardinal diamond ticks |
-| diamond | Crystal Hex Gems | Hex crystal + orbit facet gems |
-| legendary | Heraldic Shield | Pointed shield path + crown chevron |
-| mythic | Twin Crescent | Left/right crescents + apex gems |
-| immortal | Triple Halo | Nested arcs + three flares |
-| infinity | Lemniscate Ribbon | Clear ring + horizontal ∞ lobes |
+104/28 photo wells, 120/36 outer, clear aperture punch, reduced-motion specular drop, no badge/gameplay/economy changes.
 
-## Owner decision needed
+## Historical (not approval authority)
 
-Approve / reject / request revisions on the **Flutter candidate sheet** (and optional concept JPGs).  
-Only after approval: wire V3 into production `ProfileFramePainter` / shared Studio path, regenerate production goldens, then continue staging activation sequence.
+- `CONTACT_SHEET_V3_PREMIUM_UAT.jpg` — concept only
+- `profile_frame_contact_sheet_v3_candidate.png` — superseded thin-stroke candidate
