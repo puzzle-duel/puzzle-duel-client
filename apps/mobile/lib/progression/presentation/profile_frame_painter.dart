@@ -8,7 +8,8 @@ import 'package:puzzle_duel_mobile/progression/presentation/profile_frame_protot
 /// Production profile photo frame geometry (PZD-63).
 ///
 /// Single shared painter used by profile / public / preview / leaderboard /
-/// Studio. Artwork remains UAT-candidate until owner visual approval.
+/// Studio. Artwork is not owner-approved; do not iterate looks without
+/// owner-approved premium references.
 final class ProfileFramePainter extends CustomPainter {
   ProfileFramePainter({
     required this.tier,
@@ -23,6 +24,13 @@ final class ProfileFramePainter extends CustomPainter {
   final double photoRadius;
   final ProfileFramePrototypeId? prototypeOverride;
   final bool simplify;
+
+  /// Debug/test-only paint invocation counter for the production painter.
+  @visibleForTesting
+  static int debugPaintCount = 0;
+
+  @visibleForTesting
+  static void resetDebugPaintCount() => debugPaintCount = 0;
 
   static ProfileFramePrototypeId prototypeForTier(ProfileFrameTier tier) =>
       switch (tier) {
@@ -40,6 +48,10 @@ final class ProfileFramePainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    assert(() {
+      debugPaintCount += 1;
+      return true;
+    }());
     final center = Offset(size.width / 2, size.height / 2);
     final outerRadius = math.min(size.width, size.height) / 2;
     final palette = ProfileFramePrototypePalette.forTier(tier);

@@ -14,12 +14,18 @@ Future<ByteData> _renderRawRgba({
   required double photoSize,
   required ProfileFramePrototypeId prototype,
   required bool simplify,
+  required bool reduceMotion,
+  required double devicePixelRatio,
+  required double pad,
 }) async {
+  final logical = outerSize + pad * 2;
+  final pixelSize = (logical * devicePixelRatio).ceil();
   final recorder = PictureRecorder();
   final canvas = Canvas(recorder);
+  canvas.scale(devicePixelRatio);
   final outerRadius = outerSize / 2;
   final photoRadius = photoSize / 2;
-  final center = Offset(outerRadius, outerRadius);
+  final center = Offset(pad + outerRadius, pad + outerRadius);
   paintProfileFrameGeometry(
     canvas: canvas,
     center: center,
@@ -27,30 +33,33 @@ Future<ByteData> _renderRawRgba({
     photoRadius: photoRadius,
     prototype: prototype,
     palette: ProfileFramePrototypePalette.forTier(ProfileFrameTier.legendary),
-    reduceMotion: true,
+    reduceMotion: reduceMotion,
     simplify: simplify,
   );
   final picture = recorder.endRecording();
-  final image = await picture.toImage(outerSize.ceil(), outerSize.ceil());
+  final image = await picture.toImage(pixelSize, pixelSize);
   final bytes = await image.toByteData(format: ImageByteFormat.rawRgba);
   expect(bytes, isNotNull);
   return bytes!;
 }
 
-void _assertApertureAndBounds({
+void _assertApertureRingAndBounds({
   required ByteData rgba,
   required int width,
   required int height,
-  required double outerRadius,
-  required double photoRadius,
+  required double outerRadiusPx,
+  required double photoRadiusPx,
+  required double centerX,
+  required double centerY,
+  required String label,
 }) {
-  final centerX = width / 2.0;
-  final centerY = height / 2.0;
-  // Conservative AA margins: aperture interior and outside outer edge must be clear.
-  final apertureLimit = photoRadius - 2.0;
-  final outerLimit = outerRadius + 1.0;
+  final apertureLimit = photoRadiusPx - 2.0 * (photoRadiusPx / 52).clamp(1.0, 3.0);
+  final outerLimit = outerRadiusPx + 1.5 * (outerRadiusPx / 60).clamp(1.0, 3.0);
+  final ringInner = photoRadiusPx + 1.0;
+  final ringOuter = outerRadiusPx - 1.0;
   var apertureOpaque = 0;
   var outsideOpaque = 0;
+  var ringOpaque = 0;
   for (var y = 0; y < height; y++) {
     for (var x = 0; x < width; x++) {
       final offset = (y * width + x) * 4;
@@ -61,19 +70,24 @@ void _assertApertureAndBounds({
       final d = math.sqrt(dx * dx + dy * dy);
       if (d < apertureLimit) apertureOpaque++;
       if (d > outerLimit) outsideOpaque++;
+      if (d >= ringInner && d <= ringOuter) ringOpaque++;
     }
   }
   expect(
     apertureOpaque,
     0,
-    reason: 'frame ink entered transparent photo aperture '
-        '(photoR=$photoRadius, opaque=$apertureOpaque)',
+    reason: '$label: frame ink entered transparent photo aperture '
+        '(opaque=$apertureOpaque)',
   );
   expect(
     outsideOpaque,
     0,
-    reason: 'frame ink escaped outer radius '
-        '(outerR=$outerRadius, opaque=$outsideOpaque)',
+    reason: '$label: frame ink escaped outer radius (opaque=$outsideOpaque)',
+  );
+  expect(
+    ringOpaque,
+    greaterThan(0),
+    reason: '$label: expected nonempty ring ink between photo and outer',
   );
 }
 
@@ -87,60 +101,48 @@ void main() {
     expect(ProfileFrame.compactOuterSize, 36);
   });
 
-  test('rendered pixels keep clear aperture and outer bounds for all tiers',
-      () async {
-    for (final tier in ProfileFrameTier.values) {
-      for (final layout in ProfileFrameLayout.values) {
-        final outer = layout == ProfileFrameLayout.profile
-            ? ProfileFrame.profileOuterSize
-            : ProfileFrame.compactOuterSize;
-        final photo = layout == ProfileFrameLayout.profile
-            ? ProfileFrame.profilePhotoSize
-            : ProfileFrame.compactPhotoSize;
-        final proto = ProfileFramePainter.prototypeForTier(tier);
-        final rgba = await _renderRawRgba(
-          outerSize: outer,
-          photoSize: photo,
-          prototype: proto,
-          simplify: layout == ProfileFrameLayout.compact,
-        );
-        _assertApertureAndBounds(
-          rgba: rgba,
-          width: outer.ceil(),
-          height: outer.ceil(),
-          outerRadius: outer / 2,
-          photoRadius: photo / 2,
-        );
+  test(
+    'padded multi-DPR pixel bounds keep clear aperture and nonempty ring',
+    () async {
+      const pad = 8.0;
+      const dprs = <double>[1.0, 2.0, 3.0];
+      const motions = <bool>[true, false];
+      for (final tier in ProfileFrameTier.values) {
+        for (final layout in ProfileFrameLayout.values) {
+          for (final dpr in dprs) {
+            for (final reduceMotion in motions) {
+              final outer = layout == ProfileFrameLayout.profile
+                  ? ProfileFrame.profileOuterSize
+                  : ProfileFrame.compactOuterSize;
+              final photo = layout == ProfileFrameLayout.profile
+                  ? ProfileFrame.profilePhotoSize
+                  : ProfileFrame.compactPhotoSize;
+              final proto = ProfileFramePainter.prototypeForTier(tier);
+              final rgba = await _renderRawRgba(
+                outerSize: outer,
+                photoSize: photo,
+                prototype: proto,
+                simplify: layout == ProfileFrameLayout.compact,
+                reduceMotion: reduceMotion,
+                devicePixelRatio: dpr,
+                pad: pad,
+              );
+              final pixelSize = ((outer + pad * 2) * dpr).ceil();
+              final center = (pad + outer / 2) * dpr;
+              _assertApertureRingAndBounds(
+                rgba: rgba,
+                width: pixelSize,
+                height: pixelSize,
+                outerRadiusPx: (outer / 2) * dpr,
+                photoRadiusPx: (photo / 2) * dpr,
+                centerX: center,
+                centerY: center,
+                label: '${tier.wire}/${layout.name}/dpr=$dpr/rm=$reduceMotion',
+              );
+            }
+          }
+        }
       }
-    }
-  });
-
-  test('Crest Shield and Infinity ornaments also clear the aperture', () async {
-    for (final proto in [
-      ProfileFramePrototypeId.proto07CrestShield,
-      ProfileFramePrototypeId.proto10InfinityRibbon,
-    ]) {
-      for (final simplify in [false, true]) {
-        final outer = simplify
-            ? ProfileFrame.compactOuterSize
-            : ProfileFrame.profileOuterSize;
-        final photo = simplify
-            ? ProfileFrame.compactPhotoSize
-            : ProfileFrame.profilePhotoSize;
-        final rgba = await _renderRawRgba(
-          outerSize: outer,
-          photoSize: photo,
-          prototype: proto,
-          simplify: simplify,
-        );
-        _assertApertureAndBounds(
-          rgba: rgba,
-          width: outer.ceil(),
-          height: outer.ceil(),
-          outerRadius: outer / 2,
-          photoRadius: photo / 2,
-        );
-      }
-    }
-  });
+    },
+  );
 }

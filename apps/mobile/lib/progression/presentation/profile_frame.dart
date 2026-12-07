@@ -51,32 +51,36 @@ final class ProfileFrame extends StatelessWidget {
   Widget build(BuildContext context) {
     final reduceMotion = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
     final simplify = layout == ProfileFrameLayout.compact;
-    return SizedBox(
-      key: frameKey,
-      width: _outerSize,
-      height: _outerSize,
-      child: Stack(
-        alignment: Alignment.center,
-        clipBehavior: Clip.hardEdge,
-        children: [
-          ProviderPhoto(
-            photoUrl: photoUrl,
-            size: _photoSize,
-            semanticLabel: semanticLabel,
-          ),
-          IgnorePointer(
-            child: CustomPaint(
-              size: Size(_outerSize, _outerSize),
-              painter: ProfileFramePainter(
-                tier: frameTier,
-                reduceMotion: reduceMotion,
-                photoRadius: _photoSize / 2,
-                prototypeOverride: prototypeOverride,
-                simplify: simplify,
+    // Isolate static frame ink from unrelated ancestor repaints (leaderboard scroll,
+    // scaffold chrome, banners).
+    return RepaintBoundary(
+      child: SizedBox(
+        key: frameKey,
+        width: _outerSize,
+        height: _outerSize,
+        child: Stack(
+          alignment: Alignment.center,
+          clipBehavior: Clip.hardEdge,
+          children: [
+            ProviderPhoto(
+              photoUrl: photoUrl,
+              size: _photoSize,
+              semanticLabel: semanticLabel,
+            ),
+            IgnorePointer(
+              child: CustomPaint(
+                size: Size(_outerSize, _outerSize),
+                painter: ProfileFramePainter(
+                  tier: frameTier,
+                  reduceMotion: reduceMotion,
+                  photoRadius: _photoSize / 2,
+                  prototypeOverride: prototypeOverride,
+                  simplify: simplify,
+                ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

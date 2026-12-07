@@ -1,10 +1,10 @@
 # PZD-63 — Player Level Profile Frame Prototypes
 
-**Status:** UAT **v2 candidates** after owner device rejection of v1 painters.  
-**Prior owner-approved frame artwork:** **NOT FOUND** (economy/thresholds approved in ADR-P63; look never accepted). Do not treat current goldens or SVGs as approved final art.  
-**Economy:** Binding `progression-001.v1` (see ADR-P63).  
+**Status:** Artwork **STOPPED**. `CONTACT_SHEET_V2_UAT.png` was independently reviewed and **visually rejected**.  
+**Prior owner-approved frame artwork:** **NOT FOUND**. Do not implement further look changes until owner provides approved premium design references.  
+**Economy:** Binding `progression-001.v1` (see ADR-P63) — unchanged.  
 **Scope:** Cosmetic rings around the ProviderPhoto / person icon. Do **not**
-alter PZD-56 badge medallion geometry.
+alter PZD-56 badge medallion geometry. Photo wells remain **104 / 28**.
 
 ## Binding tier list (thresholds approved; look not approved)
 
