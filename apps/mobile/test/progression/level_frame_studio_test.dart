@@ -97,4 +97,30 @@ void main() {
     expect(find.textContaining('Option A'), findsWidgets);
     expect(find.textContaining('104'), findsWidgets);
   });
+
+  testWidgets('All-tier Studio comparisons fit narrow device widths',
+      (tester) async {
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    for (final width in [320.0, 360.0, 375.0, 402.0]) {
+      await tester.pumpWidget(const SizedBox.shrink());
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = Size(width, 900);
+      await pumpStudio(tester);
+
+      for (final tier in ProfileFrameTier.values) {
+        final row = find.byKey(Key('studio-row-\${tier.wire}'));
+        await tester.scrollUntilVisible(row, 220);
+        await tester.pumpAndSettle();
+        expect(row, findsOneWidget);
+        expect(
+          tester.takeException(),
+          isNull,
+          reason: 'Studio overflow at width=\$width tier=\${tier.wire}',
+        );
+      }
+    }
+  });
+
 }

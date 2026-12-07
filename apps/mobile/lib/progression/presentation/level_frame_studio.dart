@@ -335,61 +335,108 @@ final class _TierCompareRow extends StatelessWidget {
         ? Border.all(color: GameTokens.accent, width: 1.5)
         : null;
     return DecoratedBox(
-      key: Key('studio-row-${tier.wire}'),
+      key: Key('studio-row-\${tier.wire}'),
       decoration: BoxDecoration(
         color: dark ? GameTokens.surface.withValues(alpha: 0.55) : Colors.white,
         borderRadius: BorderRadius.circular(12),
         border: border,
       ),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        child: Row(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            SizedBox(
-              width: 88,
-              child: Text(
-                copy.profileFramePrestigeName(tier),
-                style: TextStyle(
-                  color: dark ? GameTokens.textPrimary : const Color(0xFF152038),
-                  fontWeight: FontWeight.w700,
-                  fontSize: 12,
-                ),
+            Text(
+              copy.profileFramePrestigeName(tier),
+              style: TextStyle(
+                color: dark ? GameTokens.textPrimary : const Color(0xFF152038),
+                fontWeight: FontWeight.w700,
+                fontSize: 12,
               ),
             ),
-            Expanded(
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                children: [
-                  ProfileFrame(
-                    photoUrl: null,
-                    semanticLabel: copy.providerPhotoLabel,
-                    frameTier: tier,
-                    layout: ProfileFrameLayout.profile,
+            const SizedBox(height: 10),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: _TierPreviewColumn(
+                    title: copy.levelFrameStudioProductionLabel,
+                    profile: ProfileFrame(
+                      photoUrl: null,
+                      semanticLabel: copy.providerPhotoLabel,
+                      frameTier: tier,
+                      layout: ProfileFrameLayout.profile,
+                    ),
+                    compact: ProfileFrame(
+                      photoUrl: null,
+                      semanticLabel: copy.providerPhotoLabel,
+                      frameTier: tier,
+                      layout: ProfileFrameLayout.compact,
+                    ),
                   ),
-                  ProfileFrame(
-                    photoUrl: null,
-                    semanticLabel: copy.providerPhotoLabel,
-                    frameTier: tier,
-                    layout: ProfileFrameLayout.compact,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: _TierPreviewColumn(
+                    title: copy.levelFrameStudioPremiumCandidateLabel,
+                    profile: _PremiumCandidateFrame(
+                      tier: tier,
+                      layout: ProfileFrameLayout.profile,
+                      reduceMotion: reduceMotion,
+                      semanticLabel: copy.providerPhotoLabel,
+                    ),
+                    compact: _PremiumCandidateFrame(
+                      tier: tier,
+                      layout: ProfileFrameLayout.compact,
+                      reduceMotion: reduceMotion,
+                      semanticLabel: copy.providerPhotoLabel,
+                    ),
                   ),
-                  _PremiumCandidateFrame(
-                    tier: tier,
-                    layout: ProfileFrameLayout.profile,
-                    reduceMotion: reduceMotion,
-                    semanticLabel: copy.providerPhotoLabel,
-                  ),
-                  _PremiumCandidateFrame(
-                    tier: tier,
-                    layout: ProfileFrameLayout.compact,
-                    reduceMotion: reduceMotion,
-                    semanticLabel: copy.providerPhotoLabel,
-                  ),
-                ],
-              ),
+                ),
+              ],
             ),
           ],
         ),
       ),
+    );
+  }
+}
+
+final class _TierPreviewColumn extends StatelessWidget {
+  const _TierPreviewColumn({
+    required this.title,
+    required this.profile,
+    required this.compact,
+  });
+
+  final String title;
+  final Widget profile;
+  final Widget compact;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SizedBox(
+          height: 28,
+          child: Center(
+            child: Text(
+              title,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 6),
+        profile,
+        const SizedBox(height: 8),
+        compact,
+      ],
     );
   }
 }
