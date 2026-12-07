@@ -4,16 +4,13 @@ import 'package:puzzle_duel_mobile/diagnostics/puzzle_duel_logger.dart';
 import 'package:puzzle_duel_mobile/progression/domain/profile_frame_tier.dart';
 import 'package:puzzle_duel_mobile/progression/domain/progression_math.dart';
 import 'package:puzzle_duel_mobile/progression/presentation/profile_frame.dart';
-import 'package:puzzle_duel_mobile/progression/presentation/profile_frame_v3_candidate_painter.dart';
 import 'package:puzzle_duel_mobile/progression/presentation/profile_level_chip.dart';
 import 'package:puzzle_duel_mobile/theme/game_tokens.dart';
-import 'package:puzzle_duel_mobile/tournament/provider_photo.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_copy.dart';
 
-/// Staging-only Option A UAT: production vs premium-candidate frames.
+/// Staging-only UAT: legacy thin rings vs heraldic prestige (live production).
 ///
-/// Does **not** mutate live XP / awards / public profile state and does **not**
-/// wire the premium painter into production [ProfileFrame].
+/// Does **not** mutate live XP / awards / public profile state.
 final class LevelFrameStudioScreen extends StatefulWidget {
   const LevelFrameStudioScreen({super.key});
 
@@ -119,7 +116,6 @@ final class _LevelFrameStudioScreenState extends State<LevelFrameStudioScreen> {
               const SizedBox(height: 12),
               _FocusCompareCard(
                 tier: _focusTier,
-                reduceMotion: _forceReduceMotion,
                 dark: dark,
               ),
               const SizedBox(height: 24),
@@ -131,7 +127,6 @@ final class _LevelFrameStudioScreenState extends State<LevelFrameStudioScreen> {
               for (final tier in ProfileFrameTier.values) ...[
                 _TierCompareRow(
                   tier: tier,
-                  reduceMotion: _forceReduceMotion,
                   dark: dark,
                   focused: tier == _focusTier,
                 ),
@@ -225,12 +220,10 @@ final class _StudioControls extends StatelessWidget {
 final class _FocusCompareCard extends StatelessWidget {
   const _FocusCompareCard({
     required this.tier,
-    required this.reduceMotion,
     required this.dark,
   });
 
   final ProfileFrameTier tier;
-  final bool reduceMotion;
   final bool dark;
 
   @override
@@ -264,6 +257,7 @@ final class _FocusCompareCard extends StatelessWidget {
                       semanticLabel: copy.providerPhotoLabel,
                       frameTier: tier,
                       layout: ProfileFrameLayout.profile,
+                      useLegacyGeometry: true,
                     ),
                     compact: ProfileFrame(
                       key: Key('studio-prod-compact-${tier.wire}'),
@@ -271,6 +265,7 @@ final class _FocusCompareCard extends StatelessWidget {
                       semanticLabel: copy.providerPhotoLabel,
                       frameTier: tier,
                       layout: ProfileFrameLayout.compact,
+                      useLegacyGeometry: true,
                     ),
                     labelColor: labelColor,
                   ),
@@ -278,19 +273,19 @@ final class _FocusCompareCard extends StatelessWidget {
                 Expanded(
                   child: _LabeledPair(
                     title: copy.levelFrameStudioPremiumCandidateLabel,
-                    profile: _PremiumCandidateFrame(
+                    profile: ProfileFrame(
                       key: Key('studio-premium-profile-${tier.wire}'),
-                      tier: tier,
+                      photoUrl: null,
+                      semanticLabel: copy.providerPhotoLabel,
+                      frameTier: tier,
                       layout: ProfileFrameLayout.profile,
-                      reduceMotion: reduceMotion,
-                      semanticLabel: copy.providerPhotoLabel,
                     ),
-                    compact: _PremiumCandidateFrame(
+                    compact: ProfileFrame(
                       key: Key('studio-premium-compact-${tier.wire}'),
-                      tier: tier,
-                      layout: ProfileFrameLayout.compact,
-                      reduceMotion: reduceMotion,
+                      photoUrl: null,
                       semanticLabel: copy.providerPhotoLabel,
+                      frameTier: tier,
+                      layout: ProfileFrameLayout.compact,
                     ),
                     labelColor: labelColor,
                   ),
@@ -318,13 +313,11 @@ final class _FocusCompareCard extends StatelessWidget {
 final class _TierCompareRow extends StatelessWidget {
   const _TierCompareRow({
     required this.tier,
-    required this.reduceMotion,
     required this.dark,
     required this.focused,
   });
 
   final ProfileFrameTier tier;
-  final bool reduceMotion;
   final bool dark;
   final bool focused;
 
@@ -366,12 +359,14 @@ final class _TierCompareRow extends StatelessWidget {
                       semanticLabel: copy.providerPhotoLabel,
                       frameTier: tier,
                       layout: ProfileFrameLayout.profile,
+                      useLegacyGeometry: true,
                     ),
                     compact: ProfileFrame(
                       photoUrl: null,
                       semanticLabel: copy.providerPhotoLabel,
                       frameTier: tier,
                       layout: ProfileFrameLayout.compact,
+                      useLegacyGeometry: true,
                     ),
                   ),
                 ),
@@ -379,17 +374,17 @@ final class _TierCompareRow extends StatelessWidget {
                 Expanded(
                   child: _TierPreviewColumn(
                     title: copy.levelFrameStudioPremiumCandidateLabel,
-                    profile: _PremiumCandidateFrame(
-                      tier: tier,
+                    profile: ProfileFrame(
+                      photoUrl: null,
+                      semanticLabel: copy.providerPhotoLabel,
+                      frameTier: tier,
                       layout: ProfileFrameLayout.profile,
-                      reduceMotion: reduceMotion,
-                      semanticLabel: copy.providerPhotoLabel,
                     ),
-                    compact: _PremiumCandidateFrame(
-                      tier: tier,
-                      layout: ProfileFrameLayout.compact,
-                      reduceMotion: reduceMotion,
+                    compact: ProfileFrame(
+                      photoUrl: null,
                       semanticLabel: copy.providerPhotoLabel,
+                      frameTier: tier,
+                      layout: ProfileFrameLayout.compact,
                     ),
                   ),
                 ),
@@ -473,64 +468,10 @@ final class _LabeledPair extends StatelessWidget {
         compact,
         const SizedBox(height: 4),
         Text(
-          '104/120 · 28/36',
+          '104/120 · 28/36 · heraldic ornaments may extend',
           style: TextStyle(color: labelColor, fontSize: 10),
         ),
       ],
-    );
-  }
-}
-
-/// Studio-only premium candidate preview — never used by production ProfileFrame.
-final class _PremiumCandidateFrame extends StatelessWidget {
-  const _PremiumCandidateFrame({
-    super.key,
-    required this.tier,
-    required this.layout,
-    required this.reduceMotion,
-    required this.semanticLabel,
-  });
-
-  final ProfileFrameTier tier;
-  final ProfileFrameLayout layout;
-  final bool reduceMotion;
-  final String semanticLabel;
-
-  @override
-  Widget build(BuildContext context) {
-    final photo = layout == ProfileFrameLayout.profile
-        ? ProfileFrame.profilePhotoSize
-        : ProfileFrame.compactPhotoSize;
-    final outer = layout == ProfileFrameLayout.profile
-        ? ProfileFrame.profileOuterSize
-        : ProfileFrame.compactOuterSize;
-    return RepaintBoundary(
-      child: SizedBox(
-        width: outer,
-        height: outer,
-        child: Stack(
-          alignment: Alignment.center,
-          clipBehavior: Clip.hardEdge,
-          children: [
-            ProviderPhoto(
-              photoUrl: null,
-              size: photo,
-              semanticLabel: semanticLabel,
-            ),
-            IgnorePointer(
-              child: CustomPaint(
-                size: Size(outer, outer),
-                painter: ProfileFrameV3CandidatePainter(
-                  tier: tier,
-                  reduceMotion: reduceMotion,
-                  photoRadius: photo / 2,
-                  simplify: layout == ProfileFrameLayout.compact,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }

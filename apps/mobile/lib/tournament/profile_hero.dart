@@ -58,14 +58,19 @@ final class ProfileHero extends StatelessWidget {
     return Column(
       key: const Key('profile-hero'),
       children: [
-        const SizedBox(height: 12),
+        const SizedBox(height: 16),
         if (showProgression)
-          ProfileFrame(
-            frameKey: const Key('profile-hero-photo-frame'),
-            photoUrl: photoUrl,
-            semanticLabel: copy.providerPhotoLabel,
-            frameTier: pub.frameTier,
-            layout: ProfileFrameLayout.profile,
+          // Extra vertical slack so heraldic crowns / ribbons / clasps are not
+          // clipped by neighboring nickname or scaffold chrome.
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: ProfileFrame(
+              frameKey: const Key('profile-hero-photo-frame'),
+              photoUrl: photoUrl,
+              semanticLabel: copy.providerPhotoLabel,
+              frameTier: pub.frameTier,
+              layout: ProfileFrameLayout.profile,
+            ),
           )
         else
           ProfileNeutralPhotoFrame(

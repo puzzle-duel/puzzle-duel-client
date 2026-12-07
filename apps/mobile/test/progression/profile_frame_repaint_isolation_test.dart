@@ -2,14 +2,15 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:puzzle_duel_mobile/progression/domain/profile_frame_tier.dart';
 import 'package:puzzle_duel_mobile/progression/presentation/profile_frame.dart';
+import 'package:puzzle_duel_mobile/progression/presentation/profile_frame_heraldic_painter.dart';
 import 'package:puzzle_duel_mobile/progression/presentation/profile_frame_painter.dart';
 import 'package:puzzle_duel_mobile/theme/game_tokens.dart';
 
-/// Production [ProfileFrame] / [ProfileFramePainter] isolation — not a substitute painter.
+/// Production [ProfileFrame] / heraldic painter isolation.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  setUp(ProfileFramePainter.resetDebugPaintCount);
+  setUp(ProfileFrameHeraldicPainter.resetDebugPaintCount);
 
   testWidgets(
     'unrelated parent repaint does not re-paint production ProfileFrame',
@@ -49,7 +50,7 @@ void main() {
         ),
       );
       await tester.pump();
-      final afterFirst = ProfileFramePainter.debugPaintCount;
+      final afterFirst = ProfileFrameHeraldicPainter.debugPaintCount;
       expect(afterFirst, greaterThan(0));
 
       await tester.tap(find.byKey(const Key('parent-repaint')));
@@ -57,9 +58,9 @@ void main() {
       await tester.pump();
       expect(find.text('parent-1'), findsOneWidget);
       expect(
-        ProfileFramePainter.debugPaintCount,
+        ProfileFrameHeraldicPainter.debugPaintCount,
         afterFirst,
-        reason: 'parent label change must not repaint unchanged ProfileFramePainter',
+        reason: 'parent label change must not repaint unchanged heraldic painter',
       );
     },
   );
@@ -93,12 +94,12 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      final afterLayout = ProfileFramePainter.debugPaintCount;
+      final afterLayout = ProfileFrameHeraldicPainter.debugPaintCount;
       expect(afterLayout, greaterThan(0));
 
       await tester.drag(find.byType(ListView), const Offset(0, -320));
       await tester.pumpAndSettle();
-      final afterScroll = ProfileFramePainter.debugPaintCount;
+      final afterScroll = ProfileFrameHeraldicPainter.debugPaintCount;
 
       // New rows may paint once when entering the viewport; unbounded
       // continuous repaint of already-built frames is the failure mode.
@@ -112,11 +113,34 @@ void main() {
       // Idle pump with no scroll/input must not add paints.
       await tester.pump(const Duration(milliseconds: 16));
       await tester.pump(const Duration(milliseconds: 16));
-      expect(ProfileFramePainter.debugPaintCount, afterScroll);
+      expect(ProfileFrameHeraldicPainter.debugPaintCount, afterScroll);
     },
   );
 
-  test('ProfileFramePainter shouldRepaint only on meaningful deltas', () {
+  test('heraldic painter shouldRepaint only on meaningful deltas', () {
+    final a = ProfileFrameHeraldicPainter(
+      tier: ProfileFrameTier.mythic,
+      reduceMotion: false,
+      photoRadius: 52,
+      darkTheme: true,
+    );
+    final same = ProfileFrameHeraldicPainter(
+      tier: ProfileFrameTier.mythic,
+      reduceMotion: false,
+      photoRadius: 52,
+      darkTheme: true,
+    );
+    final tierChanged = ProfileFrameHeraldicPainter(
+      tier: ProfileFrameTier.immortal,
+      reduceMotion: false,
+      photoRadius: 52,
+      darkTheme: true,
+    );
+    expect(a.shouldRepaint(same), isFalse);
+    expect(a.shouldRepaint(tierChanged), isTrue);
+  });
+
+  test('legacy ProfileFramePainter shouldRepaint only on meaningful deltas', () {
     final a = ProfileFramePainter(
       tier: ProfileFrameTier.mythic,
       reduceMotion: false,

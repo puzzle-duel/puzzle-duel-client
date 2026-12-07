@@ -1,6 +1,8 @@
-# PZD-65 — Three prestige directions for owner review
+# PZD-65 — Heraldic prestige (B) production integration
 
-**Status:** Not accepted. Not wired into production. Do not treat a render check as approval.
+**Status:** Owner selected **B Heraldic** as the single design language. Production Flutter wiring lives in `ProfileFrame` / `paintProfileFrameGeometryHeraldic` with locked photo wells **104 / 28** (exploration 68/20 wells are **not** shipped). Studio compares legacy rings vs heraldic.
+
+Historical note below documents the three-direction exploration package that led to the B decision.
 
 The thin circular metal-band candidate is withdrawn. It remains on disk under `png/` and `svg/` only as a negative reference. The review package is `explore/`.
 

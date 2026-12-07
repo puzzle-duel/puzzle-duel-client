@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:puzzle_duel_mobile/progression/domain/profile_frame_tier.dart';
+import 'package:puzzle_duel_mobile/progression/presentation/profile_frame_heraldic_painter.dart';
 import 'package:puzzle_duel_mobile/progression/presentation/profile_frame_painter.dart';
 import 'package:puzzle_duel_mobile/progression/presentation/profile_frame_prototype.dart';
 import 'package:puzzle_duel_mobile/theme/game_tokens.dart';
@@ -10,8 +11,9 @@ enum ProfileFrameLayout { profile, compact }
 /// Fixed-footprint photo well with earned prestige frame overlay.
 ///
 /// Profile/public/preview/leaderboard/Studio share this widget so geometry
-/// stays normalized. Photo aperture stays fully open; frame ink is painted
-/// in the ring band outside the photo.
+/// stays normalized. Photo aperture stays fully open at 104 / 28; heraldic
+/// ornaments may extend into [profilePaintSize] / [compactPaintSize] without
+/// shrinking the avatar.
 final class ProfileFrame extends StatelessWidget {
   const ProfileFrame({
     super.key,
@@ -21,6 +23,7 @@ final class ProfileFrame extends StatelessWidget {
     this.layout = ProfileFrameLayout.profile,
     this.frameKey,
     this.prototypeOverride,
+    this.useLegacyGeometry = false,
   });
 
   final String? photoUrl;
@@ -29,8 +32,11 @@ final class ProfileFrame extends StatelessWidget {
   final ProfileFrameLayout layout;
   final Key? frameKey;
 
-  /// Studio-only geometry override; production always maps tier → prototype.
+  /// Studio-only geometry override for the legacy ring painter.
   final ProfileFramePrototypeId? prototypeOverride;
+
+  /// When true, paints the pre-PZD-65 thin-ring geometry (Studio compare only).
+  final bool useLegacyGeometry;
 
   /// Approved PZD-61 photo well is 104 px; outer 120 leaves a 16 px ring band.
   static const double profilePhotoSize = 104;
@@ -40,6 +46,12 @@ final class ProfileFrame extends StatelessWidget {
   static const double compactPhotoSize = 28;
   static const double compactOuterSize = 36;
 
+  /// Heraldic ornament canvas (layout footprint stays [profileOuterSize]).
+  static const double profilePaintSize = 148;
+
+  /// Compact heraldic ornament canvas (layout footprint stays [compactOuterSize]).
+  static const double compactPaintSize = 48;
+
   double get _photoSize => layout == ProfileFrameLayout.profile
       ? profilePhotoSize
       : compactPhotoSize;
@@ -47,12 +59,19 @@ final class ProfileFrame extends StatelessWidget {
   double get _outerSize =>
       layout == ProfileFrameLayout.profile ? profileOuterSize : compactOuterSize;
 
+  double get _paintSize => layout == ProfileFrameLayout.profile
+      ? profilePaintSize
+      : compactPaintSize;
+
   @override
   Widget build(BuildContext context) {
     final reduceMotion = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+    final darkTheme = Theme.of(context).brightness == Brightness.dark;
     final simplify = layout == ProfileFrameLayout.compact;
+    final paintSize = useLegacyGeometry ? _outerSize : _paintSize;
     // Isolate static frame ink from unrelated ancestor repaints (leaderboard scroll,
-    // scaffold chrome, banners).
+    // scaffold chrome, banners). Clip.none lets heraldic crowns/ribbons/rays
+    // extend past the 120/36 footprint without shrinking the avatar.
     return RepaintBoundary(
       child: SizedBox(
         key: frameKey,
@@ -60,7 +79,7 @@ final class ProfileFrame extends StatelessWidget {
         height: _outerSize,
         child: Stack(
           alignment: Alignment.center,
-          clipBehavior: Clip.hardEdge,
+          clipBehavior: Clip.none,
           children: [
             ProviderPhoto(
               photoUrl: photoUrl,
@@ -69,14 +88,22 @@ final class ProfileFrame extends StatelessWidget {
             ),
             IgnorePointer(
               child: CustomPaint(
-                size: Size(_outerSize, _outerSize),
-                painter: ProfileFramePainter(
-                  tier: frameTier,
-                  reduceMotion: reduceMotion,
-                  photoRadius: _photoSize / 2,
-                  prototypeOverride: prototypeOverride,
-                  simplify: simplify,
-                ),
+                size: Size(paintSize, paintSize),
+                painter: useLegacyGeometry
+                    ? ProfileFramePainter(
+                        tier: frameTier,
+                        reduceMotion: reduceMotion,
+                        photoRadius: _photoSize / 2,
+                        prototypeOverride: prototypeOverride,
+                        simplify: simplify,
+                      )
+                    : ProfileFrameHeraldicPainter(
+                        tier: frameTier,
+                        reduceMotion: reduceMotion,
+                        photoRadius: _photoSize / 2,
+                        darkTheme: darkTheme,
+                        simplify: simplify,
+                      ),
               ),
             ),
           ],

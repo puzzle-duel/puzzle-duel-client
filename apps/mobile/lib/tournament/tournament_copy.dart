@@ -414,12 +414,12 @@ final class TournamentCopy {
     'Seviye Çerçeve Stüdyosu (STAGING)',
   );
   String get levelFrameStudioSubtitle => pick(
-    'Option A UAT: compare production vs premium candidate. No live XP mutation; production ProfileFrame unchanged.',
-    'Option A UAT: production ile premium adayı yan yana. Canlı XP değişmez; production ProfileFrame aynı kalır.',
+    'Option A UAT: legacy thin rings vs heraldic prestige (live production). Photo 104/28 locked; ornaments may extend. No live XP mutation.',
+    'Option A UAT: eski ince halkalar ile heraldik prestij (canlı production). Foto 104/28 sabit; süslemeler taşabilir. Canlı XP değişmez.',
   );
   String get levelFrameStudioFootprintLine => pick(
-    'Locked footprints: profile photo 104 / outer 120 · compact 28 / 36',
-    'Sabit ölçüler: profil foto 104 / dış 120 · kompakt 28 / 36',
+    'Locked footprints: profile photo 104 / outer 120 · compact 28 / 36 (heraldic ornaments may extend)',
+    'Sabit ölçüler: profil foto 104 / dış 120 · kompakt 28 / 36 (heraldik süslemeler taşabilir)',
   );
   String get levelFrameStudioAppearanceSection => pick(
     'Studio appearance',
@@ -433,20 +433,20 @@ final class TournamentCopy {
     'Azaltılmış hareket (Stüdyo geçersiz kılma)',
   );
   String get levelFrameStudioFocusCompareSection => pick(
-    'Focus compare (production | premium candidate)',
-    'Odak karşılaştırma (production | premium aday)',
+    'Focus compare (legacy rings | heraldic prestige)',
+    'Odak karşılaştırma (eski halkalar | heraldik prestij)',
   );
   String get levelFrameStudioAllTiersSection => pick(
-    'All tiers — production profile/compact · premium profile/compact',
-    'Tüm katmanlar — production profil/kompakt · premium profil/kompakt',
+    'All tiers — legacy profile/compact · heraldic profile/compact',
+    'Tüm katmanlar — eski profil/kompakt · heraldik profil/kompakt',
   );
   String get levelFrameStudioProductionLabel => pick(
-    'Production',
-    'Production',
+    'Legacy rings',
+    'Eski halkalar',
   );
   String get levelFrameStudioPremiumCandidateLabel => pick(
-    'Premium candidate',
-    'Premium aday',
+    'Heraldic prestige',
+    'Heraldik prestij',
   );
   String get levelFrameStudioPrototypeSection => pick('Prototype', 'Prototip');
   String get levelFrameStudioTierSection => pick('Tier palette', 'Katman paleti');

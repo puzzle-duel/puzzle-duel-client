@@ -30,11 +30,11 @@ This is a geometric limit of the approved footprint, not only a painter fidelity
 | **B. Revise footprint** | Owner-approved larger outer (and/or photo) sizes so Legendary/Infinity silhouettes remain readable at compact. Requires layout UAT on profile + leaderboard row height. |
 | **C. Transparent premium assets** | Owner-supplied locked PNGs at exact 120/36 with clear aperture, hybrid-loaded under the same footprints. Only if assets truly solve fidelity; still need scroll/memory evidence. |
 
-## Current wiring (10945 remediation + Option A Studio UAT)
+## Current wiring (PZD-65 B-Heraldic production)
 
-- **Production** `ProfileFrame` / `paintProfileFrameGeometry` → pre-premium shared geometry (unchanged for live profile/leaderboard).
-- **Premium candidate** `paintProfileFrameGeometryPremiumCandidate` / `ProfileFrameV3CandidatePainter` → **staging-only Level Frame Studio** side-by-side compare (all 10 tiers, profile+compact, light/dark, reduced motion). Not wired into production `ProfileFrame`.
-- Owner selected **Option A** for physical device UAT (keep 104/28). Production premium activation still requires explicit visual approval after Studio UAT.
+- **Production** `ProfileFrame` / `paintProfileFrameGeometryHeraldic` → heraldic prestige silhouettes for live profile/public/preview/leaderboard. Photo wells stay **104 / 28**; layout footprints **120 / 36**; ornaments may extend into a larger paint canvas without shrinking the avatar.
+- **Studio compare** `useLegacyGeometry: true` → pre-premium thin-ring `paintProfileFrameGeometry` side-by-side with heraldic (all 10 tiers, profile+compact, light/dark, reduced motion).
+- Owner selected **Option A** footprints (keep 104/28) plus **B Heraldic** as the single design language. Exploration wells of 68/20 must not be shipped.
 
 ## Fonts / real screens
 

@@ -5,11 +5,10 @@ import 'package:puzzle_duel_mobile/progression/domain/profile_frame_tier.dart';
 import 'package:puzzle_duel_mobile/progression/presentation/profile_frame_geometry.dart';
 import 'package:puzzle_duel_mobile/progression/presentation/profile_frame_prototype.dart';
 
-/// Production profile photo frame geometry (PZD-63).
+/// Legacy thin-ring frame geometry (pre–PZD-65).
 ///
-/// Shared by profile / public / preview / leaderboard / Studio.
-/// Premium metallic candidate is **not** wired here until explicit owner
-/// visual approval (see `PZD-63-FRAME-GEOMETRY-CONSTRAINT.md`).
+/// Kept for Studio side-by-side comparison against the heraldic production
+/// painter. Live [ProfileFrame] uses [ProfileFrameHeraldicPainter].
 final class ProfileFramePainter extends CustomPainter {
   ProfileFramePainter({
     required this.tier,
