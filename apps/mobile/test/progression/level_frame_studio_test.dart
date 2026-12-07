@@ -110,14 +110,14 @@ void main() {
       await pumpStudio(tester);
 
       for (final tier in ProfileFrameTier.values) {
-        final row = find.byKey(Key('studio-row-\${tier.wire}'));
+        final row = find.byKey(Key('studio-row-${tier.wire}'));
         await tester.scrollUntilVisible(row, 220);
         await tester.pumpAndSettle();
         expect(row, findsOneWidget);
         expect(
           tester.takeException(),
           isNull,
-          reason: 'Studio overflow at width=\$width tier=\${tier.wire}',
+          reason: 'Studio overflow at width=$width tier=${tier.wire}',
         );
       }
     }

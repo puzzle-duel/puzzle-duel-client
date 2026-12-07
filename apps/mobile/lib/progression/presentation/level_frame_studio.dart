@@ -335,7 +335,7 @@ final class _TierCompareRow extends StatelessWidget {
         ? Border.all(color: GameTokens.accent, width: 1.5)
         : null;
     return DecoratedBox(
-      key: Key('studio-row-\${tier.wire}'),
+      key: Key('studio-row-${tier.wire}'),
       decoration: BoxDecoration(
         color: dark ? GameTokens.surface.withValues(alpha: 0.55) : Colors.white,
         borderRadius: BorderRadius.circular(12),
