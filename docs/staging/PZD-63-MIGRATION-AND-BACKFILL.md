@@ -1,7 +1,6 @@
 # PZD-63 — Staging migration and historical backfill (NOT FOR LIVE RUN)
 
-**Status:** Plan only. **Do not execute** against `pzd_staging` or production until
-explicit owner approval on Jira PZD-63.
+**Status:** Historical plan only. Migration 0014 was already applied once to `pzd_staging` and independently verified read-only by the owner. **Do not reapply** it. Any future migration or schema change still requires explicit owner approval.
 
 **Staging readiness (inventory, roles, backup, branch policy, plan/apply/verify,
 flag/LIVE_SINCE, measurements, UAT):** see

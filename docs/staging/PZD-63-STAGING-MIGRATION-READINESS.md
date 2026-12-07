@@ -1,7 +1,8 @@
 # PZD-63 — Staging migration 0014 readiness plan (version/0.0.5)
 
-**Status:** Planning GO for schema-only staging preparation.  
-**Not authorized:** migration apply, historical backfill, `PZD_PLAYER_PROGRESSION_ENABLED=true`, LIVE_SINCE activation, merge to `version/0.0.5`, or deploy — **owner approval required for each gate**.  
+**Status (2026-12-07):** Migration 0014 was applied once on `pzd_staging`; the Action transaction committed, and the owner subsequently reported independent read-only verification PASS for the exact applied checksum. **Do not reapply 0014.**  
+**Last owner-confirmed runtime:** `PZD_PLAYER_PROGRESSION_ENABLED=true`, `PZD_PLAYER_PROGRESSION_LIVE_SINCE_MS=1796632637016` (2026-12-07 11:31+03); re-read before any further activation change.  
+**Still outstanding:** restore rehearsal, historical backfill decision/action, final artwork/device UAT, Log Gönder/Inspector on the exact current client build, final merge/deploy approval. 
 **Target release line:** `version/0.0.5`  
 **Feature PRs (do not open new PRs):** backend #96, client #83  
 **Canonical ledger:** client `docs/DEVELOPMENT-HISTORY.md`  
@@ -16,9 +17,7 @@
 | 0001–0013 | `migrations/staging/NNNN_*.sql` + `.verify.sql` | Prior staging migrations (immutable once applied) |
 | **0014** | `0014_player_progression.sql` + `0014_player_progression.verify.sql` | PZD-63 Alternative B: `player_progression`, `player_progression_award` (global PK + immutable receipt), `player_progression_live_recovery` |
 
-**Candidate next ID:** `0014_player_progression` (additive; F2-B/score/badge/consent tables untouched).
-
-**Live staging applied set:** confirm at plan time via the migration runner ledger / authorized plan output on the exact `version/0.0.5` tip that contains 0014. Do not assume feature-branch presence equals applied. If 0013 (or earlier) is missing on `pzd_staging`, apply those first under their own owner gates — never rewrite prior SQL.
+**Actual staging evidence:** migration apply run `47775088142` committed the 0014 transaction and created a private backup whose archive listing passed. The Action's post-commit verify step reported failure because the verify SQL did not emit the runner-required literal `PASS`; this was an output-contract failure, not evidence that the DDL rolled back. Owner then performed a separate read-only verification transaction with `pzd_staging_migrate` / `SET ROLE pzd_migration_owner`, exact checksum `afa98618a360f62a71ee34688b056cbeec82d47543fac0ffd6204e2c33d89190`, and reported schema/history/grants PASS with ROLLBACK. No second apply was run. The permanent verify-only runner repair remains separate; never retry apply to clear the historical failed Action.
 
 ---
 
@@ -43,7 +42,7 @@ Per `REUSABLE-MIGRATIONS.md` / `staging-db-migrations.yml`:
 2. **apply** creates full custom-format backup under `/home/pzd-staging/pzd-staging/backups/db/` (mode 0600, adjacent checksum) **before** DDL; never upload archive to GitHub artifacts.
 3. DDL + checksum ledger commit in **one** transaction; failure aborts TX.
 4. Post-commit verify failure is reported; runner does **not** destructive auto-rollback.
-5. Operator restore rehearsal on an isolated disposable PG instance remains **recommended before first production-like activation**; Action validates archive listability, not full restore PASS.
+5. Backup archive listing passed on apply run 47775088142. Operator restore rehearsal on an isolated disposable PG instance remains **NOT_RUN**; archive listability is not a restore PASS.
 
 Rollback if needed after apply (owner-approved only):
 
@@ -90,7 +89,9 @@ Never combine apply with flag ON or backfill in the same approval.
 
 **Preflight helper:** `assertProgressionLiveActivationReady(env)` — requires flag ON **and** positive LIVE_SINCE. Use before runtime activation; not required for DDL.
 
-**Recommended activation order (after 0014 verify PASS):**
+**Last owner-confirmed activation evidence (2026-12-07 11:31+03):** activation preflight returned `ok:true`; process environment verified `PZD_PLAYER_PROGRESSION_ENABLED=true` and `PZD_PLAYER_PROGRESSION_LIVE_SINCE_MS=1796632637016`; service active; loopback and trusted public HTTPS health PASS. This is an owner-provided snapshot, not a fresh read in this close-out. Do not toggle or advance the fence without a separate decision.
+
+**Activation sequence (historical; already performed once):**
 
 1. Deploy/restart code that includes PZD-63 with flags still OFF.
 2. Set `PZD_PLAYER_PROGRESSION_LIVE_SINCE_MS=<activation_epoch_ms>` (re-enable instant).
@@ -110,7 +111,9 @@ Never combine apply with flag ON or backfill in the same approval.
 
 Estimates (Alternative B) live in `docs/architecture/PZD-63-DB-MINIMUM-COST-ANALYSIS.md` (receipt BIGINT + live recovery outbox included).
 
-**Still NOT_RUN / required before broad activation:**
+**Measurements (owner-provided, staging TEMP benchmark; not end-to-end):** 10k progression / 100k award / 10k recovery synthetic TEMP tables; table+index sizes 1560 KiB / 30 MiB / 1528 KiB. 50-ID batch lookup 0.277 ms, due queue 50-row lookup 0.059 ms, ledger insert 0.236 ms, projection upsert 0.092 ms, combined SQL statement execution 0.328 ms. These do not measure transaction commit, WAL, concurrency, or trusted F2-B end-to-end latency.
+
+**Still NOT_RUN / required before broad release:**
 
 | Measurement | Method | Gate |
 | --- | --- | --- |
@@ -155,9 +158,10 @@ Green CI ≠ UAT PASS.
 - [ ] Backend #96 + client #83 CI green on exact HEADs
 - [ ] Owner merge approval → `version/0.0.5`
 - [ ] Owner plan approval → `0014_player_progression`
-- [ ] Owner apply approval → confirmation string
-- [ ] Verify SQL PASS recorded
+- [x] Owner-approved staging apply executed once (run 47775088142; transaction COMMITTED)
+- [x] Owner-reported read-only verify PASS for exact applied checksum (10928); original Action stdout-contract failure retained as historical evidence
+- [ ] Permanent read-only verify-only runner repair (no apply retry)
 - [ ] Measured EXPLAIN / size samples recorded (or accepted deferral)
-- [ ] Owner flag + LIVE_SINCE activation approval (separate)
-- [ ] Physical UAT + Log Gönder/Inspector PASS
+- [x] Owner staging activation performed once (last confirmed ON + LIVE_SINCE 1796632637016; re-read before any change)
+- [ ] Physical UAT + Log Gönder/Inspector PASS on exact current build (NOT_RUN)
 - [ ] Historical backfill decision (run / defer / never) recorded

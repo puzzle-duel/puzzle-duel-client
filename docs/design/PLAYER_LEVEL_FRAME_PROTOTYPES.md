@@ -1,8 +1,8 @@
 # PZD-63 — Player Level Profile Frame Prototypes
 
-**Status:** Production **premium hybrid CustomPainter** wired (Jira 10943 remediation).  
+**Status (2026-12-07):** Production uses the pre-premium shared geometry. The premium hybrid CustomPainter is **candidate-only** in the staging Level Frame Studio; it is not wired into production pending explicit owner visual approval.  
 **Prior:** CONTACT_SHEET_V2 rejected; thin-stroke V3 candidate rejected vs concept depth.  
-**Owner visual approval:** still required on **production render goldens** (not concept JPGs).  
+**Owner decision:** Option A selected for UAT (keep 104/28 photo wells, 120/36 outer); this is a geometry choice, not visual approval. Physical Studio retest and final visual approval remain pending.  
 **Economy:** Binding `progression-001.v1` — unchanged. Photo wells **104 / 28**, outer **120 / 36**.
 
 ## Architecture
@@ -23,6 +23,10 @@ See [`PZD-63-FRAME-RENDERER-ARCHITECTURE.md`](PZD-63-FRAME-RENDERER-ARCHITECTURE
 | 250 | `mythic` | Mythic | Mistik | Twin crescents + apex gems |
 | 500 | `immortal` | Immortal | Ölümsüz | Triple halo + star flares |
 | 1000 | `infinity` | Infinity | Sonsuzluk | Metal ring + lemniscate ribbon |
+
+## Production baseline goldens (not premium-candidate approval)
+
+These PNGs show the currently wired pre-premium production renderer. They are useful as the neutral/production baseline; they do not show the Studio-only premium candidate and do not constitute final visual approval. The candidate must be reviewed in the current Studio on a physical device at the locked Option A footprints.
 
 ## Production UAT goldens (authoritative for approval)
 
