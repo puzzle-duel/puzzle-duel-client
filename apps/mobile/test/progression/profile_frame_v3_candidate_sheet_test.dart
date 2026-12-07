@@ -6,6 +6,9 @@ import 'package:puzzle_duel_mobile/progression/domain/profile_frame_tier.dart';
 import 'package:puzzle_duel_mobile/progression/presentation/profile_frame.dart';
 import 'package:puzzle_duel_mobile/progression/presentation/profile_frame_v3_candidate_painter.dart';
 import 'package:puzzle_duel_mobile/theme/game_tokens.dart';
+import 'package:puzzle_duel_mobile/tournament/tournament_copy.dart';
+
+import 'load_material_fonts.dart';
 
 bool get _ciPixelGoldenSkip {
   if (Platform.environment['PZD_FORCE_PROFILE_FRAME_GOLDENS'] == '1') {
@@ -60,6 +63,8 @@ Widget _v3Frame({
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  setUpAll(loadMaterialFontsForGoldens);
+
   testWidgets('V3 candidate contact sheet at approved 104/28 footprints',
       (tester) async {
     await tester.binding.setSurfaceSize(const Size(900, 560));
@@ -67,6 +72,7 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
+        theme: ThemeData(fontFamily: 'Roboto'),
         home: Scaffold(
           backgroundColor: GameTokens.bgDeep,
           body: Center(
@@ -79,10 +85,11 @@ void main() {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       const Text(
-                        'V3 CANDIDATE — pending owner visual approval',
+                        'PREMIUM CANDIDATE — pending owner visual approval',
                         style: TextStyle(
                           color: GameTokens.textSecondary,
                           fontSize: 12,
+                          fontFamily: 'Roboto',
                         ),
                       ),
                       const SizedBox(height: 12),
@@ -107,10 +114,12 @@ void main() {
                                 ),
                                 const SizedBox(height: 4),
                                 Text(
-                                  tier.wire,
+                                  '${TournamentCopy(const Locale('en')).profileFramePrestigeName(tier)} / '
+                                  '${TournamentCopy(const Locale('tr')).profileFramePrestigeName(tier)}',
                                   style: const TextStyle(
                                     color: GameTokens.textSecondary,
-                                    fontSize: 11,
+                                    fontSize: 9,
+                                    fontFamily: 'Roboto',
                                   ),
                                 ),
                               ],

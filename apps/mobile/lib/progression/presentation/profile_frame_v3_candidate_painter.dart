@@ -2,12 +2,13 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:puzzle_duel_mobile/progression/domain/profile_frame_tier.dart';
-import 'package:puzzle_duel_mobile/progression/presentation/profile_frame_geometry_v3.dart';
+import 'package:puzzle_duel_mobile/progression/presentation/profile_frame_geometry_premium_candidate.dart';
+import 'package:puzzle_duel_mobile/progression/presentation/profile_frame_painter.dart';
 import 'package:puzzle_duel_mobile/progression/presentation/profile_frame_prototype.dart';
 
-/// Studio / UAT-only painter for V3 candidate geometry.
+/// Studio / UAT-only painter for the premium candidate geometry.
 ///
-/// Not used by production [ProfileFrame] until owner visual approval.
+/// Not used by production [ProfileFrame] until explicit owner visual approval.
 final class ProfileFrameV3CandidatePainter extends CustomPainter {
   ProfileFrameV3CandidatePainter({
     required this.tier,
@@ -25,12 +26,12 @@ final class ProfileFrameV3CandidatePainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final center = Offset(size.width / 2, size.height / 2);
     final outerRadius = math.min(size.width, size.height) / 2;
-    paintProfileFrameGeometryV3(
+    paintProfileFrameGeometryPremiumCandidate(
       canvas: canvas,
       center: center,
       outerRadius: outerRadius,
       photoRadius: photoRadius,
-      tier: tier,
+      prototype: ProfileFramePainter.prototypeForTier(tier),
       palette: ProfileFramePrototypePalette.forTier(tier),
       reduceMotion: reduceMotion,
       simplify: simplify,

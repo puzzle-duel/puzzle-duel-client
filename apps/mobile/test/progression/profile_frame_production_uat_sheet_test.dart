@@ -14,6 +14,8 @@ import 'package:puzzle_duel_mobile/tournament/profile_hero.dart';
 import 'package:puzzle_duel_mobile/tournament/public_profile.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_copy.dart';
 
+import 'load_material_fonts.dart';
+
 bool get _ciPixelGoldenSkip {
   if (Platform.environment['PZD_FORCE_PROFILE_FRAME_GOLDENS'] == '1') {
     return false;
@@ -199,8 +201,10 @@ Widget _themeWrap({
     locale: locale,
     theme: ThemeData(
       brightness: brightness,
+      fontFamily: 'Roboto',
       scaffoldBackgroundColor: dark ? GameTokens.bgDeep : const Color(0xFFF3F5F8),
       textTheme: Typography.material2021(platform: TargetPlatform.iOS).black.apply(
+        fontFamily: 'Roboto',
         bodyColor: dark ? GameTokens.textPrimary : const Color(0xFF152038),
         displayColor: dark ? GameTokens.textPrimary : const Color(0xFF152038),
       ),
@@ -222,6 +226,7 @@ void main() {
   late Map<String, Uint8List> avatars;
 
   setUpAll(() async {
+    await loadMaterialFontsForGoldens();
     avatars = {};
     var i = 0;
     for (final tier in ProfileFrameTier.values) {
@@ -282,11 +287,13 @@ void main() {
                         const SizedBox(height: 6),
                         ProfileLevelChip(level: _tierLevels[tier]!),
                         Text(
-                          tier.wire,
+                          '${TournamentCopy(const Locale('en')).profileFramePrestigeName(tier)} / '
+                          '${TournamentCopy(const Locale('tr')).profileFramePrestigeName(tier)}',
                           style: const TextStyle(
                             color: GameTokens.textSecondary,
-                            fontSize: 11,
+                            fontSize: 10,
                             fontWeight: FontWeight.w700,
+                            fontFamily: 'Roboto',
                           ),
                         ),
                       ],
@@ -301,6 +308,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(ProfileFrame.profilePhotoSize, 104);
     expect(ProfileFrame.compactPhotoSize, 28);
+    expect(find.textContaining('/'), findsWidgets);
     await expectLater(
       find.byType(RepaintBoundary).first,
       matchesGoldenFile('goldens/production_frame_contact_sheet_dark.png'),
@@ -337,12 +345,14 @@ void main() {
                         const SizedBox(height: 6),
                         ProfileLevelChip(level: _tierLevels[tier]!),
                         Text(
-                          TournamentCopy(const Locale('tr'))
-                              .profileFramePrestigeName(tier),
+                          '${TournamentCopy(const Locale('en')).profileFramePrestigeName(tier)}\n'
+                          '${TournamentCopy(const Locale('tr')).profileFramePrestigeName(tier)}',
+                          textAlign: TextAlign.center,
                           style: const TextStyle(
                             color: Color(0xFF3A4A62),
-                            fontSize: 11,
+                            fontSize: 10,
                             fontWeight: FontWeight.w700,
+                            fontFamily: 'Roboto',
                           ),
                         ),
                       ],
@@ -493,19 +503,37 @@ void main() {
                           ),
                           const SizedBox(width: 10),
                           Expanded(
-                            child: Text(
-                              _nicknames[rows[i]]!,
-                              style: const TextStyle(
-                                color: GameTokens.textPrimary,
-                                fontWeight: FontWeight.w700,
-                              ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  _nicknames[rows[i]]!,
+                                  style: const TextStyle(
+                                    color: GameTokens.textPrimary,
+                                    fontWeight: FontWeight.w700,
+                                    fontFamily: 'Roboto',
+                                  ),
+                                ),
+                                Text(
+                                  TournamentCopy(const Locale('en'))
+                                      .profileFramePrestigeName(rows[i]),
+                                  style: const TextStyle(
+                                    color: GameTokens.textSecondary,
+                                    fontSize: 11,
+                                    fontFamily: 'Roboto',
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
                           ProfileLevelChip(level: _tierLevels[rows[i]]!, maxWidth: 88),
                           const SizedBox(width: 8),
                           Text(
                             '${12000 - i * 1370}',
-                            style: const TextStyle(color: GameTokens.textSecondary),
+                            style: const TextStyle(
+                              color: GameTokens.textSecondary,
+                              fontFamily: 'Roboto',
+                            ),
                           ),
                         ],
                       ),

@@ -1,12 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:puzzle_duel_mobile/progression/domain/profile_frame_tier.dart';
-import 'package:puzzle_duel_mobile/progression/presentation/profile_frame_geometry.dart';
+import 'package:puzzle_duel_mobile/progression/presentation/profile_frame_geometry_premium_candidate.dart';
 import 'package:puzzle_duel_mobile/progression/presentation/profile_frame_painter.dart';
 import 'package:puzzle_duel_mobile/progression/presentation/profile_frame_prototype.dart';
 
-/// V3 candidate entrypoint now delegates to the **production** premium geometry.
-///
-/// Kept so Studio/UAT imports remain stable; there is no separate thin-stroke path.
+/// Studio / UAT entry for the **premium candidate** (not production-wired).
 void paintProfileFrameGeometryV3({
   required Canvas canvas,
   required Offset center,
@@ -17,7 +15,7 @@ void paintProfileFrameGeometryV3({
   required bool reduceMotion,
   bool simplify = false,
 }) {
-  paintProfileFrameGeometry(
+  paintProfileFrameGeometryPremiumCandidate(
     canvas: canvas,
     center: center,
     outerRadius: outerRadius,

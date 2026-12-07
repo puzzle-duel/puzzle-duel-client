@@ -7,9 +7,9 @@ import 'package:puzzle_duel_mobile/progression/presentation/profile_frame_protot
 
 /// Production profile photo frame geometry (PZD-63).
 ///
-/// Single shared painter used by profile / public / preview / leaderboard /
-/// Studio. Premium hybrid CustomPainter (metallic gradients / silhouettes).
-/// Visual owner approval still required before Done; footprints stay 104/28.
+/// Shared by profile / public / preview / leaderboard / Studio.
+/// Premium metallic candidate is **not** wired here until explicit owner
+/// visual approval (see `PZD-63-FRAME-GEOMETRY-CONSTRAINT.md`).
 final class ProfileFramePainter extends CustomPainter {
   ProfileFramePainter({
     required this.tier,

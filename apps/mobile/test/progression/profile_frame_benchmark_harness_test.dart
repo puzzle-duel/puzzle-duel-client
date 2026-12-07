@@ -46,6 +46,9 @@ void main() {
 
   test('benchmark matrix remains NOT_RUN without device profile-mode capture',
       () {
+    // Production geometry has no saveLayer. Premium candidate uses one bounded
+    // saveLayer for aperture punch — device profile-mode cost is NOT_RUN until
+    // owner approves measuring that candidate on hardware.
     const matrix = <String, String>{
       'leaderboard_50_scroll': 'NOT_RUN',
       'idle_profile_repaint_count': 'NOT_RUN',
@@ -55,6 +58,8 @@ void main() {
       'frame_budget_60hz': 'NOT_RUN',
       'frame_budget_120hz': 'NOT_RUN',
       'flag_off_vs_on': 'NOT_RUN',
+      'premium_candidate_saveLayer_cost': 'NOT_RUN',
+      'scroll_repaint_isolation_device': 'NOT_RUN',
     };
     for (final status in matrix.values) {
       expect(status, 'NOT_RUN');
