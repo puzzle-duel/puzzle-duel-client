@@ -1,5 +1,7 @@
 # PZD-63 — Player Level Profile Frame Prototypes
 
+**Status (2026-12-07, PZD-65):** The owner physically rejected the Studio premium candidate. That painter stays historical only. The replacement design candidate is **artwork only** under [`player-level-frame-prototypes/pzd-65/`](player-level-frame-prototypes/pzd-65/README.md). It is not wired into `ProfileFrame`, the production painter, or the Studio. Owner visual approval is still required before any implementation phase.
+
 **Status (2026-12-07):** Production uses the pre-premium shared geometry. The premium hybrid CustomPainter is **candidate-only** in the staging Level Frame Studio; it is not wired into production pending explicit owner visual approval.  
 **Prior:** CONTACT_SHEET_V2 rejected; thin-stroke V3 candidate rejected vs concept depth.  
 **Owner decision:** Option A selected for UAT (keep 104/28 photo wells, 120/36 outer); this is a geometry choice, not visual approval. Physical Studio retest and final visual approval remain pending.  

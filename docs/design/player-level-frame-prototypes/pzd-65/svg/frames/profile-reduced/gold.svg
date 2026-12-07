@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120" viewBox="0 0 120 120" role="img" aria-label="Gold frame">
+<!-- PZD-65 gold-profile-rm. Photo aperture r=52.0 is unpainted. Not production. -->
+<defs>
+<linearGradient id="gold-profile-rm-body" x1="0.10" y1="0.06" x2="0.90" y2="0.94">
+<stop offset="0" stop-color="#F6E2AE"/>
+<stop offset="0.42" stop-color="#C9963C"/>
+<stop offset="1" stop-color="#6A4A14"/>
+</linearGradient>
+<linearGradient id="gold-profile-rm-inner" x1="0.88" y1="0.92" x2="0.12" y2="0.08">
+<stop offset="0" stop-color="#F9ECCA"/>
+<stop offset="0.55" stop-color="#C9963C"/>
+<stop offset="1" stop-color="#513A12"/>
+</linearGradient>
+<linearGradient id="gold-profile-rm-bevel" x1="0.08" y1="0.04" x2="0.92" y2="0.96">
+<stop offset="0" stop-color="#FDF8EB"/>
+<stop offset="0.38" stop-color="#F6E2AE"/>
+<stop offset="1" stop-color="#473311"/>
+</linearGradient>
+</defs>
+<circle cx="60.00" cy="60.00" r="58.92" fill="none" stroke="#1A1408" stroke-width="0.65"/>
+<circle cx="60.00" cy="60.00" r="58.13" fill="none" stroke="url(#gold-profile-rm-bevel)" stroke-width="0.94"/>
+<circle cx="60.00" cy="60.00" r="56.39" fill="none" stroke="url(#gold-profile-rm-body)" stroke-width="2.54"/>
+<circle cx="60.00" cy="60.00" r="54.65" fill="none" stroke="#2E2208" stroke-width="0.94"/>
+<circle cx="60.00" cy="60.00" r="53.45" fill="none" stroke="url(#gold-profile-rm-inner)" stroke-width="1.45"/>
+<circle cx="60.00" cy="60.00" r="52.44" fill="none" stroke="#1A1408" stroke-width="0.58"/>
+<circle cx="60.0" cy="60.0" r="55.12" fill="none" stroke="#F8E9C2" stroke-width="0.45" opacity="0.55"/>
+<path fill="#F6E2AE" opacity="0.59" d="M 116.95,50.98 A 57.66,57.66 0 0 1 116.95,69.02 L 114.44,68.62 A 55.12,55.12 0 0 0 114.44,51.38 Z"/>
+<path fill="#5B4013" opacity="0.59" d="M 106.64,93.89 A 57.66,57.66 0 0 1 93.89,106.64 L 92.40,104.59 A 55.12,55.12 0 0 0 104.59,92.40 Z"/>
+<path fill="#F6E2AE" opacity="0.59" d="M 69.02,116.95 A 57.66,57.66 0 0 1 50.98,116.95 L 51.38,114.44 A 55.12,55.12 0 0 0 68.62,114.44 Z"/>
+<path fill="#5B4013" opacity="0.59" d="M 26.11,106.64 A 57.66,57.66 0 0 1 13.36,93.89 L 15.41,92.40 A 55.12,55.12 0 0 0 27.60,104.59 Z"/>
+<path fill="#F6E2AE" opacity="0.59" d="M 3.05,69.02 A 57.66,57.66 0 0 1 3.05,50.98 L 5.56,51.38 A 55.12,55.12 0 0 0 5.56,68.62 Z"/>
+<path fill="#5B4013" opacity="0.59" d="M 13.36,26.11 A 57.66,57.66 0 0 1 26.11,13.36 L 27.60,15.41 A 55.12,55.12 0 0 0 15.41,27.60 Z"/>
+<path fill="#F6E2AE" opacity="0.59" d="M 50.98,3.05 A 57.66,57.66 0 0 1 69.02,3.05 L 68.62,5.56 A 55.12,55.12 0 0 0 51.38,5.56 Z"/>
+<path fill="#5B4013" opacity="0.59" d="M 93.89,13.36 A 57.66,57.66 0 0 1 106.64,26.11 L 104.59,27.60 A 55.12,55.12 0 0 0 92.40,15.41 Z"/>
+</svg>

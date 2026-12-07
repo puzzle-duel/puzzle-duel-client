@@ -1,0 +1,101 @@
+# PZD-65 render dimensions
+
+Measured after rasterization. Logical size is the SVG width.
+
+- `png/sheets/dpr1/contact-profile-dark-en.png` 896×510 px (1× of 896 logical)
+- `png/sheets/dpr2/contact-profile-dark-en.png` 1792×1020 px (2× of 896 logical)
+- `png/sheets/dpr3/contact-profile-dark-en.png` 2688×1530 px (3× of 896 logical)
+- `png/sheets/dpr1/contact-profile-dark-tr.png` 896×510 px (1× of 896 logical)
+- `png/sheets/dpr2/contact-profile-dark-tr.png` 1792×1020 px (2× of 896 logical)
+- `png/sheets/dpr3/contact-profile-dark-tr.png` 2688×1530 px (3× of 896 logical)
+- `png/sheets/dpr1/contact-profile-light-en.png` 896×510 px (1× of 896 logical)
+- `png/sheets/dpr2/contact-profile-light-en.png` 1792×1020 px (2× of 896 logical)
+- `png/sheets/dpr3/contact-profile-light-en.png` 2688×1530 px (3× of 896 logical)
+- `png/sheets/dpr1/contact-profile-light-tr.png` 896×510 px (1× of 896 logical)
+- `png/sheets/dpr2/contact-profile-light-tr.png` 1792×1020 px (2× of 896 logical)
+- `png/sheets/dpr3/contact-profile-light-tr.png` 2688×1530 px (3× of 896 logical)
+- `png/sheets/dpr1/contact-profile-reduced-dark-en.png` 896×510 px (1× of 896 logical)
+- `png/sheets/dpr2/contact-profile-reduced-dark-en.png` 1792×1020 px (2× of 896 logical)
+- `png/sheets/dpr3/contact-profile-reduced-dark-en.png` 2688×1530 px (3× of 896 logical)
+- `png/sheets/dpr1/contact-compact-dark-en.png` 716×342 px (1× of 716 logical)
+- `png/sheets/dpr2/contact-compact-dark-en.png` 1432×684 px (2× of 716 logical)
+- `png/sheets/dpr3/contact-compact-dark-en.png` 2148×1026 px (3× of 716 logical)
+- `png/sheets/dpr1/contact-compact-dark-tr.png` 716×342 px (1× of 716 logical)
+- `png/sheets/dpr2/contact-compact-dark-tr.png` 1432×684 px (2× of 716 logical)
+- `png/sheets/dpr3/contact-compact-dark-tr.png` 2148×1026 px (3× of 716 logical)
+- `png/sheets/dpr1/contact-compact-light-en.png` 716×342 px (1× of 716 logical)
+- `png/sheets/dpr2/contact-compact-light-en.png` 1432×684 px (2× of 716 logical)
+- `png/sheets/dpr3/contact-compact-light-en.png` 2148×1026 px (3× of 716 logical)
+- `png/sheets/dpr1/contact-compact-light-tr.png` 716×342 px (1× of 716 logical)
+- `png/sheets/dpr2/contact-compact-light-tr.png` 1432×684 px (2× of 716 logical)
+- `png/sheets/dpr3/contact-compact-light-tr.png` 2148×1026 px (3× of 716 logical)
+- `png/sheets/dpr1/contact-compact-reduced-dark-en.png` 716×342 px (1× of 716 logical)
+- `png/sheets/dpr2/contact-compact-reduced-dark-en.png` 1432×684 px (2× of 716 logical)
+- `png/sheets/dpr3/contact-compact-reduced-dark-en.png` 2148×1026 px (3× of 716 logical)
+- `png/sheets/dpr1/glyphs-dark.png` 920×280 px (1× of 920 logical)
+- `png/sheets/dpr2/glyphs-dark.png` 1840×560 px (2× of 920 logical)
+- `png/sheets/dpr3/glyphs-dark.png` 2760×840 px (3× of 920 logical)
+- `png/sheets/dpr1/glyphs-light.png` 920×280 px (1× of 920 logical)
+- `png/sheets/dpr2/glyphs-light.png` 1840×560 px (2× of 920 logical)
+- `png/sheets/dpr3/glyphs-light.png` 2760×840 px (3× of 920 logical)
+- `png/sheets/dpr1/profile-own-dark-en.png` 360×560 px (1× of 360 logical)
+- `png/sheets/dpr2/profile-own-dark-en.png` 720×1120 px (2× of 360 logical)
+- `png/sheets/dpr3/profile-own-dark-en.png` 1080×1680 px (3× of 360 logical)
+- `png/sheets/dpr1/profile-own-dark-tr.png` 360×560 px (1× of 360 logical)
+- `png/sheets/dpr2/profile-own-dark-tr.png` 720×1120 px (2× of 360 logical)
+- `png/sheets/dpr3/profile-own-dark-tr.png` 1080×1680 px (3× of 360 logical)
+- `png/sheets/dpr1/profile-own-light-en.png` 360×560 px (1× of 360 logical)
+- `png/sheets/dpr2/profile-own-light-en.png` 720×1120 px (2× of 360 logical)
+- `png/sheets/dpr3/profile-own-light-en.png` 1080×1680 px (3× of 360 logical)
+- `png/sheets/dpr1/profile-public-dark-en.png` 360×500 px (1× of 360 logical)
+- `png/sheets/dpr2/profile-public-dark-en.png` 720×1000 px (2× of 360 logical)
+- `png/sheets/dpr3/profile-public-dark-en.png` 1080×1500 px (3× of 360 logical)
+- `png/sheets/dpr1/profile-public-dark-tr.png` 360×500 px (1× of 360 logical)
+- `png/sheets/dpr2/profile-public-dark-tr.png` 720×1000 px (2× of 360 logical)
+- `png/sheets/dpr3/profile-public-dark-tr.png` 1080×1500 px (3× of 360 logical)
+- `png/sheets/dpr1/profile-public-light-en.png` 360×500 px (1× of 360 logical)
+- `png/sheets/dpr2/profile-public-light-en.png` 720×1000 px (2× of 360 logical)
+- `png/sheets/dpr3/profile-public-light-en.png` 1080×1500 px (3× of 360 logical)
+- `png/sheets/dpr1/profile-preview-dark-en.png` 360×500 px (1× of 360 logical)
+- `png/sheets/dpr2/profile-preview-dark-en.png` 720×1000 px (2× of 360 logical)
+- `png/sheets/dpr3/profile-preview-dark-en.png` 1080×1500 px (3× of 360 logical)
+- `png/sheets/dpr1/profile-preview-dark-tr.png` 360×500 px (1× of 360 logical)
+- `png/sheets/dpr2/profile-preview-dark-tr.png` 720×1000 px (2× of 360 logical)
+- `png/sheets/dpr3/profile-preview-dark-tr.png` 1080×1500 px (3× of 360 logical)
+- `png/sheets/dpr1/profile-preview-light-tr.png` 360×500 px (1× of 360 logical)
+- `png/sheets/dpr2/profile-preview-light-tr.png` 720×1000 px (2× of 360 logical)
+- `png/sheets/dpr3/profile-preview-light-tr.png` 1080×1500 px (3× of 360 logical)
+- `png/sheets/dpr1/leaderboard-dark-en.png` 390×440 px (1× of 390 logical)
+- `png/sheets/dpr2/leaderboard-dark-en.png` 780×880 px (2× of 390 logical)
+- `png/sheets/dpr3/leaderboard-dark-en.png` 1170×1320 px (3× of 390 logical)
+- `png/sheets/dpr1/leaderboard-dark-tr.png` 390×440 px (1× of 390 logical)
+- `png/sheets/dpr2/leaderboard-dark-tr.png` 780×880 px (2× of 390 logical)
+- `png/sheets/dpr3/leaderboard-dark-tr.png` 1170×1320 px (3× of 390 logical)
+- `png/sheets/dpr1/leaderboard-light-en.png` 390×440 px (1× of 390 logical)
+- `png/sheets/dpr2/leaderboard-light-en.png` 780×880 px (2× of 390 logical)
+- `png/sheets/dpr3/leaderboard-light-en.png` 1170×1320 px (3× of 390 logical)
+- `png/sheets/dpr1/leaderboard-reduced-dark-en.png` 390×440 px (1× of 390 logical)
+- `png/sheets/dpr2/leaderboard-reduced-dark-en.png` 780×880 px (2× of 390 logical)
+- `png/sheets/dpr3/leaderboard-reduced-dark-en.png` 1170×1320 px (3× of 390 logical)
+
+## Frame files and aperture
+- profile neutral 1× 120×120 aperture clear
+- profile bronze 1× 120×120 aperture clear
+- profile silver 1× 120×120 aperture clear
+- profile gold 1× 120×120 aperture clear
+- profile platinum 1× 120×120 aperture clear
+- profile diamond 1× 120×120 aperture clear
+- profile legendary 1× 120×120 aperture clear
+- profile mythic 1× 120×120 aperture clear
+- profile immortal 1× 120×120 aperture clear
+- profile infinity 1× 120×120 aperture clear
+- compact neutral 1× 36×36 aperture clear
+- compact bronze 1× 36×36 aperture clear
+- compact silver 1× 36×36 aperture clear
+- compact gold 1× 36×36 aperture clear
+- compact platinum 1× 36×36 aperture clear
+- compact diamond 1× 36×36 aperture clear
+- compact legendary 1× 36×36 aperture clear
+- compact mythic 1× 36×36 aperture clear
+- compact immortal 1× 36×36 aperture clear
+- compact infinity 1× 36×36 aperture clear

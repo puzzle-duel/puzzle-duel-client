@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120" viewBox="0 0 120 120" role="img" aria-label="Silver frame">
+<!-- PZD-65 silver-profile-full. Photo aperture r=52.0 is unpainted. Not production. -->
+<defs>
+<linearGradient id="silver-profile-full-body" x1="0.10" y1="0.06" x2="0.90" y2="0.94">
+<stop offset="0" stop-color="#F7FAFC"/>
+<stop offset="0.42" stop-color="#C5CED6"/>
+<stop offset="1" stop-color="#5E6874"/>
+</linearGradient>
+<linearGradient id="silver-profile-full-inner" x1="0.88" y1="0.92" x2="0.12" y2="0.08">
+<stop offset="0" stop-color="#FAFCFD"/>
+<stop offset="0.55" stop-color="#C5CED6"/>
+<stop offset="1" stop-color="#48505A"/>
+</linearGradient>
+<linearGradient id="silver-profile-full-bevel" x1="0.08" y1="0.04" x2="0.92" y2="0.96">
+<stop offset="0" stop-color="#FDFEFE"/>
+<stop offset="0.38" stop-color="#F7FAFC"/>
+<stop offset="1" stop-color="#404650"/>
+</linearGradient>
+</defs>
+<circle cx="60.00" cy="60.00" r="58.92" fill="none" stroke="#1A2028" stroke-width="0.65"/>
+<circle cx="60.00" cy="60.00" r="58.13" fill="none" stroke="url(#silver-profile-full-bevel)" stroke-width="0.94"/>
+<circle cx="60.00" cy="60.00" r="56.31" fill="none" stroke="url(#silver-profile-full-body)" stroke-width="2.68"/>
+<circle cx="60.00" cy="60.00" r="54.50" fill="none" stroke="#2C343E" stroke-width="0.94"/>
+<circle cx="60.00" cy="60.00" r="53.38" fill="none" stroke="url(#silver-profile-full-inner)" stroke-width="1.30"/>
+<circle cx="60.00" cy="60.00" r="52.44" fill="none" stroke="#1A2028" stroke-width="0.58"/>
+<circle cx="60.0" cy="60.0" r="54.97" fill="none" stroke="#F9FBFD" stroke-width="0.45" opacity="0.55"/>
+<circle cx="60.0" cy="60.0" r="58.45" fill="none" stroke="#FFFFFF" stroke-width="0.55" opacity="0.85"/>
+<path fill="#FFFFFF" opacity="0.72" d="M 6.47,36.17 A 58.60,58.60 0 0 1 41.89,4.27 L 42.18,5.17 A 57.66,57.66 0 0 0 7.33,36.55 Z"/>
+<path fill="#FFFFFF" opacity="0.85" d="M 13.47,24.38 A 58.60,58.60 0 0 1 29.44,10.01 L 29.68,10.41 A 58.13,58.13 0 0 0 13.85,24.66 Z"/>
+<path fill="#FFFFFF" opacity="0.13" d="M 115.73,78.11 A 58.60,58.60 0 0 1 96.08,106.18 L 95.50,105.43 A 57.66,57.66 0 0 0 114.83,77.82 Z"/>
+</svg>

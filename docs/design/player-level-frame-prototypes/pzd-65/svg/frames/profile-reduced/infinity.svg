@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120" viewBox="0 0 120 120" role="img" aria-label="Infinity frame">
+<!-- PZD-65 infinity-profile-rm. Photo aperture r=52.0 is unpainted. Not production. -->
+<defs>
+<linearGradient id="infinity-profile-rm-body" x1="0.10" y1="0.06" x2="0.90" y2="0.94">
+<stop offset="0" stop-color="#D5DCE4"/>
+<stop offset="0.42" stop-color="#4A525C"/>
+<stop offset="1" stop-color="#1A1E24"/>
+</linearGradient>
+<linearGradient id="infinity-profile-rm-inner" x1="0.88" y1="0.92" x2="0.12" y2="0.08">
+<stop offset="0" stop-color="#E4E8ED"/>
+<stop offset="0.55" stop-color="#4A525C"/>
+<stop offset="1" stop-color="#15181E"/>
+</linearGradient>
+<linearGradient id="infinity-profile-rm-bevel" x1="0.08" y1="0.04" x2="0.92" y2="0.96">
+<stop offset="0" stop-color="#F4F6F8"/>
+<stop offset="0.38" stop-color="#D5DCE4"/>
+<stop offset="1" stop-color="#13161C"/>
+</linearGradient>
+</defs>
+<circle cx="60.00" cy="60.00" r="58.92" fill="none" stroke="#08090C" stroke-width="0.65"/>
+<circle cx="60.00" cy="60.00" r="58.13" fill="none" stroke="url(#infinity-profile-rm-bevel)" stroke-width="0.94"/>
+<circle cx="60.00" cy="60.00" r="56.28" fill="none" stroke="url(#infinity-profile-rm-body)" stroke-width="2.76"/>
+<circle cx="60.00" cy="60.00" r="54.43" fill="none" stroke="#0C0E12" stroke-width="0.94"/>
+<circle cx="60.00" cy="60.00" r="53.34" fill="none" stroke="url(#infinity-profile-rm-inner)" stroke-width="1.23"/>
+<circle cx="60.00" cy="60.00" r="52.44" fill="none" stroke="#08090C" stroke-width="0.58"/>
+<circle cx="60.0" cy="60.0" r="54.90" fill="none" stroke="#E0E5EB" stroke-width="0.45" opacity="0.55"/>
+<circle cx="60.0" cy="60.0" r="53.34" fill="none" stroke="#F0F3F6" stroke-width="0.9" opacity="0.72"/>
+</svg>

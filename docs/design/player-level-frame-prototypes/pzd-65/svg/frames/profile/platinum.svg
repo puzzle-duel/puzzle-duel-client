@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120" viewBox="0 0 120 120" role="img" aria-label="Platinum frame">
+<!-- PZD-65 platinum-profile-full. Photo aperture r=52.0 is unpainted. Not production. -->
+<defs>
+<linearGradient id="platinum-profile-full-body" x1="0.10" y1="0.06" x2="0.90" y2="0.94">
+<stop offset="0" stop-color="#F4F8FC"/>
+<stop offset="0.42" stop-color="#C9D3DE"/>
+<stop offset="1" stop-color="#5A6572"/>
+</linearGradient>
+<linearGradient id="platinum-profile-full-inner" x1="0.88" y1="0.92" x2="0.12" y2="0.08">
+<stop offset="0" stop-color="#F8FAFD"/>
+<stop offset="0.55" stop-color="#C9D3DE"/>
+<stop offset="1" stop-color="#454E58"/>
+</linearGradient>
+<linearGradient id="platinum-profile-full-bevel" x1="0.08" y1="0.04" x2="0.92" y2="0.96">
+<stop offset="0" stop-color="#FCFDFE"/>
+<stop offset="0.38" stop-color="#F4F8FC"/>
+<stop offset="1" stop-color="#3D444E"/>
+</linearGradient>
+</defs>
+<circle cx="60.00" cy="60.00" r="58.92" fill="none" stroke="#12181E" stroke-width="0.65"/>
+<circle cx="60.00" cy="60.00" r="58.13" fill="none" stroke="url(#platinum-profile-full-bevel)" stroke-width="0.94"/>
+<circle cx="60.00" cy="60.00" r="56.60" fill="none" stroke="url(#platinum-profile-full-body)" stroke-width="2.10"/>
+<circle cx="60.00" cy="60.00" r="55.08" fill="none" stroke="#1E262E" stroke-width="0.94"/>
+<circle cx="60.00" cy="60.00" r="53.67" fill="none" stroke="url(#platinum-profile-full-inner)" stroke-width="1.88"/>
+<circle cx="60.00" cy="60.00" r="52.44" fill="none" stroke="#12181E" stroke-width="0.58"/>
+<circle cx="60.0" cy="60.0" r="55.55" fill="none" stroke="#F7FAFD" stroke-width="0.45" opacity="0.55"/>
+<circle cx="60.0" cy="60.0" r="58.13" fill="none" stroke="#FAFCFE" stroke-width="0.85" opacity="0.90"/>
+<path d="M 60.00,1.85 L 61.55,3.40 L 60.00,4.95 L 58.45,3.40 Z" fill="#E7F2F8" stroke="#8AA4B4" stroke-width="0.28" opacity="1.00"/>
+<path d="M 60.00,2.70 L 60.70,3.40 L 60.00,4.09 L 59.30,3.40 Z" fill="#FFFFFF" opacity="0.85"/>
+<path fill="#FFFFFF" opacity="0.58" d="M 7.33,34.31 A 58.60,58.60 0 0 1 38.05,5.67 L 38.40,6.54 A 57.66,57.66 0 0 0 8.18,34.73 Z"/>
+<path fill="#FFFFFF" opacity="0.83" d="M 13.67,24.12 A 58.60,58.60 0 0 1 27.44,11.28 L 27.70,11.68 A 58.13,58.13 0 0 0 14.05,24.41 Z"/>
+<path fill="#FFFFFF" opacity="0.10" d="M 115.73,78.11 A 58.60,58.60 0 0 1 96.08,106.18 L 95.50,105.43 A 57.66,57.66 0 0 0 114.83,77.82 Z"/>
+</svg>
