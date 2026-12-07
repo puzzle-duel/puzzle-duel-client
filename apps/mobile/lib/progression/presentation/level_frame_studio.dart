@@ -3,11 +3,14 @@ import 'package:puzzle_duel_mobile/diagnostics/diagnostic_runtime.dart';
 import 'package:puzzle_duel_mobile/diagnostics/puzzle_duel_logger.dart';
 import 'package:puzzle_duel_mobile/progression/domain/profile_frame_tier.dart';
 import 'package:puzzle_duel_mobile/progression/domain/progression_math.dart';
+import 'package:puzzle_duel_mobile/progression/presentation/profile_frame.dart';
 import 'package:puzzle_duel_mobile/progression/presentation/profile_frame_prototype.dart';
 import 'package:puzzle_duel_mobile/progression/presentation/profile_level_chip.dart';
 import 'package:puzzle_duel_mobile/theme/game_tokens.dart';
+import 'package:puzzle_duel_mobile/tournament/tournament_copy.dart';
 
 /// Staging-only visual comparison for PZD-63 frame prototypes.
+/// Uses the same [ProfileFrame] production sizes as profile/leaderboard.
 /// Never mutates real XP / awards / public profile state.
 final class LevelFrameStudioScreen extends StatefulWidget {
   const LevelFrameStudioScreen({super.key});
@@ -35,58 +38,62 @@ final class _LevelFrameStudioScreenState extends State<LevelFrameStudioScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final palette = ProfileFramePrototypePalette.forTier(_tier);
+    final copy = TournamentCopy.of(context);
     final snap = ProgressionMath.snapshotForXp(
       ProgressionMath.thresholdXp(_previewLevel),
     );
+    final localeIsTr = Localizations.localeOf(context).languageCode == 'tr';
+    final protoTitle = localeIsTr ? _prototype.titleTr : _prototype.titleEn;
 
     return Scaffold(
       backgroundColor: GameTokens.surface,
       appBar: AppBar(
-        title: const Text('Level Frame Studio (STAGING)'),
+        title: Text(copy.levelFrameStudioTitle),
       ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          const Text(
-            'Prototypes only. Final artwork requires owner UAT. '
-            'No live XP mutation.',
-            style: TextStyle(color: GameTokens.textSecondary),
+          Text(
+            copy.levelFrameStudioSubtitle,
+            style: const TextStyle(color: GameTokens.textSecondary),
           ),
           const SizedBox(height: 16),
           Center(
             child: Column(
               children: [
-                SizedBox(
-                  key: Key('frame-proto-${_prototype.wire}'),
-                  width: 168,
-                  height: 168,
-                  child: CustomPaint(
-                    painter: ProfileFramePrototypePainter(
-                      prototype: _prototype,
-                      palette: palette,
-                    ),
-                  ),
+                ProfileFrame(
+                  frameKey: Key('frame-proto-${_prototype.wire}'),
+                  photoUrl: null,
+                  semanticLabel: copy.providerPhotoLabel,
+                  frameTier: _tier,
+                  layout: ProfileFrameLayout.profile,
+                  prototypeOverride: _prototype,
                 ),
                 const SizedBox(height: 12),
                 ProfileLevelChip(level: snap.level),
                 const SizedBox(height: 8),
                 Text(
-                  '${_prototype.wire} · ${_prototype.title}',
+                  '${_prototype.wire} · $protoTitle',
                   style: const TextStyle(
                     color: GameTokens.textPrimary,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
                 Text(
-                  '${_tier.wire} palette · preview L${snap.level}',
+                  copy.levelFrameStudioPaletteLine(
+                    tierWire: _tier.wire,
+                    level: snap.level,
+                  ),
                   style: const TextStyle(color: GameTokens.textSecondary),
                 ),
               ],
             ),
           ),
           const SizedBox(height: 20),
-          Text('Prototype', style: Theme.of(context).textTheme.titleMedium),
+          Text(
+            copy.levelFrameStudioPrototypeSection,
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
           Wrap(
             spacing: 8,
             runSpacing: 8,
@@ -101,7 +108,10 @@ final class _LevelFrameStudioScreenState extends State<LevelFrameStudioScreen> {
             ],
           ),
           const SizedBox(height: 16),
-          Text('Tier palette', style: Theme.of(context).textTheme.titleMedium),
+          Text(
+            copy.levelFrameStudioTierSection,
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
           Wrap(
             spacing: 8,
             runSpacing: 8,
@@ -109,7 +119,7 @@ final class _LevelFrameStudioScreenState extends State<LevelFrameStudioScreen> {
               for (final tier in ProfileFrameTier.values)
                 ChoiceChip(
                   key: Key('studio-tier-${tier.wire}'),
-                  label: Text(tier.wire),
+                  label: Text(copy.profileFramePrestigeName(tier)),
                   selected: tier == _tier,
                   onSelected: (_) {
                     setState(() {
@@ -122,7 +132,7 @@ final class _LevelFrameStudioScreenState extends State<LevelFrameStudioScreen> {
           ),
           const SizedBox(height: 16),
           Text(
-            'Large level layout samples',
+            copy.levelFrameStudioLevelSamples,
             style: Theme.of(context).textTheme.titleMedium,
           ),
           const SizedBox(height: 8),
@@ -135,29 +145,26 @@ final class _LevelFrameStudioScreenState extends State<LevelFrameStudioScreen> {
             ],
           ),
           const SizedBox(height: 24),
-          const Text(
-            'Leaderboard thumbnail scale (28 px photo well)',
-            style: TextStyle(color: GameTokens.textSecondary),
+          Text(
+            copy.levelFrameStudioCompactHint,
+            style: const TextStyle(color: GameTokens.textSecondary),
           ),
           const SizedBox(height: 8),
           Row(
             children: [
               for (final proto in [
                 ProfileFramePrototypeId.proto01Hairline,
-                ProfileFramePrototypeId.proto06OrbitDots,
+                ProfileFramePrototypeId.proto07CrestShield,
                 ProfileFramePrototypeId.proto10InfinityRibbon,
               ])
                 Padding(
                   padding: const EdgeInsets.only(right: 12),
-                  child: SizedBox(
-                    width: 40,
-                    height: 40,
-                    child: CustomPaint(
-                      painter: ProfileFramePrototypePainter(
-                        prototype: proto,
-                        palette: palette,
-                      ),
-                    ),
+                  child: ProfileFrame(
+                    photoUrl: null,
+                    semanticLabel: copy.providerPhotoLabel,
+                    frameTier: _tier,
+                    layout: ProfileFrameLayout.compact,
+                    prototypeOverride: proto,
                   ),
                 ),
             ],

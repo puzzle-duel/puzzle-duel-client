@@ -1,8 +1,7 @@
 # PZD-63 — Player Level Profile Frame Prototypes
 
-**Status:** Prototypes promoted to production `ProfileFramePainter` candidates
-pending physical UAT. Staging Studio remains for comparison; shipping client uses
-the tier→geometry map below when `PZD_PLAYER_PROGRESSION_ENABLED` is on.  
+**Status:** UAT **v2 candidates** after owner device rejection of v1 painters.  
+**Prior owner-approved frame artwork:** **NOT FOUND** (economy/thresholds approved in ADR-P63; look never accepted). Do not treat current goldens or SVGs as approved final art.  
 **Economy:** Binding `progression-001.v1` (see ADR-P63).  
 **Scope:** Cosmetic rings around the ProviderPhoto / person icon. Do **not**
 alter PZD-56 badge medallion geometry.
@@ -24,36 +23,37 @@ alter PZD-56 badge medallion geometry.
 
 After Level 1000 the Infinity frame remains while Level continues.
 
-## Ten artwork prototypes (Studio ids `proto_01`…`proto_10`)
+## Ten artwork prototypes v2 (Studio ids `proto_01`…`proto_10`)
 
-These are **alternate look candidates** for the ten tiers (and Infinity variants).
-Owner may mix-and-match or reject all. Staging Studio renders them with a
-placeholder circular photo well — no live XP mutation.
+Owner rejected v1 production painters. v2 geometries are **distinct prestige silhouettes** with a clear photo aperture; Legendary / Mythic / Immortal / Infinity are intentionally denser. Still **not approved**.
 
-| Id | Working title | Geometry intent | Accessibility notes |
+| Id | Working title | Geometry intent | Prestige note |
 | --- | --- | --- | --- |
-| `proto_01` | Hairline Ring | Single 2.5 px stroke; flat metal | Closest to PZD-61 neutral; high contrast edge |
-| `proto_02` | Dual Band | Outer thick + inner thin gap | Shape, not only color |
-| `proto_03` | Beveled Coin | Soft outer bevel + inner highlight arc | Reduced-motion: static bevel |
-| `proto_04` | Faceted Octagon | Circular photo clipped; octagonal outer frame | Distinct silhouette vs circle |
-| `proto_05` | Laurel Notch | Circle with 8 short radial ticks | Ticks readable at 28 px leaderboard |
-| `proto_06` | Orbit Dots | Primary ring + 6 orbit dots | Dot count encodes prestige without text |
-| `proto_07` | Crest Shield | Rounded shield silhouette framing the photo | Distinct from badge medallion crest |
-| `proto_08` | Prism Split | Two-tone split ring (upper/lower metals) | Color + position cue |
-| `proto_09` | Halo Arc | Partial upper arc + full base ring | Works in monochrome via arc length |
-| `proto_10` | Infinity Ribbon | Möbius / figure-eight ribbon motif at cardinal points | Reserved candidate for Infinity tier |
+| `proto_01` | Hairline Ring | Single scaled ring in band | Starter / Neutral |
+| `proto_02` | Dual Band | Outer + inner metal bands | Bronze |
+| `proto_03` | Beveled Coin | Thick outer + inner highlight arc | Silver |
+| `proto_04` | Faceted Octagon | Octagon outside photo + inner ring | Gold |
+| `proto_05` | Laurel Notch | Ring + radial ticks (4 compact / 8 profile) | Platinum |
+| `proto_06` | Orbit Dots | Ring + orbit dots outside photo | Diamond |
+| `proto_07` | Crest Shield | Shield silhouette + crown chevron | **Legendary (L100)** |
+| `proto_08` | Twin Crescent | Offset crescents + gem points | **Mythic (L250)** |
+| `proto_09` | Triple Halo | Base ring + dual outer arcs + star ticks | **Immortal (L500)** |
+| `proto_10` | Infinity Ribbon | Clear ring + lemniscate lobes in band | **Infinity (L1000)** |
+
+Legacy SVGs under `docs/design/player-level-frame-prototypes/` remain v1 sketches for history only.
 
 ### Shared layout constraints (all prototypes)
 
-- Photo well diameter: **104** logical px (profile) / **28** logical px (leaderboard thumbnail).
-- Outer frame must fit inside a square ≤ photo + 16 px padding profile / ≤ photo + 6 px leaderboard.
-- Level chip sits **below** the frame (profile) or adjacent without changing row height (leaderboard).
-- 4–6+ digit level labels: use `FittedBox` / ellipsis-free shrink; tabular figures preferred; no thousands separators.
-- Static art only; no continuous glow animation. Respect reduced motion.
-- Contrast: frame edge ≥ 3:1 against ArcadeBackdrop card surface in both light accents used today.
+- Production photo well: **96** logical px (profile) / **24** (leaderboard compact).
+- Outer frame: **120** profile / **36** compact (ring band ≥ 12 / 6 px).
+- Photo aperture stays fully open; frame ink is clamped outside the photo radius.
+- Strokes scale with outer radius; compact uses simplified ornament density.
+- Studio previews use the same `ProfileFrame` production sizes (no separate 168/40 painter).
+- Level chip sits below the frame (profile) or adjacent without changing row height (leaderboard).
+- Static art only; no continuous glow, ticker, blur, or `saveLayer`.
 - Never imply purchase, boost, or competitive advantage.
 
-## Tier → production geometry (client `ProfileFramePainter`)
+## Tier → production geometry
 
 | Tier wire | Studio prototype | Geometry |
 | --- | --- | --- |
@@ -64,20 +64,14 @@ placeholder circular photo well — no live XP mutation.
 | `platinum` | `proto_05` | Laurel notch |
 | `diamond` | `proto_06` | Orbit dots |
 | `legendary` | `proto_07` | Crest shield |
-| `mythic` | `proto_08` | Prism split |
-| `immortal` | `proto_09` | Halo arc |
+| `mythic` | `proto_08` | Twin crescent |
+| `immortal` | `proto_09` | Triple halo |
 | `infinity` | `proto_10` | Infinity ribbon |
 
-Goldens: `test/progression/goldens/profile_frame_*_{profile,compact}.png`.
+Shared renderer: `profile_frame_geometry.dart` ← `ProfileFramePainter` / Studio.
 
 ## Production activation gate
 
-1. Owner physical UAT on device for all ten tiers at profile + leaderboard sizes.
-2. Runtime flag `PZD_PLAYER_PROGRESSION_ENABLED` defaults **off**; neutral PZD-61
-   ring when off or when server omits progression fields.
-3. Server projection + award activation remain separate backend gates (ADR-P63).
-
-## Studio entry
-
-Staging Settings → **Level Frame Studio (STAGING)** (beside Badge Evolution Studio).
-Studio never mutates real progression state.
+1. Owner physical visual UAT for all ten tiers at profile + leaderboard sizes.
+2. Runtime flag `PZD_PLAYER_PROGRESSION_ENABLED` defaults **off**.
+3. Server initial projection (revision=0) + award activation remain separate gates.

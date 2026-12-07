@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:puzzle_duel_mobile/progression/domain/progression_math.dart';
 import 'package:puzzle_duel_mobile/theme/game_tokens.dart';
+import 'package:puzzle_duel_mobile/tournament/tournament_copy.dart';
 
 /// Compact level label that stays stable for 1–6+ digit values.
 ///
@@ -20,6 +21,7 @@ final class ProfileLevelChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final copy = TournamentCopy.of(context);
     final label = ProgressionMath.levelLabel(level);
     return ConstrainedBox(
       constraints: BoxConstraints(maxWidth: maxWidth),
@@ -37,7 +39,7 @@ final class ProfileLevelChip extends StatelessWidget {
           child: FittedBox(
             fit: BoxFit.scaleDown,
             child: Text(
-              'Lv $label',
+              copy.profileLevelChipLabel(label),
               key: Key('profile-level-chip-$label'),
               maxLines: 1,
               softWrap: false,

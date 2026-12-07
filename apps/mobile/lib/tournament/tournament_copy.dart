@@ -405,6 +405,36 @@ final class TournamentCopy {
     '$xp XP to next level',
     'Sonraki seviyeye $xp XP',
   );
+  String profileLevelChipLabel(String levelLabel) => pick(
+    'Lv $levelLabel',
+    'Sv $levelLabel',
+  );
+  String get levelFrameStudioTitle => pick(
+    'Level Frame Studio (STAGING)',
+    'Seviye Çerçeve Stüdyosu (STAGING)',
+  );
+  String get levelFrameStudioSubtitle => pick(
+    'Prototypes only. Final artwork requires owner UAT. No live XP mutation.',
+    'Yalnızca prototip. Final artwork owner UAT onayı ister. Canlı XP değişmez.',
+  );
+  String get levelFrameStudioPrototypeSection => pick('Prototype', 'Prototip');
+  String get levelFrameStudioTierSection => pick('Tier palette', 'Katman paleti');
+  String get levelFrameStudioLevelSamples => pick(
+    'Large level layout samples',
+    'Büyük seviye etiket örnekleri',
+  );
+  String get levelFrameStudioCompactHint => pick(
+    'Leaderboard compact size (production 24 px photo / 36 outer)',
+    'Liderlik kompakt boyutu (production 24 px foto / 36 dış)',
+  );
+  String levelFrameStudioPaletteLine({
+    required String tierWire,
+    required int level,
+  }) =>
+      pick(
+        '$tierWire palette · preview L$level',
+        '$tierWire paleti · önizleme S$level',
+      );
   String progressionSeriesXpAwardBanner({
     required int xpGranted,
     int? newLevel,

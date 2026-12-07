@@ -445,8 +445,8 @@ final class _PublicProfileSkeleton extends StatelessWidget {
       children: [
         SizedBox(height: 12),
         SizedBox(
-          width: 112,
-          height: 112,
+          width: 120,
+          height: 120,
           child: Center(child: CircularProgressIndicator()),
         ),
         SizedBox(height: 12),

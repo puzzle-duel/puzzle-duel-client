@@ -282,7 +282,8 @@ PrivateProgression? parsePrivateProgression(Object? raw) {
   final xpInto = _safeNonNegInt(raw['xpIntoLevel']);
   final xpNext = _safePositiveInt(raw['xpRequiredForNextLevel']);
   final ruleVersion = raw['ruleVersion']?.toString() ?? '';
-  final revision = _safePositiveInt(raw['revision']);
+  // revision=0 is the server-authoritative initial (no-row) contract; awards stay >= 1.
+  final revision = _safeNonNegInt(raw['revision']);
   if (level == null ||
       tier == null ||
       totalXP == null ||
@@ -290,6 +291,11 @@ PrivateProgression? parsePrivateProgression(Object? raw) {
       xpNext == null ||
       ruleVersion.isEmpty ||
       revision == null) {
+    return null;
+  }
+  if (revision == 0) {
+    if (totalXP != 0 || level != 1 || xpInto != 0) return null;
+  } else if (revision < 1) {
     return null;
   }
   if (ProgressionMath.frameTierForLevel(level) != tier) return null;

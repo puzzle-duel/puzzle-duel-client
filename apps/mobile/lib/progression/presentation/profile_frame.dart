@@ -1,12 +1,17 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:puzzle_duel_mobile/progression/domain/profile_frame_tier.dart';
 import 'package:puzzle_duel_mobile/progression/presentation/profile_frame_painter.dart';
+import 'package:puzzle_duel_mobile/progression/presentation/profile_frame_prototype.dart';
 import 'package:puzzle_duel_mobile/theme/game_tokens.dart';
 import 'package:puzzle_duel_mobile/tournament/provider_photo.dart';
 
 enum ProfileFrameLayout { profile, compact }
 
 /// Fixed-footprint photo well with earned prestige frame overlay.
+///
+/// Profile/public/preview/leaderboard/Studio share this widget so geometry
+/// stays normalized. Photo aperture stays fully open; frame ink is painted
+/// in the ring band outside the photo.
 final class ProfileFrame extends StatelessWidget {
   const ProfileFrame({
     super.key,
@@ -15,6 +20,7 @@ final class ProfileFrame extends StatelessWidget {
     required this.frameTier,
     this.layout = ProfileFrameLayout.profile,
     this.frameKey,
+    this.prototypeOverride,
   });
 
   final String? photoUrl;
@@ -23,9 +29,15 @@ final class ProfileFrame extends StatelessWidget {
   final ProfileFrameLayout layout;
   final Key? frameKey;
 
-  static const double profilePhotoSize = 104;
-  static const double profileOuterSize = 112;
-  static const double compactPhotoSize = 28;
+  /// Studio-only geometry override; production always maps tier → prototype.
+  final ProfileFramePrototypeId? prototypeOverride;
+
+  /// Photo 96 / outer 120 → 12 px ring band (within photo+16 budget).
+  static const double profilePhotoSize = 96;
+  static const double profileOuterSize = 120;
+
+  /// Photo 24 / outer 36 → 6 px ring band (stable leaderboard row).
+  static const double compactPhotoSize = 24;
   static const double compactOuterSize = 36;
 
   double get _photoSize => layout == ProfileFrameLayout.profile
@@ -38,12 +50,14 @@ final class ProfileFrame extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final reduceMotion = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+    final simplify = layout == ProfileFrameLayout.compact;
     return SizedBox(
       key: frameKey,
       width: _outerSize,
       height: _outerSize,
       child: Stack(
         alignment: Alignment.center,
+        clipBehavior: Clip.hardEdge,
         children: [
           ProviderPhoto(
             photoUrl: photoUrl,
@@ -56,6 +70,9 @@ final class ProfileFrame extends StatelessWidget {
               painter: ProfileFramePainter(
                 tier: frameTier,
                 reduceMotion: reduceMotion,
+                photoRadius: _photoSize / 2,
+                prototypeOverride: prototypeOverride,
+                simplify: simplify,
               ),
             ),
           ),
@@ -89,7 +106,8 @@ final class ProfileNeutralPhotoFrame extends StatelessWidget {
       ),
       child: ProviderPhoto(
         photoUrl: photoUrl,
-        size: ProfileFrame.profilePhotoSize,
+        // PZD-61 accepted 104 px photo well; keep when progression is off.
+        size: 104,
         semanticLabel: semanticLabel,
       ),
     );
