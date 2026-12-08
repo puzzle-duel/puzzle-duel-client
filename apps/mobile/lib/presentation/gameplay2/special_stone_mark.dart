@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:puzzle_duel_rules/core001_v4.dart';
 
 /// Overlay mark for special stones. Does not replace base shape/arrow identity.
