@@ -1,5 +1,7 @@
 # BADGE EVOLUTION DESIGN — GOLDEN RULE
 
+> **2026-12-08 — Production renderer override:** PZD-65 owner-approved Artwork V2 earned-frame PNG overlay supersedes the old vector outer-frame ornaments/palette/gradient implementation below for earned production badges. The seven badge-specific center artworks, identities, thresholds, count capsule, prestige label and locked vector state remain binding. See [Premium Frame & Gameplay Visual Design Rule](PREMIUM_FRAME_AND_GAMEPLAY_DESIGN_RULE.md) and [Artwork V2 manifest](../../PZD-65_ARTWORK_MANIFEST.md). Do not redraw the PNGs or restore old vector earned frames.
+
 > **BADGE EVOLUTION DESIGN — GOLDEN RULE**  
 > The owner-approved Badge Evolution Studio is the canonical visual reference for all Puzzle Duel achievement badges. All badge artwork must use the shared vector-based medallion and prestige-frame system defined in this document. Developers and AI coding agents must not redesign, simplify, replace, reinterpret or introduce alternative badge artwork without explicit owner approval. Any future badge must introduce a new approved center-artwork definition while reusing the existing prestige frame system. Exact geometry, gradients, palette, proportions, ornament counts, stroke widths and count capsule placement must be preserved. Any change to the canonical design requires explicit owner approval and updated visual regression tests.
 

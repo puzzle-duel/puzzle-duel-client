@@ -65,12 +65,16 @@ Binding detail: `docs/architecture/PZD-54-ACCOUNT-ISOLATION-AND-NOTIFICATIONS.md
 3. **Observability** — Auth transitions, invalidation, stale rejection, and banner lifecycle remain privacy-safe `LogEvent` diagnostics.
 4. **UX Copy Consistency** — User-facing messages must be concise, accurate, actionable, and reflect actual product behavior. Never imply restrictions, charges or entitlements that do not exist. Authentication requirements must not be presented as monetization requirements.
 
+## GOLDEN RULES — Premium Frame & Gameplay Visual Identity (PZD-63/65 → PZD-64)
+
+**Mandatory before PZD-64 or any frame, badge, backdrop, board, piece, combo, animation or game-feel change:** read [`docs/design/PREMIUM_FRAME_AND_GAMEPLAY_DESIGN_RULE.md`](docs/design/PREMIUM_FRAME_AND_GAMEPLAY_DESIGN_RULE.md), the Artwork V2 manifest and final geometry. Production uses owner-approved exact PNGs: Profile Hero 253/104, compact 36, shared earned badge frame family with unchanged centers/thresholds, single static celestial backdrop for non-gameplay. Older frame candidates/Option A production dimensions are historical only. Preserve normal piece identity and board/tray geometry; resolve yellow octagon vs current hexagon with owner before changing it. PZD-64 style sheets and actual-size visual evidence require owner approval before final new artwork wiring; no gameplay/economy changes inferred from this design rule.
+
 ## GOLDEN RULES — Badge Evolution & Prestige (PZD-56)
 Binding visual contract: [`docs/design/BADGE_EVOLUTION_DESIGN_RULE.md`](docs/design/BADGE_EVOLUTION_DESIGN_RULE.md). Cursor rule: `.cursor/rules/badge-evolution-design.mdc`.
 
 **Every developer and AI coding agent MUST read the canonical badge design document before modifying any badge-related implementation** (catalogue, painters, profile badge UI, Studio, award logic, thresholds, golden tests).
 
-1. Owner-approved Badge Evolution Studio geometry is canonical — reproduce with shared vector medallion + center artwork; never redesign, simplify, replace, or substitute Material Icons / emoji / AI PNG medals.
+1. Owner-approved Badge Evolution centers, thresholds and chrome are canonical; earned outer frame uses the later PZD-65 Artwork V2 shared exact PNG overlay (locked remains vector). Never redesign, simplify, replace, or substitute Material Icons / emoji / unapproved PNG medals.
 2. Preserve existing badge identities and earned progress (especially `on_time`); never reset counts or grant competitive advantages; prestige is earned, never purchased.
 3. Separate identity, eligibility, earned count, prestige resolution, palette, shared frame, and center artwork. Seven centers × six frames = 42 combinations; do not hand-maintain 42 bitmaps.
 4. Account isolation and guest sync follow PZD-54 / established linking; competitive badges remain backend-authoritative; Studio never mutates real achievement state.
