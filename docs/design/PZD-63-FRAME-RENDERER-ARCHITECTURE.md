@@ -1,5 +1,7 @@
 # PZD-63 — Profile frame renderer architecture (binding analysis)
 
+> **2026-12-08 — Superseded production details:** The current owner-approved visual source is [Premium Frame & Gameplay Visual Design Rule](PREMIUM_FRAME_AND_GAMEPLAY_DESIGN_RULE.md), [Artwork V2 / Option C geometry](PZD-65-FINAL-ARTWORK-GEOMETRY.md) and the [Artwork V2 manifest](../../PZD-65_ARTWORK_MANIFEST.md). The older renderer/footprint/candidate statements below are historical only: production uses exact PNG assets, Profile Hero 253/104 and compact 36 (measured aperture, not guaranteed 28). Read the new design rule before PZD-64. Do not resurrect rejected prototypes.
+
 **Date:** 2026-12-07  
 **Trigger:** Jira comments 10943 / 10945 — concept JPG ≠ thin-stroke Flutter golden; uncontrolled production premium swap rejected.  
 **Decision status (10945):** Hybrid premium CustomPainter remains the **preferred candidate architecture**, but it is **not production-wired** until explicit owner visual approval. Production uses the pre-premium shared geometry (no `saveLayer`). See `PZD-63-FRAME-GEOMETRY-CONSTRAINT.md`.
