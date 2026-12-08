@@ -1,0 +1,18 @@
+---
+description: Binding Puzzle Duel premium frame and PZD-64 game-feel visual contract
+globs:
+  - apps/mobile/lib/progression/**
+  - apps/mobile/lib/badges/**
+  - apps/mobile/lib/presentation/**
+  - apps/mobile/lib/tournament/**
+  - apps/mobile/lib/theme/**
+  - apps/mobile/assets/level_frames/**
+  - apps/mobile/assets/branding/**
+  - apps/mobile/test/progression/**
+  - docs/design/**
+alwaysApply: false
+---
+
+# Premium frame and gameplay design
+
+Before PZD-64 planning or editing relevant visuals, read `docs/design/PREMIUM_FRAME_AND_GAMEPLAY_DESIGN_RULE.md` and linked canonical sources. Preserve Artwork V2 PNG hashes, 253/104 profile, compact 36, badge centers/thresholds and single static non-gameplay atmosphere. Do not reuse rejected prototypes. Shared domain→catalogue→renderer→surface pattern; no visual callback drives engine state. Preserve existing normal stone identity and resolve yellow hexagon/octagon with owner before change. New special stones and game-feel designs require real-size comparison and owner visual approval. Read AGENTS.md, development ledger and observability release gate; no log/auth/XP regressions, no fake PASS. No gameplay decision inferred from artwork guidance.
