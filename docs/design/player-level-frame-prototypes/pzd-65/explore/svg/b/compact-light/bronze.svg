@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="36.00" height="36.00" viewBox="0 0 36.00 36.00" role="img" aria-label="b Bronze compact">
+<g transform="translate(0.70,1.00)" opacity="0.30"><path fill="#000" fill-rule="evenodd" d="M 4.40,18.00 A 13.60,13.60 0 1 1 31.60,18.00 A 13.60,13.60 0 1 1 4.40,18.00 Z M 7.30,17.00 A 10.00,10.00 0 1 1 27.30,17.00 A 10.00,10.00 0 1 1 7.30,17.00 Z"/></g>
+<linearGradient id="bro1" x1="0.12" y1="0.04" x2="0.88" y2="0.96"><stop offset="0" stop-color="#F2C7A4"/><stop offset="0.42" stop-color="#7A4520"/><stop offset="1" stop-color="#3A2012"/></linearGradient>
+<path fill="url(#bro1)" fill-rule="evenodd" d="M 4.40,18.00 A 13.60,13.60 0 1 1 31.60,18.00 A 13.60,13.60 0 1 1 4.40,18.00 Z M 8.00,18.00 A 10.00,10.00 0 1 1 28.00,18.00 A 10.00,10.00 0 1 1 8.00,18.00 Z"/>
+<path d="M 4.40,18.00 A 13.60,13.60 0 1 1 31.60,18.00 A 13.60,13.60 0 1 1 4.40,18.00 Z" fill="none" stroke="#14181E" stroke-width="1.15" stroke-linejoin="round"/>
+<circle cx="18.00" cy="18.00" r="11.15" fill="none" stroke="#101418" stroke-width="0.90"/>
+<path d="M 3.62,10.99 A 16.00,16.00 0 0 1 12.53,2.96 L 14.10,7.29 A 11.40,11.40 0 0 0 7.75,13.00 Z" fill="#FFFFFF" opacity="0.42"/>
+<rect x="28.60" y="21.75" width="1.80" height="1.80" fill="#3A2012" stroke="#F2C7A4" stroke-width="0.4"/>
+<rect x="12.45" y="28.60" width="1.80" height="1.80" fill="#3A2012" stroke="#F2C7A4" stroke-width="0.4"/>
+<rect x="5.60" y="12.45" width="1.80" height="1.80" fill="#3A2012" stroke="#F2C7A4" stroke-width="0.4"/>
+<rect x="21.75" y="5.60" width="1.80" height="1.80" fill="#3A2012" stroke="#F2C7A4" stroke-width="0.4"/>
+<path d="M 8.00,28.80 L 14.00,33.40 H 22.00 L 28.00,28.80 Z" fill="#7A4520" stroke="#3A2012" stroke-width="0.5"/>
+</svg>

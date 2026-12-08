@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import '../advertising/pzd_ad_manager.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:puzzle_duel_mobile/badges/presentation/badge_evolution_studio.dart';
+import 'package:puzzle_duel_mobile/progression/presentation/level_frame_studio.dart';
 import 'package:puzzle_duel_mobile/diagnostics/crash_reporter.dart';
 import 'package:puzzle_duel_mobile/diagnostics/diagnostic_runtime.dart';
 import 'package:puzzle_duel_mobile/diagnostics/firebase_crashlytics_adapter.dart';
@@ -195,6 +196,20 @@ final class _TournamentSettingsScreenState
                         Navigator.of(context).push(
                           MaterialPageRoute<void>(
                             builder: (_) => const BadgeEvolutionStudioScreen(),
+                          ),
+                        );
+                      },
+                    ),
+                    const SizedBox(height: 12),
+                    ListTile(
+                      key: const Key('settings-level-frame-studio'),
+                      leading: const Icon(Icons.workspace_premium_outlined),
+                      title: Text(copy.levelFrameStudioTitle),
+                      subtitle: Text(copy.levelFrameStudioSubtitle),
+                      onTap: () {
+                        Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => const LevelFrameStudioScreen(),
                           ),
                         );
                       },

@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="36.00" height="36.00" viewBox="0 0 36.00 36.00" role="img" aria-label="c Diamond compact">
+<g transform="translate(0.70,1.00)" opacity="0.30"><path fill="#000" fill-rule="evenodd" d="M 32.29,26.25 L 18.00,34.50 L 3.71,26.25 L 3.71,9.75 L 18.00,1.50 L 32.29,9.75 Z M 7.30,17.00 A 10.00,10.00 0 1 1 27.30,17.00 A 10.00,10.00 0 1 1 7.30,17.00 Z"/></g>
+<linearGradient id="dia1" x1="0.12" y1="0.04" x2="0.88" y2="0.96"><stop offset="0" stop-color="#F7FBFF"/><stop offset="0.42" stop-color="#243848"/><stop offset="1" stop-color="#1A3040"/></linearGradient>
+<path fill="url(#dia1)" fill-rule="evenodd" d="M 32.29,26.25 L 18.00,34.50 L 3.71,26.25 L 3.71,9.75 L 18.00,1.50 L 32.29,9.75 Z M 8.00,18.00 A 10.00,10.00 0 1 1 28.00,18.00 A 10.00,10.00 0 1 1 8.00,18.00 Z"/>
+<path d="M 32.29,26.25 L 18.00,34.50 L 3.71,26.25 L 3.71,9.75 L 18.00,1.50 L 32.29,9.75 Z" fill="none" stroke="#14181E" stroke-width="1.10" stroke-linejoin="round"/>
+<circle cx="18.00" cy="18.00" r="11.15" fill="none" stroke="#101418" stroke-width="0.90"/>
+<path d="M 3.62,10.99 A 16.00,16.00 0 0 1 12.53,2.96 L 14.10,7.29 A 11.40,11.40 0 0 0 7.75,13.00 Z" fill="#FFFFFF" opacity="0.42"/>
+<path d="M 28.22,23.90 L 31.34,25.70" stroke="#F7FBFF" stroke-width="0.45" opacity="0.85"/>
+<path d="M 18.00,29.80 L 18.00,33.40" stroke="#F7FBFF" stroke-width="0.45" opacity="0.85"/>
+<path d="M 7.78,23.90 L 4.66,25.70" stroke="#F7FBFF" stroke-width="0.45" opacity="0.85"/>
+<path d="M 7.78,12.10 L 4.66,10.30" stroke="#F7FBFF" stroke-width="0.45" opacity="0.85"/>
+<path d="M 18.00,6.20 L 18.00,2.60" stroke="#F7FBFF" stroke-width="0.45" opacity="0.85"/>
+<path d="M 28.22,12.10 L 31.34,10.30" stroke="#F7FBFF" stroke-width="0.45" opacity="0.85"/>
+</svg>

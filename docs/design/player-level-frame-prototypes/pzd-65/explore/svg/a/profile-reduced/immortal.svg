@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="120.00" height="120.00" viewBox="0 0 120.00 120.00" role="img" aria-label="a Immortal profile">
+<linearGradient id="imm1" x1="0.12" y1="0.04" x2="0.88" y2="0.96"><stop offset="0" stop-color="#F4F6F8"/><stop offset="0.42" stop-color="#C5CCD2"/><stop offset="1" stop-color="#2A3036"/></linearGradient>
+<path fill="url(#imm1)" fill-rule="evenodd" d="M 15.00,60.00 A 45.00,45.00 0 1 1 105.00,60.00 A 45.00,45.00 0 1 1 15.00,60.00 Z M 26.00,60.00 A 34.00,34.00 0 1 1 94.00,60.00 A 34.00,34.00 0 1 1 26.00,60.00 Z"/>
+<path d="M 15.00,60.00 A 45.00,45.00 0 1 1 105.00,60.00 A 45.00,45.00 0 1 1 15.00,60.00 Z" fill="none" stroke="#14181E" stroke-width="1.70" stroke-linejoin="round"/>
+<circle cx="60.00" cy="60.00" r="36.20" fill="none" stroke="#101418" stroke-width="1.60"/>
+<path d="M 105.00,60.00 L 114.00,60.00" stroke="#D4B15E" stroke-width="4.60" stroke-linecap="square"/>
+<path d="M 91.82,91.82 L 98.18,98.18" stroke="#D4B15E" stroke-width="4.60" stroke-linecap="square"/>
+<path d="M 60.00,105.00 L 60.00,114.00" stroke="#D4B15E" stroke-width="4.60" stroke-linecap="square"/>
+<path d="M 28.18,91.82 L 21.82,98.18" stroke="#D4B15E" stroke-width="4.60" stroke-linecap="square"/>
+<path d="M 15.00,60.00 L 6.00,60.00" stroke="#D4B15E" stroke-width="4.60" stroke-linecap="square"/>
+<path d="M 28.18,28.18 L 21.82,21.82" stroke="#D4B15E" stroke-width="4.60" stroke-linecap="square"/>
+<path d="M 60.00,15.00 L 60.00,6.00" stroke="#D4B15E" stroke-width="4.60" stroke-linecap="square"/>
+<path d="M 91.82,28.18 L 98.18,21.82" stroke="#D4B15E" stroke-width="4.60" stroke-linecap="square"/>
+</svg>

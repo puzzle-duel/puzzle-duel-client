@@ -1764,6 +1764,7 @@ final class _PlayScreen extends StatelessWidget {
     final tone = _tone(day?.label);
     return Scaffold(
       body: ArcadeBackdrop(
+        celestial: false,
         child: SafeArea(
           child: Stack(
             clipBehavior: Clip.none,
@@ -2001,20 +2002,95 @@ final class _TransitionScreen extends StatelessWidget {
   }
 }
 
-final class _ResultsScreen extends StatelessWidget {
-  const _ResultsScreen({required this.controller});
+/// Test seam for ResultsScreen progression-banner integration (PZD-63).
+@visibleForTesting
+Widget progressionResultsScreenForTest({
+  required TournamentController controller,
+  bool? progressionEnabled,
+}) =>
+    _ResultsScreen(
+      controller: controller,
+      progressionEnabled: progressionEnabled,
+    );
+
+final class _ResultsScreen extends StatefulWidget {
+  const _ResultsScreen({
+    required this.controller,
+    this.progressionEnabled,
+  });
 
   final TournamentController controller;
+  final bool? progressionEnabled;
+
+  @override
+  State<_ResultsScreen> createState() => _ResultsScreenState();
+}
+
+final class _ResultsScreenState extends State<_ResultsScreen> {
+  Map<String, Object?>? _bannerResultsRef;
+  TournamentController? _bannerControllerRef;
+
+  @override
+  void initState() {
+    super.initState();
+    _bannerControllerRef = widget.controller;
+    widget.controller.addListener(_onControllerTick);
+  }
+
+  @override
+  void dispose() {
+    _bannerControllerRef?.removeListener(_onControllerTick);
+    super.dispose();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _maybeProgressionBanner();
+  }
+
+  @override
+  void didUpdateWidget(covariant _ResultsScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.controller, widget.controller)) {
+      oldWidget.controller.removeListener(_onControllerTick);
+      widget.controller.addListener(_onControllerTick);
+      _bannerControllerRef = widget.controller;
+      _bannerResultsRef = null;
+    }
+    // Always re-check: same mutable controller may have a new results map.
+    _maybeProgressionBanner();
+  }
+
+  void _onControllerTick() {
+    if (!mounted) return;
+    _maybeProgressionBanner();
+  }
+
+  void _maybeProgressionBanner() {
+    final results = widget.controller.results;
+    if (identical(_bannerResultsRef, results) &&
+        identical(_bannerControllerRef, widget.controller)) {
+      return;
+    }
+    _bannerControllerRef = widget.controller;
+    _bannerResultsRef = results;
+    widget.controller.maybePresentProgressionAwardBanner(
+      TournamentCopy.of(context),
+      progressionEnabled: widget.progressionEnabled,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final copy = TournamentCopy.of(context);
+    final controller = widget.controller;
     final results = controller.results;
+    final epoch = controller.accountStateEpoch;
     final total = tournamentInt(results['all']);
     final games = results['games'];
     final published = total != null;
     final onTime = results['onTimeAwarded'] == true;
-    final epoch = controller.accountStateEpoch;
     final share = controller.resultsError == null &&
             results['seriesId'] == controller.seriesId
         ? TournamentShareData.fromPublished(

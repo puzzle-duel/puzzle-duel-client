@@ -581,6 +581,7 @@ final class _PracticePlay extends StatelessWidget {
     return Scaffold(
       backgroundColor: GameTokens.bgDeep,
       body: ArcadeBackdrop(
+        celestial: false,
         child: SafeArea(
           child: Column(
             children: [

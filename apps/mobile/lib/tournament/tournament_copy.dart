@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:puzzle_duel_mobile/badges/domain/badge_prestige.dart';
+import 'package:puzzle_duel_mobile/progression/domain/profile_frame_tier.dart';
 import 'package:puzzle_duel_mobile/tournament/personal_records_repository.dart';
 
 enum BadgeProvenanceLabel {
@@ -388,6 +389,112 @@ final class TournamentCopy {
     BadgePrestige.diamond => pick('Diamond', 'Elmas'),
     BadgePrestige.mythic => pick('Mythic', 'Efsanevi'),
   };
+  String profileFramePrestigeName(ProfileFrameTier tier) => switch (tier) {
+    ProfileFrameTier.neutral => pick('Neutral', 'Nötr'),
+    ProfileFrameTier.bronze => pick('Bronze', 'Bronz'),
+    ProfileFrameTier.silver => pick('Silver', 'Gümüş'),
+    ProfileFrameTier.gold => pick('Gold', 'Altın'),
+    ProfileFrameTier.platinum => pick('Platinum', 'Platin'),
+    ProfileFrameTier.diamond => pick('Diamond', 'Elmas'),
+    ProfileFrameTier.legendary => pick('Legendary', 'Efsanevi'),
+    ProfileFrameTier.mythic => pick('Mythic', 'Mistik'),
+    ProfileFrameTier.immortal => pick('Immortal', 'Ölümsüz'),
+    ProfileFrameTier.infinity => pick('Infinity', 'Sonsuzluk'),
+  };
+  String profileXpRemaining(int xp) => pick(
+    '$xp XP to next level',
+    'Sonraki seviyeye $xp XP',
+  );
+  String profileLevelChipLabel(String levelLabel) => pick(
+    'Lv $levelLabel',
+    'Sv $levelLabel',
+  );
+  String get levelFrameStudioTitle => pick(
+    'Level Frame Studio (STAGING)',
+    'Seviye Çerçeve Stüdyosu (STAGING)',
+  );
+  String get levelFrameStudioSubtitle => pick(
+    'PZD-65 final PNG artwork vs legacy thin rings. Production Profile Option C: 253/104; Compact stays 36. Badge centers unchanged. No live XP mutation.',
+    'PZD-65 nihai PNG artwork ile eski ince halkalar. Production Profile Option C: 253/104; Compact 36. Rozet merkezleri aynı. Canlı XP değişmez.',
+  );
+  String get levelFrameStudioFootprintLine => pick(
+    'Production ProfileFrame: outer 253 / photo 104 (Option C). Compact/leaderboard: outer 36 unchanged. Studio left column = legacy rings only.',
+    'Production ProfileFrame: dış 253 / foto 104 (Option C). Compact/leaderboard: dış 36 sabit. Stüdyo sol sütun yalnızca eski halkalar.',
+  );
+  String get levelFrameStudioAppearanceSection => pick(
+    'Studio appearance',
+    'Stüdyo görünümü',
+  );
+  String get levelFrameStudioBrightnessSystem => pick('System', 'Sistem');
+  String get levelFrameStudioBrightnessLight => pick('Light', 'Aydınlık');
+  String get levelFrameStudioBrightnessDark => pick('Dark', 'Karanlık');
+  String get levelFrameStudioReduceMotion => pick(
+    'Reduced motion (Studio override)',
+    'Azaltılmış hareket (Stüdyo geçersiz kılma)',
+  );
+  String get levelFrameStudioFocusCompareSection => pick(
+    'Focus compare (legacy rings | final PNG artwork)',
+    'Odak karşılaştırma (eski halkalar | nihai PNG artwork)',
+  );
+  String get levelFrameStudioAllTiersSection => pick(
+    'All tiers — legacy profile/compact · final PNG profile/compact',
+    'Tüm katmanlar — eski profil/kompakt · nihai PNG profil/kompakt',
+  );
+  String get levelFrameStudioProductionLabel => pick(
+    'Legacy rings',
+    'Eski halkalar',
+  );
+  String get levelFrameStudioPremiumCandidateLabel => pick(
+    'Artwork V2 (production)',
+    'Artwork V2 (production)',
+  );
+
+  String get levelFrameStudioCelestialQaSection => pick(
+    'Artwork V2 on celestial / navy / black / light',
+    'Artwork V2 — göksel / lacivert / siyah / açık',
+  );
+  String get levelFrameStudioBadgeSection => pick(
+    'Badge Evolution — same frame family + existing centers',
+    'Rozet Evrimi — aynı çerçeve ailesi + mevcut merkezler',
+  );
+  String get levelFrameStudioRealSizeSection => pick(
+    'Real-size profile preview (aperture-matched PNG)',
+    'Gerçek boyutlu profil önizleme (açıklığa uyan PNG)',
+  );
+  String get levelFrameStudioPrototypeSection => pick('Prototype', 'Prototip');
+  String get levelFrameStudioTierSection => pick('Tier palette', 'Katman paleti');
+  String get levelFrameStudioLevelSamples => pick(
+    'Large level layout samples',
+    'Büyük seviye etiket örnekleri',
+  );
+  String get levelFrameStudioCompactHint => pick(
+    'Leaderboard compact size (production 28 px photo / 36 outer)',
+    'Liderlik kompakt boyutu (production 28 px foto / 36 dış)',
+  );
+  String levelFrameStudioPaletteLine({
+    required String tierWire,
+    required int level,
+  }) =>
+      pick(
+        '$tierWire palette · preview L$level',
+        '$tierWire paleti · önizleme S$level',
+      );
+  String progressionSeriesXpAwardBanner({
+    required int xpGranted,
+    int? newLevel,
+    int levelsGained = 0,
+  }) {
+    if (levelsGained > 0 && newLevel != null) {
+      return pick(
+        '+$xpGranted XP · Level up! You reached level $newLevel.',
+        '+$xpGranted XP · Seviye atladın! Seviye $newLevel oldun.',
+      );
+    }
+    return pick(
+      '+$xpGranted XP toward your next level.',
+      'Sonraki seviyene +$xpGranted XP.',
+    );
+  }
   String get profileNoActivity => pick(
     'No completed practice games on this device yet.',
     'Bu cihazda henüz tamamlanmış pratik oyunu yok.',

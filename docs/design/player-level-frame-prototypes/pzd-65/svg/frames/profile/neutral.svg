@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120" viewBox="0 0 120 120" role="img" aria-label="Neutral frame">
+<!-- PZD-65 neutral-profile-full. Photo aperture r=52.0 is unpainted. Not production. -->
+<defs>
+<linearGradient id="neutral-profile-full-body" x1="0.10" y1="0.06" x2="0.90" y2="0.94">
+<stop offset="0" stop-color="#C5CED8"/>
+<stop offset="0.42" stop-color="#6E7784"/>
+<stop offset="1" stop-color="#343B44"/>
+</linearGradient>
+<linearGradient id="neutral-profile-full-inner" x1="0.88" y1="0.92" x2="0.12" y2="0.08">
+<stop offset="0" stop-color="#D9DFE6"/>
+<stop offset="0.55" stop-color="#6E7784"/>
+<stop offset="1" stop-color="#292E36"/>
+</linearGradient>
+<linearGradient id="neutral-profile-full-bevel" x1="0.08" y1="0.04" x2="0.92" y2="0.96">
+<stop offset="0" stop-color="#F0F3F5"/>
+<stop offset="0.38" stop-color="#C5CED8"/>
+<stop offset="1" stop-color="#242930"/>
+</linearGradient>
+</defs>
+<circle cx="60.00" cy="60.00" r="58.92" fill="none" stroke="#101318" stroke-width="0.65"/>
+<circle cx="60.00" cy="60.00" r="58.13" fill="none" stroke="url(#neutral-profile-full-bevel)" stroke-width="0.94"/>
+<circle cx="60.00" cy="60.00" r="56.39" fill="none" stroke="url(#neutral-profile-full-body)" stroke-width="2.54"/>
+<circle cx="60.00" cy="60.00" r="54.65" fill="none" stroke="#161A20" stroke-width="0.94"/>
+<circle cx="60.00" cy="60.00" r="53.45" fill="none" stroke="url(#neutral-profile-full-inner)" stroke-width="1.45"/>
+<circle cx="60.00" cy="60.00" r="52.44" fill="none" stroke="#101318" stroke-width="0.58"/>
+<circle cx="60.0" cy="60.0" r="55.12" fill="none" stroke="#D4DAE2" stroke-width="0.45" opacity="0.55"/>
+<path fill="#F4F7FA" opacity="0.16" d="M 8.26,32.49 A 58.60,58.60 0 0 1 38.05,5.67 L 38.40,6.54 A 57.66,57.66 0 0 0 9.09,32.93 Z"/>
+<path fill="#FFFFFF" opacity="0.41" d="M 14.59,22.96 A 58.60,58.60 0 0 1 27.91,10.97 L 28.17,11.36 A 58.13,58.13 0 0 0 14.96,23.26 Z"/>
+<path fill="#F4F7FA" opacity="0.03" d="M 115.73,78.11 A 58.60,58.60 0 0 1 96.08,106.18 L 95.50,105.43 A 57.66,57.66 0 0 0 114.83,77.82 Z"/>
+</svg>

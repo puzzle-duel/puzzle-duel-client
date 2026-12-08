@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120" viewBox="0 0 120 120" role="img" aria-label="Bronze frame">
+<!-- PZD-65 bronze-profile-rm. Photo aperture r=52.0 is unpainted. Not production. -->
+<defs>
+<linearGradient id="bronze-profile-rm-body" x1="0.10" y1="0.06" x2="0.90" y2="0.94">
+<stop offset="0" stop-color="#E0A56E"/>
+<stop offset="0.42" stop-color="#A15C34"/>
+<stop offset="1" stop-color="#4A2814"/>
+</linearGradient>
+<linearGradient id="bronze-profile-rm-inner" x1="0.88" y1="0.92" x2="0.12" y2="0.08">
+<stop offset="0" stop-color="#EBC4A1"/>
+<stop offset="0.55" stop-color="#A15C34"/>
+<stop offset="1" stop-color="#392012"/>
+</linearGradient>
+<linearGradient id="bronze-profile-rm-bevel" x1="0.08" y1="0.04" x2="0.92" y2="0.96">
+<stop offset="0" stop-color="#F7E8DB"/>
+<stop offset="0.38" stop-color="#E0A56E"/>
+<stop offset="1" stop-color="#331D11"/>
+</linearGradient>
+<pattern id="bronze-profile-rm-brush" width="2.4" height="2.4" patternUnits="userSpaceOnUse" patternTransform="rotate(22)"><rect width="2.4" height="2.4" fill="none"/><path d="M0,0 L0,2.4" stroke="#3D2212" stroke-width="0.35" opacity="0.55"/></pattern>
+</defs>
+<circle cx="60.00" cy="60.00" r="58.92" fill="none" stroke="#140C08" stroke-width="0.65"/>
+<circle cx="60.00" cy="60.00" r="58.13" fill="none" stroke="url(#bronze-profile-rm-bevel)" stroke-width="0.94"/>
+<circle cx="60.00" cy="60.00" r="56.39" fill="none" stroke="url(#bronze-profile-rm-body)" stroke-width="2.54"/>
+<circle cx="60.00" cy="60.00" r="56.39" fill="none" stroke="url(#bronze-profile-rm-brush)" stroke-width="2.54" opacity="0.55"/>
+<circle cx="60.00" cy="60.00" r="54.65" fill="none" stroke="#241208" stroke-width="0.94"/>
+<circle cx="60.00" cy="60.00" r="53.45" fill="none" stroke="url(#bronze-profile-rm-inner)" stroke-width="1.45"/>
+<circle cx="60.00" cy="60.00" r="52.44" fill="none" stroke="#140C08" stroke-width="0.58"/>
+<circle cx="60.0" cy="60.0" r="55.12" fill="none" stroke="#E8BC92" stroke-width="0.45" opacity="0.55"/>
+<circle cx="116.39" cy="60.00" r="1.28" fill="#4A2814" opacity="0.72"/>
+<circle cx="116.07" cy="59.68" r="0.49" fill="#E0A56E" opacity="0.72"/>
+<circle cx="60.00" cy="116.39" r="1.28" fill="#4A2814" opacity="0.72"/>
+<circle cx="59.68" cy="116.07" r="0.49" fill="#E0A56E" opacity="0.72"/>
+<circle cx="3.61" cy="60.00" r="1.28" fill="#4A2814" opacity="0.72"/>
+<circle cx="3.30" cy="59.68" r="0.49" fill="#E0A56E" opacity="0.72"/>
+<circle cx="60.00" cy="3.61" r="1.28" fill="#4A2814" opacity="0.72"/>
+<circle cx="59.68" cy="3.30" r="0.49" fill="#E0A56E" opacity="0.72"/>
+</svg>

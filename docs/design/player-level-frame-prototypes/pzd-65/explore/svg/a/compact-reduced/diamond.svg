@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="36.00" height="36.00" viewBox="0 0 36.00 36.00" role="img" aria-label="a Diamond compact">
+<linearGradient id="dia1" x1="0.12" y1="0.04" x2="0.88" y2="0.96"><stop offset="0" stop-color="#F7FBFF"/><stop offset="0.42" stop-color="#C5D6E4"/><stop offset="1" stop-color="#1A3040"/></linearGradient>
+<path fill="url(#dia1)" fill-rule="evenodd" d="M 34.40,18.00 L 30.20,23.05 L 29.60,29.60 L 23.05,30.20 L 18.00,34.40 L 12.95,30.20 L 6.40,29.60 L 5.80,23.05 L 1.60,18.00 L 5.80,12.95 L 6.40,6.40 L 12.95,5.80 L 18.00,1.60 L 23.05,5.80 L 29.60,6.40 L 30.20,12.95 Z M 8.00,18.00 A 10.00,10.00 0 1 1 28.00,18.00 A 10.00,10.00 0 1 1 8.00,18.00 Z"/>
+<path d="M 34.40,18.00 L 30.20,23.05 L 29.60,29.60 L 23.05,30.20 L 18.00,34.40 L 12.95,30.20 L 6.40,29.60 L 5.80,23.05 L 1.60,18.00 L 5.80,12.95 L 6.40,6.40 L 12.95,5.80 L 18.00,1.60 L 23.05,5.80 L 29.60,6.40 L 30.20,12.95 Z" fill="none" stroke="#E7F3FA" stroke-width="1.00" stroke-linejoin="round"/>
+<circle cx="18.00" cy="18.00" r="11.15" fill="none" stroke="#101418" stroke-width="0.90"/>
+</svg>

@@ -280,42 +280,84 @@ void main() {
   testWidgets('opaque backdrop + page route composition (UX-03)', (
     tester,
   ) async {
+    // Dark celestial shell uses opaque GameTokens.bgDeep.
     await tester.pumpWidget(
-      const MaterialApp(
-        home: Scaffold(
-          backgroundColor: GameTokens.bgDeep,
-          body: ArcadeBackdrop(child: Text('home-surface')),
+      _backdropHarness(
+        brightness: Brightness.dark,
+        child: const ArcadeBackdrop(child: Text('home-dark')),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('home-dark'), findsOneWidget);
+    expect(find.byType(ArcadeBackdrop), findsOneWidget);
+    expect(
+      Theme.of(tester.element(find.byType(ArcadeBackdrop))).brightness,
+      Brightness.dark,
+    );
+    expect(
+      _opaqueBackdropBases(tester, expected: GameTokens.bgDeep),
+      greaterThanOrEqualTo(1),
+    );
+
+    // Light celestial shell uses a different opaque base (not bgDeep).
+    await tester.pumpWidget(
+      _backdropHarness(
+        brightness: Brightness.light,
+        child: const ArcadeBackdrop(child: Text('home-light')),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('home-light'), findsOneWidget);
+    expect(
+      Theme.of(tester.element(find.byType(ArcadeBackdrop))).brightness,
+      Brightness.light,
+    );
+    expect(
+      _opaqueBackdropBases(tester, expected: _celestialLightOpaqueBase),
+      greaterThanOrEqualTo(1),
+    );
+    expect(
+      _opaqueBackdropBases(tester, expected: GameTokens.bgDeep),
+      0,
+      reason: 'light celestial must not fall back to dark bgDeep',
+    );
+
+    // Gameplay isolation: plain shell stays bgDeep even under light theme.
+    await tester.pumpWidget(
+      _backdropHarness(
+        brightness: Brightness.light,
+        child: const ArcadeBackdrop(
+          celestial: false,
+          child: Text('board-plain'),
         ),
       ),
     );
     await tester.pump();
-    expect(find.text('home-surface'), findsOneWidget);
-    expect(find.byType(ArcadeBackdrop), findsOneWidget);
-    expect(_opaqueDeepBoxes(tester), greaterThanOrEqualTo(1));
+    expect(find.text('board-plain'), findsOneWidget);
+    expect(find.byKey(const Key('app-celestial-clouds')), findsNothing);
+    expect(
+      _opaqueBackdropBases(tester, expected: GameTokens.bgDeep),
+      greaterThanOrEqualTo(1),
+    );
 
+    // Opaque tournament page-route composition under dark celestial shells.
     late final BuildContext navContext;
     await tester.pumpWidget(
-      MaterialApp(
-        theme: ThemeData(
-          scaffoldBackgroundColor: GameTokens.bgDeep,
-          useMaterial3: true,
-        ),
-        home: Scaffold(
-          backgroundColor: GameTokens.bgDeep,
-          body: Builder(
-            builder: (context) {
-              navContext = context;
-              return const ArcadeBackdrop(child: Text('home-surface'));
-            },
-          ),
+      _backdropHarness(
+        brightness: Brightness.dark,
+        child: Builder(
+          builder: (context) {
+            navContext = context;
+            return const ArcadeBackdrop(child: Text('home-surface'));
+          },
         ),
       ),
     );
     await tester.pump();
     final route = tournamentPageRoute<void>(
-      builder: (_) => const Scaffold(
-        backgroundColor: GameTokens.bgDeep,
-        body: ArcadeBackdrop(child: Text('leaf-surface')),
+      builder: (_) => _backdropHarness(
+        brightness: Brightness.dark,
+        child: const ArcadeBackdrop(child: Text('leaf-surface')),
       ),
     );
     expect(route.opaque, isTrue);
@@ -324,11 +366,16 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 16));
     expect(find.text('leaf-surface'), findsOneWidget);
-    expect(_opaqueDeepBoxes(tester), greaterThanOrEqualTo(2));
+    expect(
+      _opaqueBackdropBases(tester, expected: GameTokens.bgDeep),
+      greaterThanOrEqualTo(2),
+      reason: 'home + leaf celestial shells must each paint an opaque base',
+    );
     for (final scaffold in tester.widgetList<Scaffold>(
       find.byType(Scaffold, skipOffstage: false),
     )) {
-      expect(scaffold.backgroundColor, GameTokens.bgDeep);
+      // Transparent scaffolds are fail-closed by ArcadeBackdrop opacity above.
+      expect(scaffold.backgroundColor, Colors.transparent);
     }
   });
 
@@ -366,10 +413,41 @@ void main() {
   });
 }
 
-int _opaqueDeepBoxes(WidgetTester tester) {
+/// Opaque light-theme celestial base from [ArcadeBackdrop] (production contract).
+const Color _celestialLightOpaqueBase = Color(0xFFE8ECF6);
+
+/// Forces light/dark onto the backdrop tree (MaterialApp themeMode alone is
+/// not reliable under this test binding for material_ui Theme selection).
+Widget _backdropHarness({
+  required Brightness brightness,
+  required Widget child,
+}) {
+  final theme = (brightness == Brightness.dark
+          ? ThemeData.dark(useMaterial3: true)
+          : ThemeData.light(useMaterial3: true))
+      .copyWith(scaffoldBackgroundColor: Colors.transparent);
+  return MaterialApp(
+    home: Theme(
+      data: theme,
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        body: child,
+      ),
+    ),
+  );
+}
+
+/// Counts fully opaque [ColoredBox] layers under [ArcadeBackdrop] shells.
+int _opaqueBackdropBases(WidgetTester tester, {required Color expected}) {
+  expect(expected.a, 1.0, reason: 'backdrop base must be fully opaque');
   return tester
-      .widgetList<ColoredBox>(find.byType(ColoredBox, skipOffstage: false))
-      .where((box) => box.color == GameTokens.bgDeep)
+      .widgetList<ColoredBox>(
+        find.descendant(
+          of: find.byType(ArcadeBackdrop),
+          matching: find.byType(ColoredBox, skipOffstage: false),
+        ),
+      )
+      .where((box) => box.color.a == 1.0 && box.color == expected)
       .length;
 }
 

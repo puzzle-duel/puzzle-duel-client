@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="36.00" height="36.00" viewBox="0 0 36.00 36.00" role="img" aria-label="b Immortal compact">
+<g transform="translate(0.70,1.00)" opacity="0.30"><path fill="#000" fill-rule="evenodd" d="M 4.60,18.00 A 13.40,13.40 0 1 1 31.40,18.00 A 13.40,13.40 0 1 1 4.60,18.00 Z M 7.30,17.00 A 10.00,10.00 0 1 1 27.30,17.00 A 10.00,10.00 0 1 1 7.30,17.00 Z"/></g>
+<linearGradient id="imm1" x1="0.12" y1="0.04" x2="0.88" y2="0.96"><stop offset="0" stop-color="#F4F6F8"/><stop offset="0.42" stop-color="#4A4030"/><stop offset="1" stop-color="#2A3036"/></linearGradient>
+<path fill="url(#imm1)" fill-rule="evenodd" d="M 4.60,18.00 A 13.40,13.40 0 1 1 31.40,18.00 A 13.40,13.40 0 1 1 4.60,18.00 Z M 8.00,18.00 A 10.00,10.00 0 1 1 28.00,18.00 A 10.00,10.00 0 1 1 8.00,18.00 Z"/>
+<path d="M 4.60,18.00 A 13.40,13.40 0 1 1 31.40,18.00 A 13.40,13.40 0 1 1 4.60,18.00 Z" fill="none" stroke="#14181E" stroke-width="1.15" stroke-linejoin="round"/>
+<circle cx="18.00" cy="18.00" r="11.15" fill="none" stroke="#101418" stroke-width="0.90"/>
+<path d="M 3.62,10.99 A 16.00,16.00 0 0 1 12.53,2.96 L 14.10,7.29 A 11.40,11.40 0 0 0 7.75,13.00 Z" fill="#FFFFFF" opacity="0.42"/>
+<path d="M 19.05,3.80 L 18.00,4.85 L 16.95,3.80 L 18.00,2.75 Z" fill="#F0D48A" stroke="#5C4212" stroke-width="0.45"/>
+<path d="M 31.35,10.90 L 30.30,11.95 L 29.25,10.90 L 30.30,9.85 Z" fill="#F0D48A" stroke="#5C4212" stroke-width="0.45"/>
+<path d="M 31.35,25.10 L 30.30,26.15 L 29.25,25.10 L 30.30,24.05 Z" fill="#F0D48A" stroke="#5C4212" stroke-width="0.45"/>
+<path d="M 19.05,32.20 L 18.00,33.25 L 16.95,32.20 L 18.00,31.15 Z" fill="#F0D48A" stroke="#5C4212" stroke-width="0.45"/>
+<path d="M 6.75,25.10 L 5.70,26.15 L 4.65,25.10 L 5.70,24.05 Z" fill="#F0D48A" stroke="#5C4212" stroke-width="0.45"/>
+<path d="M 6.75,10.90 L 5.70,11.95 L 4.65,10.90 L 5.70,9.85 Z" fill="#F0D48A" stroke="#5C4212" stroke-width="0.45"/>
+</svg>

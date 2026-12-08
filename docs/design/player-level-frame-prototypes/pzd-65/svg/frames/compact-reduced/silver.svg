@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36" role="img" aria-label="Silver frame">
+<!-- PZD-65 silver-compact-rm. Photo aperture r=14.0 is unpainted. Not production. -->
+<defs>
+<linearGradient id="silver-compact-rm-body" x1="0.10" y1="0.06" x2="0.90" y2="0.94">
+<stop offset="0" stop-color="#F7FAFC"/>
+<stop offset="0.42" stop-color="#C5CED6"/>
+<stop offset="1" stop-color="#5E6874"/>
+</linearGradient>
+<linearGradient id="silver-compact-rm-inner" x1="0.88" y1="0.92" x2="0.12" y2="0.08">
+<stop offset="0" stop-color="#FAFCFD"/>
+<stop offset="0.55" stop-color="#C5CED6"/>
+<stop offset="1" stop-color="#48505A"/>
+</linearGradient>
+<linearGradient id="silver-compact-rm-bevel" x1="0.08" y1="0.04" x2="0.92" y2="0.96">
+<stop offset="0" stop-color="#FDFEFE"/>
+<stop offset="0.38" stop-color="#F7FAFC"/>
+<stop offset="1" stop-color="#404650"/>
+</linearGradient>
+</defs>
+<circle cx="18.00" cy="18.00" r="17.49" fill="none" stroke="#1A2028" stroke-width="0.33"/>
+<circle cx="18.00" cy="18.00" r="17.08" fill="none" stroke="url(#silver-compact-rm-bevel)" stroke-width="0.47"/>
+<circle cx="18.00" cy="18.00" r="16.17" fill="none" stroke="url(#silver-compact-rm-body)" stroke-width="1.35"/>
+<circle cx="18.00" cy="18.00" r="15.26" fill="none" stroke="#2C343E" stroke-width="0.47"/>
+<circle cx="18.00" cy="18.00" r="14.69" fill="none" stroke="url(#silver-compact-rm-inner)" stroke-width="0.66"/>
+<circle cx="18.00" cy="18.00" r="14.26" fill="none" stroke="#1A2028" stroke-width="0.21"/>
+<circle cx="18.0" cy="18.0" r="15.50" fill="none" stroke="#F9FBFD" stroke-width="0.28" opacity="0.55"/>
+<circle cx="18.0" cy="18.0" r="17.17" fill="none" stroke="#FFFFFF" stroke-width="0.62" opacity="0.61"/>
+</svg>

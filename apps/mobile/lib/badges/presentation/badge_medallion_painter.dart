@@ -8,6 +8,13 @@ import 'package:puzzle_duel_mobile/badges/presentation/badge_center_artwork.dart
 import 'package:puzzle_duel_mobile/badges/presentation/badge_prestige_palette.dart';
 import 'package:puzzle_duel_mobile/badges/presentation/badge_vector_geometry.dart';
 
+/// Which layers [BadgeMedallionPainter] draws.
+///
+/// PZD-65 earned badges compose PNG frames outside this painter; use
+/// [centerBackingAndArt] under the PNG and [chromeOnly] above it. Locked
+/// badges and Studio legacy compares keep [full].
+enum BadgeMedallionPaintLayer { full, centerBackingAndArt, chromeOnly }
+
 /// Canonical Badge Evolution medallion painter (viewBox 280×240).
 final class BadgeMedallionPainter extends CustomPainter {
   BadgeMedallionPainter({
@@ -18,6 +25,7 @@ final class BadgeMedallionPainter extends CustomPainter {
     this.showCountCapsule = true,
     this.showPrestigeLabel = true,
     this.paintBackground = false,
+    this.paintLayer = BadgeMedallionPaintLayer.full,
   });
 
   final BadgeId badgeId;
@@ -27,6 +35,7 @@ final class BadgeMedallionPainter extends CustomPainter {
   final bool showCountCapsule;
   final bool showPrestigeLabel;
   final bool paintBackground;
+  final BadgeMedallionPaintLayer paintLayer;
 
   static final Path _firstOrnament = BadgeVectorGeometry.firstOrnamentBase();
   static final Path _secondOrnament = BadgeVectorGeometry.secondOrnamentBase();
@@ -37,10 +46,8 @@ final class BadgeMedallionPainter extends CustomPainter {
       size.width / BadgeVectorGeometry.viewBoxWidth,
       size.height / BadgeVectorGeometry.viewBoxHeight,
     );
-    final dx =
-        (size.width - BadgeVectorGeometry.viewBoxWidth * scale) / 2;
-    final dy =
-        (size.height - BadgeVectorGeometry.viewBoxHeight * scale) / 2;
+    final dx = (size.width - BadgeVectorGeometry.viewBoxWidth * scale) / 2;
+    final dy = (size.height - BadgeVectorGeometry.viewBoxHeight * scale) / 2;
 
     canvas.save();
     canvas.translate(dx, dy);
@@ -63,7 +70,15 @@ final class BadgeMedallionPainter extends CustomPainter {
         ? BadgePrestigeColors.locked
         : BadgePrestigeColors.forPrestige(prestige!);
 
-    if (!locked) {
+    final paintOuter = paintLayer == BadgeMedallionPaintLayer.full;
+    final paintCenter =
+        paintLayer == BadgeMedallionPaintLayer.full ||
+        paintLayer == BadgeMedallionPaintLayer.centerBackingAndArt;
+    final paintChrome =
+        paintLayer == BadgeMedallionPaintLayer.full ||
+        paintLayer == BadgeMedallionPaintLayer.chromeOnly;
+
+    if (paintOuter && !locked) {
       _paintAura(canvas, colors);
       if (prestige!.showsSecondOrnamentLayer) {
         _paintSecondOrnaments(canvas, colors);
@@ -76,35 +91,52 @@ final class BadgeMedallionPainter extends CustomPainter {
       }
     }
 
-    _paintMedallion(canvas, colors, prestige);
-    BadgeCenterArtwork.paint(
-      canvas,
-      id: badgeId,
-      colors: colors,
-      locked: locked,
-    );
+    if (paintCenter) {
+      if (paintLayer == BadgeMedallionPaintLayer.centerBackingAndArt) {
+        // Dark disc only — metallic ring/ornaments replaced by PZD-65 PNG.
+        _paintCenterBacking(canvas);
+      } else {
+        _paintMedallion(canvas, colors, prestige);
+      }
+      BadgeCenterArtwork.paint(
+        canvas,
+        id: badgeId,
+        colors: colors,
+        locked: locked,
+      );
+    }
 
-    if (!locked && showCountCapsule) {
+    if (paintChrome && !locked && showCountCapsule) {
       _paintCountCapsule(canvas, colors, earnedCount);
     }
-    if (!locked && showPrestigeLabel && prestigeLabel.isNotEmpty) {
+    if (paintChrome &&
+        !locked &&
+        showPrestigeLabel &&
+        prestigeLabel.isNotEmpty) {
       _paintPrestigeLabel(canvas, colors, prestigeLabel);
     }
 
     canvas.restore();
   }
 
+  void _paintCenterBacking(Canvas canvas) {
+    final center = BadgeVectorGeometry.medallionCenter;
+    final r = BadgeVectorGeometry.innerBorderRadius;
+    final fill = Paint()
+      ..shader = ui.Gradient.radial(center, r, [
+        BadgePrestigePalette.medallionCenter,
+        BadgePrestigePalette.medallionEdge,
+      ]);
+    canvas.drawCircle(center, r, fill);
+  }
+
   void _paintAura(Canvas canvas, BadgePrestigeColors colors) {
     final center = BadgeVectorGeometry.medallionCenter;
     final paint = Paint()
-      ..shader = ui.Gradient.radial(
-        center,
-        BadgeVectorGeometry.auraRadius,
-        [
-          colors.primary.withValues(alpha: 0.28),
-          colors.primary.withValues(alpha: 0.0),
-        ],
-      );
+      ..shader = ui.Gradient.radial(center, BadgeVectorGeometry.auraRadius, [
+        colors.primary.withValues(alpha: 0.28),
+        colors.primary.withValues(alpha: 0.0),
+      ]);
     canvas.drawCircle(center, BadgeVectorGeometry.auraRadius, paint);
   }
 
@@ -200,14 +232,10 @@ final class BadgeMedallionPainter extends CustomPainter {
     final center = BadgeVectorGeometry.medallionCenter;
     final r = BadgeVectorGeometry.medallionRadius;
     final fill = Paint()
-      ..shader = ui.Gradient.radial(
-        center,
-        r,
-        [
-          BadgePrestigePalette.medallionCenter,
-          BadgePrestigePalette.medallionEdge,
-        ],
-      );
+      ..shader = ui.Gradient.radial(center, r, [
+        BadgePrestigePalette.medallionCenter,
+        BadgePrestigePalette.medallionEdge,
+      ]);
     canvas.drawCircle(center, r, fill);
 
     final strokeWidth = prestige?.outerStrokeWidth ?? 5;
@@ -268,17 +296,10 @@ final class BadgeMedallionPainter extends CustomPainter {
       capsule,
       const Radius.circular(BadgeVectorGeometry.countCapsuleRadius),
     );
+    canvas.drawRRect(rrect, Paint()..color = BadgePrestigePalette.capsuleFill);
     canvas.drawRRect(
       rrect,
-      Paint()..color = BadgePrestigePalette.capsuleFill,
-    );
-    canvas.drawRRect(
-      rrect,
-      BadgePrestigePalette.metallicStrokePaint(
-        capsule,
-        colors,
-        strokeWidth: 2,
-      ),
+      BadgePrestigePalette.metallicStrokePaint(capsule, colors, strokeWidth: 2),
     );
 
     final baseline = BadgeVectorGeometry.countTextCenter.dy;
@@ -286,7 +307,8 @@ final class BadgeMedallionPainter extends CustomPainter {
       canvas,
       Offset(
         BadgeVectorGeometry.countTextCenter.dx - painter.width / 2,
-        baseline - painter.computeDistanceToActualBaseline(TextBaseline.alphabetic),
+        baseline -
+            painter.computeDistanceToActualBaseline(TextBaseline.alphabetic),
       ),
     );
   }
@@ -316,7 +338,8 @@ final class BadgeMedallionPainter extends CustomPainter {
       canvas,
       Offset(
         BadgeVectorGeometry.prestigeLabelBaseline.dx - painter.width / 2,
-        baseline - painter.computeDistanceToActualBaseline(TextBaseline.alphabetic),
+        baseline -
+            painter.computeDistanceToActualBaseline(TextBaseline.alphabetic),
       ),
     );
   }
@@ -329,6 +352,7 @@ final class BadgeMedallionPainter extends CustomPainter {
         oldDelegate.prestigeLabel != prestigeLabel ||
         oldDelegate.showCountCapsule != showCountCapsule ||
         oldDelegate.showPrestigeLabel != showPrestigeLabel ||
-        oldDelegate.paintBackground != paintBackground;
+        oldDelegate.paintBackground != paintBackground ||
+        oldDelegate.paintLayer != paintLayer;
   }
 }

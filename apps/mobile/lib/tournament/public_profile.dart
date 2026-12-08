@@ -1,6 +1,52 @@
 import 'package:puzzle_duel_mobile/badges/domain/badge_definition.dart';
 import 'package:puzzle_duel_mobile/badges/domain/badge_prestige.dart';
+import 'package:puzzle_duel_mobile/progression/domain/profile_frame_tier.dart';
+import 'package:puzzle_duel_mobile/progression/domain/progression_math.dart';
+import 'package:puzzle_duel_mobile/progression/domain/progression_rule.dart';
 import 'package:puzzle_duel_mobile/tournament/uat_api.dart';
+
+/// Public projection only — never includes XP totals or progress.
+final class PublicProgression {
+  const PublicProgression({
+    required this.level,
+    required this.frameTier,
+  });
+
+  final int level;
+  final ProfileFrameTier frameTier;
+}
+
+/// Own-account progression detail from server.
+final class PrivateProgression {
+  const PrivateProgression({
+    required this.level,
+    required this.frameTier,
+    required this.totalXP,
+    required this.xpIntoLevel,
+    required this.xpRequiredForNextLevel,
+    required this.ruleVersion,
+    required this.revision,
+  });
+
+  final int level;
+  final ProfileFrameTier frameTier;
+  final int totalXP;
+  final int xpIntoLevel;
+  final int xpRequiredForNextLevel;
+  final String ruleVersion;
+  final int revision;
+
+  PublicProgression get asPublic =>
+      PublicProgression(level: level, frameTier: frameTier);
+}
+
+bool playerProgressionFeatureEnabled({bool? override}) {
+  return override ??
+      const bool.fromEnvironment(
+        'PZD_PLAYER_PROGRESSION_ENABLED',
+        defaultValue: false,
+      );
+}
 
 final class PublicShowcaseBadge {
   const PublicShowcaseBadge({
@@ -44,6 +90,7 @@ final class OwnPublicSettings {
     required this.visibilityTermsApproved,
     this.providerPhotoUrl,
     this.blockedPublicIds = const [],
+    this.progression,
   });
 
   final String publicId;
@@ -56,6 +103,7 @@ final class OwnPublicSettings {
   final bool visibilityTermsApproved;
   final String? providerPhotoUrl;
   final List<String> blockedPublicIds;
+  final PrivateProgression? progression;
 }
 
 bool publicProfileFeatureEnabled({bool? override}) {
@@ -115,7 +163,10 @@ Map<String, Object?> stripBlockedLeaderboardIdentity(
           if (entry.key != 'publicId' &&
               entry.key != 'nickname' &&
               entry.key != 'avatarKey' &&
-              entry.key != 'providerPhotoUrl')
+              entry.key != 'providerPhotoUrl' &&
+              entry.key != 'level' &&
+              entry.key != 'frameTier' &&
+              entry.key != 'progression')
             entry.key: entry.value,
         'identityHidden': true,
       };
@@ -162,6 +213,7 @@ final class PublicPlayerProfile {
     required this.showcase,
     required this.tournamentRecords,
     this.providerPhotoUrl,
+    this.progression,
   });
 
   final String publicId;
@@ -169,6 +221,7 @@ final class PublicPlayerProfile {
   final String? providerPhotoUrl;
   final List<PublicShowcaseBadge> showcase;
   final List<PublicTournamentRecord> tournamentRecords;
+  final PublicProgression? progression;
 }
 
 List<PublicShowcaseBadge> _showcase(Object? raw) {
@@ -213,6 +266,116 @@ List<PublicTournamentRecord> _records(Object? raw) {
   return items;
 }
 
+PublicProgression? parsePublicProgression(Object? raw) {
+  if (raw is! Map) return null;
+  final level = _safePositiveInt(raw['level']);
+  final tier = ProfileFrameTier.tryParse(raw['frameTier']?.toString());
+  if (level == null || tier == null) return null;
+  if (ProgressionMath.frameTierForLevel(level) != tier) return null;
+  return PublicProgression(level: level, frameTier: tier);
+}
+
+/// Canonical starting progression (Level 1 / 0 XP / revision 0).
+///
+/// Matches backend PR #97 `initialPrivateProgressionProjection` and the
+/// progression-001.v1 zero-XP contract. Never invents XP economics.
+PrivateProgression initialPrivateProgressionProjection() {
+  final snap = ProgressionMath.snapshotForXp(0);
+  return PrivateProgression(
+    level: snap.level,
+    frameTier: snap.frameTier,
+    totalXP: snap.totalXp,
+    xpIntoLevel: snap.xpIntoLevel,
+    xpRequiredForNextLevel: snap.levelCost,
+    ruleVersion: ProgressionRule.version,
+    revision: 0,
+  );
+}
+
+/// Resolves own-profile progression from a parent JSON object field.
+///
+/// Distinguishes:
+/// - key **absent** → unavailable (flag OFF / schema missing) → null, no UI
+/// - key present + **JSON null** → staging no-row wire (pre-PR97) → Level 1
+/// - key present + object → parse; reject malformed (null, no fabricate)
+PrivateProgression? resolvePrivateProgressionField({
+  required bool present,
+  Object? raw,
+}) {
+  if (!present) return null;
+  if (raw == null) return initialPrivateProgressionProjection();
+  return parsePrivateProgression(raw);
+}
+
+/// Public profile field resolution — same absent vs null distinction.
+PublicProgression? resolvePublicProgressionField({
+  required bool present,
+  Object? raw,
+}) {
+  if (!present) return null;
+  if (raw == null) {
+    final initial = initialPrivateProgressionProjection();
+    return PublicProgression(level: initial.level, frameTier: initial.frameTier);
+  }
+  return parsePublicProgression(raw);
+}
+
+PrivateProgression? parsePrivateProgression(Object? raw) {
+  if (raw is! Map) return null;
+  final level = _safePositiveInt(raw['level']);
+  final tier = ProfileFrameTier.tryParse(raw['frameTier']?.toString());
+  final totalXP = _safeNonNegInt(raw['totalXP'] ?? raw['totalXp']);
+  final xpInto = _safeNonNegInt(raw['xpIntoLevel']);
+  final xpNext = _safePositiveInt(raw['xpRequiredForNextLevel']);
+  final ruleVersion = raw['ruleVersion']?.toString() ?? '';
+  // revision=0 is the server-authoritative initial (no-row) contract; awards stay >= 1.
+  final revision = _safeNonNegInt(raw['revision']);
+  if (level == null ||
+      tier == null ||
+      totalXP == null ||
+      xpInto == null ||
+      xpNext == null ||
+      ruleVersion.isEmpty ||
+      revision == null) {
+    return null;
+  }
+  if (revision == 0) {
+    if (totalXP != 0 || level != 1 || xpInto != 0) return null;
+  } else if (revision < 1) {
+    return null;
+  }
+  if (ProgressionMath.frameTierForLevel(level) != tier) return null;
+  final snap = ProgressionMath.snapshotForXp(totalXP);
+  if (snap.level != level ||
+      snap.xpIntoLevel != xpInto ||
+      snap.levelCost != xpNext) {
+    return null;
+  }
+  return PrivateProgression(
+    level: level,
+    frameTier: tier,
+    totalXP: totalXP,
+    xpIntoLevel: xpInto,
+    xpRequiredForNextLevel: xpNext,
+    ruleVersion: ruleVersion,
+    revision: revision,
+  );
+}
+
+int? _safePositiveInt(Object? raw) {
+  final n = _safeNonNegInt(raw);
+  if (n == null || n < 1) return null;
+  return n;
+}
+
+int? _safeNonNegInt(Object? raw) {
+  if (raw is! num || raw.isNaN || raw.isInfinite) return null;
+  final asInt = raw.toInt();
+  if (asInt != raw) return null;
+  if (asInt < 0 || asInt > 1 << 53) return null;
+  return asInt;
+}
+
 OwnPublicSettings? parseOwnPublicSettings(Object? json) {
   if (json is! Map) return null;
   final publicId = json['publicId']?.toString() ?? '';
@@ -241,7 +404,27 @@ OwnPublicSettings? parseOwnPublicSettings(Object? json) {
               : const [])
         if (item != null) item.toString(),
     ],
+    progression: playerProgressionFeatureEnabled()
+        ? resolvePrivateProgressionField(
+            present: json.containsKey('progression'),
+            raw: json['progression'],
+          )
+        : null,
   );
+}
+
+/// Leaderboard identity row may expose `progression` or top-level level/frame.
+PublicProgression? parseRowProgression(Map<dynamic, dynamic> row) {
+  if (row['progression'] is Map) {
+    final nested = parsePublicProgression(row['progression']);
+    if (nested != null) return nested;
+  }
+  final level = row['level'];
+  final tier = ProfileFrameTier.tryParse(row['frameTier']?.toString());
+  if (level is num && tier != null && level.toInt() >= 1) {
+    return PublicProgression(level: level.toInt(), frameTier: tier);
+  }
+  return null;
 }
 
 PublicPlayerProfile? parsePublicPlayerProfile(Object? json) {
@@ -258,6 +441,12 @@ PublicPlayerProfile? parsePublicPlayerProfile(Object? json) {
         : null,
     showcase: _showcase(json['showcase']),
     tournamentRecords: _records(json['tournamentRecords']),
+    progression: playerProgressionFeatureEnabled()
+        ? resolvePublicProgressionField(
+            present: json.containsKey('progression'),
+            raw: json['progression'],
+          )
+        : null,
   );
 }
 

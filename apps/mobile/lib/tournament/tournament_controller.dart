@@ -14,6 +14,8 @@ import 'package:puzzle_duel_mobile/application/game_session.dart';
 import 'package:puzzle_duel_mobile/presentation/audio/game_sfx.dart';
 import 'package:puzzle_duel_mobile/presentation/debug/interaction_perf.dart';
 import 'package:puzzle_duel_mobile/presentation/feedback/app_feedback.dart';
+import 'package:puzzle_duel_mobile/progression/domain/progression_award_notify_store.dart';
+import 'package:puzzle_duel_mobile/progression/domain/progression_award_receipt.dart';
 import 'package:puzzle_duel_mobile/badges/local/badge_sync_repository.dart';
 import 'package:puzzle_duel_mobile/badges/local/local_badge_ledger.dart';
 import 'package:puzzle_duel_mobile/tournament/guest_auth.dart';
@@ -25,6 +27,7 @@ import 'package:puzzle_duel_mobile/tournament/public_profile.dart';
 import 'package:puzzle_duel_mobile/tournament/personal_records_repository.dart';
 import 'package:puzzle_duel_mobile/tournament/practice_store.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_home_snapshot.dart';
+import 'package:puzzle_duel_mobile/tournament/tournament_copy.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_nav.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_request_policy.dart';
 import 'package:puzzle_duel_mobile/tournament/uat_api.dart';
@@ -167,6 +170,7 @@ final class TournamentController extends ChangeNotifier {
        settings = settings ?? LocalSettings.load(stateDirectory),
        _kv = kv ?? DirectoryKvStore(stateDirectory),
        _stateFile = File('${stateDirectory.path}/pzd-uat-session.json') {
+    _progressionAwardNotifyStore = ProgressionAwardNotifyStore(_kv);
     session.addListener(_onSessionResolution);
     if (initialSessionRecovery != null) {
       _applySessionRecovery(initialSessionRecovery);
@@ -429,6 +433,9 @@ final class TournamentController extends ChangeNotifier {
   AppFeedbackNotice? appFeedback;
   int _appFeedbackGeneration = 0;
 
+  late final ProgressionAwardNotifyStore _progressionAwardNotifyStore;
+  int _progressionAwardPresentGeneration = 0;
+
   void setAuthUiBusy(bool value) {
     if (authUiBusy == value) return;
     authUiBusy = value;
@@ -437,6 +444,7 @@ final class TournamentController extends ChangeNotifier {
 
   void markAccountStateUpdated() {
     accountStateEpoch++;
+    _progressionAwardPresentGeneration++;
     // Drop feedback tied to the previous account scope.
     final pendingFeedback = appFeedback;
     if (pendingFeedback != null &&
@@ -459,6 +467,68 @@ final class TournamentController extends ChangeNotifier {
     );
     _kickPersonalRecordsSync();
     notifyListeners();
+  }
+
+  /// Non-blocking banner when results include a newly granted series XP award.
+  ///
+  /// Persistent account-scoped atomic claim by canonical source identity.
+  /// Defers [notifyListeners] via microtask so ResultsScreen can call this
+  /// from widget lifecycle safely. Disposal, account, route/result, and
+  /// identity fences apply before and after the durable claim.
+  void maybePresentProgressionAwardBanner(
+    TournamentCopy copy, {
+    bool? progressionEnabled,
+  }) {
+    if (_disposed) return;
+    if (!(progressionEnabled ?? playerProgressionFeatureEnabled())) return;
+    final receipt = ProgressionAwardReceipt.tryParse(results['progressionAward']);
+    if (receipt == null) return;
+    final seriesId = results['seriesId']?.toString().toLowerCase() ?? '';
+    if (seriesId.isEmpty || seriesId != receipt.sourceId) return;
+    final scope = identity.activeScope.storageKey;
+    if (scope.isEmpty) return;
+    final epochAtSchedule = accountStateEpoch;
+    final presentGeneration = _progressionAwardPresentGeneration;
+    final resultsRef = results;
+    final message = copy.progressionSeriesXpAwardBanner(
+      xpGranted: receipt.xpDelta,
+      newLevel: receipt.awardedLevel,
+      levelsGained: receipt.levelsGained,
+    );
+    final sourceKey = receipt.canonicalSourceKey;
+    unawaited(() async {
+      if (_disposed) return;
+      if (_progressionAwardPresentGeneration != presentGeneration) return;
+      if (accountStateEpoch != epochAtSchedule) return;
+      if (!identical(results, resultsRef)) return;
+      if (identity.activeScope.storageKey != scope) return;
+
+      final claimed = await _progressionAwardNotifyStore.tryClaimNotification(
+        accountScopeKey: scope,
+        canonicalSourceKey: sourceKey,
+      );
+      if (!claimed) return;
+
+      // Claim consumed a durable slot — only present if fences still hold.
+      if (_disposed) return;
+      if (_progressionAwardPresentGeneration != presentGeneration) return;
+      if (accountStateEpoch != epochAtSchedule) return;
+      if (!identical(results, resultsRef)) return;
+      if (identity.activeScope.storageKey != scope) return;
+
+      scheduleMicrotask(() {
+        if (_disposed) return;
+        if (_progressionAwardPresentGeneration != presentGeneration) return;
+        if (accountStateEpoch != epochAtSchedule) return;
+        if (!identical(results, resultsRef)) return;
+        if (identity.activeScope.storageKey != scope) return;
+        presentAppFeedback(
+          kind: AppFeedbackKind.info,
+          message: message,
+          semanticsKey: 'progression-series-award',
+        );
+      });
+    }());
   }
 
   /// Presents one transient Top Banner. Replaces any visible feedback.

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:puzzle_duel_mobile/progression/presentation/profile_frame.dart';
 import 'package:puzzle_duel_mobile/theme/game_tokens.dart';
 import 'package:puzzle_duel_mobile/tournament/profile_hero.dart';
 import 'package:puzzle_duel_mobile/tournament/public_player_profile_screen.dart';
@@ -279,6 +280,7 @@ final class _OwnPublicIdentityCardState extends State<OwnPublicIdentityCard>
           showcase: settings.showcase,
           verified: true,
           onPreview: _openPreview,
+          privateProgression: settings.progression,
         ),
         if (limited)
           Padding(
@@ -323,8 +325,9 @@ final class _ProfileHeroSkeleton extends StatelessWidget {
       children: [
         SizedBox(height: 12),
         SizedBox(
-          width: 112,
-          height: 112,
+          // Match ProfileFrame.profileOuterSize while settings load.
+          width: ProfileFrame.profileOuterSize,
+          height: ProfileFrame.profileOuterSize,
           child: Center(child: CircularProgressIndicator()),
         ),
         SizedBox(height: 12),

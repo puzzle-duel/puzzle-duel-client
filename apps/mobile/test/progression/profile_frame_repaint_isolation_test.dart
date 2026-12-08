@@ -1,0 +1,152 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:puzzle_duel_mobile/progression/domain/profile_frame_tier.dart';
+import 'package:puzzle_duel_mobile/progression/presentation/level_frame_artwork.dart';
+import 'package:puzzle_duel_mobile/progression/presentation/profile_frame.dart';
+import 'package:puzzle_duel_mobile/progression/presentation/profile_frame_heraldic_painter.dart';
+import 'package:puzzle_duel_mobile/progression/presentation/profile_frame_painter.dart';
+import 'package:puzzle_duel_mobile/theme/game_tokens.dart';
+
+/// Production [ProfileFrame] PNG / RepaintBoundary isolation.
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets(
+    'unrelated parent repaint keeps the same LevelFrameArtwork element',
+    (tester) async {
+      var tick = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: StatefulBuilder(
+            builder: (context, setState) {
+              return Scaffold(
+                body: Column(
+                  children: [
+                    Text('parent-$tick', key: const Key('parent-label')),
+                    TextButton(
+                      key: const Key('parent-repaint'),
+                      onPressed: () => setState(() => tick += 1),
+                      child: const Text('repaint parent'),
+                    ),
+                    const Expanded(
+                      child: ColoredBox(
+                        color: GameTokens.bgDeep,
+                        child: Center(
+                          child: ProfileFrame(
+                            photoUrl: null,
+                            semanticLabel: 'repaint',
+                            frameTier: ProfileFrameTier.gold,
+                            layout: ProfileFrameLayout.profile,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final art = find.byType(LevelFrameArtwork);
+      expect(art, findsOneWidget);
+      final before = tester.element(art);
+
+      await tester.tap(find.byKey(const Key('parent-repaint')));
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('parent-1'), findsOneWidget);
+      expect(tester.element(art), same(before));
+      expect(find.byType(RepaintBoundary), findsWidgets);
+    },
+  );
+
+  testWidgets(
+    'leaderboard-style scroll keeps compact PNG frames without exceptions',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(400, 640));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: ListView.builder(
+              itemCount: 40,
+              itemBuilder: (context, index) {
+                final tier = ProfileFrameTier
+                    .values[index % ProfileFrameTier.values.length];
+                return ListTile(
+                  leading: ProfileFrame(
+                    photoUrl: null,
+                    semanticLabel: 'row-$index',
+                    frameTier: tier,
+                    layout: ProfileFrameLayout.compact,
+                  ),
+                  title: Text('Player $index'),
+                );
+              },
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(LevelFrameArtwork), findsWidgets);
+
+      await tester.drag(find.byType(ListView), const Offset(0, -320));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.byType(LevelFrameArtwork), findsWidgets);
+
+      await tester.pump(const Duration(milliseconds: 16));
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  test('legacy heraldic painter shouldRepaint only on meaningful deltas', () {
+    final a = ProfileFrameHeraldicPainter(
+      tier: ProfileFrameTier.mythic,
+      reduceMotion: false,
+      photoRadius: 52,
+      darkTheme: true,
+    );
+    final same = ProfileFrameHeraldicPainter(
+      tier: ProfileFrameTier.mythic,
+      reduceMotion: false,
+      photoRadius: 52,
+      darkTheme: true,
+    );
+    final tierChanged = ProfileFrameHeraldicPainter(
+      tier: ProfileFrameTier.immortal,
+      reduceMotion: false,
+      photoRadius: 52,
+      darkTheme: true,
+    );
+    expect(a.shouldRepaint(same), isFalse);
+    expect(a.shouldRepaint(tierChanged), isTrue);
+  });
+
+  test(
+    'legacy ProfileFramePainter shouldRepaint only on meaningful deltas',
+    () {
+      final a = ProfileFramePainter(
+        tier: ProfileFrameTier.mythic,
+        reduceMotion: false,
+        photoRadius: 52,
+      );
+      final same = ProfileFramePainter(
+        tier: ProfileFrameTier.mythic,
+        reduceMotion: false,
+        photoRadius: 52,
+      );
+      final tierChanged = ProfileFramePainter(
+        tier: ProfileFrameTier.immortal,
+        reduceMotion: false,
+        photoRadius: 52,
+      );
+      expect(a.shouldRepaint(same), isFalse);
+      expect(a.shouldRepaint(tierChanged), isTrue);
+    },
+  );
+}

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="120.00" height="120.00" viewBox="0 0 120.00 120.00" role="img" aria-label="a Infinity profile">
+<linearGradient id="inf1" x1="0.12" y1="0.04" x2="0.88" y2="0.96"><stop offset="0" stop-color="#F2F5F8"/><stop offset="0.42" stop-color="#4A545E"/><stop offset="1" stop-color="#12161C"/></linearGradient>
+<path fill="url(#inf1)" fill-rule="evenodd" d="M 31.00,5.00 H 89.00 A 26.00,26.00 0 0 1 115.00,31.00 V 89.00 A 26.00,26.00 0 0 1 89.00,115.00 H 31.00 A 26.00,26.00 0 0 1 5.00,89.00 V 31.00 A 26.00,26.00 0 0 1 31.00,5.00 Z M 26.00,60.00 A 34.00,34.00 0 1 1 94.00,60.00 A 34.00,34.00 0 1 1 26.00,60.00 Z"/>
+<path d="M 31.00,5.00 H 89.00 A 26.00,26.00 0 0 1 115.00,31.00 V 89.00 A 26.00,26.00 0 0 1 89.00,115.00 H 31.00 A 26.00,26.00 0 0 1 5.00,89.00 V 31.00 A 26.00,26.00 0 0 1 31.00,5.00 Z" fill="none" stroke="#F2F6FF" stroke-width="2.00" stroke-linejoin="round"/>
+<circle cx="60.00" cy="60.00" r="36.20" fill="none" stroke="#101418" stroke-width="1.60"/>
+<path d="M 44.00,13.50 C 44.00,6.30 60.00,6.30 60.00,13.50 C 60.00,20.70 76.00,20.70 76.00,13.50 C 76.00,6.30 60.00,6.30 60.00,13.50 C 60.00,20.70 44.00,20.70 44.00,13.50" fill="none" stroke="#F2F5F8" stroke-width="3.40" stroke-linecap="round"/>
+<path d="M 44.00,106.50 C 44.00,100.10 60.00,100.10 60.00,106.50 C 60.00,112.90 76.00,112.90 76.00,106.50 C 76.00,100.10 60.00,100.10 60.00,106.50 C 60.00,112.90 44.00,112.90 44.00,106.50" fill="none" stroke="#F2F5F8" stroke-width="3.20" stroke-linecap="round"/>
+</svg>

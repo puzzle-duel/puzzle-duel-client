@@ -1,5 +1,6 @@
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:puzzle_duel_mobile/progression/domain/profile_frame_tier.dart';
 import 'package:puzzle_duel_mobile/tournament/public_profile.dart';
 
 void main() {
@@ -44,6 +45,61 @@ void main() {
     expect(parsed, isNotNull);
     expect(parsed!.providerPhotoUrl, 'https://lh3.googleusercontent.com/a/ok');
     expect(parsed.nickname, 'Ada');
+  });
+
+  test('parse progression objects rejects invalid payloads', () {
+    expect(parsePublicProgression(null), isNull);
+    expect(parsePublicProgression({'level': 0, 'frameTier': 'gold'}), isNull);
+    expect(
+      parsePublicProgression({'level': 5, 'frameTier': 'bronze'})?.frameTier,
+      ProfileFrameTier.bronze,
+    );
+    expect(
+      parsePrivateProgression({
+        'level': 5,
+        'frameTier': 'bronze',
+        'totalXP': 500,
+        'xpIntoLevel': 88,
+        'xpRequiredForNextLevel': 108,
+        'ruleVersion': 'progression-001.v1',
+        'revision': 1,
+      }),
+      isNotNull,
+    );
+    expect(
+      parsePrivateProgression({
+        'level': 5,
+        'frameTier': 'bronze',
+        'totalXP': 500,
+        'xpIntoLevel': 88,
+        'xpRequiredForNextLevel': 0,
+        'ruleVersion': 'progression-001.v1',
+        'revision': 1,
+      }),
+      isNull,
+    );
+    // Malformed optional progression must not throw / invent state.
+    expect(
+      parsePrivateProgression({
+        'level': 5,
+        'frameTier': 'gold',
+        'totalXP': 500,
+        'xpIntoLevel': 88,
+        'xpRequiredForNextLevel': 108,
+        'ruleVersion': 'progression-001.v1',
+        'revision': 1,
+      }),
+      isNull,
+    );
+  });
+
+  test('parseRowProgression reads nested or flat fields', () {
+    final nested = parseRowProgression({
+      'progression': {'level': 10, 'frameTier': 'silver'},
+    });
+    expect(nested?.level, 10);
+    final flat = parseRowProgression({'level': 12, 'frameTier': 'silver'});
+    expect(flat?.frameTier, ProfileFrameTier.silver);
   });
 
   test('publicProfileOwnsEpoch fences stale account generations', () {

@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1140" height="560" viewBox="0 0 1140 560">
+  <rect width="1140" height="560" fill="#0B1220"/>
+  <text x="570" y="28" text-anchor="middle" fill="#E8EEF5" font-family="system-ui,sans-serif" font-size="18">PZD-63 Level Frame Prototypes (owner UAT)</text>
+  <image href="proto_01.svg" x="20" y="40" width="200" height="240"/><image href="proto_02.svg" x="240" y="40" width="200" height="240"/><image href="proto_03.svg" x="460" y="40" width="200" height="240"/><image href="proto_04.svg" x="680" y="40" width="200" height="240"/><image href="proto_05.svg" x="900" y="40" width="200" height="240"/><image href="proto_06.svg" x="20" y="300" width="200" height="240"/><image href="proto_07.svg" x="240" y="300" width="200" height="240"/><image href="proto_08.svg" x="460" y="300" width="200" height="240"/><image href="proto_09.svg" x="680" y="300" width="200" height="240"/><image href="proto_10.svg" x="900" y="300" width="200" height="240"/>
+</svg>

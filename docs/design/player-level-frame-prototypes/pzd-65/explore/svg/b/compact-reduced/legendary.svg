@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="36.00" height="36.00" viewBox="0 0 36.00 36.00" role="img" aria-label="b Legendary compact">
+<path d="M 12.50,4.80 L 12.50,2.73 L 14.70,0.20 L 16.68,2.13 L 18.00,0.57 L 19.32,2.13 L 21.30,0.20 L 23.50,2.73 L 23.50,4.80 Z" fill="#E6C56A" stroke="#3A2208" stroke-width="0.6"/>
+<linearGradient id="leg1" x1="0.12" y1="0.04" x2="0.88" y2="0.96"><stop offset="0" stop-color="#F3DCA0"/><stop offset="0.42" stop-color="#C9A24A"/><stop offset="1" stop-color="#3A2208"/></linearGradient>
+<path fill="url(#leg1)" fill-rule="evenodd" d="M 18.00,0.80 L 34.20,12.80 L 34.20,26.00 L 18.00,35.20 L 1.80,26.00 L 1.80,12.80 Z M 8.00,18.00 A 10.00,10.00 0 1 1 28.00,18.00 A 10.00,10.00 0 1 1 8.00,18.00 Z"/>
+<path d="M 18.00,0.80 L 34.20,12.80 L 34.20,26.00 L 18.00,35.20 L 1.80,26.00 L 1.80,12.80 Z" fill="none" stroke="#14181E" stroke-width="1.15" stroke-linejoin="round"/>
+<path d="M 11.00,4.80 H 25.00 L 23.00,6.80 H 13.00 Z" fill="#6E1C32"/>
+<circle cx="18.00" cy="18.00" r="11.15" fill="none" stroke="#101418" stroke-width="0.90"/>
+</svg>
