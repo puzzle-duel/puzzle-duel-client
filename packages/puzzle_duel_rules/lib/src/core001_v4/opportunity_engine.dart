@@ -290,10 +290,13 @@ CoeCandidateMetrics probeCandidate(
 List<V4Move> _legalMoves(V4GameState state) {
   final moves = <V4Move>[];
   if (state.status != V4GameStatus.inProgress) return moves;
+  final obstacles = blockedKeySet(state.blocked);
   for (var offer = 0; offer < 3; offer++) {
     if (!state.offers[offer].isSelectable) continue;
     for (var row = 0; row < state.boardSize; row++) {
       for (var col = 0; col < state.boardSize; col++) {
+        if (obstacles.contains('$row,$col')) continue;
+        if (state.cells[row][col] != null) continue;
         final result = applyMoveV4(
           state,
           V4Move(offerIndex: offer, row: row, col: col),
