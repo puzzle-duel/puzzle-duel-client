@@ -110,18 +110,42 @@ V4OfferSlot parseV4Offer(Object? raw, V4Issues issues) {
   return const V4OfferSpent();
 }
 
+const Set<String> _kV4StateKeys = {
+  'rulesVersion',
+  'boardSize',
+  'moveLimit',
+  'baseMoveLimit',
+  'bonusCap',
+  'bonusGranted',
+  'blocked',
+  'cells',
+  'offers',
+  'futurePieces',
+  'turnsUsed',
+  'score',
+  'status',
+  'terminalReason',
+};
+
+const int _kJsonMaxSafeInteger = 9007199254740991;
+
 /// Parses fixture/offer flattened form used in ENG fixtures:
 /// `{"kind":"piece","piece":{...}}` OR offer with embedded piece fields where
 /// first kind is piece and inner kind is stone kind — handled above.
 V4GameState parseV4GameState(Map<String, Object?> object, {bool initial = false}) {
   final issues = V4Issues();
+  for (final key in object.keys) {
+    if (!_kV4StateKeys.contains(key)) {
+      issues.add(V4ValidationCode.unexpectedProperty);
+    }
+  }
   if (object['rulesVersion'] != kCore001V4) {
     issues.add(V4ValidationCode.unknownRulesVersion);
   }
 
   int reqInt(String key) {
     final v = object[key];
-    if (v is! int || v < 0) {
+    if (v is! int || v < 0 || v > _kJsonMaxSafeInteger) {
       issues.add(V4ValidationCode.integerOutOfRange);
       return 0;
     }
@@ -132,7 +156,20 @@ V4GameState parseV4GameState(Map<String, Object?> object, {bool initial = false}
   final baseMoveLimit = reqInt('baseMoveLimit');
   final bonusCap = reqInt('bonusCap');
   final bonusGranted = reqInt('bonusGranted');
-  if (bonusGranted > bonusCap) issues.add(V4ValidationCode.bonusInvariant);
+  if (bonusGranted > bonusCap || bonusCap < 0) {
+    issues.add(V4ValidationCode.bonusInvariant);
+  }
+  if (baseMoveLimit < 1) issues.add(V4ValidationCode.illegalTurnCount);
+  if (object.containsKey('moveLimit')) {
+    final moveLimit = object['moveLimit'];
+    if (moveLimit is! int ||
+        moveLimit < 0 ||
+        moveLimit > _kJsonMaxSafeInteger) {
+      issues.add(V4ValidationCode.integerOutOfRange);
+    } else if (moveLimit != baseMoveLimit + bonusGranted) {
+      issues.add(V4ValidationCode.bonusInvariant);
+    }
+  }
 
   final blockedRaw = object['blocked'];
   final blocked = <V4Coord>[];
@@ -207,6 +244,61 @@ V4GameState parseV4GameState(Map<String, Object?> object, {bool initial = false}
     if (terminal == null) issues.add(V4ValidationCode.inconsistentTerminalReason);
   }
 
+  if (boardSize < 1 || cells.length != boardSize) {
+    issues.add(V4ValidationCode.malformedBoard);
+  } else {
+    for (final row in cells) {
+      if (row.length != boardSize) {
+        issues.add(V4ValidationCode.malformedBoard);
+        break;
+      }
+    }
+  }
+
+  final seenBlocked = <String>{};
+  for (var index = 0; index < blocked.length; index++) {
+    final coord = blocked[index];
+    final key = '${coord.row},${coord.column}';
+    if (!seenBlocked.add(key)) issues.add(V4ValidationCode.duplicateBlocked);
+    if (coord.row < 0 ||
+        coord.column < 0 ||
+        boardSize < 1 ||
+        coord.row >= boardSize ||
+        coord.column >= boardSize) {
+      issues.add(V4ValidationCode.blockedOutOfRange);
+    } else if (cells.length == boardSize &&
+        cells[coord.row].length == boardSize &&
+        cells[coord.row][coord.column] != null) {
+      issues.add(V4ValidationCode.blockedCellOccupied);
+    }
+    if (index > 0) {
+      final previous = blocked[index - 1];
+      final ordered = coord.row > previous.row ||
+          (coord.row == previous.row && coord.column > previous.column);
+      if (!ordered) issues.add(V4ValidationCode.blockedNotRowMajor);
+    }
+  }
+
+  final budget = baseMoveLimit + bonusGranted;
+  if (turnsUsed > budget) issues.add(V4ValidationCode.illegalTurnCount);
+  if (status == V4GameStatus.ended && terminal == null) {
+    issues.add(V4ValidationCode.inconsistentTerminalReason);
+  }
+  if (status == V4GameStatus.inProgress && terminal != null) {
+    issues.add(V4ValidationCode.inconsistentStatus);
+  }
+
+  // Fail-closed: more than boardSize*boardSize wilds is nonsensical / adversarial.
+  var wildCount = 0;
+  for (final row in cells) {
+    for (final cell in row) {
+      if (cell?.kind == V4PieceKind.wild) wildCount++;
+    }
+  }
+  if (boardSize > 0 && wildCount > boardSize * boardSize) {
+    issues.add(V4ValidationCode.malformedBoard);
+  }
+
   issues.throwIfNeeded();
 
   final state = V4GameState(
@@ -224,8 +316,18 @@ V4GameState parseV4GameState(Map<String, Object?> object, {bool initial = false}
     terminalReason: terminal,
   );
 
-  if (initial && findMatchesV4(state.cells).isNotEmpty) {
-    throw V4ValidationFailure([V4ValidationCode.unresolvedInitialMatch]);
+  if (initial) {
+    if (state.turnsUsed != 0 ||
+        state.score != 0 ||
+        state.status != V4GameStatus.inProgress ||
+        state.terminalReason != null ||
+        state.bonusGranted != 0 ||
+        state.offers.any((slot) => slot is! V4OfferLive)) {
+      throw V4ValidationFailure([V4ValidationCode.inconsistentStatus]);
+    }
+    if (findMatchesV4(state.cells).isNotEmpty) {
+      throw V4ValidationFailure([V4ValidationCode.unresolvedInitialMatch]);
+    }
   }
   return state;
 }

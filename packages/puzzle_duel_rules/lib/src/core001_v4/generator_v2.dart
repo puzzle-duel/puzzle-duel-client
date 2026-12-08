@@ -1,7 +1,8 @@
 /// Candidate gen-001.v2 challenge generator (special schedule + domain seeds).
 ///
-/// Status: candidate — opportunity beam search is a bounded smoke stub;
-/// full 10k balance corpus remains owner gate O4.
+/// Raw single-candidate S0 generator. Prefer
+/// `generateChallengeV2WithOpportunity` / public `generateChallengeV2` for
+/// Combo Opportunity Engine selection (§8).
 library;
 
 import 'dart:convert';
@@ -91,8 +92,8 @@ final class GenV2Result {
   final String? error;
 }
 
-/// Generate a candidate v4 initial state. First three supply slots are normal.
-GenV2Result generateChallengeV2({
+/// Single-candidate S0 generator (no multi-candidate beam ranking).
+GenV2Result generateChallengeV2Raw({
   required V4Difficulty profile,
   required int seed,
   int maxAttempts = 256,

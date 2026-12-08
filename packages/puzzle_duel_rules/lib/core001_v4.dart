@@ -14,4 +14,6 @@ export 'src/core001_v4/placement.dart';
 export 'src/core001_v4/resolution.dart';
 export 'src/core001_v4/bonus.dart';
 export 'src/core001_v4/generator_v2.dart';
+export 'src/core001_v4/opportunity_engine.dart';
 export 'src/core001_v4/replay.dart';
+export 'src/core001_v4/canonical.dart';
