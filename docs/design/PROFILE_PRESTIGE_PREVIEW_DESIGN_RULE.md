@@ -1,4 +1,7 @@
 # PZD-61 — Profile Prestige & Public Preview
+
+> **2026-12-08 — Superseded production details:** The current owner-approved visual source is [Premium Frame & Gameplay Visual Design Rule](PREMIUM_FRAME_AND_GAMEPLAY_DESIGN_RULE.md), [Artwork V2 / Option C geometry](PZD-65-FINAL-ARTWORK-GEOMETRY.md) and the [Artwork V2 manifest](../../PZD-65_ARTWORK_MANIFEST.md). The older renderer/footprint/candidate statements below are historical only: production uses exact PNG assets, Profile Hero 253/104 and compact 36 (measured aperture, not guaranteed 28). Read the new design rule before PZD-64. Do not resurrect rejected prototypes.
+
 Status: owner-approved scope; proposed visual dimensions/layout subject to real-device owner UAT. Do not treat a generated mockup as implementation evidence.
 Baseline: client version/0.0.5 a676641f5baab2f35385d8e6bbc50c657699bc9f; backend 17d8e76c307f77d14e1efbce2b212e4a88708118. Jira https://puzzle-duel-app.atlassian.net/browse/PZD-61. PZD-63 separate Phase 2 XP/level/frame.
 ## Why
