@@ -59,23 +59,23 @@ final class CoeCandidateMetrics {
           early,
           distinctTwoPlusRoots,
           firstMoveTwoPlusOptions,
-          firstMoveScoringOptions,
           maxWaveInProbe,
           totalScoreInProbe,
+          firstMoveScoringOptions,
           legalOptionSamples,
           -ordinal,
         ];
       case V4Difficulty.medium:
+        // Strategic: early reachable 2+, but avoid Easy-level free first-move combos.
         return [
           fullyProbed ? 1 : 0,
           firstMoveScoringOptions > 0 ? 1 : 0,
           hasEarlyTwoPlus,
           early,
           distinctTwoPlusRoots,
-          firstMoveTwoPlusOptions,
           firstMoveScoringOptions,
+          - (firstMoveTwoPlusOptions < 8 ? firstMoveTwoPlusOptions : 8),
           maxWaveInProbe,
-          totalScoreInProbe,
           -ordinal,
         ];
       case V4Difficulty.hard:
