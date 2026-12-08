@@ -1,0 +1,221 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://puzzle-duel.app/contracts/gameplay/v4/fixture.schema.json",
+  "title": "Puzzle Duel core-001.v4 golden fixture (draft)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "rulesVersion",
+    "description",
+    "initialState",
+    "moves",
+    "expectations"
+  ],
+  "properties": {
+    "id": { "type": "string", "minLength": 1 },
+    "rulesVersion": { "const": "core-001.v4" },
+    "generatorVersion": { "type": "string" },
+    "balanceVersion": { "type": "string" },
+    "description": { "type": "string" },
+    "status": {
+      "type": "string",
+      "enum": ["candidate", "review", "frozen"],
+      "description": "candidate until Dart/TS parity PASS and owner freeze"
+    },
+    "initialState": { "$ref": "#/$defs/gameState" },
+    "moves": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/move" }
+    },
+    "expectations": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["finalScore", "waveCount", "status"],
+      "properties": {
+        "finalScore": { "type": "integer", "minimum": 0 },
+        "waveCount": { "type": "integer", "minimum": 0 },
+        "status": { "type": "string", "enum": ["in_progress", "ended"] },
+        "terminalReason": {
+          "type": ["string", "null"],
+          "enum": ["move_limit_reached", "no_legal_moves", null]
+        },
+        "bonusGranted": { "type": "integer", "minimum": 0 },
+        "activations": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["waveIndex", "kind", "row", "col"],
+            "properties": {
+              "waveIndex": { "type": "integer", "minimum": 1 },
+              "kind": {
+                "type": "string",
+                "enum": ["wild", "bomb", "lightning", "multiplier"]
+              },
+              "row": { "type": "integer", "minimum": 0 },
+              "col": { "type": "integer", "minimum": 0 }
+            }
+          }
+        },
+        "notes": { "type": "string" }
+      }
+    }
+  },
+  "$defs": {
+    "shape": { "type": "string", "enum": ["circle", "diamond", "triangle"] },
+    "direction": { "type": "string", "enum": ["up", "right", "down", "left"] },
+    "axis": { "type": "string", "enum": ["horizontal", "vertical"] },
+    "piece": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "shape", "direction"],
+          "properties": {
+            "kind": { "const": "normal" },
+            "shape": { "$ref": "#/$defs/shape" },
+            "direction": { "$ref": "#/$defs/direction" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "direction"],
+          "properties": {
+            "kind": { "const": "wild" },
+            "direction": { "$ref": "#/$defs/direction" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "shape", "direction"],
+          "properties": {
+            "kind": { "const": "bomb" },
+            "shape": { "$ref": "#/$defs/shape" },
+            "direction": { "$ref": "#/$defs/direction" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "shape", "direction", "axis"],
+          "properties": {
+            "kind": { "const": "lightning" },
+            "shape": { "$ref": "#/$defs/shape" },
+            "direction": { "$ref": "#/$defs/direction" },
+            "axis": { "$ref": "#/$defs/axis" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "shape", "direction", "factor"],
+          "properties": {
+            "kind": { "const": "multiplier" },
+            "shape": { "$ref": "#/$defs/shape" },
+            "direction": { "$ref": "#/$defs/direction" },
+            "factor": { "const": 2 }
+          }
+        }
+      ]
+    },
+    "offer": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "piece"],
+          "properties": {
+            "kind": { "const": "piece" },
+            "piece": { "$ref": "#/$defs/piece" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind"],
+          "properties": { "kind": { "const": "spent" } }
+        }
+      ]
+    },
+    "move": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["offerIndex", "row", "col"],
+      "properties": {
+        "offerIndex": { "type": "integer", "minimum": 0, "maximum": 2 },
+        "row": { "type": "integer", "minimum": 0 },
+        "col": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "gameState": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "rulesVersion",
+        "boardSize",
+        "moveLimit",
+        "baseMoveLimit",
+        "bonusCap",
+        "bonusGranted",
+        "blocked",
+        "cells",
+        "offers",
+        "futurePieces",
+        "turnsUsed",
+        "score",
+        "status",
+        "terminalReason"
+      ],
+      "properties": {
+        "rulesVersion": { "const": "core-001.v4" },
+        "boardSize": { "type": "integer", "minimum": 5, "maximum": 7 },
+        "moveLimit": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Effective limit = baseMoveLimit + bonusGranted; mirrored for parsers"
+        },
+        "baseMoveLimit": { "type": "integer", "minimum": 1 },
+        "bonusCap": { "type": "integer", "minimum": 0 },
+        "bonusGranted": { "type": "integer", "minimum": 0 },
+        "blocked": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 2,
+            "items": { "type": "integer", "minimum": 0 }
+          }
+        },
+        "cells": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/piece" }]
+            }
+          }
+        },
+        "offers": {
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 3,
+          "items": { "$ref": "#/$defs/offer" }
+        },
+        "futurePieces": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/piece" }
+        },
+        "turnsUsed": { "type": "integer", "minimum": 0 },
+        "score": { "type": "integer", "minimum": 0 },
+        "status": { "type": "string", "enum": ["in_progress", "ended"] },
+        "terminalReason": {
+          "type": ["string", "null"],
+          "enum": ["move_limit_reached", "no_legal_moves", null]
+        }
+      }
+    }
+  }
+}
