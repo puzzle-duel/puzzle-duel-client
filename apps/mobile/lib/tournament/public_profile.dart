@@ -2,6 +2,7 @@ import 'package:puzzle_duel_mobile/badges/domain/badge_definition.dart';
 import 'package:puzzle_duel_mobile/badges/domain/badge_prestige.dart';
 import 'package:puzzle_duel_mobile/progression/domain/profile_frame_tier.dart';
 import 'package:puzzle_duel_mobile/progression/domain/progression_math.dart';
+import 'package:puzzle_duel_mobile/progression/domain/progression_rule.dart';
 import 'package:puzzle_duel_mobile/tournament/uat_api.dart';
 
 /// Public projection only — never includes XP totals or progress.
@@ -274,6 +275,51 @@ PublicProgression? parsePublicProgression(Object? raw) {
   return PublicProgression(level: level, frameTier: tier);
 }
 
+/// Canonical starting progression (Level 1 / 0 XP / revision 0).
+///
+/// Matches backend PR #97 `initialPrivateProgressionProjection` and the
+/// progression-001.v1 zero-XP contract. Never invents XP economics.
+PrivateProgression initialPrivateProgressionProjection() {
+  final snap = ProgressionMath.snapshotForXp(0);
+  return PrivateProgression(
+    level: snap.level,
+    frameTier: snap.frameTier,
+    totalXP: snap.totalXp,
+    xpIntoLevel: snap.xpIntoLevel,
+    xpRequiredForNextLevel: snap.levelCost,
+    ruleVersion: ProgressionRule.version,
+    revision: 0,
+  );
+}
+
+/// Resolves own-profile progression from a parent JSON object field.
+///
+/// Distinguishes:
+/// - key **absent** → unavailable (flag OFF / schema missing) → null, no UI
+/// - key present + **JSON null** → staging no-row wire (pre-PR97) → Level 1
+/// - key present + object → parse; reject malformed (null, no fabricate)
+PrivateProgression? resolvePrivateProgressionField({
+  required bool present,
+  Object? raw,
+}) {
+  if (!present) return null;
+  if (raw == null) return initialPrivateProgressionProjection();
+  return parsePrivateProgression(raw);
+}
+
+/// Public profile field resolution — same absent vs null distinction.
+PublicProgression? resolvePublicProgressionField({
+  required bool present,
+  Object? raw,
+}) {
+  if (!present) return null;
+  if (raw == null) {
+    final initial = initialPrivateProgressionProjection();
+    return PublicProgression(level: initial.level, frameTier: initial.frameTier);
+  }
+  return parsePublicProgression(raw);
+}
+
 PrivateProgression? parsePrivateProgression(Object? raw) {
   if (raw is! Map) return null;
   final level = _safePositiveInt(raw['level']);
@@ -359,7 +405,10 @@ OwnPublicSettings? parseOwnPublicSettings(Object? json) {
         if (item != null) item.toString(),
     ],
     progression: playerProgressionFeatureEnabled()
-        ? parsePrivateProgression(json['progression'])
+        ? resolvePrivateProgressionField(
+            present: json.containsKey('progression'),
+            raw: json['progression'],
+          )
         : null,
   );
 }
@@ -393,7 +442,10 @@ PublicPlayerProfile? parsePublicPlayerProfile(Object? json) {
     showcase: _showcase(json['showcase']),
     tournamentRecords: _records(json['tournamentRecords']),
     progression: playerProgressionFeatureEnabled()
-        ? parsePublicProgression(json['progression'])
+        ? resolvePublicProgressionField(
+            present: json.containsKey('progression'),
+            raw: json['progression'],
+          )
         : null,
   );
 }

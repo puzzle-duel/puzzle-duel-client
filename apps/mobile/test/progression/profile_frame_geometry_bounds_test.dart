@@ -97,7 +97,7 @@ void main() {
   test('preserves approved 104 / 28 photo wells', () {
     expect(ProfileFrame.profilePhotoSize, 104);
     expect(ProfileFrame.compactPhotoSize, 28);
-    expect(ProfileFrame.profileOuterSize, 120);
+    expect(ProfileFrame.profileOuterSize, 253);
     expect(ProfileFrame.compactOuterSize, 36);
   });
 

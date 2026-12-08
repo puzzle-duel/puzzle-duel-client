@@ -5,6 +5,7 @@ import 'package:puzzle_duel_mobile/diagnostics/diagnostic_runtime.dart';
 import 'package:puzzle_duel_mobile/diagnostics/puzzle_duel_logger.dart';
 import 'package:puzzle_duel_mobile/presentation/feedback/app_feedback.dart';
 import 'package:puzzle_duel_mobile/presentation/widgets/arcade_backdrop.dart';
+import 'package:puzzle_duel_mobile/progression/presentation/profile_frame.dart';
 import 'package:puzzle_duel_mobile/theme/game_tokens.dart';
 import 'package:puzzle_duel_mobile/tournament/profile_hero.dart';
 import 'package:puzzle_duel_mobile/tournament/public_profile.dart';
@@ -445,8 +446,8 @@ final class _PublicProfileSkeleton extends StatelessWidget {
       children: [
         SizedBox(height: 12),
         SizedBox(
-          width: 120,
-          height: 120,
+          width: ProfileFrame.profileOuterSize,
+          height: ProfileFrame.profileOuterSize,
           child: Center(child: CircularProgressIndicator()),
         ),
         SizedBox(height: 12),

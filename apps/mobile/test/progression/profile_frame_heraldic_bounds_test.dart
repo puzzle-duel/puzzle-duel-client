@@ -46,10 +46,11 @@ void main() {
   test('heraldic keeps approved photo wells and layout footprints', () {
     expect(ProfileFrame.profilePhotoSize, 104);
     expect(ProfileFrame.compactPhotoSize, 28);
-    expect(ProfileFrame.profileOuterSize, 120);
+    // Owner Option C production profile; compact unchanged.
+    expect(ProfileFrame.profileOuterSize, 253);
     expect(ProfileFrame.compactOuterSize, 36);
-    expect(ProfileFrame.profilePaintSize, greaterThan(ProfileFrame.profileOuterSize));
-    expect(ProfileFrame.compactPaintSize, greaterThan(ProfileFrame.compactOuterSize));
+    expect(ProfileFrame.profilePaintSize, ProfileFrame.profileOuterSize);
+    expect(ProfileFrame.compactPaintSize, ProfileFrame.compactOuterSize);
   });
 
   test('heraldic aperture stays clear across tiers, DPR and themes', () async {

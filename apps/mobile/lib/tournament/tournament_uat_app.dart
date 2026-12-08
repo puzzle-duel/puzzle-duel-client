@@ -1764,6 +1764,7 @@ final class _PlayScreen extends StatelessWidget {
     final tone = _tone(day?.label);
     return Scaffold(
       body: ArcadeBackdrop(
+        celestial: false,
         child: SafeArea(
           child: Stack(
             clipBehavior: Clip.none,

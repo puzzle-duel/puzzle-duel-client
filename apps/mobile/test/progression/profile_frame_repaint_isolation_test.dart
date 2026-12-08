@@ -1,19 +1,18 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:puzzle_duel_mobile/progression/domain/profile_frame_tier.dart';
+import 'package:puzzle_duel_mobile/progression/presentation/level_frame_artwork.dart';
 import 'package:puzzle_duel_mobile/progression/presentation/profile_frame.dart';
 import 'package:puzzle_duel_mobile/progression/presentation/profile_frame_heraldic_painter.dart';
 import 'package:puzzle_duel_mobile/progression/presentation/profile_frame_painter.dart';
 import 'package:puzzle_duel_mobile/theme/game_tokens.dart';
 
-/// Production [ProfileFrame] / heraldic painter isolation.
+/// Production [ProfileFrame] PNG / RepaintBoundary isolation.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  setUp(ProfileFrameHeraldicPainter.resetDebugPaintCount);
-
   testWidgets(
-    'unrelated parent repaint does not re-paint production ProfileFrame',
+    'unrelated parent repaint keeps the same LevelFrameArtwork element',
     (tester) async {
       var tick = 0;
       await tester.pumpWidget(
@@ -49,24 +48,22 @@ void main() {
           ),
         ),
       );
-      await tester.pump();
-      final afterFirst = ProfileFrameHeraldicPainter.debugPaintCount;
-      expect(afterFirst, greaterThan(0));
+      await tester.pumpAndSettle();
+      final art = find.byType(LevelFrameArtwork);
+      expect(art, findsOneWidget);
+      final before = tester.element(art);
 
       await tester.tap(find.byKey(const Key('parent-repaint')));
       await tester.pump();
       await tester.pump();
       expect(find.text('parent-1'), findsOneWidget);
-      expect(
-        ProfileFrameHeraldicPainter.debugPaintCount,
-        afterFirst,
-        reason: 'parent label change must not repaint unchanged heraldic painter',
-      );
+      expect(tester.element(art), same(before));
+      expect(find.byType(RepaintBoundary), findsWidgets);
     },
   );
 
   testWidgets(
-    'leaderboard-style scroll does not keep repainting stable compact frames',
+    'leaderboard-style scroll keeps compact PNG frames without exceptions',
     (tester) async {
       await tester.binding.setSurfaceSize(const Size(400, 640));
       addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -94,30 +91,20 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      final afterLayout = ProfileFrameHeraldicPainter.debugPaintCount;
-      expect(afterLayout, greaterThan(0));
+      expect(find.byType(LevelFrameArtwork), findsWidgets);
 
       await tester.drag(find.byType(ListView), const Offset(0, -320));
       await tester.pumpAndSettle();
-      final afterScroll = ProfileFrameHeraldicPainter.debugPaintCount;
+      expect(tester.takeException(), isNull);
+      expect(find.byType(LevelFrameArtwork), findsWidgets);
 
-      // New rows may paint once when entering the viewport; unbounded
-      // continuous repaint of already-built frames is the failure mode.
-      expect(afterScroll, greaterThanOrEqualTo(afterLayout));
-      expect(
-        afterScroll - afterLayout,
-        lessThan(afterLayout),
-        reason: 'scroll should not re-paint the whole prior viewport unboundedly',
-      );
-
-      // Idle pump with no scroll/input must not add paints.
       await tester.pump(const Duration(milliseconds: 16));
       await tester.pump(const Duration(milliseconds: 16));
-      expect(ProfileFrameHeraldicPainter.debugPaintCount, afterScroll);
+      expect(tester.takeException(), isNull);
     },
   );
 
-  test('heraldic painter shouldRepaint only on meaningful deltas', () {
+  test('legacy heraldic painter shouldRepaint only on meaningful deltas', () {
     final a = ProfileFrameHeraldicPainter(
       tier: ProfileFrameTier.mythic,
       reduceMotion: false,
@@ -140,23 +127,26 @@ void main() {
     expect(a.shouldRepaint(tierChanged), isTrue);
   });
 
-  test('legacy ProfileFramePainter shouldRepaint only on meaningful deltas', () {
-    final a = ProfileFramePainter(
-      tier: ProfileFrameTier.mythic,
-      reduceMotion: false,
-      photoRadius: 52,
-    );
-    final same = ProfileFramePainter(
-      tier: ProfileFrameTier.mythic,
-      reduceMotion: false,
-      photoRadius: 52,
-    );
-    final tierChanged = ProfileFramePainter(
-      tier: ProfileFrameTier.immortal,
-      reduceMotion: false,
-      photoRadius: 52,
-    );
-    expect(a.shouldRepaint(same), isFalse);
-    expect(a.shouldRepaint(tierChanged), isTrue);
-  });
+  test(
+    'legacy ProfileFramePainter shouldRepaint only on meaningful deltas',
+    () {
+      final a = ProfileFramePainter(
+        tier: ProfileFrameTier.mythic,
+        reduceMotion: false,
+        photoRadius: 52,
+      );
+      final same = ProfileFramePainter(
+        tier: ProfileFrameTier.mythic,
+        reduceMotion: false,
+        photoRadius: 52,
+      );
+      final tierChanged = ProfileFramePainter(
+        tier: ProfileFrameTier.immortal,
+        reduceMotion: false,
+        photoRadius: 52,
+      );
+      expect(a.shouldRepaint(same), isFalse);
+      expect(a.shouldRepaint(tierChanged), isTrue);
+    },
+  );
 }

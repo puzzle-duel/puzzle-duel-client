@@ -58,12 +58,12 @@ final class ProfileHero extends StatelessWidget {
     return Column(
       key: const Key('profile-hero'),
       children: [
-        const SizedBox(height: 16),
+        const SizedBox(height: 12),
         if (showProgression)
-          // Extra vertical slack so heraldic crowns / ribbons / clasps are not
-          // clipped by neighboring nickname or scaffold chrome.
+          // Option C 253 square contains full PNG ornaments (no paint overflow).
+          // Modest pad + larger nickname gap keep crowns clear of chrome/name.
           Padding(
-            padding: const EdgeInsets.symmetric(vertical: 8),
+            padding: const EdgeInsets.symmetric(vertical: 4),
             child: ProfileFrame(
               frameKey: const Key('profile-hero-photo-frame'),
               photoUrl: photoUrl,
@@ -77,7 +77,7 @@ final class ProfileHero extends StatelessWidget {
             photoUrl: photoUrl,
             semanticLabel: copy.providerPhotoLabel,
           ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 16),
         Text(
           nickname,
           key: nicknameKey,
@@ -165,7 +165,7 @@ final class ProfileHero extends StatelessWidget {
             ),
           ),
         ],
-        const SizedBox(height: 16),
+        const SizedBox(height: 20),
         ProfileShowcase(showcase: showcase, emptyLabel: emptyShowcaseLabel),
       ],
     );
@@ -201,7 +201,7 @@ final class ProfileShowcase extends StatelessWidget {
     return Container(
       key: const Key('profile-showcase'),
       width: double.infinity,
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.fromLTRB(12, 14, 12, 14),
       decoration: BoxDecoration(
         color: GameTokens.surface,
         borderRadius: BorderRadius.circular(GameTokens.radiusLg),
@@ -215,7 +215,7 @@ final class ProfileShowcase extends StatelessWidget {
             style: Theme.of(context).textTheme.titleMedium
                 ?.copyWith(fontWeight: FontWeight.w700),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 14),
           if (earned.isEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 12),
@@ -254,7 +254,7 @@ final class ProfileShowcase extends StatelessWidget {
                 return Wrap(
                   alignment: WrapAlignment.center,
                   spacing: spacing,
-                  runSpacing: 16,
+                  runSpacing: 18,
                   children: [
                     for (final badge in earned)
                       SizedBox(

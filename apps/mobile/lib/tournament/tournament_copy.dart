@@ -414,12 +414,12 @@ final class TournamentCopy {
     'Seviye Çerçeve Stüdyosu (STAGING)',
   );
   String get levelFrameStudioSubtitle => pick(
-    'Option A UAT: legacy thin rings vs heraldic prestige (live production). Photo 104/28 locked; ornaments may extend. No live XP mutation.',
-    'Option A UAT: eski ince halkalar ile heraldik prestij (canlı production). Foto 104/28 sabit; süslemeler taşabilir. Canlı XP değişmez.',
+    'PZD-65 final PNG artwork vs legacy thin rings. Production Profile Option C: 253/104; Compact stays 36. Badge centers unchanged. No live XP mutation.',
+    'PZD-65 nihai PNG artwork ile eski ince halkalar. Production Profile Option C: 253/104; Compact 36. Rozet merkezleri aynı. Canlı XP değişmez.',
   );
   String get levelFrameStudioFootprintLine => pick(
-    'Locked footprints: profile photo 104 / outer 120 · compact 28 / 36 (heraldic ornaments may extend)',
-    'Sabit ölçüler: profil foto 104 / dış 120 · kompakt 28 / 36 (heraldik süslemeler taşabilir)',
+    'Production ProfileFrame: outer 253 / photo 104 (Option C). Compact/leaderboard: outer 36 unchanged. Studio left column = legacy rings only.',
+    'Production ProfileFrame: dış 253 / foto 104 (Option C). Compact/leaderboard: dış 36 sabit. Stüdyo sol sütun yalnızca eski halkalar.',
   );
   String get levelFrameStudioAppearanceSection => pick(
     'Studio appearance',
@@ -433,20 +433,33 @@ final class TournamentCopy {
     'Azaltılmış hareket (Stüdyo geçersiz kılma)',
   );
   String get levelFrameStudioFocusCompareSection => pick(
-    'Focus compare (legacy rings | heraldic prestige)',
-    'Odak karşılaştırma (eski halkalar | heraldik prestij)',
+    'Focus compare (legacy rings | final PNG artwork)',
+    'Odak karşılaştırma (eski halkalar | nihai PNG artwork)',
   );
   String get levelFrameStudioAllTiersSection => pick(
-    'All tiers — legacy profile/compact · heraldic profile/compact',
-    'Tüm katmanlar — eski profil/kompakt · heraldik profil/kompakt',
+    'All tiers — legacy profile/compact · final PNG profile/compact',
+    'Tüm katmanlar — eski profil/kompakt · nihai PNG profil/kompakt',
   );
   String get levelFrameStudioProductionLabel => pick(
     'Legacy rings',
     'Eski halkalar',
   );
   String get levelFrameStudioPremiumCandidateLabel => pick(
-    'Heraldic prestige',
-    'Heraldik prestij',
+    'Artwork V2 (production)',
+    'Artwork V2 (production)',
+  );
+
+  String get levelFrameStudioCelestialQaSection => pick(
+    'Artwork V2 on celestial / navy / black / light',
+    'Artwork V2 — göksel / lacivert / siyah / açık',
+  );
+  String get levelFrameStudioBadgeSection => pick(
+    'Badge Evolution — same frame family + existing centers',
+    'Rozet Evrimi — aynı çerçeve ailesi + mevcut merkezler',
+  );
+  String get levelFrameStudioRealSizeSection => pick(
+    'Real-size profile preview (aperture-matched PNG)',
+    'Gerçek boyutlu profil önizleme (açıklığa uyan PNG)',
   );
   String get levelFrameStudioPrototypeSection => pick('Prototype', 'Prototip');
   String get levelFrameStudioTierSection => pick('Tier palette', 'Katman paleti');

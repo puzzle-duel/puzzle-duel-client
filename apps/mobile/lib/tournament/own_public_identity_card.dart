@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:puzzle_duel_mobile/progression/presentation/profile_frame.dart';
 import 'package:puzzle_duel_mobile/theme/game_tokens.dart';
 import 'package:puzzle_duel_mobile/tournament/profile_hero.dart';
 import 'package:puzzle_duel_mobile/tournament/public_player_profile_screen.dart';
@@ -325,8 +326,8 @@ final class _ProfileHeroSkeleton extends StatelessWidget {
         SizedBox(height: 12),
         SizedBox(
           // Match ProfileFrame.profileOuterSize while settings load.
-          width: 120,
-          height: 120,
+          width: ProfileFrame.profileOuterSize,
+          height: ProfileFrame.profileOuterSize,
           child: Center(child: CircularProgressIndicator()),
         ),
         SizedBox(height: 12),

@@ -1,14 +1,19 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:puzzle_duel_mobile/badges/domain/badge_definition.dart';
+import 'package:puzzle_duel_mobile/badges/domain/badge_prestige.dart';
+import 'package:puzzle_duel_mobile/badges/presentation/badge_medallion.dart';
 import 'package:puzzle_duel_mobile/diagnostics/diagnostic_runtime.dart';
 import 'package:puzzle_duel_mobile/diagnostics/puzzle_duel_logger.dart';
+import 'package:puzzle_duel_mobile/progression/domain/level_frame_asset_catalog.dart';
 import 'package:puzzle_duel_mobile/progression/domain/profile_frame_tier.dart';
 import 'package:puzzle_duel_mobile/progression/domain/progression_math.dart';
 import 'package:puzzle_duel_mobile/progression/presentation/profile_frame.dart';
 import 'package:puzzle_duel_mobile/progression/presentation/profile_level_chip.dart';
+import 'package:puzzle_duel_mobile/presentation/widgets/arcade_backdrop.dart';
 import 'package:puzzle_duel_mobile/theme/game_tokens.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_copy.dart';
 
-/// Staging-only UAT: legacy thin rings vs heraldic prestige (live production).
+/// Staging-only UAT: legacy thin rings vs PZD-65 final PNG artwork.
 ///
 /// Does **not** mutate live XP / awards / public profile state.
 final class LevelFrameStudioScreen extends StatefulWidget {
@@ -21,6 +26,7 @@ final class LevelFrameStudioScreen extends StatefulWidget {
 final class _LevelFrameStudioScreenState extends State<LevelFrameStudioScreen> {
   ProfileFrameTier _focusTier = ProfileFrameTier.legendary;
   bool _forceReduceMotion = false;
+
   /// `null` inherits ambient brightness; otherwise forces light/dark Studio chrome.
   Brightness? _studioBrightness;
 
@@ -49,10 +55,14 @@ final class _LevelFrameStudioScreenState extends State<LevelFrameStudioScreen> {
         seedColor: GameTokens.accent,
         brightness: brightness,
       ),
-      scaffoldBackgroundColor: dark ? GameTokens.bgDeep : const Color(0xFFF3F5F8),
+      scaffoldBackgroundColor: dark
+          ? GameTokens.bgDeep
+          : const Color(0xFFF3F5F8),
       appBarTheme: AppBarTheme(
         backgroundColor: dark ? GameTokens.surface : Colors.white,
-        foregroundColor: dark ? GameTokens.textPrimary : const Color(0xFF152038),
+        foregroundColor: dark
+            ? GameTokens.textPrimary
+            : const Color(0xFF152038),
       ),
     );
     final media = MediaQuery.of(context);
@@ -64,24 +74,27 @@ final class _LevelFrameStudioScreenState extends State<LevelFrameStudioScreen> {
         data: theme,
         child: Scaffold(
           key: const Key('level-frame-studio-scaffold'),
-          backgroundColor: theme.scaffoldBackgroundColor,
-          appBar: AppBar(
-            title: Text(copy.levelFrameStudioTitle),
-          ),
-          body: ListView(
+          backgroundColor: Colors.transparent,
+          appBar: AppBar(title: Text(copy.levelFrameStudioTitle)),
+          body: ArcadeBackdrop(
+            child: ListView(
             padding: const EdgeInsets.all(16),
             children: [
               Text(
                 copy.levelFrameStudioSubtitle,
                 style: TextStyle(
-                  color: dark ? GameTokens.textSecondary : const Color(0xFF3A4A62),
+                  color: dark
+                      ? GameTokens.textSecondary
+                      : const Color(0xFF3A4A62),
                 ),
               ),
               const SizedBox(height: 8),
               Text(
                 copy.levelFrameStudioFootprintLine,
                 style: TextStyle(
-                  color: dark ? GameTokens.textSecondary : const Color(0xFF3A4A62),
+                  color: dark
+                      ? GameTokens.textSecondary
+                      : const Color(0xFF3A4A62),
                   fontWeight: FontWeight.w600,
                 ),
               ),
@@ -114,10 +127,7 @@ final class _LevelFrameStudioScreenState extends State<LevelFrameStudioScreen> {
                 ],
               ),
               const SizedBox(height: 12),
-              _FocusCompareCard(
-                tier: _focusTier,
-                dark: dark,
-              ),
+              _FocusCompareCard(tier: _focusTier, dark: dark),
               const SizedBox(height: 24),
               Text(
                 copy.levelFrameStudioAllTiersSection,
@@ -134,6 +144,27 @@ final class _LevelFrameStudioScreenState extends State<LevelFrameStudioScreen> {
               ],
               const SizedBox(height: 8),
               Text(
+                copy.levelFrameStudioRealSizeSection,
+                style: theme.textTheme.titleMedium,
+              ),
+              const SizedBox(height: 8),
+              _RealSizePreviewRow(tier: _focusTier, dark: dark),
+              const SizedBox(height: 24),
+              Text(
+                copy.levelFrameStudioCelestialQaSection,
+                style: theme.textTheme.titleMedium,
+              ),
+              const SizedBox(height: 8),
+              _ArtworkV2SurfaceQaRow(tier: _focusTier),
+              const SizedBox(height: 24),
+              Text(
+                copy.levelFrameStudioBadgeSection,
+                style: theme.textTheme.titleMedium,
+              ),
+              const SizedBox(height: 8),
+              _BadgeFrameCompareRow(focusTier: _focusTier, dark: dark),
+              const SizedBox(height: 24),
+              Text(
                 copy.levelFrameStudioLevelSamples,
                 style: theme.textTheme.titleMedium,
               ),
@@ -148,6 +179,7 @@ final class _LevelFrameStudioScreenState extends State<LevelFrameStudioScreen> {
               ),
               const SizedBox(height: 24),
             ],
+          ),
           ),
         ),
       ),
@@ -176,9 +208,8 @@ final class _StudioControls extends StatelessWidget {
       children: [
         Text(
           copy.levelFrameStudioAppearanceSection,
-          style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w600,
-              ),
+          style: Theme.of(context).textTheme.titleMedium
+              ?.copyWith(fontWeight: FontWeight.w600),
         ),
         const SizedBox(height: 8),
         Wrap(
@@ -218,10 +249,7 @@ final class _StudioControls extends StatelessWidget {
 }
 
 final class _FocusCompareCard extends StatelessWidget {
-  const _FocusCompareCard({
-    required this.tier,
-    required this.dark,
-  });
+  const _FocusCompareCard({required this.tier, required this.dark});
 
   final ProfileFrameTier tier;
   final bool dark;
@@ -230,7 +258,9 @@ final class _FocusCompareCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final copy = TournamentCopy.of(context);
     final level = tier.minLevel;
-    final labelColor = dark ? GameTokens.textSecondary : const Color(0xFF3A4A62);
+    final labelColor = dark
+        ? GameTokens.textSecondary
+        : const Color(0xFF3A4A62);
     return Card(
       key: Key('studio-focus-${tier.wire}'),
       color: dark ? GameTokens.surface : Colors.white,
@@ -421,14 +451,16 @@ final class _TierPreviewColumn extends StatelessWidget {
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
               textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
+              style: Theme.of(context).textTheme.labelSmall
+                  ?.copyWith(fontWeight: FontWeight.w700),
             ),
           ),
         ),
         const SizedBox(height: 6),
-        profile,
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: profile,
+        ),
         const SizedBox(height: 8),
         compact,
       ],
@@ -463,15 +495,282 @@ final class _LabeledPair extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 8),
-        profile,
+        // Scale production 253 samples into narrow Studio columns.
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: profile,
+        ),
         const SizedBox(height: 8),
         compact,
         const SizedBox(height: 4),
         Text(
-          '104/120 · 28/36 · heraldic ornaments may extend',
+          'production 253/104 · compact 36',
+          textAlign: TextAlign.center,
+          softWrap: true,
           style: TextStyle(color: labelColor, fontSize: 10),
         ),
       ],
+    );
+  }
+}
+
+final class _ArtworkV2SurfaceQaRow extends StatelessWidget {
+  const _ArtworkV2SurfaceQaRow({required this.tier});
+
+  final ProfileFrameTier tier;
+
+  Widget _frame(TournamentCopy copy, String surface) {
+    return ProfileFrame(
+      key: Key('studio-surface-qa-$surface-${tier.wire}'),
+      photoUrl: null,
+      semanticLabel: copy.providerPhotoLabel,
+      frameTier: tier,
+      layout: ProfileFrameLayout.profile,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final copy = TournamentCopy.of(context);
+    return Column(
+      key: Key('studio-artwork-v2-surface-qa-${tier.wire}'),
+      children: [
+        _SurfaceQaTile(
+          label: 'Celestial',
+          background: ArcadeBackdrop(
+            child: Center(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: _frame(copy, 'celestial'),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        _SurfaceQaTile(
+          label: 'Dark navy',
+          background: ColoredBox(
+            color: const Color(0xFF070B14),
+            child: Center(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: _frame(copy, 'navy'),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        _SurfaceQaTile(
+          label: 'Black',
+          background: ColoredBox(
+            color: Colors.black,
+            child: Center(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: _frame(copy, 'black'),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        _SurfaceQaTile(
+          label: 'Light',
+          background: ColoredBox(
+            color: const Color(0xFFF3F5F8),
+            child: Center(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: _frame(copy, 'light'),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+final class _SurfaceQaTile extends StatelessWidget {
+  const _SurfaceQaTile({required this.label, required this.background});
+
+  final String label;
+  final Widget background;
+
+  @override
+  Widget build(BuildContext context) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(12),
+      child: SizedBox(
+        height: 220,
+        width: double.infinity,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            background,
+            Positioned(
+              left: 12,
+              top: 8,
+              child: Text(
+                label,
+                style: const TextStyle(
+                  color: GameTokens.textPrimary,
+                  fontWeight: FontWeight.w700,
+                  shadows: [
+                    Shadow(color: Colors.black54, blurRadius: 4),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+final class _RealSizePreviewRow extends StatelessWidget {
+  const _RealSizePreviewRow({required this.tier, required this.dark});
+
+  final ProfileFrameTier tier;
+  final bool dark;
+
+  @override
+  Widget build(BuildContext context) {
+    final copy = TournamentCopy.of(context);
+    final spec = LevelFrameAssetCatalog.specForTier(tier);
+    final labelColor = dark
+        ? GameTokens.textSecondary
+        : const Color(0xFF3A4A62);
+    return DecoratedBox(
+      key: Key('studio-realsize-${tier.wire}'),
+      decoration: BoxDecoration(
+        color: dark ? GameTokens.surface.withValues(alpha: 0.55) : Colors.white,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Row(
+          children: [
+            // Actual production Artwork V2 ProfileFrame (Option C).
+            Expanded(
+              flex: 3,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: SizedBox(
+                  height: 280,
+                  // Uses ambient Studio ArcadeBackdrop — no nested celestial.
+                  child: ColoredBox(
+                    color: dark
+                        ? const Color(0x66070B14)
+                        : const Color(0x66F3F5F8),
+                    child: Center(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: ProfileFrame(
+                          key: Key('studio-realsize-art-${tier.wire}'),
+                          photoUrl: null,
+                          semanticLabel: copy.providerPhotoLabel,
+                          frameTier: tier,
+                          layout: ProfileFrameLayout.profile,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              flex: 2,
+              child: Text(
+                '${copy.profileFramePrestigeName(tier)}\n'
+                '${spec.widthPx}×${spec.heightPx}px · min aperture '
+                '${spec.minApertureDiameterPx.toStringAsFixed(0)}px\n'
+                'production ${ProfileFrame.profileOuterSize.toInt()}/'
+                '${ProfileFrame.profilePhotoSize.toInt()} '
+                '(S@104=${spec.squareForTargetPhoto(104).toStringAsFixed(1)})',
+                style: TextStyle(color: labelColor, fontSize: 12, height: 1.35),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+final class _BadgeFrameCompareRow extends StatelessWidget {
+  const _BadgeFrameCompareRow({required this.focusTier, required this.dark});
+
+  final ProfileFrameTier focusTier;
+  final bool dark;
+
+  static BadgePrestige? _badgePrestigeForTier(ProfileFrameTier tier) {
+    return BadgePrestige.tryParse(tier.wire);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final copy = TournamentCopy.of(context);
+    final labelColor = dark
+        ? GameTokens.textSecondary
+        : const Color(0xFF3A4A62);
+    final prestige = _badgePrestigeForTier(focusTier);
+    return DecoratedBox(
+      key: const Key('studio-badge-compare'),
+      decoration: BoxDecoration(
+        color: dark ? GameTokens.surface.withValues(alpha: 0.55) : Colors.white,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              prestige == null
+                  ? '${copy.profileFramePrestigeName(focusTier)} · '
+                        'no matching badge prestige (profile-only tier)'
+                  : '${copy.profileFramePrestigeName(focusTier)} · '
+                        'badge prestige `${prestige.wire}` + On-Time center',
+              style: TextStyle(color: labelColor, fontSize: 12),
+            ),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 16,
+              runSpacing: 12,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: ProfileFrame(
+                    key: Key('studio-badge-profile-${focusTier.wire}'),
+                    photoUrl: null,
+                    semanticLabel: copy.providerPhotoLabel,
+                    frameTier: focusTier,
+                    layout: ProfileFrameLayout.profile,
+                  ),
+                ),
+                if (prestige != null)
+                  BadgeMedallion(
+                    key: Key('studio-badge-medallion-${prestige.wire}'),
+                    badgeId: BadgeId.onTime,
+                    prestige: prestige,
+                    earnedCount: 50,
+                    prestigeLabel: prestige.wire.toUpperCase(),
+                    semanticLabel: 'studio badge ${prestige.wire}',
+                    width: 140,
+                  )
+                else
+                  Text(
+                    'Profile-only tier (legendary/immortal/infinity/neutral)',
+                    style: TextStyle(color: labelColor, fontSize: 11),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

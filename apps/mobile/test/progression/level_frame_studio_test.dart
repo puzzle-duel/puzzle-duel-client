@@ -31,7 +31,7 @@ void main() {
 
     expect(find.byKey(const Key('level-frame-studio-scaffold')), findsOneWidget);
     expect(ProfileFrame.profilePhotoSize, 104);
-    expect(ProfileFrame.profileOuterSize, 120);
+    expect(ProfileFrame.profileOuterSize, 253);
     expect(ProfileFrame.compactPhotoSize, 28);
     expect(ProfileFrame.compactOuterSize, 36);
 
@@ -54,13 +54,21 @@ void main() {
       expect(row, findsOneWidget);
     }
 
-    // Production ProfileFrame still present (not replaced by premium).
+    // Production Artwork V2 ProfileFrame still present (not replaced by premium).
     expect(find.byType(ProfileFrame), findsWidgets);
     await tester.scrollUntilVisible(
       find.byKey(const Key('studio-focus-legendary')),
       -240,
     );
     expect(find.byKey(const Key('studio-premium-profile-legendary')), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('studio-artwork-v2-surface-qa-legendary')),
+      240,
+    );
+    expect(
+      find.byKey(const Key('studio-artwork-v2-surface-qa-legendary')),
+      findsOneWidget,
+    );
   });
 
   testWidgets('Studio light/dark and reduced-motion controls work', (tester) async {
@@ -71,10 +79,13 @@ void main() {
     final lightScaffold = tester.widget<Scaffold>(
       find.byKey(const Key('level-frame-studio-scaffold')),
     );
-    expect(lightScaffold.backgroundColor, const Color(0xFFF3F5F8));
+    // Studio shell is transparent so shared ArcadeBackdrop celestial shows through.
+    expect(lightScaffold.backgroundColor, Colors.transparent);
+    expect(find.byKey(const Key('app-celestial-clouds')), findsWidgets);
 
     await tester.tap(find.byKey(const Key('studio-brightness-dark')));
     await tester.pumpAndSettle();
+    expect(find.byKey(const Key('app-celestial-clouds')), findsWidgets);
 
     final reduce = find.byKey(const Key('studio-reduce-motion'));
     await tester.ensureVisible(reduce);
@@ -94,7 +105,7 @@ void main() {
 
   testWidgets('Studio TR copy remains present for Option A labels', (tester) async {
     await pumpStudio(tester, locale: const Locale('tr'));
-    expect(find.textContaining('Option A'), findsWidgets);
+    expect(find.textContaining('253'), findsWidgets);
     expect(find.textContaining('104'), findsWidgets);
   });
 

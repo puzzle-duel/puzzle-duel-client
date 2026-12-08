@@ -52,6 +52,7 @@ final class _GameScreenState extends State<GameScreen> {
         return Scaffold(
           backgroundColor: Colors.transparent,
           body: ArcadeBackdrop(
+            celestial: false,
             child: SafeArea(
               child: LayoutBuilder(
                 builder: (context, constraints) {
