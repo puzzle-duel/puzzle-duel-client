@@ -1,5 +1,7 @@
 # PZD-63 — Frame geometry constraint & owner design decision (binding)
 
+> **2026-12-08 — Superseded production details:** The current owner-approved visual source is [Premium Frame & Gameplay Visual Design Rule](PREMIUM_FRAME_AND_GAMEPLAY_DESIGN_RULE.md), [Artwork V2 / Option C geometry](PZD-65-FINAL-ARTWORK-GEOMETRY.md) and the [Artwork V2 manifest](../../PZD-65_ARTWORK_MANIFEST.md). The older renderer/footprint/candidate statements below are historical only: production uses exact PNG assets, Profile Hero 253/104 and compact 36 (measured aperture, not guaranteed 28). Read the new design rule before PZD-64. Do not resurrect rejected prototypes.
+
 **Date:** 2026-12-07  
 **Trigger:** Independent review 10945 — distinctive silhouettes collapse inside 104/28 wells; production was changed before owner visual approval.
 
