@@ -80,7 +80,7 @@ final class CoeCandidateMetrics {
         ];
       case V4Difficulty.hard:
         // Prefer skill-dependent paths: 2+ exists in probe, but not as free
-        // first-move auto-combos for casual bots.
+        // first-move auto-combos / dense cascade boards for casual bots.
         final skillGap = distinctTwoPlusRoots > 0 && firstMoveTwoPlusOptions == 0
             ? 2
             : (distinctTwoPlusRoots > 0 ? 1 : 0);
@@ -90,10 +90,11 @@ final class CoeCandidateMetrics {
           hasEarlyTwoPlus,
           skillGap,
           early,
-          distinctTwoPlusRoots,
           -firstMoveTwoPlusOptions,
+          -maxWaveInProbe,
+          -totalScoreInProbe,
+          distinctTwoPlusRoots,
           firstMoveScoringOptions,
-          maxWaveInProbe,
           -ordinal,
         ];
     }
