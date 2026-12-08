@@ -1,7 +1,8 @@
 /// Combo Opportunity Engine — offline/pre-start manifest quality selection.
 ///
 /// Spec §8: up to 16 candidates, beam depth 5 / width 12, 10k node budget,
-/// canonical hash dedupe, stable integer-tuple ranking, ordinal tie-break.
+/// every applyMoveV4 counts against the budget, canonical hash dedupe,
+/// stable integer-tuple ranking, ordinal tie-break.
 library;
 
 import 'dart:convert';
@@ -30,6 +31,7 @@ final class CoeCandidateMetrics {
     required this.maxWaveInProbe,
     required this.totalScoreInProbe,
     required this.legalOptionSamples,
+    required this.nodesExpanded,
   });
 
   final int ordinal;
@@ -41,21 +43,61 @@ final class CoeCandidateMetrics {
   final int maxWaveInProbe;
   final int totalScoreInProbe;
   final int legalOptionSamples;
+  final int nodesExpanded;
 
-  /// Higher is better. Lexicographic integer tuple (negated where lower-is-better).
-  List<int> get rankKey => [
-        fullyProbed ? 1 : 0,
-        firstMoveScoringOptions > 0 ? 1 : 0,
-        firstMoveTwoPlusOptions > 0 ? 1 : 0,
-        earlyTwoPlusDepth == 99 ? 0 : (100 - earlyTwoPlusDepth),
-        distinctTwoPlusRoots,
-        firstMoveTwoPlusOptions,
-        firstMoveScoringOptions,
-        maxWaveInProbe,
-        totalScoreInProbe,
-        legalOptionSamples,
-        -ordinal, // smaller ordinal wins ties
-      ];
+  /// Profile-aware lexicographic rank (higher is better).
+  List<int> rankKeyFor(V4Difficulty profile) {
+    final early =
+        earlyTwoPlusDepth == 99 ? 0 : (100 - earlyTwoPlusDepth);
+    final hasEarlyTwoPlus = earlyTwoPlusDepth <= kCoeBeamDepth ? 1 : 0;
+    switch (profile) {
+      case V4Difficulty.easy:
+        return [
+          fullyProbed ? 1 : 0,
+          firstMoveScoringOptions > 0 ? 1 : 0,
+          firstMoveTwoPlusOptions > 0 ? 1 : 0,
+          early,
+          distinctTwoPlusRoots,
+          firstMoveTwoPlusOptions,
+          firstMoveScoringOptions,
+          maxWaveInProbe,
+          totalScoreInProbe,
+          legalOptionSamples,
+          -ordinal,
+        ];
+      case V4Difficulty.medium:
+        return [
+          fullyProbed ? 1 : 0,
+          firstMoveScoringOptions > 0 ? 1 : 0,
+          hasEarlyTwoPlus,
+          early,
+          distinctTwoPlusRoots,
+          firstMoveTwoPlusOptions,
+          firstMoveScoringOptions,
+          maxWaveInProbe,
+          totalScoreInProbe,
+          -ordinal,
+        ];
+      case V4Difficulty.hard:
+        // Prefer skill-dependent paths: 2+ exists in probe, but not as free
+        // first-move auto-combos for casual bots.
+        final skillGap = distinctTwoPlusRoots > 0 && firstMoveTwoPlusOptions == 0
+            ? 2
+            : (distinctTwoPlusRoots > 0 ? 1 : 0);
+        return [
+          fullyProbed ? 1 : 0,
+          firstMoveScoringOptions > 0 ? 1 : 0,
+          hasEarlyTwoPlus,
+          skillGap,
+          early,
+          distinctTwoPlusRoots,
+          -firstMoveTwoPlusOptions,
+          firstMoveScoringOptions,
+          maxWaveInProbe,
+          -ordinal,
+        ];
+    }
+  }
 }
 
 final class CoeSelection {
@@ -151,7 +193,8 @@ CoeSelection? selectOpportunityManifest({
       metrics: metrics,
       candidateCount: generated,
     );
-    if (best == null || _compareRank(selection.metrics, best.metrics) > 0) {
+    if (best == null ||
+        _compareRank(selection.metrics, best.metrics, profile) > 0) {
       best = selection;
     }
   }
@@ -175,14 +218,59 @@ CoeSelection? selectOpportunityManifest({
   return best;
 }
 
-int _compareRank(CoeCandidateMetrics a, CoeCandidateMetrics b) {
-  final ka = a.rankKey;
-  final kb = b.rankKey;
+int _compareRank(
+  CoeCandidateMetrics a,
+  CoeCandidateMetrics b,
+  V4Difficulty profile,
+) {
+  final ka = a.rankKeyFor(profile);
+  final kb = b.rankKeyFor(profile);
   for (var i = 0; i < ka.length; i++) {
     final d = ka[i].compareTo(kb[i]);
     if (d != 0) return d;
   }
   return 0;
+}
+
+typedef _Applied = ({V4Move move, V4MoveApplied result});
+
+/// Geometric legal taps — no engine simulation (does not spend node budget).
+List<V4Move> _legalMoveList(V4GameState state) {
+  final moves = <V4Move>[];
+  if (state.status != V4GameStatus.inProgress) return moves;
+  final obstacles = blockedKeySet(state.blocked);
+  for (var offer = 0; offer < 3; offer++) {
+    if (!state.offers[offer].isSelectable) continue;
+    for (var row = 0; row < state.boardSize; row++) {
+      for (var col = 0; col < state.boardSize; col++) {
+        if (obstacles.contains('$row,$col')) continue;
+        if (state.cells[row][col] != null) continue;
+        moves.add(V4Move(offerIndex: offer, row: row, col: col));
+      }
+    }
+  }
+  return moves;
+}
+
+/// Simulate each legal move at most once. Every applyMoveV4 spends one node.
+({List<_Applied> applied, int nodesUsed, bool exhausted}) _simulateMoves(
+  V4GameState state,
+  List<V4Move> moves,
+  int remaining,
+) {
+  final out = <_Applied>[];
+  var used = 0;
+  for (final move in moves) {
+    if (used >= remaining) {
+      return (applied: out, nodesUsed: used, exhausted: true);
+    }
+    used++;
+    final result = applyMoveV4(state, move);
+    if (result is V4MoveApplied) {
+      out.add((move: move, result: result));
+    }
+  }
+  return (applied: out, nodesUsed: used, exhausted: false);
 }
 
 CoeCandidateMetrics probeCandidate(
@@ -198,62 +286,88 @@ CoeCandidateMetrics probeCandidate(
   var maxWave = 0;
   var totalScore = 0;
   var legalSamples = 0;
+  var nodesExpanded = 0;
   var fullyProbed = true;
 
-  // Depth-0 legal enumeration for first-move signals.
-  final rootMoves = _legalMoves(initial);
-  legalSamples += rootMoves.length;
-  for (final move in rootMoves) {
-    if (remaining <= 0) {
-      fullyProbed = false;
-      break;
-    }
-    remaining--;
-    final result = applyMoveV4(initial, move);
-    if (result is! V4MoveApplied) continue;
-    if (result.finalState.score > initial.score) firstMoveScoring++;
-    if (result.waves.length >= 2) {
-      firstMoveTwoPlus++;
-      earlyTwoPlusDepth = 1;
-      twoPlusRoots.add('${move.offerIndex}:${move.row}:${move.col}');
-    }
-    if (result.waves.length > maxWave) maxWave = result.waves.length;
-    totalScore += result.finalState.score - initial.score;
+  void noteTwoPlus(int depth, String? rootKey, int waves, int scoreDelta) {
+    if (waves > maxWave) maxWave = waves;
+    totalScore += scoreDelta;
+    if (waves < 2) return;
+    if (depth < earlyTwoPlusDepth) earlyTwoPlusDepth = depth;
+    if (rootKey != null) twoPlusRoots.add(rootKey);
   }
 
-  // Beam search for deeper opportunity signals.
-  var beam = <({V4GameState state, int depth})>[(state: initial, depth: 0)];
+  // Depth-0 simulation (also seeds beam children without re-apply).
+  final rootMoves = _legalMoveList(initial);
+  legalSamples += rootMoves.length;
+  final rootEnum = _simulateMoves(initial, rootMoves, remaining);
+  remaining -= rootEnum.nodesUsed;
+  nodesExpanded += rootEnum.nodesUsed;
+  if (rootEnum.exhausted) fullyProbed = false;
+
+  final rootChildren =
+      <({V4GameState state, int depth, String rootKey, int score, int waves})>[];
+  for (final item in rootEnum.applied) {
+    final rootKey =
+        '${item.move.offerIndex}:${item.move.row}:${item.move.col}';
+    final waves = item.result.waves.length;
+    final scoreDelta = item.result.finalState.score - initial.score;
+    if (scoreDelta > 0) firstMoveScoring++;
+    if (waves >= 2) firstMoveTwoPlus++;
+    noteTwoPlus(1, rootKey, waves, scoreDelta);
+    rootChildren.add((
+      state: item.result.finalState,
+      depth: 1,
+      rootKey: rootKey,
+      score: item.result.finalState.score,
+      waves: waves,
+    ));
+  }
+
+  // Beam search reuses root children; deeper levels expand once per node.
+  rootChildren.sort((a, b) {
+    final byWave = b.waves.compareTo(a.waves);
+    if (byWave != 0) return byWave;
+    final byScore = b.score.compareTo(a.score);
+    if (byScore != 0) return byScore;
+    return stateHashV4(a.state).compareTo(stateHashV4(b.state));
+  });
+  var beam = [
+    for (final n in rootChildren.take(kCoeBeamWidth))
+      (state: n.state, depth: n.depth, rootKey: n.rootKey),
+  ];
+
   final seen = <String>{stateHashV4(initial)};
-  for (var depth = 0; depth < kCoeBeamDepth; depth++) {
-    final next = <({V4GameState state, int depth, int score, int waves})>[];
+  for (final n in beam) {
+    seen.add(stateHashV4(n.state));
+  }
+
+  for (var depth = 1; depth < kCoeBeamDepth; depth++) {
+    if (beam.isEmpty || remaining <= 0) {
+      if (remaining <= 0) fullyProbed = false;
+      break;
+    }
+    final next =
+        <({V4GameState state, int depth, String rootKey, int score, int waves})>[];
     for (final node in beam) {
-      final moves = _legalMoves(node.state);
+      final moves = _legalMoveList(node.state);
       legalSamples += moves.length;
-      for (final move in moves) {
-        if (remaining <= 0) {
-          fullyProbed = false;
-          break;
-        }
-        remaining--;
-        final result = applyMoveV4(node.state, move);
-        if (result is! V4MoveApplied) continue;
-        final hash = stateHashV4(result.finalState);
+      final expansion = _simulateMoves(node.state, moves, remaining);
+      remaining -= expansion.nodesUsed;
+      nodesExpanded += expansion.nodesUsed;
+      if (expansion.exhausted) fullyProbed = false;
+      for (final item in expansion.applied) {
+        final hash = stateHashV4(item.result.finalState);
         if (!seen.add(hash)) continue;
-        final wave = result.waves.length;
-        if (wave > maxWave) maxWave = wave;
-        totalScore += result.finalState.score - node.state.score;
-        if (wave >= 2) {
-          final d = node.depth + 1;
-          if (d < earlyTwoPlusDepth) earlyTwoPlusDepth = d;
-          if (node.depth == 0) {
-            twoPlusRoots.add('${move.offerIndex}:${move.row}:${move.col}');
-          }
-        }
+        final waves = item.result.waves.length;
+        final scoreDelta = item.result.finalState.score - node.state.score;
+        noteTwoPlus(node.depth + 1, node.rootKey, waves, scoreDelta);
         next.add((
-          state: result.finalState,
+          state: item.result.finalState,
           depth: node.depth + 1,
-          score: result.finalState.score,
-          waves: wave,
+          rootKey: node.rootKey,
+          score: item.result.finalState.score,
+          waves: waves,
         ));
       }
       if (remaining <= 0) {
@@ -269,9 +383,9 @@ CoeCandidateMetrics probeCandidate(
       return stateHashV4(a.state).compareTo(stateHashV4(b.state));
     });
     beam = [
-      for (final n in next.take(kCoeBeamWidth)) (state: n.state, depth: n.depth),
+      for (final n in next.take(kCoeBeamWidth))
+        (state: n.state, depth: n.depth, rootKey: n.rootKey),
     ];
-    if (beam.isEmpty || remaining <= 0) break;
   }
 
   return CoeCandidateMetrics(
@@ -284,28 +398,6 @@ CoeCandidateMetrics probeCandidate(
     maxWaveInProbe: maxWave,
     totalScoreInProbe: totalScore,
     legalOptionSamples: legalSamples,
+    nodesExpanded: nodesExpanded,
   );
-}
-
-List<V4Move> _legalMoves(V4GameState state) {
-  final moves = <V4Move>[];
-  if (state.status != V4GameStatus.inProgress) return moves;
-  final obstacles = blockedKeySet(state.blocked);
-  for (var offer = 0; offer < 3; offer++) {
-    if (!state.offers[offer].isSelectable) continue;
-    for (var row = 0; row < state.boardSize; row++) {
-      for (var col = 0; col < state.boardSize; col++) {
-        if (obstacles.contains('$row,$col')) continue;
-        if (state.cells[row][col] != null) continue;
-        final result = applyMoveV4(
-          state,
-          V4Move(offerIndex: offer, row: row, col: col),
-        );
-        if (result is V4MoveApplied) {
-          moves.add(V4Move(offerIndex: offer, row: row, col: col));
-        }
-      }
-    }
-  }
-  return moves;
 }

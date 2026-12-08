@@ -1,0 +1,11 @@
+{
+  "feature": "PZD-64",
+  "clientRepo": "puzzle-duel/puzzle-duel-client",
+  "backendRepo": "puzzle-duel/puzzle-duel-backend",
+  "clientBranch": "feature/PZD-64-gameplay-2",
+  "backendBranch": "feature/PZD-64-gameplay-2",
+  "clientSha": "PENDING_CLIENT_PUSH",
+  "backendSha": "PENDING_BACKEND_PUSH",
+  "updated": "2026-12-08T17:20:00Z",
+  "notes": "Exact companion SHAs are rewritten on each paired push. CI must checkout clientSha and fail closed if Dart/parity/drift cannot run."
+}
