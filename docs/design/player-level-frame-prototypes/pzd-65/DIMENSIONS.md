@@ -1,0 +1,231 @@
+# PZD-65 dimensions
+
+The thin-ring measurement log is withdrawn as a candidate.
+Current exploration measurements:
+
+# PZD-65 exploration dimensions
+
+Three directions. Production geometry is not changed.
+Profile component 120, proposed photo 68 (r=34).
+Compact component 36, proposed photo 20 (r=10).
+The previous thin-ring PNGs under `png/` are the withdrawn candidate.
+
+- a profile neutral 120px photo 68 aperture clear reach 50.6
+- a compact neutral 36px photo 20 aperture clear reach 15.4
+- a profile bronze 120px photo 68 aperture clear reach 50.6
+- a compact bronze 36px photo 20 aperture clear reach 15.4
+- a profile silver 120px photo 68 aperture clear reach 53.5
+- light edge a silver p90 13.79:1 PASS
+- a compact silver 36px photo 20 aperture clear reach 16.0
+- a profile gold 120px photo 68 aperture clear reach 57.1
+- a compact gold 36px photo 20 aperture clear reach 15.9
+- a profile platinum 120px photo 68 aperture clear reach 51.1
+- light edge a platinum p90 15.61:1 PASS
+- a compact platinum 36px photo 20 aperture clear reach 15.6
+- a profile diamond 120px photo 68 aperture clear reach 53.7
+- light edge a diamond p90 14.60:1 PASS
+- a compact diamond 36px photo 20 aperture clear reach 16.3
+- a profile legendary 120px photo 68 aperture clear reach 57.5
+- a compact legendary 36px photo 20 aperture clear reach 16.6
+- a profile mythic 120px photo 68 aperture clear reach 59.5
+- a compact mythic 36px photo 20 aperture clear reach 17.6
+- a profile immortal 120px photo 68 aperture clear reach 55.9
+- a compact immortal 36px photo 20 aperture clear reach 15.4
+- a profile infinity 120px photo 68 aperture clear reach 67.4
+- light edge a infinity p90 16.31:1 PASS
+- a compact infinity 36px photo 20 aperture clear reach 21.3
+- b profile neutral 120px photo 68 aperture clear reach 49.4
+- b compact neutral 36px photo 20 aperture clear reach 14.6
+- b profile bronze 120px photo 68 aperture clear reach 56.2
+- b compact bronze 36px photo 20 aperture clear reach 15.2
+- b profile silver 120px photo 68 aperture clear reach 50.6
+- light edge b silver p90 16.31:1 PASS
+- b compact silver 36px photo 20 aperture clear reach 14.6
+- b profile gold 120px photo 68 aperture clear reach 64.1
+- b compact gold 36px photo 20 aperture clear reach 16.8
+- b profile platinum 120px photo 68 aperture clear reach 54.5
+- light edge b platinum p90 15.37:1 PASS
+- b compact platinum 36px photo 20 aperture clear reach 15.9
+- b profile diamond 120px photo 68 aperture clear reach 55.8
+- light edge b diamond p90 13.89:1 PASS
+- b compact diamond 36px photo 20 aperture clear reach 16.5
+- b profile legendary 120px photo 68 aperture clear reach 59.8
+- b compact legendary 36px photo 20 aperture clear reach 18.1
+- b profile mythic 120px photo 68 aperture clear reach 57.5
+- b compact mythic 36px photo 20 aperture clear reach 15.6
+- b profile immortal 120px photo 68 aperture clear reach 51.5
+- b compact immortal 36px photo 20 aperture clear reach 14.6
+- b profile infinity 120px photo 68 aperture clear reach 55.4
+- light edge b infinity p90 16.31:1 PASS
+- b compact infinity 36px photo 20 aperture clear reach 14.9
+- c profile neutral 120px photo 68 aperture clear reach 65.1
+- c compact neutral 36px photo 20 aperture clear reach 21.3
+- c profile bronze 120px photo 68 aperture clear reach 70.0
+- c compact bronze 36px photo 20 aperture clear reach 21.9
+- c profile silver 120px photo 68 aperture clear reach 56.3
+- light edge c silver p90 15.05:1 PASS
+- c compact silver 36px photo 20 aperture clear reach 16.5
+- c profile gold 120px photo 68 aperture clear reach 73.5
+- c compact gold 36px photo 20 aperture clear reach 22.6
+- c profile platinum 120px photo 68 aperture clear reach 57.7
+- light edge c platinum p90 15.30:1 PASS
+- c compact platinum 36px photo 20 aperture clear reach 17.7
+- c profile diamond 120px photo 68 aperture clear reach 55.8
+- light edge c diamond p90 14.48:1 PASS
+- c compact diamond 36px photo 20 aperture clear reach 16.5
+- c profile legendary 120px photo 68 aperture clear reach 67.2
+- c compact legendary 36px photo 20 aperture clear reach 22.0
+- c profile mythic 120px photo 68 aperture clear reach 56.3
+- c compact mythic 36px photo 20 aperture clear reach 16.7
+- c profile immortal 120px photo 68 aperture clear reach 55.8
+- c compact immortal 36px photo 20 aperture clear reach 16.0
+- c profile infinity 120px photo 68 aperture clear reach 76.4
+- light edge c infinity p90 16.31:1 PASS
+- c compact infinity 36px photo 20 aperture clear reach 23.3
+- sheet `explore/png/sheets/dpr1/directions-profile-dark.png` 1522×500
+- sheet `explore/png/sheets/dpr3/directions-profile-dark.png` 4566×1500
+- sheet `explore/png/sheets/dpr1/directions-profile-light.png` 1522×500
+- sheet `explore/png/sheets/dpr3/directions-profile-light.png` 4566×1500
+- sheet `explore/png/sheets/dpr1/directions-compact-dark.png` 682×248
+- sheet `explore/png/sheets/dpr3/directions-compact-dark.png` 2046×744
+- sheet `explore/png/sheets/dpr1/directions-compact-light.png` 682×248
+- sheet `explore/png/sheets/dpr3/directions-compact-light.png` 2046×744
+- sheet `explore/png/sheets/dpr1/contact-a-profile-dark-en.png` 888×436
+- sheet `explore/png/sheets/dpr3/contact-a-profile-dark-en.png` 2664×1308
+- sheet `explore/png/sheets/dpr1/contact-a-profile-dark-tr.png` 888×436
+- sheet `explore/png/sheets/dpr3/contact-a-profile-dark-tr.png` 2664×1308
+- sheet `explore/png/sheets/dpr1/contact-a-profile-light-en.png` 888×436
+- sheet `explore/png/sheets/dpr3/contact-a-profile-light-en.png` 2664×1308
+- sheet `explore/png/sheets/dpr1/contact-a-profile-light-tr.png` 888×436
+- sheet `explore/png/sheets/dpr3/contact-a-profile-light-tr.png` 2664×1308
+- sheet `explore/png/sheets/dpr1/contact-a-profile-reduced-dark-en.png` 888×436
+- sheet `explore/png/sheets/dpr3/contact-a-profile-reduced-dark-en.png` 2664×1308
+- sheet `explore/png/sheets/dpr1/contact-a-compact-dark-en.png` 508×268
+- sheet `explore/png/sheets/dpr3/contact-a-compact-dark-en.png` 1524×804
+- sheet `explore/png/sheets/dpr1/contact-a-compact-dark-tr.png` 508×268
+- sheet `explore/png/sheets/dpr3/contact-a-compact-dark-tr.png` 1524×804
+- sheet `explore/png/sheets/dpr1/contact-a-compact-light-en.png` 508×268
+- sheet `explore/png/sheets/dpr3/contact-a-compact-light-en.png` 1524×804
+- sheet `explore/png/sheets/dpr1/contact-a-compact-light-tr.png` 508×268
+- sheet `explore/png/sheets/dpr3/contact-a-compact-light-tr.png` 1524×804
+- sheet `explore/png/sheets/dpr1/contact-a-compact-reduced-dark-en.png` 508×268
+- sheet `explore/png/sheets/dpr3/contact-a-compact-reduced-dark-en.png` 1524×804
+- sheet `explore/png/sheets/dpr1/mock-a-own-dark-en.png` 360×520
+- sheet `explore/png/sheets/dpr3/mock-a-own-dark-en.png` 1080×1560
+- sheet `explore/png/sheets/dpr1/mock-a-own-dark-tr.png` 360×520
+- sheet `explore/png/sheets/dpr3/mock-a-own-dark-tr.png` 1080×1560
+- sheet `explore/png/sheets/dpr1/mock-a-own-light-en.png` 360×520
+- sheet `explore/png/sheets/dpr3/mock-a-own-light-en.png` 1080×1560
+- sheet `explore/png/sheets/dpr1/mock-a-public-dark-en.png` 360×470
+- sheet `explore/png/sheets/dpr3/mock-a-public-dark-en.png` 1080×1410
+- sheet `explore/png/sheets/dpr1/mock-a-public-dark-tr.png` 360×470
+- sheet `explore/png/sheets/dpr3/mock-a-public-dark-tr.png` 1080×1410
+- sheet `explore/png/sheets/dpr1/mock-a-public-light-en.png` 360×470
+- sheet `explore/png/sheets/dpr3/mock-a-public-light-en.png` 1080×1410
+- sheet `explore/png/sheets/dpr1/mock-a-preview-dark-en.png` 360×470
+- sheet `explore/png/sheets/dpr3/mock-a-preview-dark-en.png` 1080×1410
+- sheet `explore/png/sheets/dpr1/mock-a-preview-light-tr.png` 360×470
+- sheet `explore/png/sheets/dpr3/mock-a-preview-light-tr.png` 1080×1410
+- sheet `explore/png/sheets/dpr1/leaderboard-a-dark-en.png` 390×384
+- sheet `explore/png/sheets/dpr3/leaderboard-a-dark-en.png` 1170×1152
+- sheet `explore/png/sheets/dpr1/leaderboard-a-dark-tr.png` 390×384
+- sheet `explore/png/sheets/dpr3/leaderboard-a-dark-tr.png` 1170×1152
+- sheet `explore/png/sheets/dpr1/leaderboard-a-light-en.png` 390×384
+- sheet `explore/png/sheets/dpr3/leaderboard-a-light-en.png` 1170×1152
+- sheet `explore/png/sheets/dpr1/leaderboard-a-reduced-dark-en.png` 390×384
+- sheet `explore/png/sheets/dpr3/leaderboard-a-reduced-dark-en.png` 1170×1152
+- sheet `explore/png/sheets/dpr1/contact-b-profile-dark-en.png` 888×436
+- sheet `explore/png/sheets/dpr3/contact-b-profile-dark-en.png` 2664×1308
+- sheet `explore/png/sheets/dpr1/contact-b-profile-dark-tr.png` 888×436
+- sheet `explore/png/sheets/dpr3/contact-b-profile-dark-tr.png` 2664×1308
+- sheet `explore/png/sheets/dpr1/contact-b-profile-light-en.png` 888×436
+- sheet `explore/png/sheets/dpr3/contact-b-profile-light-en.png` 2664×1308
+- sheet `explore/png/sheets/dpr1/contact-b-profile-light-tr.png` 888×436
+- sheet `explore/png/sheets/dpr3/contact-b-profile-light-tr.png` 2664×1308
+- sheet `explore/png/sheets/dpr1/contact-b-profile-reduced-dark-en.png` 888×436
+- sheet `explore/png/sheets/dpr3/contact-b-profile-reduced-dark-en.png` 2664×1308
+- sheet `explore/png/sheets/dpr1/contact-b-compact-dark-en.png` 508×268
+- sheet `explore/png/sheets/dpr3/contact-b-compact-dark-en.png` 1524×804
+- sheet `explore/png/sheets/dpr1/contact-b-compact-dark-tr.png` 508×268
+- sheet `explore/png/sheets/dpr3/contact-b-compact-dark-tr.png` 1524×804
+- sheet `explore/png/sheets/dpr1/contact-b-compact-light-en.png` 508×268
+- sheet `explore/png/sheets/dpr3/contact-b-compact-light-en.png` 1524×804
+- sheet `explore/png/sheets/dpr1/contact-b-compact-light-tr.png` 508×268
+- sheet `explore/png/sheets/dpr3/contact-b-compact-light-tr.png` 1524×804
+- sheet `explore/png/sheets/dpr1/contact-b-compact-reduced-dark-en.png` 508×268
+- sheet `explore/png/sheets/dpr3/contact-b-compact-reduced-dark-en.png` 1524×804
+- sheet `explore/png/sheets/dpr1/mock-b-own-dark-en.png` 360×520
+- sheet `explore/png/sheets/dpr3/mock-b-own-dark-en.png` 1080×1560
+- sheet `explore/png/sheets/dpr1/mock-b-own-dark-tr.png` 360×520
+- sheet `explore/png/sheets/dpr3/mock-b-own-dark-tr.png` 1080×1560
+- sheet `explore/png/sheets/dpr1/mock-b-own-light-en.png` 360×520
+- sheet `explore/png/sheets/dpr3/mock-b-own-light-en.png` 1080×1560
+- sheet `explore/png/sheets/dpr1/mock-b-public-dark-en.png` 360×470
+- sheet `explore/png/sheets/dpr3/mock-b-public-dark-en.png` 1080×1410
+- sheet `explore/png/sheets/dpr1/mock-b-public-dark-tr.png` 360×470
+- sheet `explore/png/sheets/dpr3/mock-b-public-dark-tr.png` 1080×1410
+- sheet `explore/png/sheets/dpr1/mock-b-public-light-en.png` 360×470
+- sheet `explore/png/sheets/dpr3/mock-b-public-light-en.png` 1080×1410
+- sheet `explore/png/sheets/dpr1/mock-b-preview-dark-en.png` 360×470
+- sheet `explore/png/sheets/dpr3/mock-b-preview-dark-en.png` 1080×1410
+- sheet `explore/png/sheets/dpr1/mock-b-preview-light-tr.png` 360×470
+- sheet `explore/png/sheets/dpr3/mock-b-preview-light-tr.png` 1080×1410
+- sheet `explore/png/sheets/dpr1/leaderboard-b-dark-en.png` 390×384
+- sheet `explore/png/sheets/dpr3/leaderboard-b-dark-en.png` 1170×1152
+- sheet `explore/png/sheets/dpr1/leaderboard-b-dark-tr.png` 390×384
+- sheet `explore/png/sheets/dpr3/leaderboard-b-dark-tr.png` 1170×1152
+- sheet `explore/png/sheets/dpr1/leaderboard-b-light-en.png` 390×384
+- sheet `explore/png/sheets/dpr3/leaderboard-b-light-en.png` 1170×1152
+- sheet `explore/png/sheets/dpr1/leaderboard-b-reduced-dark-en.png` 390×384
+- sheet `explore/png/sheets/dpr3/leaderboard-b-reduced-dark-en.png` 1170×1152
+- sheet `explore/png/sheets/dpr1/contact-c-profile-dark-en.png` 888×436
+- sheet `explore/png/sheets/dpr3/contact-c-profile-dark-en.png` 2664×1308
+- sheet `explore/png/sheets/dpr1/contact-c-profile-dark-tr.png` 888×436
+- sheet `explore/png/sheets/dpr3/contact-c-profile-dark-tr.png` 2664×1308
+- sheet `explore/png/sheets/dpr1/contact-c-profile-light-en.png` 888×436
+- sheet `explore/png/sheets/dpr3/contact-c-profile-light-en.png` 2664×1308
+- sheet `explore/png/sheets/dpr1/contact-c-profile-light-tr.png` 888×436
+- sheet `explore/png/sheets/dpr3/contact-c-profile-light-tr.png` 2664×1308
+- sheet `explore/png/sheets/dpr1/contact-c-profile-reduced-dark-en.png` 888×436
+- sheet `explore/png/sheets/dpr3/contact-c-profile-reduced-dark-en.png` 2664×1308
+- sheet `explore/png/sheets/dpr1/contact-c-compact-dark-en.png` 508×268
+- sheet `explore/png/sheets/dpr3/contact-c-compact-dark-en.png` 1524×804
+- sheet `explore/png/sheets/dpr1/contact-c-compact-dark-tr.png` 508×268
+- sheet `explore/png/sheets/dpr3/contact-c-compact-dark-tr.png` 1524×804
+- sheet `explore/png/sheets/dpr1/contact-c-compact-light-en.png` 508×268
+- sheet `explore/png/sheets/dpr3/contact-c-compact-light-en.png` 1524×804
+- sheet `explore/png/sheets/dpr1/contact-c-compact-light-tr.png` 508×268
+- sheet `explore/png/sheets/dpr3/contact-c-compact-light-tr.png` 1524×804
+- sheet `explore/png/sheets/dpr1/contact-c-compact-reduced-dark-en.png` 508×268
+- sheet `explore/png/sheets/dpr3/contact-c-compact-reduced-dark-en.png` 1524×804
+- sheet `explore/png/sheets/dpr1/mock-c-own-dark-en.png` 360×520
+- sheet `explore/png/sheets/dpr3/mock-c-own-dark-en.png` 1080×1560
+- sheet `explore/png/sheets/dpr1/mock-c-own-dark-tr.png` 360×520
+- sheet `explore/png/sheets/dpr3/mock-c-own-dark-tr.png` 1080×1560
+- sheet `explore/png/sheets/dpr1/mock-c-own-light-en.png` 360×520
+- sheet `explore/png/sheets/dpr3/mock-c-own-light-en.png` 1080×1560
+- sheet `explore/png/sheets/dpr1/mock-c-public-dark-en.png` 360×470
+- sheet `explore/png/sheets/dpr3/mock-c-public-dark-en.png` 1080×1410
+- sheet `explore/png/sheets/dpr1/mock-c-public-dark-tr.png` 360×470
+- sheet `explore/png/sheets/dpr3/mock-c-public-dark-tr.png` 1080×1410
+- sheet `explore/png/sheets/dpr1/mock-c-public-light-en.png` 360×470
+- sheet `explore/png/sheets/dpr3/mock-c-public-light-en.png` 1080×1410
+- sheet `explore/png/sheets/dpr1/mock-c-preview-dark-en.png` 360×470
+- sheet `explore/png/sheets/dpr3/mock-c-preview-dark-en.png` 1080×1410
+- sheet `explore/png/sheets/dpr1/mock-c-preview-light-tr.png` 360×470
+- sheet `explore/png/sheets/dpr3/mock-c-preview-light-tr.png` 1080×1410
+- sheet `explore/png/sheets/dpr1/leaderboard-c-dark-en.png` 390×384
+- sheet `explore/png/sheets/dpr3/leaderboard-c-dark-en.png` 1170×1152
+- sheet `explore/png/sheets/dpr1/leaderboard-c-dark-tr.png` 390×384
+- sheet `explore/png/sheets/dpr3/leaderboard-c-dark-tr.png` 1170×1152
+- sheet `explore/png/sheets/dpr1/leaderboard-c-light-en.png` 390×384
+- sheet `explore/png/sheets/dpr3/leaderboard-c-light-en.png` 1170×1152
+- sheet `explore/png/sheets/dpr1/leaderboard-c-reduced-dark-en.png` 390×384
+- sheet `explore/png/sheets/dpr3/leaderboard-c-reduced-dark-en.png` 1170×1152
+- compare `explore/png/sheets/dpr1/compare-a-profile.png` 1508×478
+- compare `explore/png/sheets/dpr1/compare-a-compact.png` 668×226
+- compare `explore/png/sheets/dpr1/compare-b-profile.png` 1508×478
+- compare `explore/png/sheets/dpr1/compare-b-compact.png` 668×226
+- compare `explore/png/sheets/dpr1/compare-c-profile.png` 1508×478
+- compare `explore/png/sheets/dpr1/compare-c-compact.png` 668×226
+- detail `explore/png/sheets/dpr1/detail-profile.png` 1178×842

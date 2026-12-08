@@ -1,0 +1,46 @@
+{
+  "tier": "legendary",
+  "level": 140,
+  "production_layout_unchanged": true,
+  "profile_frame_outer": 120,
+  "profile_frame_paint": 148,
+  "profile_hero_rhythm": "16 + 8 + layout + 8 + 12 + nickname + 8 + chip",
+  "modes": [
+    {
+      "mode": "A_production_equivalent_120_148",
+      "layout_square": 120,
+      "paint_square": 148,
+      "photo_size": 68.39,
+      "overflow_below_layout_px": 14.0,
+      "gap_paint_bottom_to_nickname_top_px": 6.0,
+      "gap_paint_bottom_to_chip_top_px": 40.0,
+      "paint_overlaps_nickname": false,
+      "paint_overlaps_level_chip": false,
+      "method": "ProfileHero rhythm 8+12 clearance; paint centered in layout"
+    },
+    {
+      "mode": "B_strict_120_contain",
+      "layout_square": 120,
+      "paint_square": 120,
+      "photo_size": 55.45,
+      "overflow_below_layout_px": 0,
+      "gap_paint_bottom_to_nickname_top_px": 20,
+      "gap_paint_bottom_to_chip_top_px": 54,
+      "paint_overlaps_nickname": false,
+      "paint_overlaps_level_chip": false,
+      "method": "ProfileHero rhythm 8+12 clearance; paint centered in layout"
+    },
+    {
+      "mode": "C_alpha_253_104_proposal",
+      "layout_square": 253,
+      "paint_square": 253,
+      "photo_size": 104,
+      "overflow_below_layout_px": 0,
+      "gap_paint_bottom_to_nickname_top_px": 20,
+      "gap_paint_bottom_to_chip_top_px": 54,
+      "paint_overlaps_nickname": false,
+      "paint_overlaps_level_chip": false,
+      "method": "ProfileHero rhythm 8+12 clearance; paint centered in layout"
+    }
+  ]
+}

@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36" role="img" aria-label="Platinum frame">
+<!-- PZD-65 platinum-compact-rm. Photo aperture r=14.0 is unpainted. Not production. -->
+<defs>
+<linearGradient id="platinum-compact-rm-body" x1="0.10" y1="0.06" x2="0.90" y2="0.94">
+<stop offset="0" stop-color="#F4F8FC"/>
+<stop offset="0.42" stop-color="#C9D3DE"/>
+<stop offset="1" stop-color="#5A6572"/>
+</linearGradient>
+<linearGradient id="platinum-compact-rm-inner" x1="0.88" y1="0.92" x2="0.12" y2="0.08">
+<stop offset="0" stop-color="#F8FAFD"/>
+<stop offset="0.55" stop-color="#C9D3DE"/>
+<stop offset="1" stop-color="#454E58"/>
+</linearGradient>
+<linearGradient id="platinum-compact-rm-bevel" x1="0.08" y1="0.04" x2="0.92" y2="0.96">
+<stop offset="0" stop-color="#FCFDFE"/>
+<stop offset="0.38" stop-color="#F4F8FC"/>
+<stop offset="1" stop-color="#3D444E"/>
+</linearGradient>
+</defs>
+<circle cx="18.00" cy="18.00" r="17.49" fill="none" stroke="#12181E" stroke-width="0.33"/>
+<circle cx="18.00" cy="18.00" r="17.08" fill="none" stroke="url(#platinum-compact-rm-bevel)" stroke-width="0.47"/>
+<circle cx="18.00" cy="18.00" r="16.32" fill="none" stroke="url(#platinum-compact-rm-body)" stroke-width="1.06"/>
+<circle cx="18.00" cy="18.00" r="15.55" fill="none" stroke="#1E262E" stroke-width="0.47"/>
+<circle cx="18.00" cy="18.00" r="14.84" fill="none" stroke="url(#platinum-compact-rm-inner)" stroke-width="0.95"/>
+<circle cx="18.00" cy="18.00" r="14.26" fill="none" stroke="#12181E" stroke-width="0.21"/>
+<circle cx="18.0" cy="18.0" r="15.79" fill="none" stroke="#F7FAFD" stroke-width="0.28" opacity="0.55"/>
+<circle cx="18.0" cy="18.0" r="17.08" fill="none" stroke="#FAFCFE" stroke-width="0.85" opacity="0.65"/>
+<path d="M 18.00,0.48 L 19.45,1.93 L 18.00,3.38 L 16.55,1.93 Z" fill="#1E3A4A" stroke="#0E2430" stroke-width="0.26" opacity="0.72"/>
+<path d="M 18.00,1.32 L 18.61,1.93 L 18.00,2.54 L 17.39,1.93 Z" fill="#FFFFFF" opacity="0.65"/>
+</svg>

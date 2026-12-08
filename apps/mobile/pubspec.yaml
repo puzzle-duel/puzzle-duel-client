@@ -43,4 +43,6 @@ flutter:
     - assets/sfx/round_end.wav
     - assets/branding/app_icon_master_1024.png
     - assets/branding/share_logo_transparent.png
+    - assets/branding/celestial_clouds.webp
+    - assets/level_frames/
 

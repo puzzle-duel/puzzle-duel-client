@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36" role="img" aria-label="Mythic frame">
+<!-- PZD-65 mythic-compact-rm. Photo aperture r=14.0 is unpainted. Not production. -->
+<defs>
+<linearGradient id="mythic-compact-rm-body" x1="0.10" y1="0.06" x2="0.90" y2="0.94">
+<stop offset="0" stop-color="#E6D6F2"/>
+<stop offset="0.42" stop-color="#8A649E"/>
+<stop offset="1" stop-color="#3A2448"/>
+</linearGradient>
+<linearGradient id="mythic-compact-rm-inner" x1="0.88" y1="0.92" x2="0.12" y2="0.08">
+<stop offset="0" stop-color="#EFE4F7"/>
+<stop offset="0.55" stop-color="#8A649E"/>
+<stop offset="1" stop-color="#2D1D39"/>
+</linearGradient>
+<linearGradient id="mythic-compact-rm-bevel" x1="0.08" y1="0.04" x2="0.92" y2="0.96">
+<stop offset="0" stop-color="#F9F5FC"/>
+<stop offset="0.38" stop-color="#E6D6F2"/>
+<stop offset="1" stop-color="#281A33"/>
+</linearGradient>
+</defs>
+<circle cx="18.00" cy="18.00" r="17.49" fill="none" stroke="#100818" stroke-width="0.33"/>
+<circle cx="18.00" cy="18.00" r="17.08" fill="none" stroke="url(#mythic-compact-rm-bevel)" stroke-width="0.47"/>
+<circle cx="18.00" cy="18.00" r="16.21" fill="none" stroke="url(#mythic-compact-rm-body)" stroke-width="1.28"/>
+<circle cx="18.00" cy="18.00" r="15.33" fill="none" stroke="#1A1024" stroke-width="0.47"/>
+<circle cx="18.00" cy="18.00" r="14.73" fill="none" stroke="url(#mythic-compact-rm-inner)" stroke-width="0.73"/>
+<circle cx="18.00" cy="18.00" r="14.26" fill="none" stroke="#100818" stroke-width="0.21"/>
+<circle cx="18.0" cy="18.0" r="15.57" fill="none" stroke="#ECE0F5" stroke-width="0.28" opacity="0.55"/>
+<circle cx="18.00" cy="1.79" r="1.18" fill="#A678C4" opacity="0.72"/>
+<circle cx="17.67" cy="1.46" r="0.33" fill="#FFFFFF" opacity="0.58"/>
+</svg>

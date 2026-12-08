@@ -341,6 +341,12 @@ void main() {
     expect(find.text('Gümüş'), findsOneWidget);
     expect(find.text('Sadakat'), findsOneWidget);
     expect(find.text('Etkinlik'), findsOneWidget);
+    // Option C 253 hero + showcase pushes records below the first ListView
+    // cache window; scroll before asserting score/board labels.
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('public-record-easy')),
+      240,
+    );
     expect(find.text('2.800'), findsOneWidget);
     expect(find.text('Kolay · 5×5'), findsOneWidget);
     expect(find.byIcon(Icons.share), findsNothing);

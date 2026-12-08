@@ -2,3 +2,6 @@
 
 apps/mobile/test/visual/failures/
 apps/mobile/test/presentation/failures/
+apps/mobile/test/badges/failures/
+apps/mobile/test/progression/failures/
+apps/mobile/test/tournament/failures/

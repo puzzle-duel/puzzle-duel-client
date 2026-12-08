@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120" viewBox="0 0 120 120" role="img" aria-label="Neutral frame">
+<!-- PZD-65 neutral-profile-rm. Photo aperture r=52.0 is unpainted. Not production. -->
+<defs>
+<linearGradient id="neutral-profile-rm-body" x1="0.10" y1="0.06" x2="0.90" y2="0.94">
+<stop offset="0" stop-color="#C5CED8"/>
+<stop offset="0.42" stop-color="#6E7784"/>
+<stop offset="1" stop-color="#343B44"/>
+</linearGradient>
+<linearGradient id="neutral-profile-rm-inner" x1="0.88" y1="0.92" x2="0.12" y2="0.08">
+<stop offset="0" stop-color="#D9DFE6"/>
+<stop offset="0.55" stop-color="#6E7784"/>
+<stop offset="1" stop-color="#292E36"/>
+</linearGradient>
+<linearGradient id="neutral-profile-rm-bevel" x1="0.08" y1="0.04" x2="0.92" y2="0.96">
+<stop offset="0" stop-color="#F0F3F5"/>
+<stop offset="0.38" stop-color="#C5CED8"/>
+<stop offset="1" stop-color="#242930"/>
+</linearGradient>
+</defs>
+<circle cx="60.00" cy="60.00" r="58.92" fill="none" stroke="#101318" stroke-width="0.65"/>
+<circle cx="60.00" cy="60.00" r="58.13" fill="none" stroke="url(#neutral-profile-rm-bevel)" stroke-width="0.94"/>
+<circle cx="60.00" cy="60.00" r="56.39" fill="none" stroke="url(#neutral-profile-rm-body)" stroke-width="2.54"/>
+<circle cx="60.00" cy="60.00" r="54.65" fill="none" stroke="#161A20" stroke-width="0.94"/>
+<circle cx="60.00" cy="60.00" r="53.45" fill="none" stroke="url(#neutral-profile-rm-inner)" stroke-width="1.45"/>
+<circle cx="60.00" cy="60.00" r="52.44" fill="none" stroke="#101318" stroke-width="0.58"/>
+<circle cx="60.0" cy="60.0" r="55.12" fill="none" stroke="#D4DAE2" stroke-width="0.45" opacity="0.55"/>
+</svg>

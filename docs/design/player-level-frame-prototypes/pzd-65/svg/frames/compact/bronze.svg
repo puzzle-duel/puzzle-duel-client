@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36" role="img" aria-label="Bronze frame">
+<!-- PZD-65 bronze-compact-full. Photo aperture r=14.0 is unpainted. Not production. -->
+<defs>
+<linearGradient id="bronze-compact-full-body" x1="0.10" y1="0.06" x2="0.90" y2="0.94">
+<stop offset="0" stop-color="#E0A56E"/>
+<stop offset="0.42" stop-color="#A15C34"/>
+<stop offset="1" stop-color="#4A2814"/>
+</linearGradient>
+<linearGradient id="bronze-compact-full-inner" x1="0.88" y1="0.92" x2="0.12" y2="0.08">
+<stop offset="0" stop-color="#EBC4A1"/>
+<stop offset="0.55" stop-color="#A15C34"/>
+<stop offset="1" stop-color="#392012"/>
+</linearGradient>
+<linearGradient id="bronze-compact-full-bevel" x1="0.08" y1="0.04" x2="0.92" y2="0.96">
+<stop offset="0" stop-color="#F7E8DB"/>
+<stop offset="0.38" stop-color="#E0A56E"/>
+<stop offset="1" stop-color="#331D11"/>
+</linearGradient>
+</defs>
+<circle cx="18.00" cy="18.00" r="17.49" fill="none" stroke="#140C08" stroke-width="0.33"/>
+<circle cx="18.00" cy="18.00" r="17.08" fill="none" stroke="url(#bronze-compact-full-bevel)" stroke-width="0.47"/>
+<circle cx="18.00" cy="18.00" r="16.21" fill="none" stroke="url(#bronze-compact-full-body)" stroke-width="1.28"/>
+<circle cx="18.00" cy="18.00" r="15.33" fill="none" stroke="#241208" stroke-width="0.47"/>
+<circle cx="18.00" cy="18.00" r="14.73" fill="none" stroke="url(#bronze-compact-full-inner)" stroke-width="0.73"/>
+<circle cx="18.00" cy="18.00" r="14.26" fill="none" stroke="#140C08" stroke-width="0.21"/>
+<circle cx="18.0" cy="18.0" r="15.57" fill="none" stroke="#E8BC92" stroke-width="0.28" opacity="0.55"/>
+<circle cx="34.21" cy="18.00" r="0.82" fill="#4A2814" opacity="1.00"/>
+<circle cx="34.01" cy="17.80" r="0.31" fill="#E0A56E" opacity="1.00"/>
+<circle cx="18.00" cy="34.21" r="0.82" fill="#4A2814" opacity="1.00"/>
+<circle cx="17.80" cy="34.01" r="0.31" fill="#E0A56E" opacity="1.00"/>
+<circle cx="1.79" cy="18.00" r="0.82" fill="#4A2814" opacity="1.00"/>
+<circle cx="1.59" cy="17.80" r="0.31" fill="#E0A56E" opacity="1.00"/>
+<circle cx="18.00" cy="1.79" r="0.82" fill="#4A2814" opacity="1.00"/>
+<circle cx="17.80" cy="1.59" r="0.31" fill="#E0A56E" opacity="1.00"/>
+<path fill="#FFE1C2" opacity="0.30" d="M 2.43,10.41 A 17.32,17.32 0 0 1 12.08,1.72 L 12.24,2.17 A 16.85,16.85 0 0 0 2.86,10.61 Z"/>
+<path fill="#FFFFFF" opacity="0.55" d="M 4.41,7.26 A 17.32,17.32 0 0 1 8.74,3.36 L 8.87,3.56 A 17.08,17.08 0 0 0 4.60,7.41 Z"/>
+<path fill="#FFE1C2" opacity="0.05" d="M 34.47,23.35 A 17.32,17.32 0 0 1 28.66,31.65 L 28.37,31.28 A 16.85,16.85 0 0 0 34.02,23.21 Z"/>
+</svg>

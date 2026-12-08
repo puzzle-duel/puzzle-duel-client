@@ -6,6 +6,7 @@ import 'package:puzzle_duel_mobile/badges/presentation/badge_medallion.dart';
 import 'package:puzzle_duel_mobile/badges/presentation/badge_prestige_palette.dart';
 import 'package:puzzle_duel_mobile/diagnostics/diagnostic_runtime.dart';
 import 'package:puzzle_duel_mobile/diagnostics/puzzle_duel_logger.dart';
+import 'package:puzzle_duel_mobile/presentation/widgets/arcade_backdrop.dart';
 import 'package:puzzle_duel_mobile/theme/game_tokens.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_copy.dart';
 
@@ -75,12 +76,13 @@ final class _BadgeEvolutionStudioScreenState
 
     return Scaffold(
       key: const Key('badge-evolution-studio'),
-      backgroundColor: BadgePrestigePalette.canvasBackground,
+      backgroundColor: Colors.transparent,
       appBar: AppBar(
         title: Text(copy.badgeEvolutionStudioTitle),
         backgroundColor: GameTokens.surface,
       ),
-      body: ListView(
+      body: ArcadeBackdrop(
+        child: ListView(
         padding: const EdgeInsets.all(16),
         children: [
           Text(
@@ -204,6 +206,7 @@ final class _BadgeEvolutionStudioScreenState
             ],
           ),
         ],
+      ),
       ),
     );
   }

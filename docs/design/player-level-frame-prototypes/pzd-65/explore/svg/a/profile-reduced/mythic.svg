@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="120.00" height="120.00" viewBox="0 0 120.00 120.00" role="img" aria-label="a Mythic profile">
+<linearGradient id="myt1" x1="0.12" y1="0.04" x2="0.88" y2="0.96"><stop offset="0" stop-color="#F0E4F8"/><stop offset="0.42" stop-color="#A07CB8"/><stop offset="1" stop-color="#2A1838"/></linearGradient>
+<path fill="url(#myt1)" fill-rule="evenodd" d="M 13.00,60.00 A 47.00,47.00 0 1 1 107.00,60.00 A 47.00,47.00 0 1 1 13.00,60.00 Z M 26.00,60.00 A 34.00,34.00 0 1 1 94.00,60.00 A 34.00,34.00 0 1 1 26.00,60.00 Z"/>
+<path d="M 13.00,60.00 A 47.00,47.00 0 1 1 107.00,60.00 A 47.00,47.00 0 1 1 13.00,60.00 Z" fill="none" stroke="#14181E" stroke-width="1.70" stroke-linejoin="round"/>
+<circle cx="60.00" cy="60.00" r="36.20" fill="none" stroke="#101418" stroke-width="1.60"/>
+<path fill="#D4B6E4" fill-rule="evenodd" d="M 0.00,60.00 A 11.00,11.00 0 1 1 22.00,60.00 A 11.00,11.00 0 1 1 0.00,60.00 Z M 8.03,60.00 A 6.82,6.82 0 1 1 21.67,60.00 A 6.82,6.82 0 1 1 8.03,60.00 Z"/>
+<path fill="#D4B6E4" fill-rule="evenodd" d="M 98.00,60.00 A 11.00,11.00 0 1 1 120.00,60.00 A 11.00,11.00 0 1 1 98.00,60.00 Z M 98.33,60.00 A 6.82,6.82 0 1 1 111.97,60.00 A 6.82,6.82 0 1 1 98.33,60.00 Z"/>
+<path d="M 63.20,18.80 L 60.00,22.00 L 56.80,18.80 L 60.00,15.60 Z" fill="#C49AD4" stroke="#2A1838" stroke-width="0.58"/>
+<path d="M 61.22,18.80 L 60.00,20.02 L 58.78,18.80 L 60.00,17.58 Z" fill="#FFFFFF" opacity="0.85"/>
+</svg>

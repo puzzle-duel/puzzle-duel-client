@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="120.00" height="120.00" viewBox="0 0 120.00 120.00" role="img" aria-label="a Bronze profile">
+<g transform="translate(1.60,2.20)" opacity="0.30"><path fill="#000" fill-rule="evenodd" d="M 10.00,60.00 A 50.00,50.00 0 1 1 110.00,60.00 A 50.00,50.00 0 1 1 10.00,60.00 Z M 24.40,57.80 A 34.00,34.00 0 1 1 92.40,57.80 A 34.00,34.00 0 1 1 24.40,57.80 Z"/></g>
+<linearGradient id="bro1" x1="0.12" y1="0.04" x2="0.88" y2="0.96"><stop offset="0" stop-color="#F2C7A4"/><stop offset="0.42" stop-color="#B56A38"/><stop offset="1" stop-color="#3A2012"/></linearGradient>
+<path fill="url(#bro1)" fill-rule="evenodd" d="M 10.00,60.00 A 50.00,50.00 0 1 1 110.00,60.00 A 50.00,50.00 0 1 1 10.00,60.00 Z M 26.00,60.00 A 34.00,34.00 0 1 1 94.00,60.00 A 34.00,34.00 0 1 1 26.00,60.00 Z"/>
+<path d="M 10.00,60.00 A 50.00,50.00 0 1 1 110.00,60.00 A 50.00,50.00 0 1 1 10.00,60.00 Z" fill="none" stroke="#14181E" stroke-width="1.70" stroke-linejoin="round"/>
+<circle cx="60.00" cy="60.00" r="36.20" fill="none" stroke="#101418" stroke-width="1.60"/>
+<path d="M 18.66,39.83 A 46.00,46.00 0 0 1 44.27,16.77 L 47.89,26.73 A 35.40,35.40 0 0 0 28.18,44.48 Z" fill="#FFFFFF" opacity="0.42"/>
+<path d="M 92.03,92.03 L 88.84,92.89 L 86.51,90.55 L 87.37,87.37 L 90.55,86.51 L 92.89,88.84 Z" fill="#3A2012"/>
+<path d="M 88.21,89.70 H 91.18" stroke="#F2C7A4" stroke-width="0.92"/>
+<path d="M 27.97,92.03 L 27.11,88.84 L 29.45,86.51 L 32.63,87.37 L 33.49,90.55 L 31.16,92.89 Z" fill="#3A2012"/>
+<path d="M 28.82,89.70 H 31.79" stroke="#F2C7A4" stroke-width="0.92"/>
+<path d="M 27.97,27.97 L 31.16,27.11 L 33.49,29.45 L 32.63,32.63 L 29.45,33.49 L 27.11,31.16 Z" fill="#3A2012"/>
+<path d="M 28.82,30.30 H 31.79" stroke="#F2C7A4" stroke-width="0.92"/>
+<path d="M 92.03,27.97 L 92.89,31.16 L 90.55,33.49 L 87.37,32.63 L 86.51,29.45 L 88.84,27.11 Z" fill="#3A2012"/>
+<path d="M 88.21,30.30 H 91.18" stroke="#F2C7A4" stroke-width="0.92"/>
+</svg>
