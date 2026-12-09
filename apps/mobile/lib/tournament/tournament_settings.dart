@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import '../advertising/pzd_ad_manager.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:puzzle_duel_mobile/badges/presentation/badge_evolution_studio.dart';
+import 'package:puzzle_duel_mobile/presentation/gameplay2/gameplay2_studio_screen.dart';
 import 'package:puzzle_duel_mobile/progression/presentation/level_frame_studio.dart';
 import 'package:puzzle_duel_mobile/diagnostics/crash_reporter.dart';
 import 'package:puzzle_duel_mobile/diagnostics/diagnostic_runtime.dart';
@@ -210,6 +211,20 @@ final class _TournamentSettingsScreenState
                         Navigator.of(context).push(
                           MaterialPageRoute<void>(
                             builder: (_) => const LevelFrameStudioScreen(),
+                          ),
+                        );
+                      },
+                    ),
+                    const SizedBox(height: 12),
+                    ListTile(
+                      key: const Key('settings-gameplay2-studio'),
+                      leading: const Icon(Icons.grid_view_rounded),
+                      title: Text(copy.gameplay2StudioTitle),
+                      subtitle: Text(copy.gameplay2StudioSubtitle),
+                      onTap: () {
+                        Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => const Gameplay2StudioScreen(),
                           ),
                         );
                       },

@@ -133,6 +133,7 @@ GenV2Result generateChallengeV2({
   int maxAttempts = 256,
   int maxCandidates = kCoeMaxCandidates,
   int nodeBudget = kCoeNodeBudget,
+  int? occupiedOverride,
 }) =>
     generateChallengeV2WithOpportunity(
       profile: profile,
@@ -140,6 +141,7 @@ GenV2Result generateChallengeV2({
       maxAttempts: maxAttempts,
       maxCandidates: maxCandidates,
       nodeBudget: nodeBudget,
+      occupiedOverride: occupiedOverride,
     );
 
 /// Generate via COE: evaluate up to 16 deterministic candidates and pick best.
@@ -149,6 +151,7 @@ GenV2Result generateChallengeV2WithOpportunity({
   int maxAttempts = 256,
   int maxCandidates = kCoeMaxCandidates,
   int nodeBudget = kCoeNodeBudget,
+  int? occupiedOverride,
 }) {
   final selected = selectOpportunityManifest(
     profile: profile,
@@ -156,6 +159,7 @@ GenV2Result generateChallengeV2WithOpportunity({
     maxAttempts: maxAttempts,
     maxCandidates: maxCandidates,
     nodeBudget: nodeBudget,
+    occupiedOverride: occupiedOverride,
   );
   if (selected == null) {
     return const GenV2Result.fail('generation_exhausted');
@@ -169,6 +173,7 @@ CoeSelection? selectOpportunityManifest({
   int maxAttempts = 256,
   int maxCandidates = kCoeMaxCandidates,
   int nodeBudget = kCoeNodeBudget,
+  int? occupiedOverride,
 }) {
   CoeSelection? best;
   var generated = 0;
@@ -179,6 +184,7 @@ CoeSelection? selectOpportunityManifest({
       profile: profile,
       seed: candidateSeed,
       maxAttempts: maxAttempts,
+      occupiedOverride: occupiedOverride,
     );
     if (!raw.ok || raw.state == null || raw.specialIndices == null) continue;
     generated++;
@@ -205,6 +211,7 @@ CoeSelection? selectOpportunityManifest({
       profile: profile,
       seed: seed,
       maxAttempts: maxAttempts,
+      occupiedOverride: occupiedOverride,
     );
     if (!raw.ok || raw.state == null || raw.specialIndices == null) return null;
     final metrics = probeCandidate(raw.state!, ordinal: 0, nodeBudget: nodeBudget);

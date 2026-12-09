@@ -17,6 +17,14 @@ import 'types.dart';
 const String kGen001V2 = 'gen-001.v2';
 const String kBalanceV1 = 'gameplay2.balance.v1';
 
+/// Owner-approved physical UAT occupancy candidate (PZD-64).
+/// Production [V4Difficulty] defaults remain 10/15/22 until cutover approval.
+const int kGameplay2UatOccupiedEasy = 16;
+const int kGameplay2UatOccupiedMedium = 15;
+const int kGameplay2UatOccupiedHard = 18;
+
+const String kGameplay2UatBalanceLabel = 'gameplay2.uat.occupied.16/15/18';
+
 enum V4Difficulty {
   easy(
     wire: 'easy',
@@ -66,6 +74,13 @@ enum V4Difficulty {
 
   int get maxTurns => baseMoveLimit + bonusCap;
   int get supplyLength => maxTurns + 2;
+
+  /// Ephemeral UAT occupancy (does not mutate production enum defaults).
+  int get uatOccupied => switch (this) {
+        V4Difficulty.easy => kGameplay2UatOccupiedEasy,
+        V4Difficulty.medium => kGameplay2UatOccupiedMedium,
+        V4Difficulty.hard => kGameplay2UatOccupiedHard,
+      };
 }
 
 int domainSeed(String domain, int seed) {
@@ -93,11 +108,21 @@ final class GenV2Result {
 }
 
 /// Single-candidate S0 generator (no multi-candidate beam ranking).
+///
+/// [occupiedOverride] is ephemeral (UAT/experiment). Production callers omit it
+/// so [V4Difficulty.occupied] defaults (10/15/22) remain authoritative.
 GenV2Result generateChallengeV2Raw({
   required V4Difficulty profile,
   required int seed,
   int maxAttempts = 256,
+  int? occupiedOverride,
 }) {
+  final occupied = occupiedOverride ?? profile.occupied;
+  final freeSlots = profile.boardSize * profile.boardSize - profile.obstacles;
+  if (occupied < 1 || occupied >= freeSlots) {
+    return GenV2Result.fail('occupied_invalid:$occupied');
+  }
+
   final boardRng = V4Pcg32()..seed32(domainSeed('board', seed));
   final scheduleRng = V4Pcg32()..seed32(domainSeed('schedule', seed));
   final typeRng = V4Pcg32()..seed32(domainSeed('type', seed));
@@ -126,10 +151,10 @@ GenV2Result generateChallengeV2Raw({
         for (var c = 0; c < profile.boardSize; c++)
           if (!blocked.any((b) => b.row == r && b.column == c)) V4Coord(r, c),
     ];
-    if (free.length < profile.occupied + 1) {
+    if (free.length < occupied + 1) {
       continue;
     }
-    final occupiedCells = _selectK(boardRng, free, profile.occupied);
+    final occupiedCells = _selectK(boardRng, free, occupied);
     for (final cell in occupiedCells) {
       cells[cell.row][cell.column] = _normalPiece(boardRng);
     }

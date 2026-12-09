@@ -409,6 +409,37 @@ final class TournamentCopy {
     'Lv $levelLabel',
     'Sv $levelLabel',
   );
+  String get gameplay2StudioTitle => pick(
+    'Gameplay 2.0 Studio (STAGING)',
+    'Gameplay 2.0 Stüdyosu (STAGING)',
+  );
+  String get gameplay2StudioSubtitle => pick(
+    'PZD-64 core-001.v4 / gen-001.v2 UAT: COE generation at 16/15/18 occupancy, deterministic scenarios, no records or XP mutation.',
+    'PZD-64 core-001.v4 / gen-001.v2 UAT: COE üretim 16/15/18 doluluk, deterministik senaryolar; rekor veya XP yazılmaz.',
+  );
+  String get gameplay2StudioDifficulty => pick('Difficulty', 'Zorluk');
+  String get gameplay2StudioScenario => pick('Scenario', 'Senaryo');
+  String get gameplay2StudioSeed => pick('Seed', 'Tohum');
+  String get gameplay2StudioApplySeed => pick('Apply seed', 'Tohumu uygula');
+  String get gameplay2StudioRegenerate => pick('Regenerate', 'Yeniden üret');
+  String get gameplay2StudioSuggestedTap => pick('Demo tap', 'Demo hamle');
+  String get gameplay2StudioLoadError => pick('Load error', 'Yükleme hatası');
+  String get gameplay2StudioMetricsTitle => pick('Engine metrics', 'Motor metrikleri');
+  String get gameplay2StudioMetricOccupied => pick('Occupied cells', 'Dolu hücreler');
+  String get gameplay2StudioMetricSpecials => pick('Special stones', 'Özel taşlar');
+  String get gameplay2StudioMetricBonus => pick('Bonus moves granted', 'Verilen ek hamle');
+  String get gameplay2StudioMetricLastWaves => pick('Last move waves', 'Son hamle dalgaları');
+  String get gameplay2StudioMetricGenLatency => pick('Generation latency', 'Üretim süresi');
+  String get gameplay2StudioMetricStateHash => pick('stateHashV4', 'stateHashV4');
+  String get gameplay2StudioSpecialPreviews => pick(
+    'Special stone marks (overlay)',
+    'Özel taş işaretleri (üst katman)',
+  );
+  String gameplay2StudioScoreLine(int score, int turns) => pick(
+    'Score $score · turns used $turns',
+    'Skor $score · kullanılan hamle $turns',
+  );
+
   String get levelFrameStudioTitle => pick(
     'Level Frame Studio (STAGING)',
     'Seviye Çerçeve Stüdyosu (STAGING)',
