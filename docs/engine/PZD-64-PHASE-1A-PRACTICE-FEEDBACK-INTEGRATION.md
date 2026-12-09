@@ -83,6 +83,14 @@ When Celestial Practice feedback is active:
 
 Mute follows `GameSfxScope`. Haptics follow `controller.settings.haptics`. The two remain independent. Background / restart / dispose call `invalidate()` + haptic cancel.
 
+### Physical UAT — haptics hotfix
+
+Owner UAT on `5c1778a`: animations **PASS**, SFX **PASS**, haptics **FAIL** (no vibration in Practice).
+
+Root cause: `Gameplay2PracticeFeedbackController` defaulted to `Gameplay2HapticDirector()` which uses `RecordingHapticTransport` (records only). Studio already injects `NativeGameplay2HapticTransport()`.
+
+Remediation: production Practice composition uses `Gameplay2PracticeFeedbackController.forProductionPractice` → `Gameplay2HapticDirector(transport: NativeGameplay2HapticTransport(), intensity: 1)`. Director default transport unchanged; recording remains test-injection only. Native MethodChannel regression: `gameplay2_practice_native_haptics_test.dart`. Physical haptics re-UAT **NOT_RUN** until the corrected install.
+
 ## Approved animation contract (unchanged)
 
 | Tier | Font | Overshoot | Duration | Particles | Shockwaves | Shake |

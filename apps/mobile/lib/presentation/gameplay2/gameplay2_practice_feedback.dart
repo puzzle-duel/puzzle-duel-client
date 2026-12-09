@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:puzzle_duel_mobile/application/animation_script.dart';
 import 'package:puzzle_duel_mobile/presentation/gameplay2/gameplay2_audio.dart';
 import 'package:puzzle_duel_mobile/presentation/gameplay2/gameplay2_combo_escalation.dart';
@@ -21,11 +22,37 @@ final class Gameplay2PracticeFeedbackController extends ChangeNotifier {
     Gameplay2HapticDirector? haptics,
     bool hapticsEnabled = true,
   }) : _audio = audio ?? AssetGameplay2Audio(),
-       _haptics = haptics ?? Gameplay2HapticDirector() {
+       _haptics = haptics ??
+           Gameplay2HapticDirector(
+             transport: NativeGameplay2HapticTransport(),
+             intensity: 1,
+           ) {
     _haptics.globalEnabled = hapticsEnabled;
     _haptics.style = Gameplay2HapticStyle.progressive;
     _haptics.prepare();
     unawaited(_audio.prepare());
+  }
+
+  /// Production Practice composition used by [PracticeFlow].
+  ///
+  /// Always wires [NativeGameplay2HapticTransport] (same as Studio). Recording
+  /// transports stay test-only via the [haptics] constructor argument.
+  /// [hapticChannel] / [now] are test hooks only.
+  factory Gameplay2PracticeFeedbackController.forProductionPractice({
+    required bool hapticsEnabled,
+    Gameplay2Audio? audio,
+    MethodChannel? hapticChannel,
+    DateTime Function()? now,
+  }) {
+    return Gameplay2PracticeFeedbackController(
+      audio: audio,
+      haptics: Gameplay2HapticDirector(
+        transport: NativeGameplay2HapticTransport(channel: hapticChannel),
+        intensity: 1,
+        now: now,
+      ),
+      hapticsEnabled: hapticsEnabled,
+    );
   }
 
   final Gameplay2Audio _audio;

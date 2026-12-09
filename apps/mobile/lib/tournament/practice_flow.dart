@@ -64,9 +64,10 @@ final class _PracticeFlowState extends State<PracticeFlow>
     WidgetsBinding.instance.addObserver(this);
     _session.addListener(_onSession);
     if (_celestialEnabled) {
-      _celestialFeedback = Gameplay2PracticeFeedbackController(
-        hapticsEnabled: widget.controller.settings.haptics,
-      );
+      _celestialFeedback =
+          Gameplay2PracticeFeedbackController.forProductionPractice(
+            hapticsEnabled: widget.controller.settings.haptics,
+          );
     }
   }
 
