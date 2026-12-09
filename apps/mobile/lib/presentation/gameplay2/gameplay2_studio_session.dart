@@ -221,10 +221,18 @@ final class Gameplay2StudioSession extends ChangeNotifier {
   var _combo5plus = 0;
   bool _hapticsEnabled;
   int _loadToken = 0;
+  final Set<String> _playedAudioKeys = {};
+  final Set<String> _playedHapticKeys = {};
+  var _alive = true;
 
   Gameplay2Audio get audio => _audio;
 
   set hapticsEnabled(bool value) => _hapticsEnabled = value;
+
+  /// Sync mute with shared [GameSfx] / settings toggle.
+  void syncAudioMuted(bool muted) {
+    _audio.muted = muted;
+  }
 
   void setDifficulty(V4Difficulty value) {
     if (difficulty == value) return;
@@ -411,6 +419,8 @@ final class Gameplay2StudioSession extends ChangeNotifier {
     );
     presentationCells = copyCells(applied.before.cells);
     presentationIdentity = 'r$_resolutionId-pre';
+    _playedAudioKeys.clear();
+    _playedHapticKeys.clear();
     _timelineCursor = 0;
     if (reducedMotion) {
       // Instant authoritative frame walk — still visits every wave snapshot.
@@ -452,21 +462,38 @@ final class Gameplay2StudioSession extends ChangeNotifier {
     V4MoveApplied applied,
     Gameplay2Timeline timeline,
   ) {
-    // ignore: discarded_futures
-    playHapticForEvent(event, enabled: _hapticsEnabled);
+    final hapticKey = 'h|${event.dedupeKey}';
+    if (_playedHapticKeys.add(hapticKey)) {
+      // ignore: discarded_futures
+      playHapticForEvent(event, enabled: _hapticsEnabled);
+    }
     _playAudioForEvent(event);
 
-    if (event.frameIdentity != null) {
-      for (final frame in timeline.frames) {
-        if (frame.identity == event.frameIdentity) {
-          presentationCells = copyCells(frame.cells);
-          presentationIdentity = frame.identity;
-          break;
-        }
-      }
-    }
-
     switch (event.kind) {
+      case Gameplay2EventKind.survivorShift:
+        // Keep after-clear board; lift movers off grid for flight overlay.
+        _applyFrameIdentity(event.frameIdentity, timeline);
+        final waveIndex = (event.wave ?? 1) - 1;
+        if (waveIndex >= 0 && waveIndex < applied.waves.length) {
+          final moved = applied.waves[waveIndex].moved;
+          final board = presentationCells;
+          if (board != null) {
+            for (final m in moved) {
+              board[m.from.row][m.from.column] = null;
+            }
+            presentationCells = copyCells(board);
+          }
+          final waveNo = event.wave ?? 0;
+          shiftCue = Gameplay2ShiftCue(
+            moved: moved,
+            generation: _generation,
+            identity: 'r$_resolutionId-shift-$waveNo',
+          );
+        }
+      case Gameplay2EventKind.boardStabilize:
+        _applyFrameIdentity(event.frameIdentity, timeline);
+        shiftCue = null;
+        explosionFlash = null;
       case Gameplay2EventKind.comboAnnounce:
         final wave = event.comboTier ?? event.wave ?? 0;
         if (wave >= 2) {
@@ -476,13 +503,16 @@ final class Gameplay2StudioSession extends ChangeNotifier {
             generation: _generation,
           );
         }
+        _applyFrameIdentity(event.frameIdentity, timeline);
       case Gameplay2EventKind.bonusGrant:
         comboCue = Gameplay2ComboCue(
           wave: event.comboTier ?? applied.waves.length,
           bonusPoints: event.bonusGranted ?? applied.bonusGrantedThisMove,
           generation: _generation,
         );
+        _applyFrameIdentity(event.frameIdentity, timeline);
       case Gameplay2EventKind.clearImpact:
+        _applyFrameIdentity(event.frameIdentity, timeline);
         final waveNumber = event.wave ?? 1;
         final descriptors = clearedDescriptorsForWave(
           applied: applied,
@@ -497,44 +527,54 @@ final class Gameplay2StudioSession extends ChangeNotifier {
           generation: _generation,
           identity: event.frameIdentity ?? 'clear-$waveNumber',
         );
-      case Gameplay2EventKind.survivorShift:
-        final waveIndex = (event.wave ?? 1) - 1;
-        if (waveIndex >= 0 && waveIndex < applied.waves.length) {
-          shiftCue = Gameplay2ShiftCue(
-            moved: applied.waves[waveIndex].moved,
-            generation: _generation,
-            identity: event.frameIdentity ?? 'shift-${event.wave}',
-          );
-        }
       case Gameplay2EventKind.finalStatePresented:
+        _applyFrameIdentity(event.frameIdentity, timeline);
         explosionFlash = null;
         shiftCue = null;
       default:
+        _applyFrameIdentity(event.frameIdentity, timeline);
         break;
     }
     notifyListeners();
   }
 
+  void _applyFrameIdentity(String? identity, Gameplay2Timeline timeline) {
+    if (identity == null) return;
+    for (final frame in timeline.frames) {
+      if (frame.identity == identity) {
+        presentationCells = copyCells(frame.cells);
+        presentationIdentity = frame.identity;
+        return;
+      }
+    }
+  }
+
   void _playAudioForEvent(Gameplay2Event event) {
+    void once(Gameplay2SfxId id, String suffix) {
+      final key = 'a|$_resolutionId|${event.dedupeKey}|$suffix';
+      if (!_playedAudioKeys.add(key)) return;
+      _audio.play(id);
+    }
+
     switch (event.kind) {
       case Gameplay2EventKind.placementAccepted:
-        _audio.play(Gameplay2SfxId.place);
+        once(Gameplay2SfxId.place, 'place');
       case Gameplay2EventKind.clearImpact:
-        _audio.play(Gameplay2SfxId.clear);
+        once(Gameplay2SfxId.clear, 'clear');
       case Gameplay2EventKind.specialActivation:
-        _audio.play(switch (event.activationKind) {
+        once(switch (event.activationKind) {
           V4PieceKind.wild => Gameplay2SfxId.wild,
           V4PieceKind.bomb => Gameplay2SfxId.bomb,
           V4PieceKind.lightning => Gameplay2SfxId.lightning,
           V4PieceKind.multiplier => Gameplay2SfxId.multiplier,
           _ => Gameplay2SfxId.clear,
-        });
+        }, 'special');
       case Gameplay2EventKind.comboAnnounce:
-        _audio.play(Gameplay2SfxId.combo);
+        once(Gameplay2SfxId.combo, 'combo');
         final voice = comboVoiceForWave(event.comboTier ?? event.wave ?? 0);
-        if (voice != null) _audio.play(voice);
+        if (voice != null) once(voice, 'voice');
       case Gameplay2EventKind.bonusGrant:
-        _audio.play(Gameplay2SfxId.bonus);
+        once(Gameplay2SfxId.bonus, 'bonus');
       default:
         break;
     }
@@ -583,8 +623,10 @@ final class Gameplay2StudioSession extends ChangeNotifier {
     );
     _generation++;
     notifyListeners();
+    final clearGeneration = _generation - 1;
     Future<void>.delayed(const Duration(milliseconds: 900), () {
-      if (comboCue?.generation == _generation - 1) {
+      if (!_alive) return;
+      if (comboCue?.generation == clearGeneration) {
         comboCue = null;
         notifyListeners();
       }
@@ -647,6 +689,7 @@ final class Gameplay2StudioSession extends ChangeNotifier {
 
   @override
   void dispose() {
+    _alive = false;
     _cancelTimeline();
     _audio.dispose();
     super.dispose();

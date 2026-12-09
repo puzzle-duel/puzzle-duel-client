@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:puzzle_duel_mobile/presentation/gameplay2/gameplay2_explosion_layer.dart';
 import 'package:puzzle_duel_mobile/presentation/gameplay2/gameplay2_piece_adapter.dart';
+import 'package:puzzle_duel_mobile/presentation/gameplay2/gameplay2_shift_layer.dart';
 import 'package:puzzle_duel_mobile/presentation/gameplay2/gameplay2_studio_session.dart';
 import 'package:puzzle_duel_mobile/presentation/gameplay2/special_stone_mark.dart';
 import 'package:puzzle_duel_mobile/presentation/widgets/piece_glyph.dart';
@@ -18,6 +19,7 @@ final class Gameplay2V4Board extends StatelessWidget {
     required this.onTapCell,
     this.presentationCells,
     this.explosionFlash,
+    this.shiftCue,
     this.reducedMotion = false,
   });
 
@@ -30,6 +32,7 @@ final class Gameplay2V4Board extends StatelessWidget {
   final ValueChanged<int> onSelectOffer;
   final void Function(int row, int col) onTapCell;
   final Gameplay2ExplosionFlash? explosionFlash;
+  final Gameplay2ShiftCue? shiftCue;
   final bool reducedMotion;
 
   @override
@@ -94,6 +97,18 @@ final class Gameplay2V4Board extends StatelessWidget {
                       gap: gap,
                       padding: 4,
                       flashes: explosionFlash!.cells,
+                    ),
+                  if (shiftCue != null &&
+                      shiftCue!.moved.isNotEmpty &&
+                      !reducedMotion)
+                    Gameplay2ShiftLayer(
+                      key: ValueKey(shiftCue!.identity),
+                      boardSize: size,
+                      cellExtent: cell,
+                      gap: gap,
+                      padding: 4,
+                      moved: shiftCue!.moved,
+                      identity: shiftCue!.identity,
                     ),
                 ],
               );

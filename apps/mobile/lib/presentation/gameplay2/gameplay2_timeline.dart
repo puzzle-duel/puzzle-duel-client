@@ -26,6 +26,7 @@ enum Gameplay2EventKind {
   specialActivation,
   clearImpact,
   survivorShift,
+  boardStabilize,
   comboAnnounce,
   bonusGrant,
   finalStatePresented,
@@ -49,10 +50,17 @@ final class Gameplay2Event {
   final int? comboTier;
   final int? bonusGranted;
   final String? frameIdentity;
+
+  /// Dedup key within one resolution (kind + wave + activation).
+  String get dedupeKey =>
+      '${kind.name}|${wave ?? "-"}|${activationKind?.wire ?? "-"}|$atMs';
 }
 
-/// Builds a 420ms-base wave timeline. Speeds may reduce under reduced motion
-/// without changing [V4MoveApplied] results.
+/// Builds a wave timeline from engine frames only.
+///
+/// Normal motion: place → anticipate → special → clear → survivor flight →
+/// stabilize → (combo) → next wave. Reduced motion keeps the same ordered
+/// frame visits with compressed delays (no invented boards).
 Gameplay2Timeline buildGameplay2Timeline({
   required int generation,
   required int resolutionId,
@@ -79,8 +87,8 @@ Gameplay2Timeline buildGameplay2Timeline({
       frameIdentity: frameId(Gameplay2FrameKind.afterPlacement),
     ),
   ];
-  var cursor = 40;
-  final waveBudget = reducedMotion ? 150 : 420;
+  var cursor = reducedMotion ? 20 : 40;
+  final waveBudget = reducedMotion ? 120 : 520;
   for (final wave in applied.waves) {
     events.add(
       Gameplay2Event(
@@ -96,7 +104,7 @@ Gameplay2Timeline buildGameplay2Timeline({
     events.add(
       Gameplay2Event(
         kind: Gameplay2EventKind.matchAnticipation,
-        atMs: cursor + 20,
+        atMs: cursor + (reducedMotion ? 10 : 30),
         wave: wave.wave,
         frameIdentity: frameId(
           Gameplay2FrameKind.waveBeforeClear,
@@ -105,11 +113,10 @@ Gameplay2Timeline buildGameplay2Timeline({
       ),
     );
 
-    var actAt = cursor + 55;
+    var actAt = cursor + (reducedMotion ? 25 : 70);
     final activationKinds = <V4PieceKind>[
       for (final a in wave.activations) a.kind,
     ];
-    // Presentation-only wild cue: engine does not emit wild activations.
     final before = frames.cast<Gameplay2BoardFrame?>().firstWhere(
       (f) =>
           f!.kind == Gameplay2FrameKind.waveBeforeClear && f.wave == wave.wave,
@@ -139,13 +146,14 @@ Gameplay2Timeline buildGameplay2Timeline({
           ),
         ),
       );
-      actAt += reducedMotion ? 10 : 30;
+      actAt += reducedMotion ? 8 : 28;
     }
 
+    final clearAt = cursor + (reducedMotion ? 45 : 120);
     events.add(
       Gameplay2Event(
         kind: Gameplay2EventKind.clearImpact,
-        atMs: cursor + 100,
+        atMs: clearAt,
         wave: wave.wave,
         frameIdentity: frameId(
           Gameplay2FrameKind.waveAfterClear,
@@ -153,11 +161,35 @@ Gameplay2Timeline buildGameplay2Timeline({
         ),
       ),
     );
+
+    if (wave.wave >= 2) {
+      events.add(
+        Gameplay2Event(
+          kind: Gameplay2EventKind.comboAnnounce,
+          atMs: clearAt + (reducedMotion ? 5 : 20),
+          wave: wave.wave,
+          comboTier: wave.wave,
+        ),
+      );
+    }
+
     if (wave.moved.isNotEmpty) {
+      // Flight starts on after-clear board; stabilize applies after-shift.
       events.add(
         Gameplay2Event(
           kind: Gameplay2EventKind.survivorShift,
-          atMs: cursor + 160,
+          atMs: clearAt + (reducedMotion ? 15 : 50),
+          wave: wave.wave,
+          frameIdentity: frameId(
+            Gameplay2FrameKind.waveAfterClear,
+            wave: wave.wave,
+          ),
+        ),
+      );
+      events.add(
+        Gameplay2Event(
+          kind: Gameplay2EventKind.boardStabilize,
+          atMs: clearAt + (reducedMotion ? 35 : 200),
           wave: wave.wave,
           frameIdentity: frameId(
             Gameplay2FrameKind.waveAfterShift,
@@ -165,14 +197,16 @@ Gameplay2Timeline buildGameplay2Timeline({
           ),
         ),
       );
-    }
-    if (wave.wave >= 2) {
+    } else {
       events.add(
         Gameplay2Event(
-          kind: Gameplay2EventKind.comboAnnounce,
-          atMs: cursor + 110,
+          kind: Gameplay2EventKind.boardStabilize,
+          atMs: clearAt + (reducedMotion ? 20 : 80),
           wave: wave.wave,
-          comboTier: wave.wave,
+          frameIdentity: frameId(
+            Gameplay2FrameKind.waveAfterClear,
+            wave: wave.wave,
+          ),
         ),
       );
     }
@@ -186,7 +220,7 @@ Gameplay2Timeline buildGameplay2Timeline({
         bonusGranted: applied.bonusGrantedThisMove,
       ),
     );
-    cursor += 80;
+    cursor += reducedMotion ? 30 : 90;
   }
   events.add(
     Gameplay2Event(

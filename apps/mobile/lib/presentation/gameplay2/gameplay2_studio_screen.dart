@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:puzzle_duel_mobile/diagnostics/diagnostic_runtime.dart';
 import 'package:puzzle_duel_mobile/diagnostics/puzzle_duel_logger.dart';
+import 'package:puzzle_duel_mobile/presentation/audio/game_sfx_scope.dart';
 import 'package:puzzle_duel_mobile/presentation/gameplay2/gameplay2_combo_overlay.dart';
 import 'package:puzzle_duel_mobile/presentation/gameplay2/gameplay2_feedback.dart';
 import 'package:puzzle_duel_mobile/presentation/gameplay2/gameplay2_piece_adapter.dart';
@@ -39,6 +40,15 @@ final class _Gameplay2StudioScreenState extends State<Gameplay2StudioScreen> {
         operation: 'gameplay2_studio_opened',
       ),
     );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final sfx = GameSfxScope.maybeOf(context);
+    if (sfx != null) {
+      _session.syncAudioMuted(sfx.muted);
+    }
   }
 
   @override
@@ -176,6 +186,7 @@ final class _Gameplay2StudioScreenState extends State<Gameplay2StudioScreen> {
                               onSelectOffer: _session.selectOffer,
                               onTapCell: _session.tapCell,
                               explosionFlash: _session.explosionFlash,
+                              shiftCue: _session.shiftCue,
                               reducedMotion: _reducedMotion,
                             ),
                             if (_session.comboCue != null)
