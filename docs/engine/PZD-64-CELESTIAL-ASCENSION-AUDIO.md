@@ -1,12 +1,12 @@
 # PZD-64 — Celestial Ascension audio
 
-**Status:** Owner-approved explosion assets stay byte-for-byte on `feature/PZD-64-gameplay-2` (client PR #92). Spoken combo lines are **disabled for the current UAT**. Dark Titan files and the one-voice player remain for a later opt-in. The owner placement WAV was **not on disk** at integration time, so Gameplay 2.0 still uses the existing `sfx/place.wav` for placement. Physical listening and haptic feel remain **NOT_RUN**. No merge, deploy, production activation, or ranked cutover.
+**Status:** Owner-approved explosion assets stay byte-for-byte on `feature/PZD-64-gameplay-2` (client PR #92). Spoken combo lines are **disabled for the current UAT**. Dark Titan files and the one-voice player remain for a later opt-in. Celestial Reject and Celestial Finale are copied byte-for-byte for Gameplay 2.0 Studio. The owner placement WAV is still **missing**, so accepted placement still uses `sfx/place.wav`. Physical listening and haptic feel remain **NOT_RUN**. No merge, deploy, production activation, or ranked cutover.
 
 Machine-readable checksums: [`PZD-64-AUDIO-ASSET-MANIFEST.json`](PZD-64-AUDIO-ASSET-MANIFEST.json).
 
 ## Asset contract
 
-Nine PCM signed-16-bit stereo 48 kHz WAV files. Playback may change runtime gain. The files are not resampled, trimmed, normalized, compressed, pitch-shifted, equalized, or given extra reverb.
+Eleven bundled PCM files. The five explosions and four Dark Titan voices are unchanged. Reject and Finale were added byte-for-byte. Playback may change runtime gain. The files are not resampled, trimmed, normalized, compressed, pitch-shifted, equalized, or given extra reverb.
 
 | Cascade wave | Note | Repository asset |
 | --- | --- | --- |
@@ -30,15 +30,51 @@ Voice approval: **OWNER_SELECTED_FOR_IN_GAME_UAT**, then **disabled for the curr
 
 ### Placement asset
 
-The owner asked for `PZD_Celestial_Placement.wav` (SHA-256 `44e8129c3e59929e32a41a2e2b4648bf21b08ee0b1708a5e87e91896f1fee7c7`) at `apps/mobile/assets/sfx/celestial_ascension/place.wav`. That file was not beside the approved explosion pack. A different file, `PZD_Celestial_Placement_Cascade_Demo.wav` (6.5 s, SHA-256 `4268d86bc63e3ad2e419c89f1c3100589696950f48186def69bb12daecff3ddb`), was present and was not copied. Placement still plays once per `placementAccepted` on the SFX bus, using the existing Gameplay 2.0 place asset. The five explosion checksums are unchanged.
+The owner asked for `PZD_Celestial_Placement.wav` (SHA-256 `44e8129c3e59929e32a41a2e2b4648bf21b08ee0b1708a5e87e91896f1fee7c7`, 320 ms) at `apps/mobile/assets/sfx/celestial_ascension/place.wav`. That file was still absent. `PZD_Celestial_Feedback_Preview.wav` and `PZD_Celestial_Placement_Cascade_Demo.wav` were not used. Accepted placement still plays once per `placementAccepted`, on its own slot, using `sfx/place.wav` (55 ms). The five explosion checksums are unchanged.
+
+| Role | Source | Destination | SHA-256 | Duration |
+| --- | --- | --- | --- | --- |
+| Reject | `PZD_Celestial_Reject_Candidate.wav` | `celestial_ascension/reject.wav` | `8ac548e782b6e8b8fb3400bb02c1b8c3b57a97d69723a100043201e004681d24` | 560 ms |
+| Finale | `PZD_Celestial_Game_End_Candidate.wav` | `celestial_ascension/game_end.wav` | `630b210e6f70bf785458d14595725346d22edcf19c7b52c20b79a9801ba21eb9` | 1950 ms |
+
+Production Practice and Tournament keep `GameSfx` `sfx/place.wav`, `sfx/reject.wav`, and `sfx/round_end.wav`. Those call sites were not retargeted.
 
 ## Playback
 
-`Gameplay2PlaybackDirector` decides what may play. `AssetGameplay2Audio` owns three independent player buses:
+`Gameplay2PlaybackDirector` decides what may play. `AssetGameplay2Audio` keeps independent slots. A busy player is never stopped to start another sound. Priority does not truncate an approved tail.
+
+1. Authoritative explosion impacts.
+2. Terminal Finale, only after the relevant tails and the gap.
+3. Accepted placement.
+4. Reject and auxiliary feedback.
+
+Haptics stay on their own director and are dispatched at `clearImpact` before audio waits. See [`PZD-64-PROGRESSIVE-HAPTICS.md`](PZD-64-PROGRESSIVE-HAPTICS.md).
+
+## Terminal audio state machine
+
+Finale is a game-completion sound. It is not a move-completion sound. The session arms it only after the authoritative board is committed and `V4GameStatus.ended` has a `terminalReason` (`move_limit_reached` or `no_legal_moves`). A non-terminal resolution disarms a pending Finale. The same presentation identity cannot arm a second Finale, including a result-banner rebuild.
+
+The Studio session owns the coordinator. The result banner is inside that screen, so opening it does not dispose the players and does not start another Finale. Leaving Studio, starting or restarting a scenario, mute, background, logout/account disposal, and `dispose` cancel active and pending playback. Resume does not replay a dropped Finale. A previous game's Finale cannot play in the next game.
+
+Waits use the director clock, known WAV durations, and completion callbacks. They are not a bare `Future.delayed`.
+
+| Case | Sequence |
+| --- | --- |
+| A. Terminal move, no cascade | Placement, commit the board, wait for the placement duration, 80 ms gap, one Finale |
+| B. Terminal move with cascades | Placement, every explosion, every progressive haptic at the impact, survivor movement and the final board, wait for the latest relevant tail, 100 ms gap, one Finale |
+| C. Terminal without a new placement | After the settled board is shown and active gameplay audio has ended, one Finale |
+| D. Result banner | The banner shares `presentationIdentity`. It does not play Finale again and does not block on audio |
+
+Known durations: explosions 1430 ms, celestial reject 560 ms, Finale 1950 ms, legacy place 55 ms, celestial place 320 ms once that file exists. A completion callback may shorten the remaining wait. If it never arrives, the known duration still releases the Finale. If relevant audio is still inside its known duration at 2000 ms after the board is committed, Finale is suppressed. That timeout does not stop the explosion. The 80/100 ms gaps are Studio sliders (0–200 ms).
+
+Reject plays only for `V4MoveRejected`. Locked input, unsafe moves, and network failures do not play it. A repeat is dropped while the 560 ms clip is active or until 300 ms after the last onset. Repeats are not queued.
+
+`AssetGameplay2Audio` owns these slots:
 
 1. **Explosion** — up to 10 players, five prewarmed. A busy player is never stopped to start the next wave. Overlapping tails are intended. While `n` explosions are active, runtime gain is `explosionVolume * duck * max(0.45, 1/sqrt(n))` so stacked tails do not clip. That headroom is mix, not a file edit.
 2. **Voice** — one dedicated player, kept for a later UAT. With the default mix it never receives a clip. When Studio opts back into Celestial + Dark Titan, exactly one final-tier voice is armed from the last `clearImpact`. Onset default is **120 ms** and does not delay the engine. A newer eligible voice replaces the single pending slot. Scenario reload, background, mute, voice-off, and dispose drop that slot. Ducking stays at unity while voice is not allowed, even if a caller asks for ducking.
-3. **SFX** — placement, rejection, bonus, and the existing special-stone files. They do not take the voice or explosion players. Joker, Bomb, Lightning, and Multiplier assets were not redesigned. The legacy `clear.wav` sting and `g2_combo.wav` are not played for these cascades. Intermediate combo rows stay visual.
+3. **Placement, reject, and Finale** — one lazy player each. They do not take an explosion or voice player. A busy slot returns no player rather than stopping the current clip.
+4. **SFX** — bonus and the existing special-stone files. Joker, Bomb, Lightning, and Multiplier assets were not redesigned. The legacy `clear.wav` sting and `g2_combo.wav` are not played for these cascades. Intermediate combo rows stay visual.
 
 Global mute still follows the shared sound preference via `GameSfxScope`. Studio mix controls are not added to production Settings.
 
@@ -48,7 +84,9 @@ Haptics are a separate bus. See [`PZD-64-PROGRESSIVE-HAPTICS.md`](PZD-64-PROGRES
 
 ## Studio
 
-Gameplay 2.0 Studio (staging diagnostics only) defaults to **Celestial only**. **Celestial + Dark Titan** is the explicit voice opt-in. The voice and ducking switches stay off and disabled in the default mode. Separate controls remain: explosion volume, voice volume, voice onset (0–400 ms).
+Gameplay 2.0 Studio (staging diagnostics only) defaults to **Celestial only**. **Celestial + Dark Titan** is the explicit voice opt-in. The voice and ducking switches stay off and disabled in the default mode. Separate controls remain: explosion volume, voice volume, voice onset (0–400 ms), Finale gaps, and a staging mute that follows global sound when `GameSfxScope` is present.
+
+Engine probes, not fabricated terminals: **Game end, no cascade** (one legal placement, `move_limit_reached`), **Game end, this cascade** (verified board with bonus already at cap and one move left; the engine sets the terminal reason), and **Rapid rejected taps** (occupied-cell rejects). Preview buttons are labeled "not engine verification" and do not consume the terminal Finale. The result line `gameplay2-terminal-presentation` appears when the engine state has ended. Cascade 5 Restart + Demo stays non-terminal: 1 used move, 5 waves, score 5100, bonus 3.
 
 Changing the mode writes an existing `screenOpened` breadcrumb (`gameplay2_studio_audio_with_voice` or `gameplay2_studio_audio_sfx_only`). No new `LogCode`, no Inspector field, no HTTP change.
 

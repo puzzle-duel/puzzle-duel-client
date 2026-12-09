@@ -111,7 +111,7 @@ void main() {
     tester,
   ) async {
     final view = tester.view;
-    view.physicalSize = const Size(800, 1600);
+    view.physicalSize = const Size(800, 3600);
     view.devicePixelRatio = 1;
     addTearDown(view.resetPhysicalSize);
     addTearDown(view.resetDevicePixelRatio);
@@ -141,6 +141,8 @@ void main() {
       findsOneWidget,
     );
     expect(find.byKey(const Key('gameplay2-audio-ducking')), findsOneWidget);
+    expect(find.byKey(const Key('gameplay2-preview-place')), findsOneWidget);
+    expect(find.textContaining('not engine verification'), findsWidgets);
     expect(
       tester
           .widget<ChoiceChip>(
@@ -166,7 +168,14 @@ void main() {
       isNull,
     );
 
-    await tester.ensureVisible(find.byKey(const Key('gameplay2-haptic-tile')));
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('gameplay2-haptic-tile')),
+      240,
+      scrollable: find.ancestor(
+        of: find.byKey(const Key('gameplay2-audio-tile')),
+        matching: find.byType(Scrollable),
+      ),
+    );
     await tester.tap(find.byKey(const Key('gameplay2-haptic-tile')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
@@ -192,6 +201,7 @@ void main() {
         matching: find.byType(Scrollable),
       ),
     );
+    await tester.ensureVisible(find.byKey(const Key('gameplay2-metrics-tile')));
     await tester.tap(find.byKey(const Key('gameplay2-metrics-tile')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
@@ -208,4 +218,51 @@ void main() {
       findsOneWidget,
     );
   });
+
+  testWidgets(
+    'quiet game end shows one result banner and does not navigate away',
+    (tester) async {
+      final view = tester.view;
+      view.physicalSize = const Size(800, 1600);
+      view.devicePixelRatio = 1;
+      addTearDown(view.resetPhysicalSize);
+      addTearDown(view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData(brightness: Brightness.dark),
+          builder: (context, child) {
+            final data = MediaQuery.of(context);
+            return MediaQuery(
+              data: data.copyWith(disableAnimations: true),
+              child: child ?? const SizedBox.shrink(),
+            );
+          },
+          home: const TournamentLocale(
+            locale: Locale('en'),
+            child: Gameplay2StudioScreen(),
+          ),
+        ),
+      );
+      for (var i = 0; i < 40; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+        if (find.byKey(const Key('gameplay2-board')).evaluate().isNotEmpty) {
+          break;
+        }
+      }
+      expect(find.byKey(const Key('gameplay2-quiet-terminal')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('gameplay2-quiet-terminal')));
+      await tester.pump();
+      expect(
+        find.byKey(const Key('gameplay2-terminal-presentation')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('gameplay2-studio-scaffold')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('gameplay2-board')), findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 1200));
+    },
+  );
 }

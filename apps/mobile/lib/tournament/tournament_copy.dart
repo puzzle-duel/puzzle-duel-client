@@ -453,6 +453,34 @@ final class TournamentCopy {
     'Device haptics are off. Studio cannot turn them on.',
     'Cihaz titreşimi kapalı. Studio bunu açamaz.',
   );
+  String get gameplay2StudioFinaleGapQuiet =>
+      pick('Finale gap, no cascade', 'Final boşluğu, kaskadsız');
+  String get gameplay2StudioFinaleGapCascade =>
+      pick('Finale gap, with cascade', 'Final boşluğu, kaskadlı');
+  String get gameplay2StudioAudioMute =>
+      pick('Mute gameplay audio', 'Oyun sesini kapat');
+  String get gameplay2StudioPreviewPlace => pick(
+    'Preview placement (not engine verification)',
+    'Yerleştirme önizlemesi (motor doğrulaması değil)',
+  );
+  String get gameplay2StudioPreviewReject => pick(
+    'Preview reject (not engine verification)',
+    'Red önizlemesi (motor doğrulaması değil)',
+  );
+  String get gameplay2StudioPreviewFinale => pick(
+    'Preview finale (not engine verification)',
+    'Final önizlemesi (motor doğrulaması değil)',
+  );
+  String get gameplay2StudioQuietTerminal =>
+      pick('Game end, no cascade', 'Oyun sonu, kaskadsız');
+  String get gameplay2StudioCascadeTerminal =>
+      pick('Game end, this cascade', 'Oyun sonu, bu kaskad');
+  String get gameplay2StudioRapidReject =>
+      pick('Rapid rejected taps', 'Hızlı reddedilen hamle');
+  String get gameplay2StudioTerminalBanner => pick(
+    'Game complete. Finale continues with this result.',
+    'Oyun bitti. Final sesi bu sonuçla sürer.',
+  );
   String gameplay2StudioAudioVoiceState(bool allowed) => pick(
     allowed ? 'Final-tier voice on' : 'Final-tier voice off',
     allowed ? 'Son kademe sesi açık' : 'Son kademe sesi kapalı',

@@ -52,6 +52,8 @@ flutter:
     - assets/sfx/celestial_ascension/clear_wave_3.wav
     - assets/sfx/celestial_ascension/clear_wave_4.wav
     - assets/sfx/celestial_ascension/clear_wave_5.wav
+    - assets/sfx/celestial_ascension/reject.wav
+    - assets/sfx/celestial_ascension/game_end.wav
     - assets/sfx/dark_titan/voice_bravo.wav
     - assets/sfx/dark_titan/voice_harika.wav
     - assets/sfx/dark_titan/voice_efsane.wav

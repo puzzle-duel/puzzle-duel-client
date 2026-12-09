@@ -2,7 +2,7 @@
 
 **Scope:** Staging-only Studio under Settings. Occupancy candidate **16/15/18**. Production defaults remain **10/15/22**. No ranked/records/XP/badge sync. No `PZD_GAMEPLAY2_ENABLED`. O4 and other owner gates remain open.
 
-**Assets:** Celestial Ascension V6 explosions are **FINAL_APPROVED** and unchanged. Spoken Dark Titan lines are **off** for this UAT; the files stay in the bundle. Placement still uses the existing place asset because the owner placement WAV was not available to copy byte-for-byte. Progressive haptics are an initial candidate, not a frozen mix. Special-stone artwork and their individual SFX remain candidate.
+**Assets:** Celestial Ascension V6 explosions are **FINAL_APPROVED** and unchanged. Spoken Dark Titan lines are **off** for this UAT; the files stay in the bundle. Celestial Reject and Celestial Finale are integrated. Placement still uses the existing place asset because `PZD_Celestial_Placement.wav` was not available to copy byte-for-byte. Progressive haptics are an initial candidate, not a frozen mix. Special-stone artwork and their individual SFX remain candidate.
 
 ## Preflight
 
@@ -45,6 +45,13 @@
 - [ ] Celestial + Dark Titan turns the final-tier voice back on. Ducking stays off while voice is off
 - [ ] Explosion volume, voice volume, and voice onset stay isolated
 - [ ] Global sound mute still silences Studio playback and does not change haptics
+- [ ] Accepted placement plays once. Offer selection does not play it. A rejected tap plays Celestial Reject and does not consume a move
+- [ ] Rapid rejected taps do not stack. A repeat during the reject clip is dropped
+- [ ] Game end, no cascade: placement, then one Finale after the placement tail and the quiet gap. No Finale after an ordinary non-terminal move
+- [ ] Game end on Cascade 2 and Cascade 5: every explosion and haptic plays, then one Finale after the tail and the cascade gap. Cascade 5 Restart + Demo itself stays 1 / 5 / 5100 / bonus 3 and does not play Finale
+- [ ] The result line appears while Finale can still be playing. It does not start a second Finale. Restart during Finale cancels it
+- [ ] Mute during explosions and mute while Finale is pending stop playback and do not resume it. Haptics can stay on while audio is muted
+- [ ] Preview buttons say they are not engine verification
 - [ ] Haptic comparison: Legacy / Progressive Celestial (default) / Haptics off, plus intensity and W1–W5+ preview
 - [ ] Settings haptics OFF silences Studio, including preview. Studio cannot turn that preference back on
 
@@ -65,7 +72,7 @@
 
 ## Honest NOT_RUN until owner completes
 
-- [ ] Owner listening approval of the mix (explosions are already final; spoken lines are off; placement WAV was not swapped)
+- [ ] Owner listening approval of the mix (explosions are already final; spoken lines are off; placement WAV was not swapped; reject and finale are candidates)
 - [ ] Owner device approval of progressive haptic feel (automated mapping is not physical approval)
 - [ ] Owner visual approval of special artwork / remaining special SFX
 - [ ] O4 final balance acceptance

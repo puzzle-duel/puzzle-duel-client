@@ -26,6 +26,7 @@ enum Gameplay2SfxId {
   multiplier,
   combo,
   bonus,
+  gameEnd,
   voiceBravo,
   voiceHarika,
   voiceEfsane,
@@ -54,7 +55,7 @@ extension Gameplay2SfxIdKind on Gameplay2SfxId {
 /// Asset paths relative to the Flutter `assets/` directory (audioplayers).
 const gameplay2SfxAssets = <Gameplay2SfxId, String>{
   Gameplay2SfxId.place: 'sfx/place.wav',
-  Gameplay2SfxId.reject: 'sfx/reject.wav',
+  Gameplay2SfxId.reject: 'sfx/celestial_ascension/reject.wav',
   Gameplay2SfxId.clearWave1: 'sfx/celestial_ascension/clear_wave_1.wav',
   Gameplay2SfxId.clearWave2: 'sfx/celestial_ascension/clear_wave_2.wav',
   Gameplay2SfxId.clearWave3: 'sfx/celestial_ascension/clear_wave_3.wav',
@@ -65,6 +66,7 @@ const gameplay2SfxAssets = <Gameplay2SfxId, String>{
   Gameplay2SfxId.lightning: 'sfx/g2_lightning.wav',
   Gameplay2SfxId.multiplier: 'sfx/g2_multiplier.wav',
   Gameplay2SfxId.bonus: 'sfx/g2_bonus.wav',
+  Gameplay2SfxId.gameEnd: 'sfx/celestial_ascension/game_end.wav',
   Gameplay2SfxId.voiceBravo: 'sfx/dark_titan/voice_bravo.wav',
   Gameplay2SfxId.voiceHarika: 'sfx/dark_titan/voice_harika.wav',
   Gameplay2SfxId.voiceEfsane: 'sfx/dark_titan/voice_efsane.wav',
@@ -78,6 +80,32 @@ Gameplay2SfxId explosionForWave(int wave) => switch (wave) {
   3 => Gameplay2SfxId.clearWave3,
   4 => Gameplay2SfxId.clearWave4,
   _ => Gameplay2SfxId.clearWave5,
+};
+
+/// Known PCM durations. Playback waits use these, not a file edit.
+const gameplay2ExplosionDurationMs = 1430;
+const gameplay2RejectDurationMs = 560;
+const gameplay2FinaleDurationMs = 1950;
+const gameplay2CelestialPlaceDurationMs = 320;
+const gameplay2LegacyPlaceDurationMs = 55;
+const gameplay2RejectMinIntervalMs = 300;
+const gameplay2FinaleWaitCapMs = 2000;
+
+int gameplay2ClipDurationMs(Gameplay2SfxId id) => switch (id) {
+  Gameplay2SfxId.clearWave1 ||
+  Gameplay2SfxId.clearWave2 ||
+  Gameplay2SfxId.clearWave3 ||
+  Gameplay2SfxId.clearWave4 ||
+  Gameplay2SfxId.clearWave5 => gameplay2ExplosionDurationMs,
+  Gameplay2SfxId.reject => gameplay2RejectDurationMs,
+  Gameplay2SfxId.gameEnd => gameplay2FinaleDurationMs,
+  Gameplay2SfxId.place =>
+    (gameplay2SfxAssets[Gameplay2SfxId.place] ?? '').contains(
+          'celestial_ascension/place',
+        )
+        ? gameplay2CelestialPlaceDurationMs
+        : gameplay2LegacyPlaceDurationMs,
+  _ => 400,
 };
 
 /// One voice for the final cascade length. Wave 1 is silent.
@@ -104,6 +132,8 @@ final class Gameplay2AudioMix {
     this.duckAttack = const Duration(milliseconds: 60),
     this.duckRelease = const Duration(milliseconds: 180),
     this.mode = Gameplay2StudioAudioMode.celestialOnly,
+    this.finaleGapQuietMs = 80,
+    this.finaleGapCascadeMs = 100,
   });
 
   /// Opt-in path that still schedules one final-tier Dark Titan voice.
@@ -125,6 +155,10 @@ final class Gameplay2AudioMix {
   final Duration duckRelease;
   final Gameplay2StudioAudioMode mode;
 
+  /// Presentation gap before Finale. Quiet is a terminal move with no cascade.
+  final int finaleGapQuietMs;
+  final int finaleGapCascadeMs;
+
   bool get voiceAllowed =>
       voiceEnabled && mode == Gameplay2StudioAudioMode.celestialAndDarkTitan;
 
@@ -141,6 +175,8 @@ final class Gameplay2AudioMix {
     Duration? duckAttack,
     Duration? duckRelease,
     Gameplay2StudioAudioMode? mode,
+    int? finaleGapQuietMs,
+    int? finaleGapCascadeMs,
   }) {
     return Gameplay2AudioMix(
       explosionGain: explosionGain ?? this.explosionGain,
@@ -153,11 +189,13 @@ final class Gameplay2AudioMix {
       duckAttack: duckAttack ?? this.duckAttack,
       duckRelease: duckRelease ?? this.duckRelease,
       mode: mode ?? this.mode,
+      finaleGapQuietMs: finaleGapQuietMs ?? this.finaleGapQuietMs,
+      finaleGapCascadeMs: finaleGapCascadeMs ?? this.finaleGapCascadeMs,
     );
   }
 }
 
-enum Gameplay2AudioBus { explosion, voice, sfx }
+enum Gameplay2AudioBus { explosion, voice, sfx, place, reject, finale }
 
 final class Gameplay2PlayRequest {
   const Gameplay2PlayRequest({
@@ -189,6 +227,22 @@ final class Gameplay2PlaybackDirector {
 
   /// Voices scheduled for the open resolution (replacements included).
   final List<Gameplay2SfxId> scheduledVoiceLog = [];
+
+  int placeEndsMs = 0;
+  int rejectEndsMs = 0;
+  int auxiliaryEndsMs = 0;
+  int lastRejectMs = -100000;
+  final List<int> explosionEndsMs = [];
+  bool finaleArmed = false;
+  bool finalePlayed = false;
+  bool finaleSuppressed = false;
+  int? boardPresentedMs;
+  bool terminalHadCascade = false;
+  String? terminalIdentity;
+  int finaleCount = 0;
+
+  /// Test hook. Null uses [gameplay2ClipDurationMs].
+  int Function(Gameplay2SfxId id)? debugDuration;
 
   double duck = 1;
   bool _voiceSlotOpen = false;
@@ -237,14 +291,50 @@ final class Gameplay2PlaybackDirector {
     _voiceSlotOpen = _canEmit;
   }
 
+  int _duration(Gameplay2SfxId id) =>
+      debugDuration?.call(id) ?? gameplay2ClipDurationMs(id);
+
   void playSfx(Gameplay2SfxId id) {
     if (!_canEmit) return;
-    if (id.isCelestialExplosion || id.isDarkTitanVoice) return;
+    if (id.isCelestialExplosion ||
+        id.isDarkTitanVoice ||
+        id == Gameplay2SfxId.gameEnd) {
+      return;
+    }
+    if (id == Gameplay2SfxId.reject) {
+      if (rejectEndsMs > nowMs) return;
+      if (nowMs - lastRejectMs < gameplay2RejectMinIntervalMs) return;
+      lastRejectMs = nowMs;
+      rejectEndsMs = nowMs + _duration(id);
+      _enqueue(Gameplay2AudioBus.reject, id);
+      return;
+    }
+    if (id == Gameplay2SfxId.place) {
+      placeEndsMs = nowMs + _duration(id);
+      _enqueue(Gameplay2AudioBus.place, id);
+      return;
+    }
+    auxiliaryEndsMs = math.max(auxiliaryEndsMs, nowMs + _duration(id));
+    _enqueue(Gameplay2AudioBus.sfx, id);
+  }
+
+  /// Labeled Studio preview. Does not arm or consume the terminal Finale.
+  void preview(Gameplay2SfxId id) {
+    if (!_canEmit) return;
+    if (id == Gameplay2SfxId.gameEnd && (finaleArmed || finalePlayed)) return;
+    final bus = switch (id) {
+      Gameplay2SfxId.place => Gameplay2AudioBus.place,
+      Gameplay2SfxId.reject => Gameplay2AudioBus.reject,
+      Gameplay2SfxId.gameEnd => Gameplay2AudioBus.finale,
+      _ => Gameplay2AudioBus.sfx,
+    };
+    _enqueue(bus, id);
+  }
+
+  void _enqueue(Gameplay2AudioBus bus, Gameplay2SfxId id) {
     final path = gameplay2SfxAssets[id];
     if (path == null) return;
-    _plays.add(
-      Gameplay2PlayRequest(bus: Gameplay2AudioBus.sfx, id: id, assetPath: path),
-    );
+    _plays.add(Gameplay2PlayRequest(bus: bus, id: id, assetPath: path));
   }
 
   void noteClearImpact({
@@ -256,6 +346,7 @@ final class Gameplay2PlaybackDirector {
     final id = explosionForWave(wave);
     final path = gameplay2SfxAssets[id];
     if (path != null) {
+      explosionEndsMs.add(nowMs + _duration(id));
       _plays.add(
         Gameplay2PlayRequest(
           bus: Gameplay2AudioBus.explosion,
@@ -285,6 +376,108 @@ final class Gameplay2PlaybackDirector {
 
   void noteExplosionEnded() {
     if (activeExplosions > 0) activeExplosions -= 1;
+    if (explosionEndsMs.isEmpty) return;
+    var soonest = 0;
+    for (var i = 1; i < explosionEndsMs.length; i++) {
+      if (explosionEndsMs[i] < explosionEndsMs[soonest]) soonest = i;
+    }
+    explosionEndsMs[soonest] = nowMs;
+  }
+
+  void noteClipEnded(Gameplay2AudioBus bus) {
+    switch (bus) {
+      case Gameplay2AudioBus.place:
+        if (placeEndsMs > nowMs) placeEndsMs = nowMs;
+      case Gameplay2AudioBus.reject:
+        if (rejectEndsMs > nowMs) rejectEndsMs = nowMs;
+      case Gameplay2AudioBus.sfx:
+        if (auxiliaryEndsMs > nowMs) auxiliaryEndsMs = nowMs;
+      case Gameplay2AudioBus.explosion:
+        noteExplosionEnded();
+      case Gameplay2AudioBus.voice:
+      case Gameplay2AudioBus.finale:
+        break;
+    }
+  }
+
+  /// Arms Finale only for a legitimate terminal presentation.
+  /// The same [identity] cannot arm a second Finale.
+  void noteTerminalPresentation({
+    required bool terminal,
+    required int waveCount,
+    required String identity,
+  }) {
+    if (!terminal) {
+      if (!finalePlayed) {
+        finaleArmed = false;
+        boardPresentedMs = null;
+      }
+      return;
+    }
+    if (terminalIdentity == identity &&
+        (finaleArmed || finalePlayed || finaleSuppressed)) {
+      return;
+    }
+    terminalIdentity = identity;
+    finaleArmed = _canEmit;
+    finalePlayed = false;
+    finaleSuppressed = false;
+    boardPresentedMs = nowMs;
+    terminalHadCascade = waveCount > 0;
+    _maybeFinale();
+  }
+
+  int? get millisecondsUntilFinale {
+    if (!finaleArmed || !_canEmit) return null;
+    final due = _finaleDueMs;
+    final cap = _finaleCapMs;
+    if (due == null || cap == null) return null;
+    final wake = math.min(due, cap);
+    final wait = wake - nowMs;
+    return wait <= 0 ? 0 : wait;
+  }
+
+  int get _relevantEndsMs {
+    var end = math.max(placeEndsMs, auxiliaryEndsMs);
+    for (final item in explosionEndsMs) {
+      if (item > end) end = item;
+    }
+    return end;
+  }
+
+  int? get _finaleCapMs {
+    final presented = boardPresentedMs;
+    if (presented == null) return null;
+    return presented + gameplay2FinaleWaitCapMs;
+  }
+
+  int? get _finaleDueMs {
+    final presented = boardPresentedMs;
+    if (presented == null) return null;
+    final gap = terminalHadCascade
+        ? mix.finaleGapCascadeMs
+        : mix.finaleGapQuietMs;
+    final settled = math.max(presented, _relevantEndsMs);
+    return settled + gap;
+  }
+
+  void _maybeFinale() {
+    if (!finaleArmed || finalePlayed || finaleSuppressed || !_canEmit) return;
+    final due = _finaleDueMs;
+    final cap = _finaleCapMs;
+    if (due == null || cap == null) return;
+    if (_relevantEndsMs > cap) {
+      if (nowMs >= cap) {
+        finaleArmed = false;
+        finaleSuppressed = true;
+      }
+      return;
+    }
+    if (nowMs < due) return;
+    finaleArmed = false;
+    finalePlayed = true;
+    finaleCount += 1;
+    _enqueue(Gameplay2AudioBus.finale, Gameplay2SfxId.gameEnd);
   }
 
   void noteVoiceDropped() {
@@ -296,6 +489,7 @@ final class Gameplay2PlaybackDirector {
   void tick(int elapsedMs) {
     if (disposed || elapsedMs <= 0) {
       _maybeFireVoice();
+      _maybeFinale();
       return;
     }
     nowMs += elapsedMs;
@@ -310,6 +504,7 @@ final class Gameplay2PlaybackDirector {
       }
     }
     _maybeFireVoice();
+    _maybeFinale();
   }
 
   void _maybeFireVoice() {
@@ -427,6 +622,15 @@ final class Gameplay2PlaybackDirector {
       voiceStopRequested = true;
     }
     activeExplosions = 0;
+    placeEndsMs = 0;
+    rejectEndsMs = 0;
+    auxiliaryEndsMs = 0;
+    explosionEndsMs.clear();
+    finaleArmed = false;
+    finalePlayed = false;
+    finaleSuppressed = false;
+    terminalIdentity = null;
+    boardPresentedMs = null;
     _rampDurMs = 0;
     duck = 1;
     _plays.clear();
@@ -505,6 +709,12 @@ abstract class Gameplay2Audio {
     required bool isFinal,
   });
   void applyMix(Gameplay2AudioMix mix);
+  void noteTerminalPresentation({
+    required bool terminal,
+    required int waveCount,
+    required String identity,
+  });
+  void preview(Gameplay2SfxId id);
   void invalidate();
   void background();
   void resume();
@@ -570,6 +780,26 @@ final class RecordingGameplay2Audio implements Gameplay2Audio {
   @override
   void applyMix(Gameplay2AudioMix mix) {
     director.applyMix(mix);
+  }
+
+  @override
+  void noteTerminalPresentation({
+    required bool terminal,
+    required int waveCount,
+    required String identity,
+  }) {
+    director.noteTerminalPresentation(
+      terminal: terminal,
+      waveCount: waveCount,
+      identity: identity,
+    );
+    _drain();
+  }
+
+  @override
+  void preview(Gameplay2SfxId id) {
+    director.preview(id);
+    _drain();
   }
 
   @override
@@ -667,8 +897,8 @@ final class _PcmSlot {
   int token = 0;
 }
 
-/// Three buses: explosion tails, one voice, and short SFX.
-/// A busy explosion player is never stopped to free a slot.
+/// Independent buses. A busy player is never stopped to free a slot.
+/// Place, reject, and Finale each have one lazy slot. Explosions keep their pool.
 final class AssetGameplay2Audio implements Gameplay2Audio {
   AssetGameplay2Audio({
     Gameplay2PcmPlayer Function()? playerFactory,
@@ -694,6 +924,9 @@ final class AssetGameplay2Audio implements Gameplay2Audio {
   final List<_PcmSlot> _explosions = [];
   final List<_PcmSlot> _sfx = [];
   _PcmSlot? _voice;
+  _PcmSlot? _place;
+  _PcmSlot? _reject;
+  _PcmSlot? _finale;
   bool _muted = false;
   bool _disposed = false;
   bool _prepared = false;
@@ -811,6 +1044,28 @@ final class AssetGameplay2Audio implements Gameplay2Audio {
   }
 
   @override
+  void noteTerminalPresentation({
+    required bool terminal,
+    required int waveCount,
+    required String identity,
+  }) {
+    _catchUp();
+    director.noteTerminalPresentation(
+      terminal: terminal,
+      waveCount: waveCount,
+      identity: identity,
+    );
+    _pump();
+  }
+
+  @override
+  void preview(Gameplay2SfxId id) {
+    _catchUp();
+    director.preview(id);
+    _pump();
+  }
+
+  @override
   void invalidate() {
     _playbackEpoch++;
     _timer?.cancel();
@@ -918,6 +1173,8 @@ final class AssetGameplay2Audio implements Gameplay2Audio {
         director.noteExplosionEnded();
       } else if (request.bus == Gameplay2AudioBus.voice) {
         director.onVoiceCompleted();
+      } else {
+        director.noteClipEnded(request.bus);
       }
       if (_alive(epoch)) _pump();
     };
@@ -958,12 +1215,26 @@ final class AssetGameplay2Audio implements Gameplay2Audio {
       !director.backgrounded &&
       epoch == _playbackEpoch;
 
+  _PcmSlot? _dedicated(_PcmSlot? slot, void Function(_PcmSlot created) store) {
+    final current = slot ?? _tryCreate();
+    if (current == null) return null;
+    if (slot == null) store(current);
+    if (current.busy) return null;
+    return current;
+  }
+
   _PcmSlot? _acquire(Gameplay2AudioBus bus) {
     if (bus == Gameplay2AudioBus.voice) {
-      _voice ??= _tryCreate();
-      final voice = _voice;
-      if (voice == null || voice.busy) return null;
-      return voice;
+      return _dedicated(_voice, (created) => _voice = created);
+    }
+    if (bus == Gameplay2AudioBus.place) {
+      return _dedicated(_place, (created) => _place = created);
+    }
+    if (bus == Gameplay2AudioBus.reject) {
+      return _dedicated(_reject, (created) => _reject = created);
+    }
+    if (bus == Gameplay2AudioBus.finale) {
+      return _dedicated(_finale, (created) => _finale = created);
     }
     final slots = bus == Gameplay2AudioBus.explosion ? _explosions : _sfx;
     final max = bus == Gameplay2AudioBus.explosion ? _maxExplosions : _maxSfx;
@@ -980,6 +1251,9 @@ final class AssetGameplay2Audio implements Gameplay2Audio {
   double _volumeFor(Gameplay2AudioBus bus) => switch (bus) {
     Gameplay2AudioBus.explosion => director.explosionLinear,
     Gameplay2AudioBus.voice => director.voiceLinear,
+    Gameplay2AudioBus.place ||
+    Gameplay2AudioBus.reject ||
+    Gameplay2AudioBus.finale ||
     Gameplay2AudioBus.sfx => director.sfxLinear,
   };
 
@@ -995,6 +1269,11 @@ final class AssetGameplay2Audio implements Gameplay2Audio {
     final voice = _voice;
     if (voice != null && voice.busy) {
       unawaited(_gain(voice.player, director.voiceLinear));
+    }
+    for (final slot in [_place, _reject, _finale]) {
+      if (slot != null && slot.busy) {
+        unawaited(_gain(slot.player, director.sfxLinear));
+      }
     }
   }
 
@@ -1018,8 +1297,12 @@ final class AssetGameplay2Audio implements Gameplay2Audio {
       _timer = Timer(const Duration(milliseconds: 16), _onTimer);
       return;
     }
-    final wait = director.millisecondsUntilPending;
-    if (wait == null) return;
+    final waits = <int>[
+      ?director.millisecondsUntilPending,
+      ?director.millisecondsUntilFinale,
+    ];
+    if (waits.isEmpty) return;
+    final wait = waits.reduce(math.min);
     _timer = Timer(Duration(milliseconds: wait == 0 ? 1 : wait), _onTimer);
   }
 
@@ -1028,7 +1311,14 @@ final class AssetGameplay2Audio implements Gameplay2Audio {
   }
 
   Future<void> _stopAll() async {
-    final slots = <_PcmSlot>[..._explosions, ..._sfx, ?_voice];
+    final slots = <_PcmSlot>[
+      ..._explosions,
+      ..._sfx,
+      ?_voice,
+      ?_place,
+      ?_reject,
+      ?_finale,
+    ];
     for (final slot in slots) {
       slot.token = -1;
       slot.busy = false;
@@ -1037,10 +1327,20 @@ final class AssetGameplay2Audio implements Gameplay2Audio {
   }
 
   Future<void> _disposeAll() async {
-    final slots = <_PcmSlot>[..._explosions, ..._sfx, ?_voice];
+    final slots = <_PcmSlot>[
+      ..._explosions,
+      ..._sfx,
+      ?_voice,
+      ?_place,
+      ?_reject,
+      ?_finale,
+    ];
     _explosions.clear();
     _sfx.clear();
     _voice = null;
+    _place = null;
+    _reject = null;
+    _finale = null;
     for (final slot in slots) {
       slot.token = -1;
       slot.busy = false;

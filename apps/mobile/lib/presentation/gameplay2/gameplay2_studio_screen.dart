@@ -246,6 +246,35 @@ final class _Gameplay2StudioScreenState extends State<Gameplay2StudioScreen>
                                     ),
                               child: Text(copy.gameplay2StudioRestartDemo),
                             ),
+                          OutlinedButton(
+                            key: const Key('gameplay2-quiet-terminal'),
+                            onPressed:
+                                _session.inputLocked || _session.generating
+                                ? null
+                                : () => _session.applyQuietTerminal(
+                                    reducedMotion: _reducedMotion,
+                                  ),
+                            child: Text(copy.gameplay2StudioQuietTerminal),
+                          ),
+                          if (suggestedTapFor(_session.scenario) != null)
+                            OutlinedButton(
+                              key: const Key('gameplay2-cascade-terminal'),
+                              onPressed:
+                                  _session.inputLocked || _session.generating
+                                  ? null
+                                  : () => _session.applyCascadeTerminal(
+                                      reducedMotion: _reducedMotion,
+                                    ),
+                              child: Text(copy.gameplay2StudioCascadeTerminal),
+                            ),
+                          OutlinedButton(
+                            key: const Key('gameplay2-rapid-reject'),
+                            onPressed:
+                                _session.inputLocked || _session.generating
+                                ? null
+                                : _session.probeRapidReject,
+                            child: Text(copy.gameplay2StudioRapidReject),
+                          ),
                         ],
                       ),
                       if (_session.loadError != null) ...[
@@ -256,6 +285,14 @@ final class _Gameplay2StudioScreenState extends State<Gameplay2StudioScreen>
                         ),
                       ],
                       const SizedBox(height: 12),
+                      if (state != null && state.status == V4GameStatus.ended)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: Text(
+                            copy.gameplay2StudioTerminalBanner,
+                            key: const Key('gameplay2-terminal-presentation'),
+                          ),
+                        ),
                       if (state != null)
                         Stack(
                           alignment: Alignment.center,
@@ -421,6 +458,77 @@ final class _Gameplay2StudioScreenState extends State<Gameplay2StudioScreen>
                                       ),
                                     )
                                   : null,
+                            ),
+                            _AudioSlider(
+                              label:
+                                  '${copy.gameplay2StudioFinaleGapQuiet}: ${_session.audioMix.finaleGapQuietMs} ms',
+                              sliderKey: const Key(
+                                'gameplay2-finale-gap-quiet',
+                              ),
+                              value: _session.audioMix.finaleGapQuietMs / 200,
+                              onChanged: (v) => _session.setAudioMix(
+                                _session.audioMix.copyWith(
+                                  finaleGapQuietMs: (v * 200).round(),
+                                ),
+                              ),
+                            ),
+                            _AudioSlider(
+                              label:
+                                  '${copy.gameplay2StudioFinaleGapCascade}: ${_session.audioMix.finaleGapCascadeMs} ms',
+                              sliderKey: const Key(
+                                'gameplay2-finale-gap-cascade',
+                              ),
+                              value: _session.audioMix.finaleGapCascadeMs / 200,
+                              onChanged: (v) => _session.setAudioMix(
+                                _session.audioMix.copyWith(
+                                  finaleGapCascadeMs: (v * 200).round(),
+                                ),
+                              ),
+                            ),
+                            SwitchListTile(
+                              key: const Key('gameplay2-audio-mute'),
+                              title: Text(copy.gameplay2StudioAudioMute),
+                              value: _boundSfx?.muted ?? _session.audio.muted,
+                              onChanged: (muted) {
+                                final sfx = _boundSfx;
+                                if (sfx != null) {
+                                  sfx.muted = muted;
+                                } else {
+                                  _session.syncAudioMuted(muted);
+                                }
+                                setState(() {});
+                              },
+                            ),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              children: [
+                                OutlinedButton(
+                                  key: const Key('gameplay2-preview-place'),
+                                  onPressed: () => _session.previewAudio(
+                                    Gameplay2SfxId.place,
+                                  ),
+                                  child: Text(copy.gameplay2StudioPreviewPlace),
+                                ),
+                                OutlinedButton(
+                                  key: const Key('gameplay2-preview-reject'),
+                                  onPressed: () => _session.previewAudio(
+                                    Gameplay2SfxId.reject,
+                                  ),
+                                  child: Text(
+                                    copy.gameplay2StudioPreviewReject,
+                                  ),
+                                ),
+                                OutlinedButton(
+                                  key: const Key('gameplay2-preview-finale'),
+                                  onPressed: () => _session.previewAudio(
+                                    Gameplay2SfxId.gameEnd,
+                                  ),
+                                  child: Text(
+                                    copy.gameplay2StudioPreviewFinale,
+                                  ),
+                                ),
+                              ],
                             ),
                             SwitchListTile(
                               key: const Key('gameplay2-audio-ducking'),

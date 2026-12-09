@@ -1,6 +1,6 @@
 # PZD-64 Physical UAT FAIL — Game Feel Remediation Evidence
 
-**Status:** Remediation landed on `feature/PZD-64-gameplay-2` (PR #92 / #103). Explosions remain the owner-approved Celestial Ascension V6 files. Spoken combo lines are off for the current UAT; Dark Titan assets stay in the bundle. Progressive haptics are initial Studio tuning (`PZD-64-PROGRESSIVE-HAPTICS.md`). The owner placement WAV was not available to copy, so placement still uses the existing place asset. Physical device re-UAT **NOT_RUN**. CI PASS ≠ physical UAT PASS. No merge / deploy / flag / Done without owner approval after device UAT.
+**Status:** Remediation landed on `feature/PZD-64-gameplay-2` (PR #92 / #103). Explosions remain the owner-approved Celestial Ascension V6 files. Spoken combo lines are off for the current UAT; Dark Titan assets stay in the bundle. Progressive haptics are initial Studio tuning (`PZD-64-PROGRESSIVE-HAPTICS.md`). Celestial Reject and Celestial Finale are in the Gameplay 2.0 bundle. The owner placement WAV is still missing, so placement still uses the existing place asset. Physical device re-UAT **NOT_RUN**. CI PASS ≠ physical UAT PASS. No merge / deploy / flag / Done without owner approval after device UAT.
 
 ## Owner FAIL (recorded)
 
@@ -60,5 +60,11 @@ Staging-only Studio gate (`DiagnosticRuntime.policy.manualReportEnabled`). Tourn
 - `dart test` gameplay2 UAT + cascade traces: **PASS**
 - Flutter gameplay2 timeline / studio / presentation-trace: **PASS**
 - Backend `pzd64_uat_fixtures.test.mts`: enriched intermediate assertions
+
+## Terminal audio (2026-12-09)
+
+`Gameplay2StudioSession` owns playback across the in-screen result banner. Finale arms once per terminal presentation identity after the board is committed. Cases: no cascade (placement duration + 80 ms), cascade (latest explosion tail + 100 ms), settled terminal with no new placement, and a result banner that does not replay Finale. Cap is 2000 ms after the board; a late or missing callback does not deadlock, replay, or stop an explosion. Reject is gated at 300 ms and is not queued. Production `GameSfx` round-end audio is unchanged because Studio does not navigate into Practice or Tournament results.
+
+Mocked players do not prove device loudness or timing. Physical listening remains **NOT_RUN**.
 
 Physical iPhone audible + frame-by-frame UAT remains **owner NOT_RUN**.

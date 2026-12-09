@@ -474,6 +474,84 @@ final class Gameplay2StudioSession extends ChangeNotifier {
     return applySuggestedTap(reducedMotion: reducedMotion);
   }
 
+  /// Genuine one-move board. The engine, not the caller, marks it terminal.
+  bool applyQuietTerminal({bool reducedMotion = false}) {
+    if (generating || inputLocked) return false;
+    _audio.invalidate();
+    _haptics.cancel();
+    _cancelTimeline();
+    inputLocked = false;
+    state = gameplay2QuietTerminalBoard();
+    selectedOfferIndex = 0;
+    final result = applyMoveV4(state!, V4Move(offerIndex: 0, row: 0, col: 0));
+    if (result is! V4MoveApplied) return false;
+    _beginResolution(result, offerIndex: 0, reducedMotion: reducedMotion);
+    return true;
+  }
+
+  /// Same verified cascade geometry, with bonus already at cap and one move left.
+  /// The engine decides the terminal reason. This is not the Cascade 5 oracle.
+  bool applyCascadeTerminal({bool reducedMotion = false}) {
+    final tap = suggestedTapFor(scenario);
+    final fresh = buildGameplay2UatScenario(scenario);
+    if (tap == null || fresh == null || generating || inputLocked) return false;
+    _audio.invalidate();
+    _haptics.cancel();
+    _cancelTimeline();
+    inputLocked = false;
+    state = gameplay2LastMoveBoard(fresh);
+    final result = applyMoveV4(
+      state!,
+      V4Move(offerIndex: 0, row: tap.row, col: tap.col),
+    );
+    if (result is! V4MoveApplied) return false;
+    _beginResolution(result, offerIndex: 0, reducedMotion: reducedMotion);
+    return true;
+  }
+
+  /// Terminal state that did not just accept a placement in this session.
+  void presentSettledTerminal(V4GameState ended) {
+    if (ended.status != V4GameStatus.ended || ended.terminalReason == null) {
+      return;
+    }
+    _audio.invalidate();
+    _haptics.cancel();
+    _cancelTimeline();
+    inputLocked = false;
+    state = ended;
+    presentationCells = copyCells(ended.cells);
+    presentationIdentity = 'settled-${stateHashV4(ended)}';
+    _audio.noteTerminalPresentation(
+      terminal: true,
+      waveCount: 0,
+      identity: presentationIdentity!,
+    );
+    notifyListeners();
+  }
+
+  /// Four genuine rejected placements on the first occupied cell.
+  void probeRapidReject() {
+    final current = state;
+    if (current == null || inputLocked || generating) return;
+    selectOffer(0);
+    if (selectedOfferIndex == null) return;
+    for (var row = 0; row < current.boardSize; row++) {
+      for (var col = 0; col < current.boardSize; col++) {
+        if (current.cells[row][col] == null) continue;
+        tapCell(row, col);
+        tapCell(row, col);
+        tapCell(row, col);
+        tapCell(row, col);
+        return;
+      }
+    }
+  }
+
+  /// Labeled preview. Does not verify the engine and does not arm Finale.
+  void previewAudio(Gameplay2SfxId id) {
+    _audio.preview(id);
+  }
+
   void _beginResolution(
     V4MoveApplied applied, {
     required int offerIndex,
@@ -702,6 +780,14 @@ final class Gameplay2StudioSession extends ChangeNotifier {
       lastSpecialActivations: activations,
       lastBonusThisMove: applied.bonusGrantedThisMove,
     );
+    final ended =
+        applied.finalState.status == V4GameStatus.ended &&
+        applied.finalState.terminalReason != null;
+    _audio.noteTerminalPresentation(
+      terminal: ended,
+      waveCount: waves,
+      identity: presentationIdentity ?? 'r$_resolutionId-final',
+    );
     _generation++;
     notifyListeners();
     final clearGeneration = _generation - 1;
@@ -790,4 +876,48 @@ final class Gameplay2StudioSession extends ChangeNotifier {
     }
     return n;
   }
+}
+
+/// One legal placement on an empty board with a single move remaining.
+V4GameState gameplay2QuietTerminalBoard() {
+  const size = 5;
+  return V4GameState(
+    boardSize: size,
+    baseMoveLimit: 1,
+    bonusCap: 3,
+    bonusGranted: 0,
+    blocked: const [],
+    cells: List<List<V4Piece?>>.generate(
+      size,
+      (_) => List<V4Piece?>.filled(size, null),
+    ),
+    offers: [
+      V4OfferLive(
+        V4Piece.normal(shape: V4Shape.circle, direction: V4Direction.down),
+      ),
+      const V4OfferSpent(),
+      const V4OfferSpent(),
+    ],
+    futurePieces: const [],
+    turnsUsed: 0,
+    score: 0,
+    status: V4GameStatus.inProgress,
+  );
+}
+
+/// Keeps the board and offers. Bonus is already capped, so this move can end.
+V4GameState gameplay2LastMoveBoard(V4GameState state) {
+  return V4GameState(
+    boardSize: state.boardSize,
+    baseMoveLimit: state.baseMoveLimit,
+    bonusCap: state.bonusCap,
+    bonusGranted: state.bonusCap,
+    blocked: state.blocked,
+    cells: copyCells(state.cells),
+    offers: state.offers,
+    futurePieces: state.futurePieces,
+    turnsUsed: state.baseMoveLimit + state.bonusCap - 1,
+    score: state.score,
+    status: V4GameStatus.inProgress,
+  );
 }
