@@ -44,15 +44,16 @@ import 'package:puzzle_duel_rules/puzzle_duel_rules.dart';
   expect(best, isNotNull, reason: 'expected a MoveApplied with waves');
   expect(placed, isNotNull);
   expect(pre, isNotNull);
+  final applied = best!;
   return (
     script: AnimationScript(
       generation: 3,
       resolutionId: 42,
       preState: pre!,
-      applied: best!,
+      applied: applied,
       placedPiece: placed!,
     ),
-    applied: best!,
+    applied: applied,
   );
 }
 
