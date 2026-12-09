@@ -1,6 +1,6 @@
 # PZD-64 — Combo Escalation & Celestial Impact V2
 
-**Status:** Presentation candidate on `feature/PZD-64-gameplay-2` (client PR #92). Values are physical-UAT tuning, not a frozen mix. Approved WAV files were not regenerated, normalized, remixed, pitch-shifted, or replaced. Voice stays off by default. Engine rules, scores, the generator, special stones, and authoritative state are unchanged. Physical iPhone feel and frame-time measurement are **NOT_RUN**. No merge, deploy, production flag, or ranked cutover.
+**Status:** Presentation candidate on `feature/PZD-64-gameplay-2` (client PR #92). Content commit `efd3a79b8b0819a3a7f6ab4f7c49bc164d107f2d`. Values are physical-UAT tuning, not a frozen mix. Approved WAV files were not regenerated, normalized, remixed, pitch-shifted, or replaced. Voice stays off by default. Engine rules, scores, the generator, special stones, and authoritative state are unchanged. Physical iPhone feel and frame-time measurement are **NOT_RUN**. No merge, deploy, production flag, or ranked cutover.
 
 ## Visual profile
 
