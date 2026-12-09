@@ -40,14 +40,17 @@ void main() {
       score: 0,
       status: V4GameStatus.inProgress,
     );
-    final applied =
-        applyMoveV4(state, V4Move(offerIndex: 0, row: 1, col: 2))
-            as V4MoveApplied;
+    final applied = applyMoveV4(
+      state,
+      V4Move(offerIndex: 0, row: 1, col: 2),
+    ) as V4MoveApplied;
     final timeline = buildGameplay2Timeline(
       generation: 1,
       resolutionId: 9,
       applied: applied,
+      offerIndex: 0,
     );
+    expect(timeline.frames, isNotEmpty);
     expect(timeline.events.first.kind, Gameplay2EventKind.placementAccepted);
     expect(
       timeline.events.any((e) => e.kind == Gameplay2EventKind.clearImpact),

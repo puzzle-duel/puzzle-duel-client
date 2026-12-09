@@ -16,11 +16,15 @@ final class Gameplay2V4Board extends StatelessWidget {
     required this.enabled,
     required this.onSelectOffer,
     required this.onTapCell,
+    this.presentationCells,
     this.explosionFlash,
     this.reducedMotion = false,
   });
 
   final V4GameState state;
+
+  /// Intermediate authoritative board during resolution (overrides [state.cells]).
+  final List<List<V4Piece?>>? presentationCells;
   final int? selectedOfferIndex;
   final bool enabled;
   final ValueChanged<int> onSelectOffer;
@@ -31,6 +35,7 @@ final class Gameplay2V4Board extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final size = state.boardSize;
+    final cells = presentationCells ?? state.cells;
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -63,8 +68,10 @@ final class Gameplay2V4Board extends StatelessWidget {
                                     child: Padding(
                                       padding: EdgeInsets.all(gap / 2),
                                       child: _V4Cell(
-                                        key: ValueKey('v4-cell-$r-$c'),
-                                        piece: state.cells[r][c],
+                                        key: ValueKey(
+                                          'v4-cell-$r-$c-${cells[r][c]?.kind.wire ?? "e"}',
+                                        ),
+                                        piece: cells[r][c],
                                         blocked: blocked.contains((r, c)),
                                         enabled: enabled,
                                         flashing: flashSet.contains((r, c)),
@@ -81,6 +88,7 @@ final class Gameplay2V4Board extends StatelessWidget {
                   ),
                   if (explosionFlash != null && !reducedMotion)
                     Gameplay2ExplosionLayer(
+                      key: ValueKey(explosionFlash!.identity),
                       boardSize: size,
                       cellExtent: cell,
                       gap: gap,
@@ -179,11 +187,7 @@ final class _V4PieceStack extends StatelessWidget {
       children: [
         PieceGlyph(piece: legacyPieceForV4Glyph(piece), size: size),
         if (piece.kind != V4PieceKind.normal)
-          SpecialStoneMark(
-            kind: piece.kind,
-            size: size,
-            axis: piece.axis,
-          ),
+          SpecialStoneMark(kind: piece.kind, size: size, axis: piece.axis),
       ],
     );
   }

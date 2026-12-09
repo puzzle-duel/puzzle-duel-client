@@ -41,6 +41,16 @@ flutter:
     - assets/sfx/cascade.wav
     - assets/sfx/chain_complete.wav
     - assets/sfx/round_end.wav
+    - assets/sfx/g2_wild.wav
+    - assets/sfx/g2_bomb.wav
+    - assets/sfx/g2_lightning.wav
+    - assets/sfx/g2_multiplier.wav
+    - assets/sfx/g2_combo.wav
+    - assets/sfx/g2_bonus.wav
+    - assets/sfx/voice_bravo.wav
+    - assets/sfx/voice_harika.wav
+    - assets/sfx/voice_efsane.wav
+    - assets/sfx/voice_inanilmaz.wav
     - assets/branding/app_icon_master_1024.png
     - assets/branding/share_logo_transparent.png
     - assets/branding/celestial_clouds.webp

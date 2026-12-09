@@ -18,3 +18,4 @@ export 'src/core001_v4/opportunity_engine.dart';
 export 'src/core001_v4/replay.dart';
 export 'src/core001_v4/canonical.dart';
 export 'src/core001_v4/uat_scenarios.dart';
+export 'src/core001_v4/presentation_frames.dart';

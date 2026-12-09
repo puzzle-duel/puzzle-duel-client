@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
+import 'package:flutter/foundation.dart' show ChangeNotifier;
 import 'package:puzzle_duel_mobile/presentation/gameplay2/gameplay2_feedback.dart';
 import 'package:puzzle_duel_mobile/presentation/gameplay2/gameplay2_timeline.dart';
 import 'package:puzzle_duel_rules/core001_v4.dart';
@@ -102,33 +102,112 @@ final class Gameplay2ExplosionFlash {
   const Gameplay2ExplosionFlash({
     required this.cells,
     required this.generation,
+    required this.identity,
   });
 
   final List<({int row, int col, V4Shape? shape})> cells;
   final int generation;
+  final String identity;
+}
+
+/// Survivor shift animation descriptors for one wave.
+final class Gameplay2ShiftCue {
+  const Gameplay2ShiftCue({
+    required this.moved,
+    required this.generation,
+    required this.identity,
+  });
+
+  final List<V4MovedPiece> moved;
+  final int generation;
+  final String identity;
+}
+
+final class _GenRequest {
+  const _GenRequest({
+    required this.difficulty,
+    required this.seed,
+    required this.occupied,
+  });
+  final V4Difficulty difficulty;
+  final int seed;
+  final int occupied;
+}
+
+final class _GenResponse {
+  const _GenResponse({
+    required this.ok,
+    this.state,
+    this.specialIndices,
+    this.error,
+    required this.latencyMs,
+  });
+  final bool ok;
+  final V4GameState? state;
+  final List<int>? specialIndices;
+  final String? error;
+  final int latencyMs;
+}
+
+_GenResponse _generateOnBackground(_GenRequest req) {
+  final sw = Stopwatch()..start();
+  final result = generateChallengeV2WithOpportunity(
+    profile: req.difficulty,
+    seed: req.seed,
+    maxCandidates: 6,
+    nodeBudget: 600,
+    occupiedOverride: req.occupied,
+  );
+  sw.stop();
+  return _GenResponse(
+    ok: result.ok,
+    state: result.state,
+    specialIndices: result.specialIndices,
+    error: result.error,
+    latencyMs: sw.elapsedMilliseconds,
+  );
 }
 
 final class Gameplay2StudioSession extends ChangeNotifier {
-  Gameplay2StudioSession() {
+  Gameplay2StudioSession({
+    Gameplay2Audio? audio,
+    bool hapticsEnabled = true,
+    bool backgroundGeneration = true,
+  }) : _audio = audio ?? RecordingGameplay2Audio(),
+       _hapticsEnabled = hapticsEnabled,
+       _backgroundGeneration = backgroundGeneration {
+    // Production Studio screen should pass AssetGameplay2Audio(); tests use
+    // RecordingGameplay2Audio by default to avoid plugin channels.
+    // ignore: discarded_futures
+    _audio.prepare();
     loadScenario();
   }
+
+  final bool _backgroundGeneration;
 
   V4Difficulty difficulty = V4Difficulty.easy;
   int seed = 42;
   Gameplay2UatScenarioId scenario = Gameplay2UatScenarioId.generated;
 
   V4GameState? state;
+
+  /// Board shown during resolution (intermediate frames). Falls back to [state].
+  List<List<V4Piece?>>? presentationCells;
+  String? presentationIdentity;
   String? loadError;
   int? selectedOfferIndex;
+  bool generating = false;
 
   bool inputLocked = false;
   Gameplay2Timeline? activeTimeline;
   Gameplay2ComboCue? comboCue;
   Gameplay2ExplosionFlash? explosionFlash;
+  Gameplay2ShiftCue? shiftCue;
 
   Gameplay2StudioMetrics metrics = Gameplay2StudioMetrics.empty;
   List<int> specialIndices = const [];
 
+  final Gameplay2Audio _audio;
   var _generation = 0;
   var _resolutionId = 0;
   Timer? _timelineTimer;
@@ -142,7 +221,10 @@ final class Gameplay2StudioSession extends ChangeNotifier {
   var _combo3 = 0;
   var _combo4 = 0;
   var _combo5plus = 0;
-  var _hapticsEnabled = true;
+  bool _hapticsEnabled;
+  int _loadToken = 0;
+
+  Gameplay2Audio get audio => _audio;
 
   set hapticsEnabled(bool value) => _hapticsEnabled = value;
 
@@ -173,7 +255,10 @@ final class Gameplay2StudioSession extends ChangeNotifier {
     selectedOfferIndex = null;
     comboCue = null;
     explosionFlash = null;
+    shiftCue = null;
     activeTimeline = null;
+    presentationCells = null;
+    presentationIdentity = null;
     inputLocked = false;
     loadError = null;
     specialIndices = const [];
@@ -185,45 +270,84 @@ final class Gameplay2StudioSession extends ChangeNotifier {
     _combo5plus = 0;
 
     if (scenario.isGenerated) {
-      final sw = Stopwatch()..start();
-      final result = generateChallengeV2WithOpportunity(
-        profile: difficulty,
-        seed: seed,
-        maxCandidates: 6,
-        nodeBudget: 600,
-        occupiedOverride: difficulty.uatOccupied,
+      if (_backgroundGeneration) {
+        generating = true;
+        final token = ++_loadToken;
+        notifyListeners();
+        // ignore: discarded_futures
+        _loadGenerated(token);
+        return;
+      }
+      final response = _generateOnBackground(
+        _GenRequest(
+          difficulty: difficulty,
+          seed: seed,
+          occupied: difficulty.uatOccupied,
+        ),
       );
-      sw.stop();
-      if (!result.ok || result.state == null) {
+      if (!response.ok || response.state == null) {
         state = null;
-        loadError = result.error ?? 'generation_failed';
+        loadError = response.error ?? 'generation_failed';
         metrics = Gameplay2StudioMetrics.empty;
+        _generation++;
         notifyListeners();
         return;
       }
-      state = result.state;
-      specialIndices = result.specialIndices ?? const [];
+      state = response.state;
+      specialIndices = response.specialIndices ?? const [];
       _initialOccupied = _occupiedOnBoard(state!);
-      _refreshMetrics(genLatencyMs: sw.elapsedMilliseconds);
-    } else {
-      final built = buildGameplay2UatScenario(scenario);
-      if (built == null) {
-        state = null;
-        loadError = 'scenario_missing';
-        metrics = Gameplay2StudioMetrics.empty;
-        notifyListeners();
-        return;
-      }
-      state = built;
-      _initialOccupied = _occupiedOnBoard(state!);
-      _refreshMetrics(genLatencyMs: 0);
+      _refreshMetrics(genLatencyMs: response.latencyMs);
+      _generation++;
+      notifyListeners();
+      return;
     }
+
+    generating = false;
+    final built = buildGameplay2UatScenario(scenario);
+    if (built == null) {
+      state = null;
+      loadError = 'scenario_missing';
+      metrics = Gameplay2StudioMetrics.empty;
+      notifyListeners();
+      return;
+    }
+    state = built;
+    _initialOccupied = _occupiedOnBoard(state!);
+    _refreshMetrics(genLatencyMs: 0);
+    _generation++;
+    notifyListeners();
+  }
+
+  Future<void> _loadGenerated(int token) async {
+    final req = _GenRequest(
+      difficulty: difficulty,
+      seed: seed,
+      occupied: difficulty.uatOccupied,
+    );
+    // Yield so the Studio frame paints before COE work; keep generation
+    // deterministic and identical to sync path (no isolate copy drift).
+    await Future<void>.delayed(Duration.zero);
+    if (token != _loadToken) return;
+    final response = _generateOnBackground(req);
+    if (token != _loadToken) return;
+    generating = false;
+    if (!response.ok || response.state == null) {
+      state = null;
+      loadError = response.error ?? 'generation_failed';
+      metrics = Gameplay2StudioMetrics.empty;
+      notifyListeners();
+      return;
+    }
+    state = response.state;
+    specialIndices = response.specialIndices ?? const [];
+    _initialOccupied = _occupiedOnBoard(state!);
+    _refreshMetrics(genLatencyMs: response.latencyMs);
     _generation++;
     notifyListeners();
   }
 
   void selectOffer(int index) {
-    if (inputLocked || state == null) return;
+    if (inputLocked || state == null || generating) return;
     final offers = state!.offers;
     if (index < 0 || index >= offers.length || !offers[index].isSelectable) {
       return;
@@ -235,7 +359,9 @@ final class Gameplay2StudioSession extends ChangeNotifier {
   void tapCell(int row, int col) {
     final current = state;
     final offerIndex = selectedOfferIndex;
-    if (inputLocked || current == null || offerIndex == null) return;
+    if (inputLocked || current == null || offerIndex == null || generating) {
+      return;
+    }
 
     final result = applyMoveV4(
       current,
@@ -245,19 +371,34 @@ final class Gameplay2StudioSession extends ChangeNotifier {
       case V4MoveApplied applied:
         _beginResolution(applied, offerIndex: offerIndex);
       case V4MoveRejected():
-        break;
+        _audio.play(Gameplay2SfxId.reject);
       case V4MoveUnsafe():
         break;
     }
   }
 
-  void applySuggestedTap() {
+  /// Selects offer 0 and executes the engine-verified demo placement.
+  void applySuggestedTap({bool reducedMotion = false}) {
     final tap = suggestedTapFor(scenario);
-    if (tap == null || selectedOfferIndex == null) return;
-    tapCell(tap.row, tap.col);
+    if (tap == null) return;
+    selectOffer(0);
+    if (selectedOfferIndex != 0) return;
+    final current = state;
+    if (current == null || inputLocked) return;
+    final result = applyMoveV4(
+      current,
+      V4Move(offerIndex: 0, row: tap.row, col: tap.col),
+    );
+    if (result is V4MoveApplied) {
+      _beginResolution(result, offerIndex: 0, reducedMotion: reducedMotion);
+    }
   }
 
-  void _beginResolution(V4MoveApplied applied, {required int offerIndex}) {
+  void _beginResolution(
+    V4MoveApplied applied, {
+    required int offerIndex,
+    bool reducedMotion = false,
+  }) {
     _cancelTimeline();
     inputLocked = true;
     _pendingApplied = applied;
@@ -267,9 +408,21 @@ final class Gameplay2StudioSession extends ChangeNotifier {
       generation: _generation,
       resolutionId: _resolutionId,
       applied: applied,
-      reducedMotion: false,
+      offerIndex: offerIndex,
+      reducedMotion: reducedMotion,
     );
+    presentationCells = copyCells(applied.before.cells);
+    presentationIdentity = 'r$_resolutionId-pre';
     _timelineCursor = 0;
+    if (reducedMotion) {
+      // Instant authoritative frame walk — still visits every wave snapshot.
+      final timeline = activeTimeline!;
+      for (final event in timeline.events) {
+        _handleTimelineEvent(event, applied, timeline);
+      }
+      _finishResolution(applied);
+      return;
+    }
     _scheduleNextTimelineEvent();
     notifyListeners();
   }
@@ -290,15 +443,31 @@ final class Gameplay2StudioSession extends ChangeNotifier {
                 event.atMs - timeline.events[_timelineCursor - 1].atMs,
           );
     _timelineTimer = Timer(delay, () {
-      _handleTimelineEvent(event, applied);
+      _handleTimelineEvent(event, applied, timeline);
       _timelineCursor++;
       _scheduleNextTimelineEvent();
     });
   }
 
-  void _handleTimelineEvent(Gameplay2Event event, V4MoveApplied applied) {
+  void _handleTimelineEvent(
+    Gameplay2Event event,
+    V4MoveApplied applied,
+    Gameplay2Timeline timeline,
+  ) {
     // ignore: discarded_futures
     playHapticForEvent(event, enabled: _hapticsEnabled);
+    _playAudioForEvent(event);
+
+    if (event.frameIdentity != null) {
+      for (final frame in timeline.frames) {
+        if (frame.identity == event.frameIdentity) {
+          presentationCells = copyCells(frame.cells);
+          presentationIdentity = frame.identity;
+          break;
+        }
+      }
+    }
+
     switch (event.kind) {
       case Gameplay2EventKind.comboAnnounce:
         final wave = event.comboTier ?? event.wave ?? 0;
@@ -316,30 +485,61 @@ final class Gameplay2StudioSession extends ChangeNotifier {
           generation: _generation,
         );
       case Gameplay2EventKind.clearImpact:
+        final waveNumber = event.wave ?? 1;
+        final descriptors = clearedDescriptorsForWave(
+          applied: applied,
+          waveNumber: waveNumber,
+          frames: timeline.frames,
+        );
+        explosionFlash = Gameplay2ExplosionFlash(
+          cells: [
+            for (final d in descriptors)
+              (row: d.row, col: d.col, shape: d.shape),
+          ],
+          generation: _generation,
+          identity: event.frameIdentity ?? 'clear-$waveNumber',
+        );
+      case Gameplay2EventKind.survivorShift:
         final waveIndex = (event.wave ?? 1) - 1;
         if (waveIndex >= 0 && waveIndex < applied.waves.length) {
-          final wave = applied.waves[waveIndex];
-          final cells = <({int row, int col, V4Shape? shape})>[];
-          for (final c in wave.cleared) {
-            V4Shape? shape;
-            if (c.row >= 0 &&
-                c.row < applied.before.cells.length &&
-                c.column >= 0 &&
-                c.column < applied.before.cells[c.row].length) {
-              final p = applied.before.cells[c.row][c.column];
-              shape = p?.shape;
-            }
-            cells.add((row: c.row, col: c.column, shape: shape));
-          }
-          explosionFlash = Gameplay2ExplosionFlash(
-            cells: cells,
+          shiftCue = Gameplay2ShiftCue(
+            moved: applied.waves[waveIndex].moved,
             generation: _generation,
+            identity: event.frameIdentity ?? 'shift-${event.wave}',
           );
         }
+      case Gameplay2EventKind.finalStatePresented:
+        explosionFlash = null;
+        shiftCue = null;
       default:
         break;
     }
     notifyListeners();
+  }
+
+  void _playAudioForEvent(Gameplay2Event event) {
+    switch (event.kind) {
+      case Gameplay2EventKind.placementAccepted:
+        _audio.play(Gameplay2SfxId.place);
+      case Gameplay2EventKind.clearImpact:
+        _audio.play(Gameplay2SfxId.clear);
+      case Gameplay2EventKind.specialActivation:
+        _audio.play(switch (event.activationKind) {
+          V4PieceKind.wild => Gameplay2SfxId.wild,
+          V4PieceKind.bomb => Gameplay2SfxId.bomb,
+          V4PieceKind.lightning => Gameplay2SfxId.lightning,
+          V4PieceKind.multiplier => Gameplay2SfxId.multiplier,
+          _ => Gameplay2SfxId.clear,
+        });
+      case Gameplay2EventKind.comboAnnounce:
+        _audio.play(Gameplay2SfxId.combo);
+        final voice = comboVoiceForWave(event.comboTier ?? event.wave ?? 0);
+        if (voice != null) _audio.play(voice);
+      case Gameplay2EventKind.bonusGrant:
+        _audio.play(Gameplay2SfxId.bonus);
+      default:
+        break;
+    }
   }
 
   void _finishResolution(V4MoveApplied applied) {
@@ -369,11 +569,14 @@ final class Gameplay2StudioSession extends ChangeNotifier {
     }
 
     state = applied.finalState;
+    presentationCells = copyCells(applied.finalState.cells);
+    presentationIdentity = 'r$_resolutionId-final';
     selectedOfferIndex = null;
     inputLocked = false;
     activeTimeline = null;
     _pendingApplied = null;
     explosionFlash = null;
+    shiftCue = null;
     _refreshMetrics(
       genLatencyMs: metrics.genLatencyMs,
       lastWaveCount: waves,
@@ -413,8 +616,9 @@ final class Gameplay2StudioSession extends ChangeNotifier {
       seed: seed,
       initialOccupied: _initialOccupied,
       occupied: _occupiedOnBoard(s),
-      targetOccupied:
-          scenario.isGenerated ? difficulty.uatOccupied : difficulty.occupied,
+      targetOccupied: scenario.isGenerated
+          ? difficulty.uatOccupied
+          : difficulty.occupied,
       score: s.score,
       turnsUsed: s.turnsUsed,
       turnsRemaining: s.effectiveMoveLimit - s.turnsUsed,
@@ -446,6 +650,7 @@ final class Gameplay2StudioSession extends ChangeNotifier {
   @override
   void dispose() {
     _cancelTimeline();
+    _audio.dispose();
     super.dispose();
   }
 

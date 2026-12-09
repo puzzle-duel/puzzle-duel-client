@@ -78,7 +78,10 @@ final class _Gameplay2ExplosionLayerState extends State<Gameplay2ExplosionLayer>
             t: Curves.easeOut.transform(_controller.value),
             centers: [
               for (final f in widget.flashes)
-                _CellBurst(center: _cellCenter(f.row, f.col), color: _colorFor(f.shape)),
+                _CellBurst(
+                  center: _cellCenter(f.row, f.col),
+                  color: _colorFor(f.shape),
+                ),
             ],
           ),
           size: Size.infinite,
@@ -102,8 +105,10 @@ final class _BurstPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    // Radius is board-relative, never derived from screen X (dx).
+    final cellRadius = size.shortestSide / 10;
     for (final burst in centers) {
-      final radius = (burst.center.dx.clamp(20.0, 80.0)) * (0.4 + t * 1.1);
+      final radius = cellRadius * (0.55 + t * 1.35);
       final paint = Paint()
         ..shader = RadialGradient(
           colors: [
@@ -114,8 +119,8 @@ final class _BurstPainter extends CustomPainter {
       canvas.drawCircle(burst.center, radius, paint);
       for (var i = 0; i < 6; i++) {
         final a = i * math.pi / 3;
-        final p = burst.center +
-            Offset(math.cos(a), math.sin(a)) * radius * 0.65;
+        final p =
+            burst.center + Offset(math.cos(a), math.sin(a)) * radius * 0.65;
         canvas.drawCircle(
           p,
           3 + t * 2,

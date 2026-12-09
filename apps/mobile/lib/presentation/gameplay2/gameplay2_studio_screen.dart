@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:puzzle_duel_mobile/diagnostics/diagnostic_runtime.dart';
 import 'package:puzzle_duel_mobile/diagnostics/puzzle_duel_logger.dart';
 import 'package:puzzle_duel_mobile/presentation/gameplay2/gameplay2_combo_overlay.dart';
+import 'package:puzzle_duel_mobile/presentation/gameplay2/gameplay2_feedback.dart';
 import 'package:puzzle_duel_mobile/presentation/gameplay2/gameplay2_piece_adapter.dart';
 import 'package:puzzle_duel_mobile/presentation/gameplay2/gameplay2_studio_session.dart';
 import 'package:puzzle_duel_mobile/presentation/gameplay2/gameplay2_v4_board.dart';
@@ -27,7 +28,10 @@ final class _Gameplay2StudioScreenState extends State<Gameplay2StudioScreen> {
   @override
   void initState() {
     super.initState();
-    _session = Gameplay2StudioSession();
+    _session = Gameplay2StudioSession(
+      audio: AssetGameplay2Audio(),
+      backgroundGeneration: true,
+    );
     DiagnosticRuntime.logger.log(
       LogEvent(
         level: LogLevel.info,
@@ -47,7 +51,10 @@ final class _Gameplay2StudioScreenState extends State<Gameplay2StudioScreen> {
   bool get _reducedMotion {
     final mq = MediaQuery.maybeOf(context);
     return mq?.disableAnimations == true ||
-        WidgetsBinding.instance.platformDispatcher.accessibilityFeatures
+        WidgetsBinding
+            .instance
+            .platformDispatcher
+            .accessibilityFeatures
             .reduceMotion;
   }
 
@@ -72,257 +79,370 @@ final class _Gameplay2StudioScreenState extends State<Gameplay2StudioScreen> {
           builder: (context, _) {
             final state = _session.state;
             final m = _session.metrics;
-            return ListView(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
+            return Column(
               children: [
-                Text(
-                  copy.gameplay2StudioSubtitle,
-                  style: const TextStyle(color: GameTokens.textSecondary),
-                ),
-                const SizedBox(height: 16),
-                Text(copy.gameplay2StudioDifficulty, style: Theme.of(context).textTheme.titleSmall),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  children: [
-                    for (final d in V4Difficulty.values)
-                      ChoiceChip(
-                        key: Key('gameplay2-diff-${d.wire}'),
-                        label: Text(d.wire.toUpperCase()),
-                        selected: _session.difficulty == d,
-                        onSelected: (_) => _session.setDifficulty(d),
+                Expanded(
+                  child: ListView(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                    children: [
+                      Text(
+                        copy.gameplay2StudioSubtitle,
+                        style: const TextStyle(color: GameTokens.textSecondary),
                       ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                InputDecorator(
-                  decoration: InputDecoration(
-                    labelText: copy.gameplay2StudioScenario,
-                    border: const OutlineInputBorder(),
-                  ),
-                  child: DropdownButtonHideUnderline(
-                    child: DropdownButton<Gameplay2UatScenarioId>(
-                      key: const Key('gameplay2-scenario-picker'),
-                      isExpanded: true,
-                      value: _session.scenario,
-                      items: [
-                        for (final id in Gameplay2UatScenarioId.values)
-                          DropdownMenuItem(
-                            value: id,
-                            child: Text(id.label),
-                          ),
-                      ],
-                      onChanged: (v) {
-                        if (v != null) _session.setScenario(v);
-                      },
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        key: const Key('gameplay2-seed-field'),
-                        controller: _seedController,
-                        keyboardType: TextInputType.number,
+                      const SizedBox(height: 12),
+                      InputDecorator(
                         decoration: InputDecoration(
-                          labelText: copy.gameplay2StudioSeed,
+                          labelText: copy.gameplay2StudioScenario,
                           border: const OutlineInputBorder(),
                         ),
-                        onSubmitted: (_) => _applySeedFromField(),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    IconButton(
-                      key: const Key('gameplay2-apply-seed'),
-                      tooltip: copy.gameplay2StudioApplySeed,
-                      onPressed: _applySeedFromField,
-                      icon: const Icon(Icons.check),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    FilledButton.icon(
-                      key: const Key('gameplay2-regenerate'),
-                      onPressed: _session.inputLocked
-                          ? null
-                          : () {
-                              _applySeedFromField();
-                              _session.restartSameSeed();
-                            },
-                      icon: const Icon(Icons.refresh),
-                      label: Text(copy.gameplay2StudioRegenerate),
-                    ),
-                    if (suggestedTapFor(_session.scenario) != null)
-                      OutlinedButton(
-                        key: const Key('gameplay2-suggested-tap'),
-                        onPressed: _session.inputLocked
-                            ? null
-                            : () {
-                                if (_session.selectedOfferIndex == null) {
-                                  _session.selectOffer(0);
-                                }
-                                _session.applySuggestedTap();
-                              },
-                        child: Text(copy.gameplay2StudioSuggestedTap),
-                      ),
-                  ],
-                ),
-                if (_session.loadError != null) ...[
-                  const SizedBox(height: 12),
-                  Text(
-                    '${copy.gameplay2StudioLoadError}: ${_session.loadError}',
-                    style: const TextStyle(color: GameTokens.danger),
-                  ),
-                ],
-                const SizedBox(height: 16),
-                Material(
-                  type: MaterialType.transparency,
-                  child: ExpansionTile(
-                  key: const Key('gameplay2-metrics-tile'),
-                  title: Text(copy.gameplay2StudioMetricsTitle),
-                  initiallyExpanded: true,
-                  children: [
-                    _MetricLine(label: 'Ruleset', value: m.ruleset),
-                    _MetricLine(label: 'Generator', value: m.generator),
-                    _MetricLine(label: 'Balance', value: m.balanceLabel),
-                    _MetricLine(label: 'Seed', value: '${m.seed}'),
-                    _MetricLine(
-                      label: copy.gameplay2StudioMetricOccupied,
-                      value:
-                          'initial ${m.initialOccupied} · current ${m.occupied} · target ${m.targetOccupied}',
-                    ),
-                    _MetricLine(
-                      label: 'Score',
-                      value: '${m.score}',
-                    ),
-                    _MetricLine(
-                      label: 'Turns',
-                      value: 'used ${m.turnsUsed} · remaining ${m.turnsRemaining}',
-                    ),
-                    _MetricLine(
-                      label: copy.gameplay2StudioMetricSpecials,
-                      value:
-                          'planned ${m.specialsPlanned} · played ${m.specialsPlayed} · cleared ${m.specialsCleared}',
-                    ),
-                    _MetricLine(
-                      label: 'Combos',
-                      value:
-                          '2+ ${m.combo2} · 3+ ${m.combo3} · 4+ ${m.combo4} · 5+ ${m.combo5plus}',
-                    ),
-                    _MetricLine(
-                      label: copy.gameplay2StudioMetricBonus,
-                      value: '${m.bonusGranted}',
-                    ),
-                    _MetricLine(
-                      label: copy.gameplay2StudioMetricLastWaves,
-                      value:
-                          '${m.lastWaveCount} (${m.lastSpecialActivations} activations, +${m.lastBonusThisMove} bonus)',
-                    ),
-                    _MetricLine(
-                      label: copy.gameplay2StudioMetricGenLatency,
-                      value: '${m.genLatencyMs} ms',
-                    ),
-                    _MetricLine(
-                      label: copy.gameplay2StudioMetricStateHash,
-                      value: m.stateHashV4.isEmpty ? '—' : m.stateHashV4,
-                      mono: true,
-                    ),
-                  ],
-                ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  copy.gameplay2StudioSpecialPreviews,
-                  style: Theme.of(context).textTheme.titleSmall,
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  'Candidate marks — not owner-approved artwork',
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: GameTokens.textSecondary,
-                      ),
-                ),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 16,
-                  runSpacing: 12,
-                  children: [
-                    _SpecialPreview(
-                      key: const Key('gameplay2-preview-wild'),
-                      label: 'Joker',
-                      piece: V4Piece.wild(direction: V4Direction.up),
-                    ),
-                    _SpecialPreview(
-                      key: const Key('gameplay2-preview-bomb'),
-                      label: 'Bomb',
-                      piece: V4Piece.bomb(
-                        shape: V4Shape.diamond,
-                        direction: V4Direction.down,
-                      ),
-                    ),
-                    _SpecialPreview(
-                      key: const Key('gameplay2-preview-lightning'),
-                      label: 'Lightning',
-                      piece: V4Piece.lightning(
-                        shape: V4Shape.triangle,
-                        direction: V4Direction.up,
-                        axis: V4Axis.vertical,
-                      ),
-                    ),
-                    _SpecialPreview(
-                      key: const Key('gameplay2-preview-multiplier'),
-                      label: 'Multiplier',
-                      piece: V4Piece.multiplier(
-                        shape: V4Shape.circle,
-                        direction: V4Direction.right,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 20),
-                if (state != null)
-                  Stack(
-                    alignment: Alignment.center,
-                    children: [
-                      Gameplay2V4Board(
-                        key: const Key('gameplay2-board'),
-                        state: state,
-                        selectedOfferIndex: _session.selectedOfferIndex,
-                        enabled: !_session.inputLocked,
-                        onSelectOffer: _session.selectOffer,
-                        onTapCell: _session.tapCell,
-                        explosionFlash: _session.explosionFlash,
-                        reducedMotion: _reducedMotion,
-                      ),
-                      if (_session.comboCue != null)
-                        Positioned(
-                          top: 12,
-                          child: Gameplay2ComboOverlay(
-                            wave: _session.comboCue!.wave,
-                            bonusPoints: _session.comboCue!.bonusPoints,
-                            localeTurkish: copy.isTurkish,
+                        child: DropdownButtonHideUnderline(
+                          child: DropdownButton<Gameplay2UatScenarioId>(
+                            key: const Key('gameplay2-scenario-picker'),
+                            isExpanded: true,
+                            value: _session.scenario,
+                            items: [
+                              for (final id in Gameplay2UatScenarioId.values)
+                                DropdownMenuItem(
+                                  value: id,
+                                  child: Text(id.label),
+                                ),
+                            ],
+                            onChanged:
+                                _session.inputLocked || _session.generating
+                                ? null
+                                : (v) {
+                                    if (v != null) _session.setScenario(v);
+                                  },
                           ),
                         ),
+                      ),
+                      const SizedBox(height: 10),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          FilledButton.icon(
+                            key: const Key('gameplay2-regenerate'),
+                            onPressed:
+                                _session.inputLocked || _session.generating
+                                ? null
+                                : () {
+                                    _applySeedFromField();
+                                    _session.restartSameSeed();
+                                  },
+                            icon: _session.generating
+                                ? const SizedBox(
+                                    width: 16,
+                                    height: 16,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                    ),
+                                  )
+                                : const Icon(Icons.refresh),
+                            label: Text(copy.gameplay2StudioRegenerate),
+                          ),
+                          if (suggestedTapFor(_session.scenario) != null)
+                            OutlinedButton(
+                              key: const Key('gameplay2-suggested-tap'),
+                              onPressed:
+                                  _session.inputLocked || _session.generating
+                                  ? null
+                                  : () => _session.applySuggestedTap(
+                                      reducedMotion: _reducedMotion,
+                                    ),
+                              child: Text(copy.gameplay2StudioSuggestedTap),
+                            ),
+                        ],
+                      ),
+                      if (_session.loadError != null) ...[
+                        const SizedBox(height: 8),
+                        Text(
+                          '${copy.gameplay2StudioLoadError}: ${_session.loadError}',
+                          style: const TextStyle(color: GameTokens.danger),
+                        ),
+                      ],
+                      const SizedBox(height: 12),
+                      if (state != null)
+                        Stack(
+                          alignment: Alignment.center,
+                          children: [
+                            Gameplay2V4Board(
+                              key: const Key('gameplay2-board'),
+                              state: state,
+                              presentationCells: _session.presentationCells,
+                              selectedOfferIndex: _session.selectedOfferIndex,
+                              enabled:
+                                  !_session.inputLocked && !_session.generating,
+                              onSelectOffer: _session.selectOffer,
+                              onTapCell: _session.tapCell,
+                              explosionFlash: _session.explosionFlash,
+                              reducedMotion: _reducedMotion,
+                            ),
+                            if (_session.comboCue != null)
+                              Positioned(
+                                top: 12,
+                                child: Gameplay2ComboOverlay(
+                                  wave: _session.comboCue!.wave,
+                                  bonusPoints: _session.comboCue!.bonusPoints,
+                                  localeTurkish: copy.isTurkish,
+                                ),
+                              ),
+                          ],
+                        ),
+                      if (state != null) ...[
+                        const SizedBox(height: 8),
+                        Text(
+                          copy.gameplay2StudioScoreLine(
+                            state.score,
+                            state.turnsUsed,
+                          ),
+                          textAlign: TextAlign.center,
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
+                      ],
                     ],
                   ),
-                const SizedBox(height: 12),
-                if (state != null)
-                  Text(
-                    copy.gameplay2StudioScoreLine(state.score, state.turnsUsed),
-                    textAlign: TextAlign.center,
-                    style: Theme.of(context).textTheme.titleMedium,
+                ),
+                Material(
+                  color: GameTokens.surface.withValues(alpha: 0.96),
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxHeight: MediaQuery.sizeOf(context).height * 0.42,
+                    ),
+                    child: ListView(
+                      shrinkWrap: true,
+                      children: [
+                        ExpansionTile(
+                          key: const Key('gameplay2-metrics-tile'),
+                          title: Text(copy.gameplay2StudioMetricsTitle),
+                          initiallyExpanded: false,
+                          children: [
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                              child: Text(
+                                copy.gameplay2StudioSpecialPreviews,
+                                style: Theme.of(context).textTheme.titleSmall,
+                              ),
+                            ),
+                            const Padding(
+                              padding: EdgeInsets.fromLTRB(16, 0, 16, 4),
+                              child: Text(
+                                'Candidate premium craft — board 40 vs offer 52 (not production-locked)',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: GameTokens.textSecondary,
+                                ),
+                              ),
+                            ),
+                            const Padding(
+                              padding: EdgeInsets.fromLTRB(16, 0, 16, 12),
+                              child: KeyedSubtree(
+                                key: Key('gameplay2-special-previews'),
+                                child: _SpecialSizeCompareRow(),
+                              ),
+                            ),
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                              child: Wrap(
+                                spacing: 8,
+                                children: [
+                                  for (final d in V4Difficulty.values)
+                                    ChoiceChip(
+                                      key: Key('gameplay2-diff-${d.wire}'),
+                                      label: Text(d.wire.toUpperCase()),
+                                      selected: _session.difficulty == d,
+                                      onSelected: _session.inputLocked
+                                          ? null
+                                          : (_) => _session.setDifficulty(d),
+                                    ),
+                                ],
+                              ),
+                            ),
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: TextField(
+                                      key: const Key('gameplay2-seed-field'),
+                                      controller: _seedController,
+                                      keyboardType: TextInputType.number,
+                                      decoration: InputDecoration(
+                                        labelText: copy.gameplay2StudioSeed,
+                                        border: const OutlineInputBorder(),
+                                        isDense: true,
+                                      ),
+                                      onSubmitted: (_) => _applySeedFromField(),
+                                    ),
+                                  ),
+                                  IconButton(
+                                    key: const Key('gameplay2-apply-seed'),
+                                    tooltip: copy.gameplay2StudioApplySeed,
+                                    onPressed: _applySeedFromField,
+                                    icon: const Icon(Icons.check),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            _MetricLine(label: 'Ruleset', value: m.ruleset),
+                            _MetricLine(label: 'Generator', value: m.generator),
+                            _MetricLine(
+                              label: 'Balance',
+                              value: m.balanceLabel,
+                            ),
+                            _MetricLine(label: 'Seed', value: '${m.seed}'),
+                            _MetricLine(
+                              label: copy.gameplay2StudioMetricOccupied,
+                              value:
+                                  'initial ${m.initialOccupied} · current ${m.occupied} · target ${m.targetOccupied}',
+                            ),
+                            _MetricLine(label: 'Score', value: '${m.score}'),
+                            _MetricLine(
+                              label: 'Turns',
+                              value:
+                                  'used ${m.turnsUsed} · remaining ${m.turnsRemaining}',
+                            ),
+                            _MetricLine(
+                              label: copy.gameplay2StudioMetricSpecials,
+                              value:
+                                  'planned ${m.specialsPlanned} · played ${m.specialsPlayed} · cleared ${m.specialsCleared}',
+                            ),
+                            _MetricLine(
+                              label: 'Combos',
+                              value:
+                                  '2+ ${m.combo2} · 3+ ${m.combo3} · 4+ ${m.combo4} · 5+ ${m.combo5plus}',
+                            ),
+                            _MetricLine(
+                              label: copy.gameplay2StudioMetricBonus,
+                              value: '${m.bonusGranted}',
+                            ),
+                            _MetricLine(
+                              label: copy.gameplay2StudioMetricLastWaves,
+                              value:
+                                  '${m.lastWaveCount} (${m.lastSpecialActivations} activations, +${m.lastBonusThisMove} bonus)',
+                            ),
+                            _MetricLine(
+                              label: copy.gameplay2StudioMetricGenLatency,
+                              value: '${m.genLatencyMs} ms',
+                            ),
+                            _MetricLine(
+                              label: copy.gameplay2StudioMetricStateHash,
+                              value: m.stateHashV4.isEmpty
+                                  ? '—'
+                                  : m.stateHashV4,
+                              mono: true,
+                            ),
+                            const SizedBox(height: 8),
+                          ],
+                        ),
+                      ],
+                    ),
                   ),
+                ),
               ],
             );
           },
         ),
       ),
+    );
+  }
+}
+
+final class _SpecialSizeCompareRow extends StatelessWidget {
+  const _SpecialSizeCompareRow();
+
+  @override
+  Widget build(BuildContext context) {
+    final samples = <(String, V4Piece)>[
+      ('Joker', V4Piece.wild(direction: V4Direction.up)),
+      (
+        'Bomb',
+        V4Piece.bomb(shape: V4Shape.diamond, direction: V4Direction.down),
+      ),
+      (
+        'Lightning',
+        V4Piece.lightning(
+          shape: V4Shape.triangle,
+          direction: V4Direction.up,
+          axis: V4Axis.vertical,
+        ),
+      ),
+      (
+        '×2',
+        V4Piece.multiplier(shape: V4Shape.circle, direction: V4Direction.right),
+      ),
+    ];
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: [
+          for (final (label, piece) in samples)
+            Padding(
+              padding: const EdgeInsets.only(right: 16),
+              child: _SpecialPreviewPair(label: label, piece: piece),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+final class _SpecialPreviewPair extends StatelessWidget {
+  const _SpecialPreviewPair({required this.label, required this.piece});
+
+  final String label;
+  final V4Piece piece;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      key: Key('gameplay2-preview-${piece.kind.wire}'),
+      children: [
+        Row(
+          children: [
+            _SizedStone(piece: piece, size: 40, caption: 'board 40'),
+            const SizedBox(width: 8),
+            _SizedStone(piece: piece, size: 52, caption: 'offer 52'),
+          ],
+        ),
+        const SizedBox(height: 4),
+        Text(label, style: const TextStyle(fontSize: 12)),
+      ],
+    );
+  }
+}
+
+final class _SizedStone extends StatelessWidget {
+  const _SizedStone({
+    required this.piece,
+    required this.size,
+    required this.caption,
+  });
+
+  final V4Piece piece;
+  final double size;
+  final String caption;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        SizedBox(
+          width: size + 8,
+          height: size + 8,
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              PieceGlyph(piece: legacyPieceForV4Glyph(piece), size: size),
+              SpecialStoneMark(kind: piece.kind, size: size, axis: piece.axis),
+            ],
+          ),
+        ),
+        Text(
+          caption,
+          style: const TextStyle(fontSize: 10, color: GameTokens.textMuted),
+        ),
+      ],
     );
   }
 }
@@ -347,7 +467,10 @@ final class _MetricLine extends StatelessWidget {
         children: [
           Expanded(
             flex: 2,
-            child: Text(label, style: const TextStyle(color: GameTokens.textSecondary)),
+            child: Text(
+              label,
+              style: const TextStyle(color: GameTokens.textSecondary),
+            ),
           ),
           Expanded(
             flex: 3,
@@ -361,44 +484,6 @@ final class _MetricLine extends StatelessWidget {
           ),
         ],
       ),
-    );
-  }
-}
-
-final class _SpecialPreview extends StatelessWidget {
-  const _SpecialPreview({
-    super.key,
-    required this.label,
-    required this.piece,
-  });
-
-  final String label;
-  final V4Piece piece;
-
-  @override
-  Widget build(BuildContext context) {
-    const size = 72.0;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        SizedBox(
-          width: size,
-          height: size,
-          child: Stack(
-            alignment: Alignment.center,
-            children: [
-              PieceGlyph(piece: legacyPieceForV4Glyph(piece), size: size),
-              SpecialStoneMark(
-                kind: piece.kind,
-                size: size * 0.55,
-                axis: piece.axis,
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 4),
-        Text(label, style: const TextStyle(fontSize: 12)),
-      ],
     );
   }
 }

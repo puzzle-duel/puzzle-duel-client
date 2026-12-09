@@ -8,12 +8,14 @@ final class Gameplay2Timeline {
     required this.generation,
     required this.resolutionId,
     required this.applied,
+    required this.frames,
     required this.events,
   });
 
   final int generation;
   final int resolutionId;
   final V4MoveApplied applied;
+  final List<Gameplay2BoardFrame> frames;
   final List<Gameplay2Event> events;
 }
 
@@ -37,6 +39,7 @@ final class Gameplay2Event {
     this.activationKind,
     this.comboTier,
     this.bonusGranted,
+    this.frameIdentity,
   });
 
   final Gameplay2EventKind kind;
@@ -45,6 +48,7 @@ final class Gameplay2Event {
   final V4PieceKind? activationKind;
   final int? comboTier;
   final int? bonusGranted;
+  final String? frameIdentity;
 }
 
 /// Builds a 420ms-base wave timeline. Speeds may reduce under reduced motion
@@ -53,10 +57,27 @@ Gameplay2Timeline buildGameplay2Timeline({
   required int generation,
   required int resolutionId,
   required V4MoveApplied applied,
+  required int offerIndex,
   bool reducedMotion = false,
 }) {
+  final frames = buildGameplay2PresentationFrames(
+    applied: applied,
+    resolutionId: resolutionId,
+    offerIndex: offerIndex,
+  );
+  String? frameId(Gameplay2FrameKind kind, {int? wave}) {
+    for (final f in frames) {
+      if (f.kind == kind && f.wave == wave) return f.identity;
+    }
+    return null;
+  }
+
   final events = <Gameplay2Event>[
-    const Gameplay2Event(kind: Gameplay2EventKind.placementAccepted, atMs: 0),
+    Gameplay2Event(
+      kind: Gameplay2EventKind.placementAccepted,
+      atMs: 0,
+      frameIdentity: frameId(Gameplay2FrameKind.afterPlacement),
+    ),
   ];
   var cursor = 40;
   final waveBudget = reducedMotion ? 150 : 420;
@@ -66,6 +87,10 @@ Gameplay2Timeline buildGameplay2Timeline({
         kind: Gameplay2EventKind.waveStart,
         atMs: cursor,
         wave: wave.wave,
+        frameIdentity: frameId(
+          Gameplay2FrameKind.waveBeforeClear,
+          wave: wave.wave,
+        ),
       ),
     );
     events.add(
@@ -73,25 +98,59 @@ Gameplay2Timeline buildGameplay2Timeline({
         kind: Gameplay2EventKind.matchAnticipation,
         atMs: cursor + 20,
         wave: wave.wave,
+        frameIdentity: frameId(
+          Gameplay2FrameKind.waveBeforeClear,
+          wave: wave.wave,
+        ),
       ),
     );
+
     var actAt = cursor + 55;
-    for (final act in wave.activations) {
+    final activationKinds = <V4PieceKind>[
+      for (final a in wave.activations) a.kind,
+    ];
+    // Presentation-only wild cue: engine does not emit wild activations.
+    final before = frames.cast<Gameplay2BoardFrame?>().firstWhere(
+      (f) =>
+          f!.kind == Gameplay2FrameKind.waveBeforeClear && f.wave == wave.wave,
+      orElse: () => null,
+    );
+    if (before != null) {
+      for (final c in wave.cleared) {
+        final piece = before.cells[c.row][c.column];
+        if (piece != null &&
+            piece.isWild &&
+            !activationKinds.contains(V4PieceKind.wild)) {
+          activationKinds.add(V4PieceKind.wild);
+          break;
+        }
+      }
+    }
+    for (final kind in activationKinds) {
       events.add(
         Gameplay2Event(
           kind: Gameplay2EventKind.specialActivation,
           atMs: actAt,
           wave: wave.wave,
-          activationKind: act.kind,
+          activationKind: kind,
+          frameIdentity: frameId(
+            Gameplay2FrameKind.waveBeforeClear,
+            wave: wave.wave,
+          ),
         ),
       );
       actAt += reducedMotion ? 10 : 30;
     }
+
     events.add(
       Gameplay2Event(
         kind: Gameplay2EventKind.clearImpact,
         atMs: cursor + 100,
         wave: wave.wave,
+        frameIdentity: frameId(
+          Gameplay2FrameKind.waveAfterClear,
+          wave: wave.wave,
+        ),
       ),
     );
     if (wave.moved.isNotEmpty) {
@@ -100,6 +159,10 @@ Gameplay2Timeline buildGameplay2Timeline({
           kind: Gameplay2EventKind.survivorShift,
           atMs: cursor + 160,
           wave: wave.wave,
+          frameIdentity: frameId(
+            Gameplay2FrameKind.waveAfterShift,
+            wave: wave.wave,
+          ),
         ),
       );
     }
@@ -126,12 +189,17 @@ Gameplay2Timeline buildGameplay2Timeline({
     cursor += 80;
   }
   events.add(
-    Gameplay2Event(kind: Gameplay2EventKind.finalStatePresented, atMs: cursor),
+    Gameplay2Event(
+      kind: Gameplay2EventKind.finalStatePresented,
+      atMs: cursor,
+      frameIdentity: frameId(Gameplay2FrameKind.finalBoard),
+    ),
   );
   return Gameplay2Timeline(
     generation: generation,
     resolutionId: resolutionId,
     applied: applied,
+    frames: frames,
     events: List.unmodifiable(events),
   );
 }

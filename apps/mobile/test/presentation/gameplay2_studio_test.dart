@@ -1,7 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:puzzle_duel_mobile/presentation/gameplay2/gameplay2_feedback.dart';
 import 'package:puzzle_duel_mobile/presentation/gameplay2/gameplay2_studio_screen.dart';
 import 'package:puzzle_duel_mobile/presentation/gameplay2/gameplay2_studio_session.dart';
+import 'package:puzzle_duel_mobile/presentation/gameplay2/gameplay2_timeline.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_copy.dart';
 import 'package:puzzle_duel_rules/core001_v4.dart';
 
@@ -9,7 +11,10 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   test('studio session generates COE board at UAT occupancy', () {
-    final session = Gameplay2StudioSession();
+    final session = Gameplay2StudioSession(
+      audio: RecordingGameplay2Audio(),
+      backgroundGeneration: false,
+    );
     addTearDown(session.dispose);
     expect(session.loadError, isNull);
     expect(session.state, isNotNull);
@@ -18,11 +23,66 @@ void main() {
   });
 
   test('hand scenario board loads without COE', () {
-    final session = Gameplay2StudioSession();
+    final session = Gameplay2StudioSession(
+      audio: RecordingGameplay2Audio(),
+      backgroundGeneration: false,
+    );
     addTearDown(session.dispose);
     session.setScenario(Gameplay2UatScenarioId.specialWild);
     expect(session.state, isNotNull);
     expect(session.state!.boardSize, 5);
+  });
+
+  test('demo move executes verified cascade_3 placement + SFX plan', () {
+    final audio = RecordingGameplay2Audio();
+    final session = Gameplay2StudioSession(
+      audio: audio,
+      backgroundGeneration: false,
+      hapticsEnabled: false,
+    );
+    addTearDown(session.dispose);
+    session.setScenario(Gameplay2UatScenarioId.cascade3);
+    session.applySuggestedTap(reducedMotion: true);
+    expect(session.inputLocked, isFalse);
+    expect(session.metrics.lastWaveCount, 3);
+    expect(session.metrics.score, 1800);
+    expect(session.metrics.lastBonusThisMove, 1);
+    expect(audio.events, contains(Gameplay2SfxId.place));
+    expect(audio.events, contains(Gameplay2SfxId.combo));
+    expect(audio.events, contains(Gameplay2SfxId.voiceHarika));
+    expect(audio.events, contains(Gameplay2SfxId.bonus));
+  });
+
+  test('special activation fixtures produce expected SFX ids in plan', () {
+    for (final id in [
+      Gameplay2UatScenarioId.specialWild,
+      Gameplay2UatScenarioId.specialBomb,
+      Gameplay2UatScenarioId.specialLightning,
+      Gameplay2UatScenarioId.specialMultiplier,
+    ]) {
+      final applied = applyGameplay2UatDemoMove(id)!;
+      final timeline = buildGameplay2Timeline(
+        generation: 1,
+        resolutionId: 1,
+        applied: applied,
+        offerIndex: 0,
+      );
+      final plan = sfxPlanFor(timeline);
+      expect(plan, contains(Gameplay2SfxId.place));
+      expect(plan, contains(Gameplay2SfxId.clear));
+      if (id == Gameplay2UatScenarioId.specialWild) {
+        expect(plan, contains(Gameplay2SfxId.wild));
+      }
+      if (id == Gameplay2UatScenarioId.specialBomb) {
+        expect(plan, contains(Gameplay2SfxId.bomb));
+      }
+      if (id == Gameplay2UatScenarioId.specialLightning) {
+        expect(plan, contains(Gameplay2SfxId.lightning));
+      }
+      if (id == Gameplay2UatScenarioId.specialMultiplier) {
+        expect(plan, contains(Gameplay2SfxId.multiplier));
+      }
+    }
   });
 
   Future<void> pumpStudio(WidgetTester tester) async {
@@ -35,27 +95,48 @@ void main() {
         ),
       ),
     );
-    await tester.pumpAndSettle(const Duration(milliseconds: 100));
+    // Background COE + avoid pumpAndSettle (spinner / audio prepare).
+    for (var i = 0; i < 40; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+      if (find.byKey(const Key('gameplay2-board')).evaluate().isNotEmpty) {
+        break;
+      }
+    }
   }
 
-  testWidgets('Gameplay2 Studio smoke: scaffold, metrics, staging chrome',
-      (tester) async {
+  testWidgets('Gameplay2 Studio smoke: board+tray visible, debug collapsible', (
+    tester,
+  ) async {
+    final view = tester.view;
+    view.physicalSize = const Size(800, 1600);
+    view.devicePixelRatio = 1;
+    addTearDown(view.resetPhysicalSize);
+    addTearDown(view.resetDevicePixelRatio);
+
     await pumpStudio(tester);
 
     expect(find.byKey(const Key('gameplay2-studio-scaffold')), findsOneWidget);
     expect(find.byKey(const Key('gameplay2-metrics-tile')), findsOneWidget);
     expect(find.byKey(const Key('settings-gameplay2-studio')), findsNothing);
     expect(find.byKey(const Key('gameplay2-regenerate')), findsOneWidget);
+    expect(find.byKey(const Key('gameplay2-board')), findsOneWidget);
+
+    // Diff controls live in collapsed debug drawer.
+    expect(find.byKey(const Key('gameplay2-diff-easy')), findsNothing);
+    await tester.tap(find.byKey(const Key('gameplay2-metrics-tile')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
     expect(find.byKey(const Key('gameplay2-diff-easy')), findsOneWidget);
-    // Previews sit below metrics; scroll so ListView builds them.
-    await tester.drag(
-      find.byKey(const Key('gameplay2-studio-scaffold')),
-      const Offset(0, -400),
-    );
-    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('gameplay2-special-previews')), findsOneWidget);
     expect(find.byKey(const Key('gameplay2-preview-wild')), findsOneWidget);
     expect(find.byKey(const Key('gameplay2-preview-bomb')), findsOneWidget);
-    expect(find.byKey(const Key('gameplay2-preview-lightning')), findsOneWidget);
-    expect(find.byKey(const Key('gameplay2-preview-multiplier')), findsOneWidget);
+    expect(
+      find.byKey(const Key('gameplay2-preview-lightning')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const Key('gameplay2-preview-multiplier')),
+      findsOneWidget,
+    );
   });
 }
