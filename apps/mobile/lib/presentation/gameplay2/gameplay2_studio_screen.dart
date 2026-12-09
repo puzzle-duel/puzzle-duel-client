@@ -3,7 +3,6 @@ import 'package:puzzle_duel_mobile/diagnostics/diagnostic_runtime.dart';
 import 'package:puzzle_duel_mobile/diagnostics/puzzle_duel_logger.dart';
 import 'package:puzzle_duel_mobile/presentation/audio/game_sfx.dart';
 import 'package:puzzle_duel_mobile/presentation/audio/game_sfx_scope.dart';
-import 'package:puzzle_duel_mobile/presentation/gameplay2/gameplay2_combo_overlay.dart';
 import 'package:puzzle_duel_mobile/presentation/gameplay2/gameplay2_feedback.dart';
 import 'package:puzzle_duel_mobile/presentation/gameplay2/gameplay2_piece_adapter.dart';
 import 'package:puzzle_duel_mobile/presentation/gameplay2/gameplay2_studio_session.dart';
@@ -102,7 +101,9 @@ final class _Gameplay2StudioScreenState extends State<Gameplay2StudioScreen>
     super.dispose();
   }
 
-  bool get _reducedMotion {
+  bool _previewReducedMotion = false;
+
+  bool get _osReducedMotion {
     final mq = MediaQuery.maybeOf(context);
     return mq?.disableAnimations == true ||
         WidgetsBinding
@@ -111,6 +112,9 @@ final class _Gameplay2StudioScreenState extends State<Gameplay2StudioScreen>
             .accessibilityFeatures
             .reduceMotion;
   }
+
+  /// OS accessibility always wins. The studio switch only adds a preview.
+  bool get _reducedMotion => _osReducedMotion || _previewReducedMotion;
 
   void _applySeedFromField() {
     final parsed = int.tryParse(_seedController.text.trim());
@@ -122,6 +126,19 @@ final class _Gameplay2StudioScreenState extends State<Gameplay2StudioScreen>
   bool get _hapticPreviewEnabled =>
       _session.hapticsEnabled &&
       _session.hapticStyle != Gameplay2HapticStyle.disabled;
+
+  void _setImpactStyle(bool celestial) {
+    _session.setCelestialImpact(celestial);
+    DiagnosticRuntime.logger.log(
+      LogEvent(
+        level: LogLevel.info,
+        code: LogCode.screenOpened,
+        operation: celestial
+            ? 'gameplay2_studio_impact_celestial'
+            : 'gameplay2_studio_impact_legacy',
+      ),
+    );
+  }
 
   void _setHapticStyle(Gameplay2HapticStyle style) {
     _session.setHapticStyle(style);
@@ -308,17 +325,11 @@ final class _Gameplay2StudioScreenState extends State<Gameplay2StudioScreen>
                               onTapCell: _session.tapCell,
                               explosionFlash: _session.explosionFlash,
                               shiftCue: _session.shiftCue,
+                              comboCue: _session.comboCue,
+                              comboTurkish: copy.isTurkish,
+                              celestialImpact: _session.celestialImpact,
                               reducedMotion: _reducedMotion,
                             ),
-                            if (_session.comboCue != null)
-                              Positioned(
-                                top: 12,
-                                child: Gameplay2ComboOverlay(
-                                  wave: _session.comboCue!.wave,
-                                  bonusPoints: _session.comboCue!.bonusPoints,
-                                  localeTurkish: copy.isTurkish,
-                                ),
-                              ),
                           ],
                         ),
                       if (state != null) ...[
@@ -642,6 +653,101 @@ final class _Gameplay2StudioScreenState extends State<Gameplay2StudioScreen>
                                               ),
                                       ),
                                     ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                        ExpansionTile(
+                          key: const Key('gameplay2-impact-tile'),
+                          title: Text(copy.gameplay2StudioImpactTitle),
+                          children: [
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                              child: Text(
+                                copy.gameplay2StudioImpactHint,
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  color: GameTokens.textSecondary,
+                                ),
+                              ),
+                            ),
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                              child: Wrap(
+                                spacing: 8,
+                                children: [
+                                  ChoiceChip(
+                                    key: const Key('gameplay2-impact-legacy'),
+                                    label: Text(
+                                      copy.gameplay2StudioImpactLegacy,
+                                    ),
+                                    selected: !_session.celestialImpact,
+                                    onSelected: (_) => _setImpactStyle(false),
+                                  ),
+                                  ChoiceChip(
+                                    key: const Key(
+                                      'gameplay2-impact-celestial',
+                                    ),
+                                    label: Text(
+                                      copy.gameplay2StudioImpactCelestial,
+                                    ),
+                                    selected: _session.celestialImpact,
+                                    onSelected: (_) => _setImpactStyle(true),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            SwitchListTile(
+                              key: const Key('gameplay2-impact-reduced'),
+                              title: Text(copy.gameplay2StudioImpactReduced),
+                              subtitle: Text(
+                                _osReducedMotion
+                                    ? copy.gameplay2StudioImpactReducedOs
+                                    : copy.gameplay2StudioImpactReducedHint,
+                                style: const TextStyle(fontSize: 12),
+                              ),
+                              value: _reducedMotion,
+                              onChanged: _osReducedMotion
+                                  ? null
+                                  : (value) => setState(
+                                      () => _previewReducedMotion = value,
+                                    ),
+                            ),
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                              child: Wrap(
+                                spacing: 8,
+                                runSpacing: 8,
+                                children: [
+                                  for (final wave in const [1, 2, 3, 4, 5])
+                                    OutlinedButton(
+                                      key: Key(
+                                        'gameplay2-impact-preview-$wave',
+                                      ),
+                                      onPressed: () =>
+                                          _session.previewEscalation(
+                                            wave,
+                                            sound:
+                                                !(_boundSfx?.muted ??
+                                                    _session.audio.muted),
+                                          ),
+                                      child: Text(
+                                        copy.gameplay2StudioImpactPreview(wave),
+                                      ),
+                                    ),
+                                  OutlinedButton(
+                                    key: const Key('gameplay2-impact-sequence'),
+                                    onPressed: () =>
+                                        _session.previewEscalationSequence(
+                                          sound:
+                                              !(_boundSfx?.muted ??
+                                                  _session.audio.muted),
+                                        ),
+                                    child: Text(
+                                      copy.gameplay2StudioImpactSequence,
+                                    ),
+                                  ),
                                 ],
                               ),
                             ),

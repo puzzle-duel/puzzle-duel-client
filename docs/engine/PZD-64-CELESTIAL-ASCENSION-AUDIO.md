@@ -1,6 +1,6 @@
 # PZD-64 — Celestial Ascension audio
 
-**Status:** Owner-approved explosion assets stay byte-for-byte on `feature/PZD-64-gameplay-2` (client PR #92). Spoken combo lines are **disabled for the current UAT**. Dark Titan files and the one-voice player remain for a later opt-in. Celestial Placement, Reject, and Finale are copied byte-for-byte for Gameplay 2.0 Studio. Accepted placement uses `celestial_ascension/place.wav` (320 ms). Physical listening and haptic feel remain **NOT_RUN**. No merge, deploy, production activation, or ranked cutover.
+**Status:** Owner-approved explosion assets stay byte-for-byte on `feature/PZD-64-gameplay-2` (client PR #92). Spoken combo lines are **disabled for the current UAT**. Dark Titan files and the one-voice player remain for a later opt-in. Celestial Placement, Reject, and Finale are copied byte-for-byte for Gameplay 2.0 Studio. Accepted placement uses `celestial_ascension/place.wav` (320 ms). `clearImpact` remains the shared onset for the explosion WAV, the main haptic, the crystal burst, the light impulse, and the combo headline. Combo Escalation does not add or rewrite any WAV. Physical listening and haptic feel remain **NOT_RUN**. No merge, deploy, production activation, or ranked cutover.
 
 Machine-readable checksums: [`PZD-64-AUDIO-ASSET-MANIFEST.json`](PZD-64-AUDIO-ASSET-MANIFEST.json).
 

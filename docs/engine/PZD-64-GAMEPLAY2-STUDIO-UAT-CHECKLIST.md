@@ -53,6 +53,11 @@
 - [ ] Mute during explosions and mute while Finale is pending stop playback and do not resume it. Haptics can stay on while audio is muted
 - [ ] Preview buttons say they are not engine verification
 - [ ] Haptic comparison: Legacy / Progressive Celestial (default) / Haptics off, plus intensity and W1–W5+ preview
+- [ ] Combo Escalation Studio: Legacy vs Celestial Impact V2 (default V2)
+- [ ] W1–W5 previews and the W1→W5 sequence use the real board overlay and explosion layer. They do not write a record
+- [ ] Reduced-motion preview removes shake, overshoot, traveling particles, and shockwaves. System reduced motion stays on when the OS requests it
+- [ ] BRAVO → HARİKA → EFSANE → İNANILMAZ grows in place. One headline. Bonus does not restart it
+- [ ] W2 haptic feels like the previous İNANILMAZ pattern. W3, W4, and W5 feel progressively heavier
 - [ ] Settings haptics OFF silences Studio, including preview. Studio cannot turn that preference back on
 
 ## Presentation / a11y
@@ -73,7 +78,7 @@
 ## Honest NOT_RUN until owner completes
 
 - [ ] Owner listening approval of placement, reject, finale, and the already-final explosions. Spoken lines stay off
-- [ ] Owner device approval of progressive haptic feel (automated mapping is not physical approval)
+- [ ] Owner device approval of Celestial Impact V2 haptics and the fifth-cascade visual (automated tests are not physical approval)
 - [ ] Owner visual approval of special artwork / remaining special SFX
 - [ ] O4 final balance acceptance
 - [ ] Flag / ranked cutover (forbidden in this prep)

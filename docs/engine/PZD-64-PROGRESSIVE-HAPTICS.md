@@ -1,6 +1,6 @@
 # PZD-64 — Progressive Celestial haptics
 
-**Status:** Initial Studio tuning on `feature/PZD-64-gameplay-2` (client PR #92). Physical haptic quality is **NOT_RUN** until the owner approves it on a device. These intensities are candidates, not a frozen mix. No merge, deploy, production activation, or ranked cutover.
+**Status:** The wave table in this file is the previous transient-only candidate. Combo Escalation V2 supersedes it: [`PZD-64-COMBO-ESCALATION-CELESTIAL-IMPACT-V2.md`](PZD-64-COMBO-ESCALATION-CELESTIAL-IMPACT-V2.md). W2 now uses the old W5 row exactly. W3–W5 add continuous resonance. A lower-priority cue does not cancel an active W4 or W5. Physical feel remains **NOT_RUN**. No merge, deploy, production activation, or ranked cutover.
 
 ## What triggers a pattern
 
@@ -16,11 +16,13 @@ Wave identity comes only from the authoritative engine trace. `Gameplay2HapticDi
 
 Offer selection and a rejected placement do not emit a Gameplay 2.0 haptic. A repeated presentation event is ignored by the session dedupe key.
 
-A new pattern cancels whatever the previous pattern has not finished. Scenario reload, background, disposal, and the global haptic preference turning off also cancel. None of this waits on the engine clock, the board timeline, or scoring.
+A higher cascade may replace a lower one. Bonus, special, and placement cues do not truncate an active combo reward. Scenario reload, a new accepted resolution, background, disposal, and the global haptic preference turning off cancel immediately. None of this waits on the engine clock, the board timeline, or scoring.
 
 Reduced motion keeps the same pattern identity. It does not change cascade timing inside the rules engine.
 
-## Initial tuning
+## Previous transient-only tuning
+
+This table is historical. The live patterns are in the Combo Escalation V2 document.
 
 Format: onset ms, intensity 0..1, sharpness 0..1. Sharpness is part of the candidate so later waves feel tighter. The Studio intensity control scales intensity only, from 0.50 to 1.00, and does not push a peak above 1.
 

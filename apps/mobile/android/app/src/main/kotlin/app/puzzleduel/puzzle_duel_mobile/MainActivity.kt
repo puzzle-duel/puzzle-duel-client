@@ -195,31 +195,24 @@ class MainActivity : FlutterActivity() {
         val vibrator = gameplay2Vibrator()
         if (!vibrator.hasVibrator()) return hapticStatus(played = false)
         vibrator.cancel()
-        val pulses = call.argument<List<*>>("pulses").orEmpty()
-        val steps = ArrayList<Pair<Long, Int>>()
-        var cursor = 0
-        for (raw in pulses) {
-            val map = raw as? Map<*, *> ?: continue
-            val onset = (map["onsetMs"] as? Number)?.toInt() ?: 0
-            val intensity = ((map["intensity"] as? Number)?.toDouble() ?: 0.0)
-                .coerceIn(0.0, 1.0)
-            val delay = (onset - cursor).coerceAtLeast(0)
-            val duration = (14 + (intensity * 12).toInt()).coerceIn(12, 28)
-            if (delay > 0) steps.add(delay.toLong() to 0)
-            val amplitude = (intensity * 255).toInt().coerceIn(1, 255)
-            steps.add(duration.toLong() to amplitude)
-            cursor = onset + duration
+        val events = call.argument<List<*>>("events").orEmpty()
+        val amplitude = Build.VERSION.SDK_INT >= 26 && vibrator.hasAmplitudeControl()
+        val steps = when {
+            events.isNotEmpty() && amplitude -> rasterHapticEvents(events)
+            events.isNotEmpty() -> transientGapSteps(events)
+            else -> rasterHapticPulses(call.argument<List<*>>("pulses").orEmpty())
         }
         if (steps.isEmpty()) return hapticStatus(played = false)
         if (Build.VERSION.SDK_INT >= 26) {
             val timings = steps.map { it.first }.toLongArray()
-            val effect = if (vibrator.hasAmplitudeControl()) {
+            val effect = if (amplitude) {
                 VibrationEffect.createWaveform(
                     timings,
                     steps.map { it.second }.toIntArray(),
                     -1
                 )
             } else {
+                // Timings alternate off/on and already start with silence.
                 VibrationEffect.createWaveform(timings, -1)
             }
             vibrator.vibrate(effect)
@@ -228,6 +221,122 @@ class MainActivity : FlutterActivity() {
             vibrator.vibrate(pulse.coerceAtMost(28))
         }
         return hapticStatus(played = true)
+    }
+
+    private fun rasterHapticPulses(pulses: List<*>): ArrayList<Pair<Long, Int>> {
+        val steps = ArrayList<Pair<Long, Int>>()
+        var cursor = 0
+        for (raw in pulses) {
+            val map = raw as? Map<*, *> ?: continue
+            val onset = ((map["onsetMs"] as? Number)?.toInt() ?: 0).coerceIn(0, 750)
+            val intensity = ((map["intensity"] as? Number)?.toDouble() ?: 0.0)
+                .coerceIn(0.0, 1.0)
+            val delay = (onset - cursor).coerceAtLeast(0)
+            val duration = (14 + (intensity * 12).toInt()).coerceIn(12, 28)
+            if (delay > 0) steps.add(delay.toLong() to 0)
+            val amp = (intensity * 255).toInt().coerceIn(1, 255)
+            steps.add(duration.toLong() to amp)
+            cursor = onset + duration
+        }
+        return steps
+    }
+
+    /** Short transient hits with explicit silent gaps. Continuous energy needs amplitude control. */
+    private fun transientGapSteps(events: List<*>): ArrayList<Pair<Long, Int>> {
+        val pulses = ArrayList<Map<String, Any>>()
+        for (raw in events) {
+            val map = raw as? Map<*, *> ?: continue
+            if ((map["kind"] as? String) == "continuous") continue
+            pulses.add(
+                mapOf(
+                    "onsetMs" to ((map["onsetMs"] as? Number)?.toInt() ?: 0),
+                    "intensity" to ((map["intensity"] as? Number)?.toDouble() ?: 0.0)
+                )
+            )
+        }
+        val steps = rasterHapticPulses(pulses)
+        return if (steps.isEmpty()) arrayListOf(16L to 180) else steps
+    }
+
+    private fun rasterHapticEvents(events: List<*>): ArrayList<Pair<Long, Int>> {
+        val binMs = 8
+        val bins = IntArray(94)
+        for (raw in events) {
+            val map = raw as? Map<*, *> ?: continue
+            val kind = map["kind"] as? String ?: "transient"
+            val onset = ((map["onsetMs"] as? Number)?.toInt() ?: 0).coerceIn(0, 750)
+            val intensity = ((map["intensity"] as? Number)?.toDouble() ?: 0.0)
+                .coerceIn(0.0, 1.0)
+            if (kind == "continuous") {
+                val duration = ((map["durationMs"] as? Number)?.toInt() ?: 0)
+                    .coerceIn(0, 750 - onset)
+                val envelope = map["envelope"] as? List<*>
+                var elapsed = 0
+                while (elapsed < duration) {
+                    val sample = sampleEnvelope(envelope, elapsed, intensity)
+                    val amp = (sample * 255).toInt().coerceIn(0, 255)
+                    val index = ((onset + elapsed) / binMs).coerceIn(0, bins.lastIndex)
+                    if (amp > bins[index]) bins[index] = amp
+                    elapsed += binMs
+                }
+            } else {
+                val duration = (14 + (intensity * 12).toInt()).coerceIn(12, 28)
+                val amp = (intensity * 255).toInt().coerceIn(1, 255)
+                var elapsed = 0
+                while (elapsed < duration) {
+                    val index = ((onset + elapsed) / binMs).coerceIn(0, bins.lastIndex)
+                    if (amp > bins[index]) bins[index] = amp
+                    elapsed += binMs
+                }
+            }
+        }
+        val steps = ArrayList<Pair<Long, Int>>()
+        var index = 0
+        while (index < bins.size) {
+            val amp = bins[index]
+            var next = index + 1
+            while (next < bins.size && bins[next] == amp) next++
+            val duration = ((next - index) * binMs).toLong()
+            if (duration > 0) steps.add(duration to amp)
+            index = next
+        }
+        while (steps.isNotEmpty() && steps.last().second == 0) {
+            steps.removeAt(steps.lastIndex)
+        }
+        val capped = ArrayList<Pair<Long, Int>>()
+        var used = 0L
+        for (step in steps) {
+            if (used >= 750) break
+            val duration = step.first.coerceAtMost(750 - used)
+            if (duration > 0) capped.add(duration to step.second)
+            used += duration
+        }
+        return capped
+    }
+
+    private fun sampleEnvelope(envelope: List<*>?, timeMs: Int, fallback: Double): Double {
+        if (envelope.isNullOrEmpty()) return fallback
+        val points = ArrayList<Triple<Int, Double, Double>>()
+        for (raw in envelope) {
+            val map = raw as? Map<*, *> ?: continue
+            val time = (map["timeMs"] as? Number)?.toInt() ?: continue
+            val intensity = ((map["intensity"] as? Number)?.toDouble() ?: fallback)
+                .coerceIn(0.0, 1.0)
+            points.add(Triple(time, intensity, 0.0))
+        }
+        if (points.isEmpty()) return fallback
+        points.sortBy { it.first }
+        if (timeMs <= points.first().first) return points.first().second
+        if (timeMs >= points.last().first) return points.last().second
+        for (i in 0 until points.lastIndex) {
+            val left = points[i]
+            val right = points[i + 1]
+            if (timeMs > right.first) continue
+            val span = (right.first - left.first).coerceAtLeast(1)
+            val t = (timeMs - left.first).toDouble() / span
+            return left.second + (right.second - left.second) * t
+        }
+        return points.last().second
     }
 
     private fun sign(message: String, key: java.security.PrivateKey): String =

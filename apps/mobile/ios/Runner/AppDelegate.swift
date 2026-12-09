@@ -262,7 +262,7 @@ final class PzdChallengeShare: NSObject, FlutterPlugin {
   }
 }
 
-/// Gameplay 2.0 progressive haptics. Transient Core Haptics events only.
+/// Gameplay 2.0 haptics. One Core Haptics engine for transient and continuous events.
 /// Failures stay on this channel and never affect placements or scoring.
 final class PzdGameplay2Haptics: NSObject, FlutterPlugin {
   private let engineLock = NSRecursiveLock()
@@ -286,8 +286,11 @@ final class PzdGameplay2Haptics: NSObject, FlutterPlugin {
       let supported = startEngine()
       result(["supported": supported, "played": false])
     case "play":
-      let pulses = (call.arguments as? [String: Any])?["pulses"] as? [[String: Any]] ?? []
-      let played = play(pulses)
+      let args = call.arguments as? [String: Any] ?? [:]
+      let events = args["events"] as? [[String: Any]] ?? []
+      let played = events.isEmpty
+        ? play(pulses: args["pulses"] as? [[String: Any]] ?? [])
+        : play(events: events)
       let supported = CHHapticEngine.capabilitiesForHardware().supportsHaptics
       result(["supported": supported, "played": played])
     case "cancel", "dispose":
@@ -355,27 +358,101 @@ final class PzdGameplay2Haptics: NSObject, FlutterPlugin {
     }
   }
 
-  private func play(_ pulses: [[String: Any]]) -> Bool {
+  private func clampUnit(_ value: Float) -> Float {
+    min(1, max(0, value))
+  }
+
+  private func play(pulses: [[String: Any]]) -> Bool {
+    let events: [[String: Any]] = pulses.map { pulse in
+      [
+        "kind": "transient",
+        "onsetMs": pulse["onsetMs"] ?? 0,
+        "intensity": pulse["intensity"] ?? 0,
+        "sharpness": pulse["sharpness"] ?? 0
+      ]
+    }
+    return play(events: events)
+  }
+
+  private func play(events rawEvents: [[String: Any]]) -> Bool {
     guard startEngine(), let engine else { return false }
     stopPlayer()
     var events: [CHHapticEvent] = []
-    for pulse in pulses {
-      let onset = (pulse["onsetMs"] as? NSNumber)?.doubleValue ?? 0
-      let intensity = min(1, max(0, (pulse["intensity"] as? NSNumber)?.floatValue ?? 0))
-      let sharpness = min(1, max(0, (pulse["sharpness"] as? NSNumber)?.floatValue ?? 0))
-      let event = CHHapticEvent(
-        eventType: .hapticTransient,
-        parameters: [
-          CHHapticEventParameter(parameterID: .hapticIntensity, value: intensity),
-          CHHapticEventParameter(parameterID: .hapticSharpness, value: sharpness)
-        ],
-        relativeTime: max(0, onset) / 1000
-      )
-      events.append(event)
+    var curves: [CHHapticParameterCurve] = []
+    for raw in rawEvents {
+      let kind = raw["kind"] as? String ?? "transient"
+      let onset = max(0, (raw["onsetMs"] as? NSNumber)?.doubleValue ?? 0) / 1000
+      if onset >= 0.75 { continue }
+      let intensity = clampUnit((raw["intensity"] as? NSNumber)?.floatValue ?? 0)
+      let sharpness = clampUnit((raw["sharpness"] as? NSNumber)?.floatValue ?? 0)
+      if kind == "continuous" {
+        let requested = (raw["durationMs"] as? NSNumber)?.doubleValue ?? 0
+        let duration = min(0.75 - onset, max(0.02, requested / 1000))
+        events.append(
+          CHHapticEvent(
+            eventType: .hapticContinuous,
+            parameters: [
+              CHHapticEventParameter(parameterID: .hapticIntensity, value: intensity),
+              CHHapticEventParameter(parameterID: .hapticSharpness, value: sharpness)
+            ],
+            relativeTime: onset,
+            duration: duration
+          )
+        )
+        if let envelope = raw["envelope"] as? [[String: Any]] {
+          var intensityPoints: [CHHapticParameterCurve.ControlPoint] = []
+          var sharpnessPoints: [CHHapticParameterCurve.ControlPoint] = []
+          var last = -0.001
+          for point in envelope {
+            let rel = max(0, (point["timeMs"] as? NSNumber)?.doubleValue ?? 0) / 1000
+            if rel <= last { continue }
+            last = rel
+            intensityPoints.append(
+              CHHapticParameterCurve.ControlPoint(
+                relativeTime: rel,
+                value: clampUnit((point["intensity"] as? NSNumber)?.floatValue ?? 0)
+              )
+            )
+            sharpnessPoints.append(
+              CHHapticParameterCurve.ControlPoint(
+                relativeTime: rel,
+                value: clampUnit((point["sharpness"] as? NSNumber)?.floatValue ?? 0)
+              )
+            )
+          }
+          if intensityPoints.count >= 2 {
+            curves.append(
+              CHHapticParameterCurve(
+                parameterID: .hapticIntensityControl,
+                controlPoints: intensityPoints,
+                relativeTime: onset
+              )
+            )
+            curves.append(
+              CHHapticParameterCurve(
+                parameterID: .hapticSharpnessControl,
+                controlPoints: sharpnessPoints,
+                relativeTime: onset
+              )
+            )
+          }
+        }
+      } else {
+        events.append(
+          CHHapticEvent(
+            eventType: .hapticTransient,
+            parameters: [
+              CHHapticEventParameter(parameterID: .hapticIntensity, value: intensity),
+              CHHapticEventParameter(parameterID: .hapticSharpness, value: sharpness)
+            ],
+            relativeTime: onset
+          )
+        )
+      }
     }
     guard !events.isEmpty else { return false }
     do {
-      let pattern = try CHHapticPattern(events: events, parameters: [])
+      let pattern = try CHHapticPattern(events: events, parameterCurves: curves)
       let next = try engine.makePlayer(with: pattern)
       try next.start(atTime: CHHapticTimeImmediate)
       player = next

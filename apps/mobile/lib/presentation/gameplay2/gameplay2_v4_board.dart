@@ -1,4 +1,6 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:puzzle_duel_mobile/presentation/gameplay2/gameplay2_combo_escalation.dart';
+import 'package:puzzle_duel_mobile/presentation/gameplay2/gameplay2_combo_overlay.dart';
 import 'package:puzzle_duel_mobile/presentation/gameplay2/gameplay2_explosion_layer.dart';
 import 'package:puzzle_duel_mobile/presentation/gameplay2/gameplay2_piece_adapter.dart';
 import 'package:puzzle_duel_mobile/presentation/gameplay2/gameplay2_shift_layer.dart';
@@ -20,6 +22,9 @@ final class Gameplay2V4Board extends StatelessWidget {
     this.presentationCells,
     this.explosionFlash,
     this.shiftCue,
+    this.comboCue,
+    this.comboTurkish = false,
+    this.celestialImpact = true,
     this.reducedMotion = false,
   });
 
@@ -33,6 +38,9 @@ final class Gameplay2V4Board extends StatelessWidget {
   final void Function(int row, int col) onTapCell;
   final Gameplay2ExplosionFlash? explosionFlash;
   final Gameplay2ShiftCue? shiftCue;
+  final Gameplay2ComboCue? comboCue;
+  final bool comboTurkish;
+  final bool celestialImpact;
   final bool reducedMotion;
 
   @override
@@ -56,37 +64,46 @@ final class Gameplay2V4Board extends StatelessWidget {
                 if (explosionFlash != null)
                   for (final f in explosionFlash!.cells) (f.row, f.col),
               };
+              final tier = ComboEscalationProfile.of(explosionFlash?.wave ?? 1);
+              final shakeDp = !celestialImpact || reducedMotion
+                  ? 0.0
+                  : tier.shakeDp;
               return Stack(
+                clipBehavior: Clip.none,
                 children: [
-                  Padding(
-                    padding: const EdgeInsets.all(4),
-                    child: Column(
-                      children: [
-                        for (var r = 0; r < size; r++)
-                          Expanded(
-                            child: Row(
-                              children: [
-                                for (var c = 0; c < size; c++)
-                                  Expanded(
-                                    child: Padding(
-                                      padding: EdgeInsets.all(gap / 2),
-                                      child: _V4Cell(
-                                        key: ValueKey(
-                                          'v4-cell-$r-$c-${cells[r][c]?.kind.wire ?? "e"}',
+                  Gameplay2VisualShake(
+                    shakeDp: shakeDp,
+                    token: explosionFlash?.identity,
+                    child: Padding(
+                      padding: const EdgeInsets.all(4),
+                      child: Column(
+                        children: [
+                          for (var r = 0; r < size; r++)
+                            Expanded(
+                              child: Row(
+                                children: [
+                                  for (var c = 0; c < size; c++)
+                                    Expanded(
+                                      child: Padding(
+                                        padding: EdgeInsets.all(gap / 2),
+                                        child: _V4Cell(
+                                          key: ValueKey(
+                                            'v4-cell-$r-$c-${cells[r][c]?.kind.wire ?? "e"}',
+                                          ),
+                                          piece: cells[r][c],
+                                          blocked: blocked.contains((r, c)),
+                                          enabled: enabled,
+                                          flashing: flashSet.contains((r, c)),
+                                          reducedMotion: reducedMotion,
+                                          onTap: () => onTapCell(r, c),
                                         ),
-                                        piece: cells[r][c],
-                                        blocked: blocked.contains((r, c)),
-                                        enabled: enabled,
-                                        flashing: flashSet.contains((r, c)),
-                                        reducedMotion: reducedMotion,
-                                        onTap: () => onTapCell(r, c),
                                       ),
                                     ),
-                                  ),
-                              ],
+                                ],
+                              ),
                             ),
-                          ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                   if (explosionFlash != null && !reducedMotion)
@@ -97,6 +114,8 @@ final class Gameplay2V4Board extends StatelessWidget {
                       gap: gap,
                       padding: 4,
                       flashes: explosionFlash!.cells,
+                      wave: explosionFlash!.wave,
+                      celestial: celestialImpact,
                     ),
                   if (shiftCue != null &&
                       shiftCue!.moved.isNotEmpty &&
@@ -109,6 +128,24 @@ final class Gameplay2V4Board extends StatelessWidget {
                       padding: 4,
                       moved: shiftCue!.moved,
                       identity: shiftCue!.identity,
+                    ),
+                  if (comboCue != null)
+                    Positioned.fill(
+                      child: Center(
+                        child: Gameplay2ComboOverlay(
+                          key: ValueKey(
+                            'combo-${comboCue!.generation}-${comboCue!.resolutionId}',
+                          ),
+                          wave: comboCue!.wave,
+                          bonusPoints: comboCue!.bonusPoints,
+                          localeTurkish: comboTurkish,
+                          celestial: celestialImpact,
+                          reducedMotion: reducedMotion,
+                          boardWidth: side,
+                          generation: comboCue!.generation,
+                          resolutionId: comboCue!.resolutionId,
+                        ),
+                      ),
                     ),
                 ],
               );

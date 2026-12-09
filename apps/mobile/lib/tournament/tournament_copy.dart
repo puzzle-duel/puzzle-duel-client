@@ -453,6 +453,28 @@ final class TournamentCopy {
     'Device haptics are off. Studio cannot turn them on.',
     'Cihaz titreşimi kapalı. Studio bunu açamaz.',
   );
+  String get gameplay2StudioImpactTitle =>
+      pick('Combo Escalation Studio', 'Kombo Yükselme Stüdyosu');
+  String get gameplay2StudioImpactLegacy => pick('Legacy', 'Eski');
+  String get gameplay2StudioImpactCelestial =>
+      pick('Celestial Impact V2', 'Celestial Impact V2');
+  String get gameplay2StudioImpactHint => pick(
+    'Staging only. Previews use the gameplay presentation and do not write a record.',
+    'Yalnızca staging. Önizleme oyun sunumunu kullanır ve kayıt yazmaz.',
+  );
+  String get gameplay2StudioImpactReduced =>
+      pick('Preview reduced motion', 'Azaltılmış hareket önizlemesi');
+  String get gameplay2StudioImpactReducedHint => pick(
+    'Comparison only. The system accessibility setting stays in control.',
+    'Yalnızca karşılaştırma. Sistem erişilebilirlik ayarı geçerliliğini korur.',
+  );
+  String get gameplay2StudioImpactReducedOs => pick(
+    'Reduced motion is on in system settings.',
+    'Azaltılmış hareket sistem ayarlarında açık.',
+  );
+  String gameplay2StudioImpactPreview(int wave) =>
+      pick('W$wave preview', 'W$wave önizleme');
+  String get gameplay2StudioImpactSequence => pick('W1 to W5', 'W1 → W5');
   String get gameplay2StudioFinaleGapQuiet =>
       pick('Finale gap, no cascade', 'Final boşluğu, kaskadsız');
   String get gameplay2StudioFinaleGapCascade =>

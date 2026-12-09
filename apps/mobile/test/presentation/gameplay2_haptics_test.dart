@@ -13,21 +13,18 @@ void main() {
       gameplay2WavePattern(1).pulses.map((p) => (p.onsetMs, p.intensity)),
       [(0, 0.48)],
     );
+    expect(gameplay2WavePattern(2).pulses, gameplay2FormerInanilmazPulses);
     expect(
-      gameplay2WavePattern(2).pulses.map((p) => (p.onsetMs, p.intensity)),
-      [(0, 0.38), (65, 0.62)],
+      gameplay2WavePattern(2).events
+          .where((event) => event.kind == Gameplay2HapticEventKind.continuous),
+      isEmpty,
     );
+    expect(gameplay2WavePattern(3).durationMs, inInclusiveRange(320, 380));
+    expect(gameplay2WavePattern(4).durationMs, inInclusiveRange(450, 500));
+    expect(gameplay2WavePattern(5).durationMs, inInclusiveRange(650, 750));
     expect(
-      gameplay2WavePattern(3).pulses.map((p) => (p.onsetMs, p.intensity)),
-      [(0, 0.38), (55, 0.55), (115, 0.76)],
-    );
-    expect(
-      gameplay2WavePattern(4).pulses.map((p) => (p.onsetMs, p.intensity)),
-      [(0, 0.42), (55, 0.57), (110, 0.73), (175, 0.90)],
-    );
-    expect(
-      gameplay2WavePattern(5).pulses.map((p) => (p.onsetMs, p.intensity)),
-      [(0, 0.45), (45, 0.60), (95, 0.78), (150, 0.94), (220, 1.00)],
+      gameplay2WavePattern(5).pulses,
+      isNot(gameplay2FormerInanilmazPulses),
     );
     expect(gameplay2WavePattern(9).id, 'w5');
     final scaled = scaleGameplay2Haptic(gameplay2WavePattern(1), 0.5);
@@ -78,8 +75,18 @@ void main() {
     );
     expect(director.patterns.map((p) => p.id), ['place', 'w4', 'w5']);
     expect(director.legacyCues, isEmpty);
-    expect(transport.cancels, transport.plays.length);
-    expect(director.patterns.last.pulses, hasLength(5));
+    expect(transport.cancels, 2);
+    expect(director.patterns.last.id, 'w5');
+    final before = transport.cancels;
+    director.handle(
+      const Gameplay2Event(
+        kind: Gameplay2EventKind.bonusGrant,
+        atMs: 200,
+        bonusGranted: 3,
+      ),
+    );
+    expect(transport.cancels, before);
+    expect(director.patterns, hasLength(3));
   });
 
   test(
@@ -133,7 +140,7 @@ void main() {
       );
       expect(fallback.patterns, isEmpty);
       expect(fallback.fallbacks, ['w3']);
-      expect(unsupported.cancels, greaterThan(0));
+      expect(unsupported.cancels, 0);
 
       director.dispose();
       final before = director.legacyCues.length;

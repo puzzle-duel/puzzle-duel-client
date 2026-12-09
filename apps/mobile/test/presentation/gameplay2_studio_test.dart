@@ -191,6 +191,30 @@ void main() {
     expect(find.byKey(const Key('gameplay2-haptic-preview-5')), findsOneWidget);
     expect(find.byKey(const Key('gameplay2-haptic-intensity')), findsOneWidget);
 
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('gameplay2-impact-tile')),
+      240,
+      scrollable: find.ancestor(
+        of: find.byKey(const Key('gameplay2-haptic-tile')),
+        matching: find.byType(Scrollable),
+      ),
+    );
+    await tester.tap(find.byKey(const Key('gameplay2-impact-tile')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(
+      tester
+          .widget<ChoiceChip>(
+            find.byKey(const Key('gameplay2-impact-celestial')),
+          )
+          .selected,
+      isTrue,
+    );
+    expect(find.byKey(const Key('gameplay2-impact-legacy')), findsOneWidget);
+    expect(find.byKey(const Key('gameplay2-impact-preview-5')), findsOneWidget);
+    expect(find.byKey(const Key('gameplay2-impact-sequence')), findsOneWidget);
+    expect(find.byKey(const Key('gameplay2-impact-reduced')), findsOneWidget);
+
     // Diff controls live in collapsed debug drawer.
     expect(find.byKey(const Key('gameplay2-diff-easy')), findsNothing);
     await tester.scrollUntilVisible(

@@ -1,0 +1,422 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:puzzle_duel_mobile/presentation/gameplay2/gameplay2_combo_escalation.dart';
+import 'package:puzzle_duel_mobile/presentation/gameplay2/gameplay2_combo_overlay.dart';
+import 'package:puzzle_duel_mobile/presentation/gameplay2/gameplay2_explosion_layer.dart';
+import 'package:puzzle_duel_mobile/presentation/gameplay2/gameplay2_feedback.dart';
+import 'package:puzzle_duel_mobile/presentation/gameplay2/gameplay2_studio_session.dart';
+import 'package:puzzle_duel_mobile/presentation/gameplay2/gameplay2_timeline.dart';
+import 'package:puzzle_duel_rules/core001_v4.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('tiers increase together and cap waves above five', () {
+    final fonts = [
+      for (final wave in [2, 3, 4, 5]) ComboEscalationProfile.of(wave).fontSize,
+    ];
+    expect(fonts, [30, 38, 46, 56]);
+    for (var i = 1; i < fonts.length; i++) {
+      expect(fonts[i], greaterThan(fonts[i - 1]));
+    }
+    expect(ComboEscalationProfile.of(9).fontSize, 56);
+    expect(ComboEscalationProfile.of(9).shockwaves, 3);
+    expect(ComboEscalationProfile.of(9).particleBudget, 56);
+    expect(
+      [for (final tier in ComboEscalationProfile.tiers) tier.particleBudget],
+      [8, 14, 24, 36, 56],
+    );
+    expect(
+      [for (final tier in ComboEscalationProfile.tiers) tier.shockwaves],
+      [0, 1, 1, 2, 3],
+    );
+    expect(
+      [for (final tier in ComboEscalationProfile.tiers) tier.shakeDp],
+      [0, 0, 1, 3, 5],
+    );
+    expect(ComboEscalationProfile.of(2).core, const Color(0xFF5EEAD4));
+    expect(ComboEscalationProfile.of(2).glow, const Color(0xFF16C7AE));
+    expect(ComboEscalationProfile.of(3).core, const Color(0xFFC4B5FD));
+    expect(ComboEscalationProfile.of(4).core, const Color(0xFFFCD77B));
+    expect(ComboEscalationProfile.of(5).core, const Color(0xFFFFF2D0));
+    expect(ComboEscalationProfile.of(5).glow, const Color(0xFFCF9AFF));
+    expect(comboCopyTr(2), 'BRAVO!');
+    expect(comboCopyTr(5), 'İNANILMAZ!');
+    expect(comboCopyTr(6), 'DURDURULAMAZ!');
+    expect(comboCopyEn(3), 'AMAZING!');
+    expect(comboCopyEn(6), 'UNSTOPPABLE!');
+    expect(comboSupportingCopy(5), '5× COMBO');
+    expect(comboSupportingCopy(6), '6× COMBO');
+  });
+
+  test('shared scale keeps the peak headline inside the board', () {
+    for (final turkish in [true, false]) {
+      for (final width in [280.0, 340.0, 420.0]) {
+        final scale = comboSharedScale(boardWidth: width, turkish: turkish);
+        final fonts = [
+          for (final wave in [2, 3, 4, 5])
+            ComboEscalationProfile.of(wave).fontSize * scale,
+        ];
+        for (var i = 1; i < fonts.length; i++) {
+          expect(fonts[i], greaterThan(fonts[i - 1]));
+        }
+        expect(
+          ComboEscalationProfile.of(8).fontSize,
+          ComboEscalationProfile.of(5).fontSize,
+        );
+        for (final wave in [2, 3, 4, 5, 8]) {
+          expect(
+            comboPeakWidth(boardWidth: width, turkish: turkish, wave: wave),
+            lessThanOrEqualTo(width - 16 + 0.01),
+          );
+        }
+      }
+    }
+  });
+
+  test('motion keyframes and retarget keep one headline', () {
+    final enter = sampleComboMotion(
+      progress: 0,
+      overshoot: 1.36,
+      reducedMotion: false,
+    );
+    expect(enter.scale, closeTo(0.45, 0.001));
+    expect(enter.opacity, 0);
+    expect(enter.dy, closeTo(16, 0.001));
+    final overshoot = sampleComboMotion(
+      progress: 0.14,
+      overshoot: 1.36,
+      reducedMotion: false,
+    );
+    expect(overshoot.scale, closeTo(1.36, 0.001));
+    expect(overshoot.opacity, 1);
+    final exit = sampleComboMotion(
+      progress: 1,
+      overshoot: 1.36,
+      reducedMotion: false,
+    );
+    expect(exit.scale, closeTo(1.06, 0.001));
+    expect(exit.opacity, 0);
+    expect(exit.dy, closeTo(-20, 0.001));
+    final reduced = sampleComboMotion(
+      progress: 0.5,
+      overshoot: 1.36,
+      reducedMotion: true,
+    );
+    expect(reduced.scale, 1);
+    expect(reduced.dy, 0);
+    expect(reduced.opacity, 1);
+    expect(comboRetargetProgress(fromWave: 2, toWave: 3), 0.14);
+    expect(comboRetargetProgress(fromWave: 5, toWave: 5), isNull);
+    expect(comboRetargetProgress(fromWave: 5, toWave: 4), isNull);
+  });
+
+  test('haptic envelopes stay inside native limits', () {
+    expect(gameplay2WavePattern(2).pulses, gameplay2FormerInanilmazPulses);
+    for (final wave in [1, 2, 3, 4, 5, 9]) {
+      final pattern = gameplay2WavePattern(wave);
+      expect(gameplay2HapticPatternValid(pattern), isTrue, reason: pattern.id);
+      expect(pattern.durationMs, lessThanOrEqualTo(750));
+    }
+    expect(gameplay2WavePattern(3).durationMs, inInclusiveRange(320, 380));
+    expect(gameplay2WavePattern(4).durationMs, inInclusiveRange(450, 500));
+    expect(gameplay2WavePattern(5).durationMs, inInclusiveRange(650, 750));
+    for (final wave in [3, 4, 5]) {
+      final kinds = gameplay2WavePattern(wave).events
+          .map((event) => event.kind);
+      expect(kinds, contains(Gameplay2HapticEventKind.transient));
+      expect(kinds, contains(Gameplay2HapticEventKind.continuous));
+    }
+    final scaled = scaleGameplay2Haptic(gameplay2WavePattern(5), 0.5);
+    expect(scaled.peakIntensity, lessThanOrEqualTo(0.5));
+    expect(scaled.pulses.first.sharpness, 1);
+    final payload = gameplay2HapticChannelPayload(gameplay2WavePattern(4));
+    final events = payload['events']! as List<Map<String, Object?>>;
+    expect(events.any((event) => event['kind'] == 'continuous'), isTrue);
+    expect(events.any((event) => event['kind'] == 'transient'), isTrue);
+    expect(
+      gameplay2HapticPatternValid(
+        const Gameplay2HapticPattern(
+          'w5',
+          [],
+          events: [
+            Gameplay2HapticEvent.continuous(0, 800, [
+              Gameplay2HapticEnvelopePoint(0, 1.2, 0.2),
+              Gameplay2HapticEnvelopePoint(800, 0, 0),
+            ]),
+          ],
+        ),
+      ),
+      isFalse,
+    );
+  });
+
+  test(
+    'priority keeps W5 playing through bonus and cancels on a new resolution',
+    () {
+      final transport = RecordingHapticTransport();
+      final director = Gameplay2HapticDirector(transport: transport);
+      director.handle(
+        const Gameplay2Event(
+          kind: Gameplay2EventKind.clearImpact,
+          atMs: 0,
+          wave: 2,
+        ),
+      );
+      director.handle(
+        const Gameplay2Event(
+          kind: Gameplay2EventKind.clearImpact,
+          atMs: 40,
+          wave: 5,
+        ),
+      );
+      expect(director.patterns.map((pattern) => pattern.id), ['w2', 'w5']);
+      expect(transport.cancels, 1);
+      final cancels = transport.cancels;
+      director.handle(
+        const Gameplay2Event(
+          kind: Gameplay2EventKind.bonusGrant,
+          atMs: 80,
+          bonusGranted: 3,
+        ),
+      );
+      director.handle(
+        const Gameplay2Event(
+          kind: Gameplay2EventKind.comboAnnounce,
+          atMs: 90,
+          wave: 5,
+        ),
+      );
+      director.handle(
+        const Gameplay2Event(
+          kind: Gameplay2EventKind.placementAccepted,
+          atMs: 100,
+        ),
+      );
+      expect(transport.cancels, cancels);
+      expect(director.patterns.last.id, 'w5');
+      director.cancel();
+      director.handle(
+        const Gameplay2Event(
+          kind: Gameplay2EventKind.placementAccepted,
+          atMs: 0,
+        ),
+      );
+      expect(director.patterns.last.id, 'place');
+    },
+  );
+
+  test('preference, disposal and a late unsupported callback stay quiet', () {
+    final transport = RecordingHapticTransport()..deferUnsupported = true;
+    final director = Gameplay2HapticDirector(transport: transport);
+    director.handle(
+      const Gameplay2Event(
+        kind: Gameplay2EventKind.clearImpact,
+        atMs: 0,
+        wave: 5,
+      ),
+    );
+    director.cancel();
+    transport.releaseDeferred();
+    expect(director.fallbacks, isEmpty);
+
+    final live = RecordingHapticTransport();
+    final enabled = Gameplay2HapticDirector(transport: live);
+    enabled.handle(
+      const Gameplay2Event(
+        kind: Gameplay2EventKind.clearImpact,
+        atMs: 0,
+        wave: 4,
+      ),
+    );
+    final before = live.cancels;
+    enabled.setGlobalEnabled(false);
+    expect(live.cancels, before + 1);
+    enabled.handle(
+      const Gameplay2Event(
+        kind: Gameplay2EventKind.clearImpact,
+        atMs: 10,
+        wave: 5,
+      ),
+    );
+    expect(enabled.patterns, hasLength(1));
+
+    enabled.dispose();
+    final played = enabled.patterns.length;
+    enabled.setGlobalEnabled(true);
+    enabled.handle(
+      const Gameplay2Event(kind: Gameplay2EventKind.placementAccepted, atMs: 0),
+    );
+    expect(enabled.patterns, hasLength(played));
+
+    final reduced = Gameplay2HapticDirector();
+    final full = Gameplay2HapticDirector();
+    final applied = applyGameplay2UatDemoMove(Gameplay2UatScenarioId.cascade5)!;
+    for (final event in buildGameplay2Timeline(
+      generation: 1,
+      resolutionId: 1,
+      applied: applied,
+      offerIndex: 0,
+      reducedMotion: true,
+    ).events) {
+      reduced.handle(event);
+    }
+    for (final event in buildGameplay2Timeline(
+      generation: 1,
+      resolutionId: 1,
+      applied: applied,
+      offerIndex: 0,
+      reducedMotion: false,
+    ).events) {
+      full.handle(event);
+    }
+    expect(
+      reduced.patterns.map((pattern) => pattern.id),
+      full.patterns.map((pattern) => pattern.id),
+    );
+  });
+
+  test('particle budget is per wave and shake does not own hit testing', () {
+    final particles = buildGameplay2BurstParticles(
+      centers: const [Offset(10, 10), Offset(30, 30)],
+      colors: const [Color(0xFF2EE6A6), Color(0xFF9B6BFF)],
+      budget: ComboEscalationProfile.of(5).particleBudget,
+      wave: 5,
+    );
+    expect(particles, hasLength(56));
+    expect(
+      buildGameplay2BurstParticles(
+        centers: const [Offset.zero],
+        colors: const [Color(0xFFFFFFFF)],
+        budget: 0,
+        wave: 1,
+      ),
+      isEmpty,
+    );
+  });
+
+  test('studio preview does not change the cascade 5 oracle', () {
+    final session = Gameplay2StudioSession(
+      audio: RecordingGameplay2Audio(),
+      haptics: Gameplay2HapticDirector(transport: RecordingHapticTransport()),
+      backgroundGeneration: false,
+    );
+    addTearDown(session.dispose);
+    session.setScenario(Gameplay2UatScenarioId.cascade5);
+    final oracle = applyGameplay2UatDemoMove(Gameplay2UatScenarioId.cascade5)!;
+    expect(session.celestialImpact, isTrue);
+    final before = stateHashV4(session.state!);
+    session.previewEscalation(5, sound: false);
+    expect(session.comboCue?.wave, 5);
+    expect(session.explosionFlash?.wave, 5);
+    expect(stateHashV4(session.state!), before);
+    session.setCelestialImpact(false);
+    expect(session.celestialImpact, isFalse);
+    session.onAppBackground();
+    expect(session.comboCue, isNull);
+    expect(session.explosionFlash, isNull);
+    expect(session.restartAndPlayDemo(reducedMotion: true), isTrue);
+    expect(session.metrics.turnsUsed, 1);
+    expect(session.metrics.lastWaveCount, 5);
+    expect(session.metrics.score, 5100);
+    expect(session.metrics.lastBonusThisMove, 3);
+    expect(stateHashV4(session.state!), stateHashV4(oracle.finalState));
+  });
+
+  testWidgets('typography retargets, keeps bonus, and honors reduced motion', (
+    tester,
+  ) async {
+    Future<void> show({
+      required int wave,
+      required int generation,
+      int bonus = 0,
+      bool reduced = false,
+      bool turkish = false,
+    }) {
+      return tester.pumpWidget(
+        MaterialApp(
+          home: Center(
+            child: Gameplay2ComboOverlay(
+              wave: wave,
+              bonusPoints: bonus,
+              localeTurkish: turkish,
+              boardWidth: 300,
+              generation: generation,
+              resolutionId: 1,
+              reducedMotion: reduced,
+            ),
+          ),
+        ),
+      );
+    }
+
+    await show(wave: 2, generation: 1);
+    expect(find.text('BRAVO!'), findsOneWidget);
+    expect(find.text('2× COMBO'), findsOneWidget);
+    expect(find.text('HARİKA!'), findsNothing);
+    await tester.pump(const Duration(milliseconds: 200));
+    final mid = tester.widget<Opacity>(
+      find.byKey(const Key('gameplay2-combo-motion')),
+    );
+    expect(mid.opacity, greaterThan(0.9));
+
+    await show(wave: 3, generation: 1);
+    expect(find.text('BRAVO!'), findsNothing);
+    expect(find.text('AMAZING!'), findsOneWidget);
+    expect(find.text('3× COMBO'), findsOneWidget);
+    expect(
+      tester
+          .widget<Opacity>(find.byKey(const Key('gameplay2-combo-motion')))
+          .opacity,
+      greaterThan(0.9),
+    );
+
+    await show(wave: 3, generation: 1, bonus: 3);
+    expect(find.text('AMAZING!'), findsOneWidget);
+    expect(find.text('+3 bonus moves'), findsOneWidget);
+    expect(
+      tester
+          .widget<Opacity>(find.byKey(const Key('gameplay2-combo-motion')))
+          .opacity,
+      greaterThan(0.9),
+    );
+
+    await show(wave: 5, generation: 2, turkish: true);
+    expect(find.text('İNANILMAZ!'), findsOneWidget);
+    expect(find.text('5× COMBO'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await show(wave: 4, generation: 3, reduced: true);
+    await tester.pump(const Duration(milliseconds: 140));
+    final scale = tester.widget<Transform>(
+      find.byKey(const Key('gameplay2-combo-scale')),
+    );
+    expect(scale.transform.getMaxScaleOnAxis(), closeTo(1, 0.001));
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(milliseconds: 1800));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('visual shake leaves hit testing on the child', (tester) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Gameplay2VisualShake(
+          shakeDp: 5,
+          token: 'wave-5',
+          child: SizedBox(key: Key('board-grid'), width: 40, height: 40),
+        ),
+      ),
+    );
+    final transform = tester.widget<Transform>(
+      find.descendant(
+        of: find.byType(Gameplay2VisualShake),
+        matching: find.byType(Transform),
+      ),
+    );
+    expect(transform.transformHitTests, isFalse);
+    expect(find.byKey(const Key('board-grid')), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(milliseconds: 400));
+  });
+}

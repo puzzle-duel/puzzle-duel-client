@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart' show ChangeNotifier;
+import 'package:puzzle_duel_mobile/presentation/gameplay2/gameplay2_combo_escalation.dart';
 import 'package:puzzle_duel_mobile/presentation/gameplay2/gameplay2_feedback.dart';
 import 'package:puzzle_duel_mobile/presentation/gameplay2/gameplay2_timeline.dart';
 import 'package:puzzle_duel_rules/core001_v4.dart';
@@ -90,11 +91,13 @@ final class Gameplay2ComboCue {
     required this.wave,
     required this.bonusPoints,
     required this.generation,
+    this.resolutionId = 0,
   });
 
   final int wave;
   final int bonusPoints;
   final int generation;
+  final int resolutionId;
 }
 
 /// Cells flashing on clear impact (row, col, shape color key).
@@ -103,11 +106,13 @@ final class Gameplay2ExplosionFlash {
     required this.cells,
     required this.generation,
     required this.identity,
+    this.wave = 1,
   });
 
   final List<({int row, int col, V4Shape? shape})> cells;
   final int generation;
   final String identity;
+  final int wave;
 }
 
 /// Survivor shift animation descriptors for one wave.
@@ -229,6 +234,11 @@ final class Gameplay2StudioSession extends ChangeNotifier {
   final Set<String> _playedAudioKeys = {};
   final Set<String> _playedHapticKeys = {};
   var _alive = true;
+  var celestialImpact = true;
+  var _visualReducedMotion = false;
+  Timer? _comboClearTimer;
+  Timer? _impactPreviewTimer;
+  var _impactPreviewEpoch = 0;
 
   Gameplay2Audio get audio => _audio;
 
@@ -242,8 +252,7 @@ final class Gameplay2StudioSession extends ChangeNotifier {
 
   set hapticsEnabled(bool value) {
     _hapticsEnabled = value;
-    _haptics.globalEnabled = value;
-    if (!value) _haptics.cancel();
+    _haptics.setGlobalEnabled(value);
   }
 
   void setHapticStyle(Gameplay2HapticStyle style) {
@@ -262,6 +271,36 @@ final class Gameplay2StudioSession extends ChangeNotifier {
     _haptics.previewWave(wave);
   }
 
+  void setCelestialImpact(bool value) {
+    if (celestialImpact == value) return;
+    celestialImpact = value;
+    notifyListeners();
+  }
+
+  /// Presentation-only tier preview. Does not apply a move or write records.
+  void previewEscalation(int wave, {bool sound = true}) {
+    _impactPreviewEpoch++;
+    _impactPreviewTimer?.cancel();
+    _presentEscalationPreview(wave, sound: sound);
+  }
+
+  /// W1 through W5 on the real overlay, explosion layer and haptic director.
+  void previewEscalationSequence({bool sound = true}) {
+    _impactPreviewEpoch++;
+    final epoch = _impactPreviewEpoch;
+    _impactPreviewTimer?.cancel();
+    var wave = 1;
+    void step() {
+      if (!_alive || epoch != _impactPreviewEpoch) return;
+      _presentEscalationPreview(wave, sound: sound);
+      if (wave >= 5) return;
+      wave += 1;
+      _impactPreviewTimer = Timer(const Duration(milliseconds: 420), step);
+    }
+
+    step();
+  }
+
   /// Sync mute with the shared sound preference. Studio mix stays local.
   void syncAudioMuted(bool muted) {
     _audio.muted = muted;
@@ -277,6 +316,12 @@ final class Gameplay2StudioSession extends ChangeNotifier {
   void onAppBackground() {
     _audio.background();
     _haptics.cancel();
+    _cancelImpactPreview();
+    _comboClearTimer?.cancel();
+    comboCue = null;
+    explosionFlash = null;
+    shiftCue = null;
+    notifyListeners();
   }
 
   void onAppResume() {
@@ -308,6 +353,8 @@ final class Gameplay2StudioSession extends ChangeNotifier {
   void loadScenario() {
     _audio.invalidate();
     _haptics.cancel();
+    _cancelImpactPreview();
+    _comboClearTimer?.cancel();
     _cancelTimeline();
     selectedOfferIndex = null;
     comboCue = null;
@@ -558,6 +605,12 @@ final class Gameplay2StudioSession extends ChangeNotifier {
     bool reducedMotion = false,
   }) {
     _cancelTimeline();
+    _cancelImpactPreview();
+    _haptics.cancel();
+    _comboClearTimer?.cancel();
+    comboCue = null;
+    explosionFlash = null;
+    _visualReducedMotion = reducedMotion;
     inputLocked = true;
     _pendingApplied = applied;
     _pendingOfferIndex = offerIndex;
@@ -645,22 +698,19 @@ final class Gameplay2StudioSession extends ChangeNotifier {
       case Gameplay2EventKind.boardStabilize:
         _applyFrameIdentity(event.frameIdentity, timeline);
         shiftCue = null;
-        explosionFlash = null;
+        if (_visualReducedMotion || !celestialImpact) {
+          explosionFlash = null;
+        }
       case Gameplay2EventKind.comboAnnounce:
         final wave = event.comboTier ?? event.wave ?? 0;
         if (wave >= 2) {
-          comboCue = Gameplay2ComboCue(
-            wave: wave,
-            bonusPoints: 0,
-            generation: _generation,
-          );
+          _raiseCombo(wave, bonusPoints: comboCue?.bonusPoints ?? 0);
         }
         _applyFrameIdentity(event.frameIdentity, timeline);
       case Gameplay2EventKind.bonusGrant:
-        comboCue = Gameplay2ComboCue(
-          wave: event.comboTier ?? applied.waves.length,
+        _raiseCombo(
+          comboCue?.wave ?? event.comboTier ?? applied.waves.length,
           bonusPoints: event.bonusGranted ?? applied.bonusGrantedThisMove,
-          generation: _generation,
         );
         _applyFrameIdentity(event.frameIdentity, timeline);
       case Gameplay2EventKind.clearImpact:
@@ -678,11 +728,15 @@ final class Gameplay2StudioSession extends ChangeNotifier {
           ],
           generation: _generation,
           identity: event.frameIdentity ?? 'clear-$waveNumber',
+          wave: waveNumber,
         );
+        if (waveNumber >= 2) {
+          _raiseCombo(waveNumber, bonusPoints: comboCue?.bonusPoints ?? 0);
+        }
       case Gameplay2EventKind.finalStatePresented:
         _applyFrameIdentity(event.frameIdentity, timeline);
-        explosionFlash = null;
         shiftCue = null;
+        if (_visualReducedMotion || !celestialImpact) explosionFlash = null;
       default:
         _applyFrameIdentity(event.frameIdentity, timeline);
         break;
@@ -772,7 +826,9 @@ final class Gameplay2StudioSession extends ChangeNotifier {
     inputLocked = false;
     activeTimeline = null;
     _pendingApplied = null;
-    explosionFlash = null;
+    if (_visualReducedMotion || !celestialImpact || comboCue == null) {
+      explosionFlash = null;
+    }
     shiftCue = null;
     _refreshMetrics(
       genLatencyMs: metrics.genLatencyMs,
@@ -791,13 +847,20 @@ final class Gameplay2StudioSession extends ChangeNotifier {
     _generation++;
     notifyListeners();
     final clearGeneration = _generation - 1;
-    Future<void>.delayed(const Duration(milliseconds: 900), () {
-      if (!_alive) return;
-      if (comboCue?.generation == clearGeneration) {
-        comboCue = null;
-        notifyListeners();
-      }
-    });
+    final heldWave = comboCue?.wave ?? 0;
+    _comboClearTimer?.cancel();
+    if (comboCue?.generation != clearGeneration) return;
+    _comboClearTimer = Timer(
+      Duration(milliseconds: comboHeadlineHoldMs(heldWave)),
+      () {
+        if (!_alive) return;
+        if (comboCue?.generation == clearGeneration) {
+          comboCue = null;
+          explosionFlash = null;
+          notifyListeners();
+        }
+      },
+    );
   }
 
   void _refreshMetrics({
@@ -854,9 +917,78 @@ final class Gameplay2StudioSession extends ChangeNotifier {
     _pendingOfferIndex = null;
   }
 
+  void _cancelImpactPreview() {
+    _impactPreviewEpoch++;
+    _impactPreviewTimer?.cancel();
+    _impactPreviewTimer = null;
+  }
+
+  void _raiseCombo(int wave, {required int bonusPoints}) {
+    final current = comboCue;
+    final sameResolution =
+        current != null &&
+        current.generation == _generation &&
+        current.resolutionId == _resolutionId;
+    final nextWave = sameResolution && current.wave > wave
+        ? current.wave
+        : wave;
+    comboCue = Gameplay2ComboCue(
+      wave: nextWave,
+      bonusPoints: bonusPoints,
+      generation: _generation,
+      resolutionId: _resolutionId,
+    );
+  }
+
+  void _presentEscalationPreview(int wave, {required bool sound}) {
+    final tier = wave.clamp(1, 5);
+    explosionFlash = Gameplay2ExplosionFlash(
+      cells: _previewFlashCells(),
+      generation: _generation,
+      identity: 'preview-$_impactPreviewEpoch-$tier',
+      wave: tier,
+    );
+    if (tier >= 2) {
+      comboCue = Gameplay2ComboCue(
+        wave: tier,
+        bonusPoints: 0,
+        generation: _generation,
+        resolutionId: _resolutionId,
+      );
+    } else {
+      comboCue = null;
+    }
+    _haptics.previewWave(tier);
+    if (sound) _audio.preview(explosionForWave(tier));
+    notifyListeners();
+  }
+
+  List<({int row, int col, V4Shape? shape})> _previewFlashCells() {
+    final board = presentationCells ?? state?.cells;
+    final cells = <({int row, int col, V4Shape? shape})>[];
+    if (board != null) {
+      for (var r = 0; r < board.length; r++) {
+        for (var c = 0; c < board[r].length; c++) {
+          final piece = board[r][c];
+          if (piece == null) continue;
+          cells.add((row: r, col: c, shape: piece.shape));
+          if (cells.length == 4) return cells;
+        }
+      }
+    }
+    final size = state?.boardSize ?? 7;
+    final mid = size ~/ 2;
+    return [
+      (row: mid, col: mid, shape: V4Shape.circle),
+      (row: mid, col: (mid + 1).clamp(0, size - 1), shape: V4Shape.diamond),
+    ];
+  }
+
   @override
   void dispose() {
     _alive = false;
+    _comboClearTimer?.cancel();
+    _cancelImpactPreview();
     _cancelTimeline();
     _haptics.dispose();
     _audio.dispose();
