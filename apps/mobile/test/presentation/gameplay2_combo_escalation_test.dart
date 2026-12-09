@@ -68,7 +68,7 @@ void main() {
         final text = turkish ? comboCopyTr(wave) : comboCopyEn(wave);
         expect(
           comboMeasuredPeakWidth(boardWidth: tight, wave: wave, text: text),
-          lessThanOrEqualTo(tight - 16 + 0.01),
+          lessThanOrEqualTo(tight - 16),
         );
       }
     }

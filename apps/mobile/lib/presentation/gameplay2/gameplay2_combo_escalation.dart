@@ -238,16 +238,20 @@ double comboHeadlineFontSize({
   final peakWidth = measured * peakScale;
   if (peakWidth <= limit) return tier.fontSize;
   var font = tier.fontSize * (limit / peakWidth);
-  for (var guard = 0; guard < 3; guard++) {
-    final fitted = measureComboTextWidth(
-      text: text,
-      fontSize: font,
-      fontWeight: tier.fontWeight,
-      textScale: textScale,
-    );
-    final fittedPeak = fitted * peakScale;
+  for (var guard = 0; guard < 8; guard++) {
+    final fittedPeak =
+        measureComboTextWidth(
+          text: text,
+          fontSize: font,
+          fontWeight: tier.fontWeight,
+          textScale: textScale,
+        ) *
+        peakScale;
     if (fittedPeak <= limit || fittedPeak <= 0) return font;
-    font *= limit / fittedPeak;
+    final next = font * (limit / fittedPeak);
+    // Text measurement is not linear, so a ratio that no longer moves
+    // still steps down until the painted peak is inside the board.
+    font = next < font - 0.001 ? next : font - 0.05;
   }
   return font;
 }
