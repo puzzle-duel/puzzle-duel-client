@@ -61,7 +61,10 @@ void main() {
       timeline.events.any((e) => e.kind == Gameplay2EventKind.comboAnnounce),
       isFalse,
     );
-    expect(sfxPlanFor(timeline), contains(Gameplay2SfxId.clear));
+    final plan = sfxPlanFor(timeline);
+    expect(plan, contains(Gameplay2SfxId.clearWave1));
+    expect(plan, isNot(contains(Gameplay2SfxId.clear)));
+    expect(plan.where((id) => id.isDarkTitanVoice), isEmpty);
     expect(comboCopyTr(2), 'BRAVO!');
     expect(comboCopyEn(3), 'AMAZING!');
   });

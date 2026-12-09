@@ -38,11 +38,23 @@ void main() {
 
     final plan = sfxPlanFor(timeline);
     expect(plan, contains(Gameplay2SfxId.place));
-    expect(plan.where((e) => e == Gameplay2SfxId.clear).length, 5);
-    expect(plan, contains(Gameplay2SfxId.voiceBravo));
-    expect(plan, contains(Gameplay2SfxId.voiceHarika));
-    expect(plan, contains(Gameplay2SfxId.voiceEfsane));
-    expect(plan, contains(Gameplay2SfxId.voiceInanilmaz));
+    expect(plan.where((e) => e == Gameplay2SfxId.clearWave1), hasLength(1));
+    expect(plan.where((e) => e == Gameplay2SfxId.clearWave2), hasLength(1));
+    expect(plan.where((e) => e == Gameplay2SfxId.clearWave3), hasLength(1));
+    expect(plan.where((e) => e == Gameplay2SfxId.clearWave4), hasLength(1));
+    expect(plan.where((e) => e == Gameplay2SfxId.clearWave5), hasLength(1));
+    expect(plan, isNot(contains(Gameplay2SfxId.clear)));
+    expect(plan, isNot(contains(Gameplay2SfxId.combo)));
+    expect(plan.where((e) => e.isDarkTitanVoice), [
+      Gameplay2SfxId.voiceInanilmaz,
+    ]);
+    expect(
+      [
+        for (final event in timeline.events)
+          if (event.kind == Gameplay2EventKind.comboAnnounce) event.comboTier,
+      ],
+      [2, 3, 4, 5],
+    );
   });
 
   test('reduced motion still visits every wave frame identity', () {
@@ -87,12 +99,13 @@ void main() {
     session.setScenario(Gameplay2UatScenarioId.cascade3);
     session.applySuggestedTap(reducedMotion: true);
     expect(audio.events, contains(Gameplay2SfxId.place));
-    expect(audio.events, contains(Gameplay2SfxId.voiceHarika));
+    expect(audio.director.scheduledVoiceLog, [Gameplay2SfxId.voiceHarika]);
+    expect(audio.events.where((e) => e.isDarkTitanVoice), isEmpty);
+    expect(audio.events.where((e) => e.isCelestialExplosion), hasLength(3));
+    expect(audio.events, isNot(contains(Gameplay2SfxId.clear)));
+    expect(audio.events, isNot(contains(Gameplay2SfxId.combo)));
     // Place once only despite many timeline events.
-    expect(
-      audio.events.where((e) => e == Gameplay2SfxId.place).length,
-      1,
-    );
+    expect(audio.events.where((e) => e == Gameplay2SfxId.place).length, 1);
   });
 
   test('lifecycle cancel mid-resolution does not finish with stale board', () {
@@ -135,5 +148,118 @@ void main() {
     expect(session.metrics.score, 900);
     expect(occupiedCount(session.state!.cells), lessThan(beforeOcc + 1));
     expect(session.presentationIdentity, contains('final'));
+  });
+
+  test('cascade 5 restart + demo stays on the verified fixture', () {
+    final audio = RecordingGameplay2Audio();
+    final haptics = <Gameplay2EventKind>[];
+    final session = Gameplay2StudioSession(
+      audio: audio,
+      backgroundGeneration: false,
+      hapticsEnabled: true,
+      hapticPlayer: (event, {required enabled}) async {
+        if (enabled) haptics.add(event.kind);
+      },
+    );
+    addTearDown(session.dispose);
+    final oracle = applyGameplay2UatDemoMove(Gameplay2UatScenarioId.cascade5)!;
+    session.setScenario(Gameplay2UatScenarioId.cascade5);
+    expect(session.restartAndPlayDemo(reducedMotion: true), isTrue);
+    expect(session.metrics.turnsUsed, 1);
+    expect(session.metrics.lastWaveCount, 5);
+    expect(session.metrics.score, 5100);
+    expect(session.metrics.lastBonusThisMove, 3);
+    expect(session.metrics.bonusGranted, 3);
+    expect(stateHashV4(session.state!), stateHashV4(oracle.finalState));
+    expect(
+      audio.events.where((id) => id == Gameplay2SfxId.clearWave1),
+      hasLength(1),
+    );
+    expect(
+      audio.events.where((id) => id == Gameplay2SfxId.clearWave5),
+      hasLength(1),
+    );
+    expect(audio.events.where((id) => id.isCelestialExplosion), hasLength(5));
+    expect(audio.director.scheduledVoiceLog, [Gameplay2SfxId.voiceInanilmaz]);
+    expect(audio.events, isNot(contains(Gameplay2SfxId.voiceBravo)));
+    expect(
+      haptics.where((k) => k == Gameplay2EventKind.clearImpact),
+      hasLength(5),
+    );
+    expect(
+      haptics.where((k) => k == Gameplay2EventKind.comboAnnounce),
+      hasLength(4),
+    );
+
+    final dirtyHash = stateHashV4(session.state!);
+    expect(session.applySuggestedTap(reducedMotion: true), isFalse);
+    expect(stateHashV4(session.state!), dirtyHash);
+    expect(session.metrics.turnsUsed, 1);
+
+    expect(session.restartAndPlayDemo(reducedMotion: true), isTrue);
+    expect(session.metrics.score, 5100);
+    expect(session.metrics.turnsUsed, 1);
+    expect(session.metrics.lastWaveCount, 5);
+    expect(stateHashV4(session.state!), stateHashV4(oracle.finalState));
+  });
+
+  test('haptics stay off when the preference is disabled', () {
+    final haptics = <Gameplay2EventKind>[];
+    final session = Gameplay2StudioSession(
+      audio: RecordingGameplay2Audio(),
+      backgroundGeneration: false,
+      hapticsEnabled: false,
+      hapticPlayer: (event, {required enabled}) async {
+        if (enabled) haptics.add(event.kind);
+      },
+    );
+    addTearDown(session.dispose);
+    session.setScenario(Gameplay2UatScenarioId.cascade2);
+    session.applySuggestedTap(reducedMotion: true);
+    expect(haptics, isEmpty);
+  });
+
+  test('scenario reset and background drop a pending voice', () {
+    final audio = RecordingGameplay2Audio();
+    final session = Gameplay2StudioSession(
+      audio: audio,
+      backgroundGeneration: false,
+      hapticsEnabled: false,
+    );
+    addTearDown(session.dispose);
+    session.setScenario(Gameplay2UatScenarioId.cascade3);
+    session.applySuggestedTap(reducedMotion: true);
+    expect(audio.director.pendingVoice, Gameplay2SfxId.voiceHarika);
+    session.onAppBackground();
+    expect(audio.director.pendingVoice, isNull);
+    session.onAppResume();
+    audio.elapse(500);
+    expect(audio.events.where((id) => id.isDarkTitanVoice), isEmpty);
+
+    session.setScenario(Gameplay2UatScenarioId.cascade2);
+    session.applySuggestedTap(reducedMotion: true);
+    expect(audio.director.pendingVoice, Gameplay2SfxId.voiceBravo);
+    session.setScenario(Gameplay2UatScenarioId.cascade4);
+    expect(audio.director.pendingVoice, isNull);
+    expect(audio.director.scheduledVoiceLog, isEmpty);
+    expect(session.inputLocked, isFalse);
+  });
+
+  test('celestial-only mode keeps explosions and suppresses voice', () {
+    final audio = RecordingGameplay2Audio();
+    final session = Gameplay2StudioSession(
+      audio: audio,
+      backgroundGeneration: false,
+      hapticsEnabled: false,
+    );
+    addTearDown(session.dispose);
+    session.setAudioMix(
+      const Gameplay2AudioMix(mode: Gameplay2StudioAudioMode.celestialOnly),
+    );
+    session.setScenario(Gameplay2UatScenarioId.cascade4);
+    session.applySuggestedTap(reducedMotion: true);
+    expect(audio.events.where((id) => id.isCelestialExplosion), hasLength(4));
+    expect(audio.director.pendingVoice, isNull);
+    expect(audio.director.scheduledVoiceLog, isEmpty);
   });
 }

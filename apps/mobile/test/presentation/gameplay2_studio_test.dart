@@ -48,8 +48,9 @@ void main() {
     expect(session.metrics.score, 1800);
     expect(session.metrics.lastBonusThisMove, 1);
     expect(audio.events, contains(Gameplay2SfxId.place));
-    expect(audio.events, contains(Gameplay2SfxId.combo));
-    expect(audio.events, contains(Gameplay2SfxId.voiceHarika));
+    expect(audio.events, isNot(contains(Gameplay2SfxId.combo)));
+    expect(audio.director.scheduledVoiceLog, [Gameplay2SfxId.voiceHarika]);
+    expect(audio.events.where((e) => e.isDarkTitanVoice), isEmpty);
     expect(audio.events, contains(Gameplay2SfxId.bonus));
   });
 
@@ -69,7 +70,8 @@ void main() {
       );
       final plan = sfxPlanFor(timeline);
       expect(plan, contains(Gameplay2SfxId.place));
-      expect(plan, contains(Gameplay2SfxId.clear));
+      expect(plan, contains(Gameplay2SfxId.clearWave1));
+      expect(plan, isNot(contains(Gameplay2SfxId.clear)));
       if (id == Gameplay2UatScenarioId.specialWild) {
         expect(plan, contains(Gameplay2SfxId.wild));
       }
@@ -120,6 +122,24 @@ void main() {
     expect(find.byKey(const Key('settings-gameplay2-studio')), findsNothing);
     expect(find.byKey(const Key('gameplay2-regenerate')), findsOneWidget);
     expect(find.byKey(const Key('gameplay2-board')), findsOneWidget);
+    expect(find.byKey(const Key('gameplay2-audio-tile')), findsOneWidget);
+    await tester.ensureVisible(find.byKey(const Key('gameplay2-audio-tile')));
+    await tester.tap(find.byKey(const Key('gameplay2-audio-tile')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(
+      find.byKey(const Key('gameplay2-audio-mode-combined')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const Key('gameplay2-audio-mode-celestial')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const Key('gameplay2-audio-voice-enabled')),
+      findsOneWidget,
+    );
+    expect(find.byKey(const Key('gameplay2-audio-ducking')), findsOneWidget);
 
     // Diff controls live in collapsed debug drawer.
     expect(find.byKey(const Key('gameplay2-diff-easy')), findsNothing);

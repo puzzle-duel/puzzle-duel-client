@@ -47,10 +47,15 @@ flutter:
     - assets/sfx/g2_multiplier.wav
     - assets/sfx/g2_combo.wav
     - assets/sfx/g2_bonus.wav
-    - assets/sfx/voice_bravo.wav
-    - assets/sfx/voice_harika.wav
-    - assets/sfx/voice_efsane.wav
-    - assets/sfx/voice_inanilmaz.wav
+    - assets/sfx/celestial_ascension/clear_wave_1.wav
+    - assets/sfx/celestial_ascension/clear_wave_2.wav
+    - assets/sfx/celestial_ascension/clear_wave_3.wav
+    - assets/sfx/celestial_ascension/clear_wave_4.wav
+    - assets/sfx/celestial_ascension/clear_wave_5.wav
+    - assets/sfx/dark_titan/voice_bravo.wav
+    - assets/sfx/dark_titan/voice_harika.wav
+    - assets/sfx/dark_titan/voice_efsane.wav
+    - assets/sfx/dark_titan/voice_inanilmaz.wav
     - assets/branding/app_icon_master_1024.png
     - assets/branding/share_logo_transparent.png
     - assets/branding/celestial_clouds.webp

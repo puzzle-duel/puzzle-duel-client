@@ -173,7 +173,10 @@ final class Gameplay2StudioSession extends ChangeNotifier {
     Gameplay2Audio? audio,
     this._hapticsEnabled = true,
     this._backgroundGeneration = true,
-  }) : _audio = audio ?? RecordingGameplay2Audio() {
+    Future<void> Function(Gameplay2Event event, {required bool enabled})?
+    hapticPlayer,
+  }) : _audio = audio ?? RecordingGameplay2Audio(),
+       _playHaptic = hapticPlayer ?? playHapticForEvent {
     // Production Studio screen should pass AssetGameplay2Audio(); tests use
     // RecordingGameplay2Audio by default to avoid plugin channels.
     // ignore: discarded_futures
@@ -206,6 +209,8 @@ final class Gameplay2StudioSession extends ChangeNotifier {
   List<int> specialIndices = const [];
 
   final Gameplay2Audio _audio;
+  final Future<void> Function(Gameplay2Event event, {required bool enabled})
+  _playHaptic;
   var _generation = 0;
   var _resolutionId = 0;
   Timer? _timelineTimer;
@@ -229,9 +234,24 @@ final class Gameplay2StudioSession extends ChangeNotifier {
 
   set hapticsEnabled(bool value) => _hapticsEnabled = value;
 
-  /// Sync mute with shared [GameSfx] / settings toggle.
+  /// Sync mute with the shared sound preference. Studio mix stays local.
   void syncAudioMuted(bool muted) {
     _audio.muted = muted;
+  }
+
+  Gameplay2AudioMix get audioMix => _audio.mix;
+
+  void setAudioMix(Gameplay2AudioMix mix) {
+    _audio.applyMix(mix);
+    notifyListeners();
+  }
+
+  void onAppBackground() {
+    _audio.background();
+  }
+
+  void onAppResume() {
+    _audio.resume();
   }
 
   void setDifficulty(V4Difficulty value) {
@@ -257,6 +277,7 @@ final class Gameplay2StudioSession extends ChangeNotifier {
   void restartSameSeed() => loadScenario();
 
   void loadScenario() {
+    _audio.invalidate();
     _cancelTimeline();
     selectedOfferIndex = null;
     comboCue = null;
@@ -383,21 +404,44 @@ final class Gameplay2StudioSession extends ChangeNotifier {
     }
   }
 
-  /// Selects offer 0 and executes the engine-verified demo placement.
-  void applySuggestedTap({bool reducedMotion = false}) {
-    final tap = suggestedTapFor(scenario);
-    if (tap == null) return;
-    selectOffer(0);
-    if (selectedOfferIndex != 0) return;
+  /// True when a fixture scenario still matches its verified initial state.
+  bool fixtureBoardIsClean() {
+    if (scenario.isGenerated) return false;
+    final fresh = buildGameplay2UatScenario(scenario);
     final current = state;
-    if (current == null || inputLocked) return;
+    if (fresh == null || current == null) return false;
+    return stateHashV4(current) == stateHashV4(fresh);
+  }
+
+  /// Executes the verified demo only from the untouched fixture board.
+  /// A modified board is refused so it cannot be presented as that demo.
+  bool applySuggestedTap({bool reducedMotion = false}) {
+    final tap = suggestedTapFor(scenario);
+    if (tap == null || generating) return false;
+    if (!scenario.isGenerated && !fixtureBoardIsClean()) return false;
+    if (inputLocked || state == null) return false;
+    selectOffer(0);
+    if (selectedOfferIndex != 0) return false;
+    final current = state;
+    if (current == null) return false;
     final result = applyMoveV4(
       current,
       V4Move(offerIndex: 0, row: tap.row, col: tap.col),
     );
-    if (result is V4MoveApplied) {
-      _beginResolution(result, offerIndex: 0, reducedMotion: reducedMotion);
+    if (result is! V4MoveApplied) return false;
+    _beginResolution(result, offerIndex: 0, reducedMotion: reducedMotion);
+    return true;
+  }
+
+  /// Reloads the verified fixture, then plays its demo move.
+  bool restartAndPlayDemo({bool reducedMotion = false}) {
+    if (suggestedTapFor(scenario) == null ||
+        generating ||
+        scenario.isGenerated) {
+      return false;
     }
+    loadScenario();
+    return applySuggestedTap(reducedMotion: reducedMotion);
   }
 
   void _beginResolution(
@@ -421,6 +465,7 @@ final class Gameplay2StudioSession extends ChangeNotifier {
     presentationIdentity = 'r$_resolutionId-pre';
     _playedAudioKeys.clear();
     _playedHapticKeys.clear();
+    _audio.beginResolution();
     _timelineCursor = 0;
     if (reducedMotion) {
       // Instant authoritative frame walk — still visits every wave snapshot.
@@ -465,7 +510,7 @@ final class Gameplay2StudioSession extends ChangeNotifier {
     final hapticKey = 'h|${event.dedupeKey}';
     if (_playedHapticKeys.add(hapticKey)) {
       // ignore: discarded_futures
-      playHapticForEvent(event, enabled: _hapticsEnabled);
+      _playHaptic(event, enabled: _hapticsEnabled);
     }
     _playAudioForEvent(event);
 
@@ -560,19 +605,26 @@ final class Gameplay2StudioSession extends ChangeNotifier {
       case Gameplay2EventKind.placementAccepted:
         once(Gameplay2SfxId.place, 'place');
       case Gameplay2EventKind.clearImpact:
-        once(Gameplay2SfxId.clear, 'clear');
+        final key = 'a|$_resolutionId|${event.dedupeKey}|boom';
+        if (!_playedAudioKeys.add(key)) return;
+        final waves = _pendingApplied?.waves ?? const [];
+        final last = waves.isEmpty ? null : waves.last.wave;
+        _audio.playClearWave(
+          wave: event.wave ?? 1,
+          totalWaves: waves.length,
+          isFinal: last != null && event.wave == last,
+        );
       case Gameplay2EventKind.specialActivation:
-        once(switch (event.activationKind) {
+        final special = switch (event.activationKind) {
           V4PieceKind.wild => Gameplay2SfxId.wild,
           V4PieceKind.bomb => Gameplay2SfxId.bomb,
           V4PieceKind.lightning => Gameplay2SfxId.lightning,
           V4PieceKind.multiplier => Gameplay2SfxId.multiplier,
-          _ => Gameplay2SfxId.clear,
-        }, 'special');
+          _ => null,
+        };
+        if (special != null) once(special, 'special');
       case Gameplay2EventKind.comboAnnounce:
-        once(Gameplay2SfxId.combo, 'combo');
-        final voice = comboVoiceForWave(event.comboTier ?? event.wave ?? 0);
-        if (voice != null) once(voice, 'voice');
+        break;
       case Gameplay2EventKind.bonusGrant:
         once(Gameplay2SfxId.bonus, 'bonus');
       default:

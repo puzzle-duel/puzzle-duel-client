@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:puzzle_duel_mobile/diagnostics/diagnostic_runtime.dart';
 import 'package:puzzle_duel_mobile/diagnostics/puzzle_duel_logger.dart';
+import 'package:puzzle_duel_mobile/presentation/audio/game_sfx.dart';
 import 'package:puzzle_duel_mobile/presentation/audio/game_sfx_scope.dart';
 import 'package:puzzle_duel_mobile/presentation/gameplay2/gameplay2_combo_overlay.dart';
 import 'package:puzzle_duel_mobile/presentation/gameplay2/gameplay2_feedback.dart';
@@ -22,13 +23,16 @@ final class Gameplay2StudioScreen extends StatefulWidget {
   State<Gameplay2StudioScreen> createState() => _Gameplay2StudioScreenState();
 }
 
-final class _Gameplay2StudioScreenState extends State<Gameplay2StudioScreen> {
+final class _Gameplay2StudioScreenState extends State<Gameplay2StudioScreen>
+    with WidgetsBindingObserver {
   late final Gameplay2StudioSession _session;
   final _seedController = TextEditingController(text: '42');
+  GameSfx? _boundSfx;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _session = Gameplay2StudioSession(
       audio: AssetGameplay2Audio(),
       backgroundGeneration: true,
@@ -45,14 +49,39 @@ final class _Gameplay2StudioScreenState extends State<Gameplay2StudioScreen> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final sfx = GameSfxScope.maybeOf(context);
-    if (sfx != null) {
-      _session.syncAudioMuted(sfx.muted);
+    final next = GameSfxScope.maybeOf(context);
+    if (!identical(next, _boundSfx)) {
+      _boundSfx?.removeListener(_syncMute);
+      _boundSfx = next;
+      _boundSfx?.addListener(_syncMute);
+    }
+    _syncMute();
+  }
+
+  void _syncMute() {
+    final sfx = _boundSfx;
+    if (sfx == null) return;
+    _session.syncAudioMuted(sfx.muted);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    switch (state) {
+      case AppLifecycleState.paused:
+      case AppLifecycleState.hidden:
+      case AppLifecycleState.detached:
+        _session.onAppBackground();
+      case AppLifecycleState.resumed:
+        _session.onAppResume();
+      case AppLifecycleState.inactive:
+        break;
     }
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _boundSfx?.removeListener(_syncMute);
     _session.dispose();
     _seedController.dispose();
     super.dispose();
@@ -73,6 +102,20 @@ final class _Gameplay2StudioScreenState extends State<Gameplay2StudioScreen> {
     if (parsed != null) {
       _session.setSeed(parsed);
     }
+  }
+
+  void _setAudioMode(Gameplay2StudioAudioMode mode) {
+    _session.setAudioMix(_session.audioMix.copyWith(mode: mode));
+    final operation = mode == Gameplay2StudioAudioMode.celestialAndDarkTitan
+        ? 'gameplay2_studio_audio_with_voice'
+        : 'gameplay2_studio_audio_sfx_only';
+    DiagnosticRuntime.logger.log(
+      LogEvent(
+        level: LogLevel.info,
+        code: LogCode.screenOpened,
+        operation: operation,
+      ),
+    );
   }
 
   @override
@@ -153,14 +196,13 @@ final class _Gameplay2StudioScreenState extends State<Gameplay2StudioScreen> {
                           ),
                           if (suggestedTapFor(_session.scenario) != null)
                             OutlinedButton(
-                              key: const Key('gameplay2-suggested-tap'),
-                              onPressed:
-                                  _session.inputLocked || _session.generating
+                              key: const Key('gameplay2-restart-demo'),
+                              onPressed: _session.generating
                                   ? null
-                                  : () => _session.applySuggestedTap(
+                                  : () => _session.restartAndPlayDemo(
                                       reducedMotion: _reducedMotion,
                                     ),
-                              child: Text(copy.gameplay2StudioSuggestedTap),
+                              child: Text(copy.gameplay2StudioRestartDemo),
                             ),
                         ],
                       ),
@@ -223,6 +265,125 @@ final class _Gameplay2StudioScreenState extends State<Gameplay2StudioScreen> {
                     child: ListView(
                       shrinkWrap: true,
                       children: [
+                        ExpansionTile(
+                          key: const Key('gameplay2-audio-tile'),
+                          title: Text(copy.gameplay2StudioAudioTitle),
+                          children: [
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                              child: Text(
+                                copy.gameplay2StudioAudioHint,
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  color: GameTokens.textSecondary,
+                                ),
+                              ),
+                            ),
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                              child: Wrap(
+                                spacing: 8,
+                                children: [
+                                  ChoiceChip(
+                                    key: const Key(
+                                      'gameplay2-audio-mode-combined',
+                                    ),
+                                    label: Text(
+                                      copy.gameplay2StudioAudioModeCombined,
+                                    ),
+                                    selected:
+                                        _session.audioMix.mode ==
+                                        Gameplay2StudioAudioMode
+                                            .celestialAndDarkTitan,
+                                    onSelected: (_) => _setAudioMode(
+                                      Gameplay2StudioAudioMode
+                                          .celestialAndDarkTitan,
+                                    ),
+                                  ),
+                                  ChoiceChip(
+                                    key: const Key(
+                                      'gameplay2-audio-mode-celestial',
+                                    ),
+                                    label: Text(
+                                      copy.gameplay2StudioAudioModeCelestial,
+                                    ),
+                                    selected:
+                                        _session.audioMix.mode ==
+                                        Gameplay2StudioAudioMode.celestialOnly,
+                                    onSelected: (_) => _setAudioMode(
+                                      Gameplay2StudioAudioMode.celestialOnly,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Text(
+                              copy.gameplay2StudioAudioVoiceState(
+                                _session.audioMix.voiceAllowed,
+                              ),
+                              textAlign: TextAlign.center,
+                            ),
+                            _AudioSlider(
+                              label: copy.gameplay2StudioAudioExplosion,
+                              sliderKey: const Key(
+                                'gameplay2-audio-explosion-volume',
+                              ),
+                              value: _session.audioMix.explosionGain,
+                              onChanged: (v) => _session.setAudioMix(
+                                _session.audioMix.copyWith(explosionGain: v),
+                              ),
+                            ),
+                            _AudioSlider(
+                              label: copy.gameplay2StudioAudioVoice,
+                              sliderKey: const Key(
+                                'gameplay2-audio-voice-volume',
+                              ),
+                              value: _session.audioMix.voiceGain,
+                              onChanged: (v) => _session.setAudioMix(
+                                _session.audioMix.copyWith(voiceGain: v),
+                              ),
+                            ),
+                            _AudioSlider(
+                              label:
+                                  '${copy.gameplay2StudioAudioOnset}: ${_session.audioMix.voiceOnset.inMilliseconds} ms',
+                              sliderKey: const Key(
+                                'gameplay2-audio-voice-onset',
+                              ),
+                              value:
+                                  _session.audioMix.voiceOnset.inMilliseconds /
+                                  400,
+                              onChanged: (v) => _session.setAudioMix(
+                                _session.audioMix.copyWith(
+                                  voiceOnset: Duration(
+                                    milliseconds: (v * 400).round(),
+                                  ),
+                                ),
+                              ),
+                            ),
+                            SwitchListTile(
+                              key: const Key('gameplay2-audio-voice-enabled'),
+                              title: Text(
+                                copy.gameplay2StudioAudioVoiceEnabled,
+                              ),
+                              value: _session.audioMix.voiceEnabled,
+                              onChanged: (enabled) => _session.setAudioMix(
+                                _session.audioMix.copyWith(
+                                  voiceEnabled: enabled,
+                                ),
+                              ),
+                            ),
+                            SwitchListTile(
+                              key: const Key('gameplay2-audio-ducking'),
+                              title: Text(copy.gameplay2StudioAudioDucking),
+                              value: _session.audioMix.duckingEnabled,
+                              onChanged: (enabled) => _session.setAudioMix(
+                                _session.audioMix.copyWith(
+                                  duckingEnabled: enabled,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
                         ExpansionTile(
                           key: const Key('gameplay2-metrics-tile'),
                           title: Text(copy.gameplay2StudioMetricsTitle),
@@ -354,6 +515,43 @@ final class _Gameplay2StudioScreenState extends State<Gameplay2StudioScreen> {
             );
           },
         ),
+      ),
+    );
+  }
+}
+
+final class _AudioSlider extends StatelessWidget {
+  const _AudioSlider({
+    required this.label,
+    required this.sliderKey,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final String label;
+  final Key sliderKey;
+  final double value;
+  final ValueChanged<double> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Row(
+        children: [
+          Expanded(
+            flex: 2,
+            child: Text(label, style: const TextStyle(fontSize: 13)),
+          ),
+          Expanded(
+            flex: 3,
+            child: Slider(
+              key: sliderKey,
+              value: value.clamp(0.0, 1.0).toDouble(),
+              onChanged: onChanged,
+            ),
+          ),
+        ],
       ),
     );
   }

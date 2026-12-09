@@ -2,7 +2,7 @@
 
 **Scope:** Staging-only Studio under Settings. Occupancy candidate **16/15/18**. Production defaults remain **10/15/22**. No ranked/records/XP/badge sync. No `PZD_GAMEPLAY2_ENABLED`. O4 and other owner gates remain open.
 
-**Assets:** Special marks and presentation are **candidate** — not owner-approved until physical review.
+**Assets:** Celestial Ascension V6 explosions are **FINAL_APPROVED**. Original Dark Titan voices are **selected for this UAT**, not a frozen mix. Special-stone artwork and their individual SFX remain candidate.
 
 ## Preflight
 
@@ -31,10 +31,21 @@
 ## Specials & cascades (deterministic scenarios)
 
 - [ ] Special: Joker / Bomb / Lightning / Multiplier scenarios load (labeled separately from Generated)
-- [ ] Cascade 2 / 3 / 4 / 5+ scenarios load; actual wave counts reported in metrics after play
-- [ ] Combo copy: BRAVO / HARİKA / EFSANE / İNANILMAZ for 2 / 3 / 4 / 5+ waves
+- [ ] Cascade 2 / 3 / 4 / 5+ **Restart + Demo** starts from the verified fixture even if the board was already played
+- [ ] Cascade 5 after that demo: used moves **1**, waves **5**, score **5100**, bonus moves **3**
+- [ ] Combo copy still walks BRAVO → HARİKA → EFSANE → İNANILMAZ. Only the final tier speaks
+- [ ] Wave 1 has no voice. Wave 2 Bravo only. Wave 3 Harika only. Wave 4 Efsane only. Wave 5+ İnanılmaz only
+- [ ] Each wave plays its Celestial file (C, D, Eb, G, upper C). Wave 5+ repeats upper C. Tails overlap
 - [ ] Bonus move feedback when bonus granted
 - [ ] Special stone actual-size previews visible (candidate artwork disclaimer)
+
+## Studio audio comparison (not production Settings)
+
+- [ ] Default mode is Celestial + Dark Titan
+- [ ] Celestial only leaves explosions and hides the voice
+- [ ] Explosion volume, voice volume, voice onset, voice switch, and ducking switch are isolated
+- [ ] Global sound mute still silences Studio playback
+- [ ] Haptics still follow the existing haptics preference
 
 ## Presentation / a11y
 
@@ -53,7 +64,8 @@
 
 ## Honest NOT_RUN until owner completes
 
-- [ ] Owner visual approval of special artwork / SFX license
+- [ ] Owner listening approval of Dark Titan balance and the overall gameplay mix (explosions are already final)
+- [ ] Owner visual approval of special artwork / remaining special SFX
 - [ ] O4 final balance acceptance
 - [ ] Flag / ranked cutover (forbidden in this prep)
 
