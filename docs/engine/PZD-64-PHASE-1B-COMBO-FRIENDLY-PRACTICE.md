@@ -1,8 +1,8 @@
 # PZD-64 — Phase 1B: Combo-Friendly Practice Engine & Generator
 
-**Status:** Implemented on `feature/PZD-64-gameplay-2` (client PR #92). Physical Phase 1B UAT **NOT_RUN**. No merge, deploy, production activation, Tournament cutover, or PZD-64 Done.
+**Status:** Adaptive Combo Supply remediation on `feature/PZD-64-gameplay-2` (client PR #92). Fixed-supply candidate (B) retained as baseline. Staging Practice uses adaptive candidate **C**. Physical Phase 1B UAT **NOT_RUN**. No merge, deploy, production activation, Tournament cutover, or PZD-64 Done.
 
-**Starting tip before this phase:** `dacbffa634af8af30141a9bc97078b59d75bb5e7` (Phase 1A native haptics hotfix).
+**Prior tip (fixed B evidence):** `7a67069ae7b37d731835618eb74017e0ffb073c2`.
 
 ## Owner Phase 1A physical UAT (recorded)
 
@@ -50,16 +50,27 @@ Implemented in `scanMatchGroups` (`match_shift.dart`):
 
 Tournament wave-based presentation is untouched (Tournament does not use the Practice Celestial adapter).
 
-## Practice generator identity
+## Practice generator identities
 
-| Field | Value |
-| --- | --- |
-| Generator id | `gen-001.practice-combo.v1` (`kPracticeComboGeneratorV1`) |
-| Balance label | `practice.combo.balance.v1` |
-| Rules version | `core-001.v2` (no new core rules version) |
-| Specials / bonus | **0 / 0** |
+| Candidate | Generator id | Role |
+| --- | --- | --- |
+| A | `gen-001.v1` | Legacy baseline |
+| B | `gen-001.practice-combo.v1` | Fixed-supply Phase 1B (preserved) |
+| C | `gen-001.practice-combo.adaptive.v1` | **Staging UAT** adaptive replenishment |
+| D | `gen-001.practice-combo.adaptive-dense.v1` | Adaptive + denser occupancy experiment |
 
-`gen-001.v1` output for the same seed remains byte-stable. The Practice path is separately identifiable and never mutates the accepted generator enum.
+Rules version remains `core-001.v2`. Specials / bonus = **0 / 0**. Legacy `gen-001.v1` byte-stable.
+
+### Adaptive replenishment (C/D)
+
+Authoritative transition: `applyPracticeAdaptiveMove` (shared by sim + `GameSession`).
+
+1. Resolve placement/cascade/score via `applyMove`.
+2. Replace **only** the consumed offer using a bounded 12-piece (shape×direction) evaluation on the settled board.
+3. Never mutate the two remaining offers; never alter the board to invent combos; never grant extra moves.
+4. Deterministic RNG from `sessionSeed ^ turnsUsed ^ offerIndex`.
+5. Mixture pick among top-3 scored candidates (not always greedy); early/dense diversifies, sparse restores combo-capable stones.
+6. `futurePieces` placeholders keep exact base supply budget; live fill is adaptive.
 
 ### Candidate balance profiles (initial)
 

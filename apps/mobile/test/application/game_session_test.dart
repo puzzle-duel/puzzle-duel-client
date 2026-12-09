@@ -59,7 +59,7 @@ void main() {
     expect(again.view.canonicalState, a);
   });
 
-  test('practice combo-friendly start pins distinct generator identity', () {
+  test('practice combo-friendly start pins adaptive generator identity', () {
     final legacy = GameSession()
       ..startRound(profile: DifficultyProfile.easy, seed: 42);
     final combo = GameSession()
@@ -69,8 +69,9 @@ void main() {
         practiceComboFriendly: true,
       );
     expect(legacy.generatorVersionId, GeneratorVersion.gen001V1.id);
-    expect(combo.generatorVersionId, kPracticeComboGeneratorV1);
-    expect(combo.balanceLabel, kPracticeComboBalanceV1);
+    expect(combo.generatorVersionId, kPracticeAdaptiveGeneratorV1);
+    expect(combo.balanceLabel, kPracticeAdaptiveBalanceV1);
+    expect(combo.adaptiveVariant, PracticeAdaptiveVariant.standard);
     expect(combo.view.canonicalState!.moveLimit, 25);
     expect(legacy.view.canonicalState!.moveLimit, 15);
     expect(

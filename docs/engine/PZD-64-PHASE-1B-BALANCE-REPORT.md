@@ -1,108 +1,82 @@
-# PZD-64 — Phase 1B Balance Report
+# PZD-64 — Phase 1B Balance Report (Adaptive Remediation)
 
 **Harness:** `packages/puzzle_duel_rules/tool/practice_combo_sim.dart`  
-**Evidence JSON:** `docs/engine/evidence/PZD-64-PHASE-1B-SIM.json` (full corpus)  
-**Archives:** `PZD-64-PHASE-1B-SIM-FULL-10000-1000.json`, `PZD-64-PHASE-1B-SIM-SMOKE-500-100.json`  
-**Seed cohort start:** `0` (identical for baseline and candidate)  
-**Policies:** `randomLegal`, `greedyScore`, `skilledCombo` (stable tie-break; skilled maximizes `comboCount` then `scoreDelta`)
+**Prior fixed-B corpus (preserved):** `docs/engine/evidence/PZD-64-PHASE-1B-SIM-FULL-10000-1000.json` @ `7a67069`  
+**Adaptive smoke:** `PZD-64-PHASE-1B-ADAPTIVE-SMOKE.json`, `…-SMOKE2.json`  
+**Adaptive full:** `PZD-64-PHASE-1B-ADAPTIVE-FULL.json` (regenerating / attached when complete)
 
-## Sample sizes (published)
+## Rejection of initial-only acceptance
 
-| Cohort | Per difficulty | Status |
-| --- | ---: | --- |
-| Full corpus (this report) | initial **10_000**, games **1_000**/policy | Completed |
-| Smoke archive | initial 500, games 100/policy | Completed earlier; directionally identical |
+Fixed candidate B lifted **initial** combo2+ dramatically (Easy 0.11%→17.34%) but **visited skilled** combo2+ stayed ~0.9–4.3%. Phase 1B is **not** accepted on openings alone.
 
-## Measurement definitions
+## Candidates
 
-- **Initial:** first position of each generated challenge; legal-move probe via authoritative `applyMove`.
-- **Visited:** every in-progress position during a simulated game under the named policy.
-- **Group combo:** `MoveApplied.comboCount` (sum of independent match groups).
-- **Wave cascade proxy:** `MoveApplied.cascadeDepth` (legacy wave count).
-- Generation latency: microseconds for `generateChallenge` / `generatePracticeComboChallenge`.
+| ID | Identity | Notes |
+| --- | --- | --- |
+| A | `gen-001.v1` | Legacy |
+| B | `gen-001.practice-combo.v1` | Fixed supply; preserved baseline |
+| C | `gen-001.practice-combo.adaptive.v1` | Adaptive replenishment; staging default |
+| D | `…adaptive-dense.v1` | Adaptive + occupied 12/17/20 |
 
-## Baseline — `gen-001.v1` (n=10k initial / 1k games)
+Policies: `randomLegal`, `greedyScore`, `skilledCombo` (immediate), `setupAware` (1-ply setup, no hidden supply).
 
-### Initial
+## Smoke (n=150 initial / 40 games) — first A/B/C/D pass
 
-| Diff | Clear% | Combo2+ | Combo3+ | Combo4+ | Gen p95 µs |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| Easy | 43.5 | **0.11** | 0.00 | 0.00 | 63 |
-| Medium | 68.0 | **1.62** | 0.01 | 0.00 | 70 |
-| Hard | 86.0 | **7.11** | 0.46 | 0.03 | 72 |
+Visited combo2+ (selected):
 
-### Visited Easy
+| Cand | Diff | random mid2+ | setupAware vis2+ | games w/ 2+ (setup) |
+| --- | --- | ---: | ---: | ---: |
+| A | Easy | 2.5% | 0.0% | 0% |
+| B | Easy | 6.3% | 1.2% | 30% |
+| C | Easy | **14.4%** | 0.6% | 15% |
+| D | Easy | 8.1% | 1.2% | 30% |
+| C | Hard | **32.9%** | 4.5% | 85% |
 
-| Policy | Combo2+ | Combo3+ | Score p50 | Max combo max |
-| --- | ---: | ---: | ---: | ---: |
-| randomLegal | 5.60 | 0.23 | 300 | 3 |
-| greedyScore | 0.20 | 0.00 | 1200 | 2 |
-| skilledCombo | 0.20 | 0.00 | 1200 | 2 |
+Adaptive helps **random** mid-game continuity. Greedy/setupAware trajectories still collapse mid/late opportunity toward ~0% after early clears (board depletion).
 
-## Candidate — `gen-001.practice-combo.v1` (n=10k / 1k)
+## Smoke2 after replenish retune (C/D, n=120/50)
 
-### Initial
+| Cand | Diff | random vis2+ | random mid2+ | setupAware vis2+ | setupAware games2+ |
+| --- | --- | ---: | ---: | ---: | ---: |
+| C | Easy | 12.3% | 11.2% | 0.7% | 18% |
+| C | Medium | 22.2% | 14.3% | 2.3% | 46% |
+| C | Hard | 40.1% | 32.3% | 4.5% | 84% |
+| D | Easy | 16.3% | 15.0% | 1.3% | 32% |
+| D | Hard | 35.5% | 25.7% | 3.6% | 70% |
 
-| Diff | Clear% | Combo2+ | Combo3+ | Combo4+ | Combo5+ | Gen p95 µs |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Easy | **100** | **17.34** | 0.26 | 0.00 | 0.00 | 7178 |
-| Medium | **100** | **42.67** | 4.25 | 0.04 | 0.00 | 11103 |
-| Hard | **100** | **72.00** | 20.31 | 1.83 | 0.10 | 16294 |
+### Intermediate targets (setupAware visited 2+)
 
-Initial combo2+ lift vs baseline: Easy **~158×**, Medium **~26×**, Hard **~10×**.
+Hypothesis: Easy 25–40%, Medium 20–35%, Hard 15–25%.
 
-### Visited
+**Smoke verdict: NOT MET** for setupAware. Random Hard approaches/exceeds Hard band; Easy/Medium random mid improves vs B but setupAware remains far below.
 
-**Easy (25 moves):**
+Original Phase 1B bands (70–85% Easy etc.) also **not met** — not redefined.
 
-| Policy | Combo2+ | Combo3+ | Combo4+ | Score p50 | Max combo max |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| randomLegal | 10.50 | 0.63 | 0.02 | 1300 | 4 |
-| greedyScore | 0.89 | 0.01 | 0.00 | 2500 | 3 |
-| skilledCombo | 0.89 | 0.01 | 0.00 | 2500 | 3 |
+## Selection for staging UAT
 
-**Medium (22 moves):**
+**Candidate C** (`gen-001.practice-combo.adaptive.v1`):
 
-| Policy | Combo2+ | Combo3+ | Combo4+ | Score p50 | Max combo max |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| randomLegal | 21.91 | 3.47 | 0.28 | 1300 | 4 |
-| greedyScore | 2.32 | 0.26 | 0.00 | 2700 | 3 |
-| skilledCombo | 2.32 | 0.26 | 0.00 | 2700 | 3 |
+- Same occupancy as B (fair ablation of replenishment).
+- Best Hard random mid continuity in smoke.
+- Distinct identity; records isolated; sync still blocked for non-`gen-001.v1`.
 
-**Hard (20 moves):**
+D remains available for comparison (denser openings) but is not the default Practice pin.
 
-| Policy | Combo2+ | Combo3+ | Combo4+ | Combo5+ | Score p50 | Max combo max |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| randomLegal | **33.68** | **10.53** | 1.81 | 0.15 | 1200 | **6** |
-| greedyScore | 4.27 | 1.09 | 0.14 | 0.01 | 3000 | 5 |
-| skilledCombo | 4.27 | 1.09 | 0.14 | 0.01 | 3000 | 5 |
+## Limitations (honest)
 
-## Group-count vs wave-count
+1. Adaptive replaces one offer/turn; the other two can remain weak after greedy early clears.
+2. Multi-wave combo2+ on sparse mid-boards is structurally hard without specials / density injectors (out of scope).
+3. `setupAware` is still myopic (1-ply); not a multi-step human proxy.
+4. Replenish p95 ≈ 4–12 ms on Mac (bounded 12-piece eval); not a device FPS claim.
 
-Visited group-combo2+ rates track cascade2+ closely in this corpus — multi-group single waves remain uncommon. Opportunity lift is primarily denser openings, longer budgets, and combo-aware board selection — not a counting illusion. `[1,2]→3×` semantics remain owner-correct for presentation when multi-group waves occur.
+## Performance / terminals
 
-## Proposed targets vs full corpus
+- Replenish latency recorded per adaptive commit (`replenishLatencyUs`).
+- Terminals: `terminalMoveLimit` / `terminalBoardFull` / `emptyLegalWhileInProgress` separated.
+- Specials/bonus: 0. Scoring cascade-depth unchanged. Celestial assets unchanged.
 
-Owner hypothesis (visited): Easy 2+ 70–85%, Medium 55–70%, Hard 40–55%.
+## Next
 
-**Verdict:** **not met** for skilled/greedy visited play. Random Hard (33.7% 2+, 10.5% 3+) is the closest. Easy/Medium skilled visited 2+ remain ~1–2%.
-
-### Recommendation
-
-1. Ship candidate for physical Practice UAT — openings are dramatically more combo-capable; İNANILMAZ remains rare (Hard random max combo 6 in n=1000).
-2. Revise visited skilled targets downward until mid-game density / offer work (e.g. Easy skilled 2+ **10–25%** next hypothesis).
-3. Keep difficulty opening gradient (Hard initial 2+ ≫ Easy).
-4. Never inflate combo counts to chase bands.
-
-## Score comparability
-
-Skilled Easy score p50 2500 vs baseline 1200 — populations incompatible. Record isolation by `gen-001.practice-combo.v1` is mandatory (implemented). Badge/sync allowlists still `gen-001.v1` only.
-
-## Performance
-
-Candidate generation p95 ≈ 7–16 ms on the development Mac (bounded ≤8 scored candidates). Not a physical 60/120 Hz claim. Premature no-legal terminals: **0** in reported full cohorts.
-
-## Final UAT parameters
-
-25/22/20 moves · 10/15/22 occupied · obstacles 1/2/4 · offers 3 · specials 0 · bonus 0.  
-Flag: `PZD_PRACTICE_COMBO_FRIENDLY_ENABLED` staging ON / production OFF.
+1. Physical Practice UAT on C (Home → Practice).
+2. Full 10k/1k A/B/C/D corpus when sim completes — update this report with exact figures.
+3. If setupAware mid-game remains ~0%, consider a follow-up density/replenish policy (still no specials) under a new identity.

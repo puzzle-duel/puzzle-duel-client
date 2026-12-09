@@ -98,6 +98,7 @@ final class GameSession extends ChangeNotifier {
   ChallengeGenerationError? _generationFailure;
   String _generatorVersionId = GeneratorVersion.gen001V1.id;
   String? _balanceLabel;
+  PracticeAdaptiveVariant? _adaptiveVariant;
 
   /// Optional hook for tests: count of applyMove invocations.
   @visibleForTesting
@@ -151,6 +152,28 @@ final class GameSession extends ChangeNotifier {
   /// Practice balance label when using combo-friendly generation; otherwise null.
   String? get balanceLabel => _balanceLabel;
 
+  /// Adaptive replenishment variant when the round uses adaptive supply.
+  PracticeAdaptiveVariant? get adaptiveVariant => _adaptiveVariant;
+
+  bool get _usesAdaptiveSupply =>
+      _generatorVersionId == kPracticeAdaptiveGeneratorV1 ||
+      _generatorVersionId == kPracticeAdaptiveDenseGeneratorV1;
+
+  MoveResult Function(GameState state, Move move) get _effectiveApplyMove {
+    if (applyMoveOverride != null) return applyMoveOverride!;
+    if (_usesAdaptiveSupply) {
+      final seed = _seed ?? 0;
+      final variant = _adaptiveVariant ?? PracticeAdaptiveVariant.standard;
+      return (state, move) => applyPracticeAdaptiveMove(
+            state,
+            move,
+            sessionSeed: seed,
+            variant: variant,
+          );
+    }
+    return applyMove;
+  }
+
   GameSessionView get view => GameSessionView(
     phase: _phase,
     generation: _generation,
@@ -180,6 +203,7 @@ final class GameSession extends ChangeNotifier {
     _generationFailure = null;
     _generatorVersionId = GeneratorVersion.gen001V1.id;
     _balanceLabel = null;
+    _adaptiveVariant = null;
     notifyListeners();
   }
 
@@ -280,13 +304,15 @@ final class GameSession extends ChangeNotifier {
 
   /// Starts a new in-memory round from the accepted generator.
   ///
-  /// When [practiceComboFriendly] is true, uses Practice-only
-  /// `gen-001.practice-combo.v1` balance. The chosen identity is pinned for
+  /// When [practiceComboFriendly] is true, uses Practice-only adaptive supply
+  /// (candidate D dense+setup by default). The chosen identity is pinned for
   /// the round (records / replay). Tournament must never pass true.
   bool startRound({
     required DifficultyProfile profile,
     int seed = kUatChallengeSeed,
     bool practiceComboFriendly = false,
+    PracticeAdaptiveVariant practiceAdaptiveVariant =
+        PracticeAdaptiveVariant.standard,
   }) {
     InteractionPerf.mark('session.startRound.begin');
     _invalidateResolutions();
@@ -297,30 +323,40 @@ final class GameSession extends ChangeNotifier {
     _clearFeedback();
 
     if (practiceComboFriendly) {
-      final combo = InteractionPerf.spanSync('session.generatePracticeCombo', () {
-        return _factory.generatePracticeCombo(profile: profile, seed: seed);
-      });
-      switch (combo) {
-        case PracticeComboChallenge(
+      final adaptive = InteractionPerf.spanSync(
+        'session.generatePracticeAdaptive',
+        () {
+          return _factory.generatePracticeAdaptive(
+            profile: profile,
+            seed: seed,
+            variant: practiceAdaptiveVariant,
+          );
+        },
+      );
+      switch (adaptive) {
+        case PracticeAdaptiveChallenge(
             :final state,
             :final generatorVersion,
             :final balanceLabel,
+            :final variant,
           ):
           _canonical = state;
           _generationFailure = null;
           _generatorVersionId = generatorVersion;
           _balanceLabel = balanceLabel;
+          _adaptiveVariant = variant;
           _phase = state.status == GameStatus.ended
               ? GameScreenPhase.ended
               : GameScreenPhase.playing;
           notifyListeners();
           InteractionPerf.mark('session.startRound.ready');
           return true;
-        case PracticeComboGenerationFailure(:final code):
+        case PracticeAdaptiveGenerationFailure(:final code):
           _canonical = null;
           _generationFailure = code;
           _generatorVersionId = GeneratorVersion.gen001V1.id;
           _balanceLabel = null;
+          _adaptiveVariant = null;
           _phase = GameScreenPhase.menu;
           notifyListeners();
           return false;
@@ -336,6 +372,7 @@ final class GameSession extends ChangeNotifier {
         _generationFailure = null;
         _generatorVersionId = generatorVersion.id;
         _balanceLabel = null;
+        _adaptiveVariant = null;
         _phase = state.status == GameStatus.ended
             ? GameScreenPhase.ended
             : GameScreenPhase.playing;
@@ -347,6 +384,7 @@ final class GameSession extends ChangeNotifier {
         _generationFailure = code;
         _generatorVersionId = GeneratorVersion.gen001V1.id;
         _balanceLabel = null;
+        _adaptiveVariant = null;
         _phase = GameScreenPhase.menu;
         notifyListeners();
         return false;
@@ -408,7 +446,7 @@ final class GameSession extends ChangeNotifier {
 
     final move = Move(offerIndex: selected, tap: tap);
     applyMoveCallCount += 1;
-    final apply = applyMoveOverride ?? applyMove;
+    final apply = _effectiveApplyMove;
     InteractionPerf.mark('session.submitTap.applyMove.begin');
     final result = InteractionPerf.spanSync('session.applyMove', () {
       return apply(preState, move);

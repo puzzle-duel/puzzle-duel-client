@@ -19,6 +19,7 @@ part 'src/failure.dart';
 part 'src/match_shift.dart';
 part 'src/parse.dart';
 part 'src/placement.dart';
+part 'src/practice_adaptive_supply.dart';
 part 'src/practice_combo_generator.dart';
 part 'src/resolution.dart';
 part 'src/values.dart';

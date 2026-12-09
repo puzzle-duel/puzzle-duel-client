@@ -16,11 +16,24 @@ final class ChallengeFactory {
     return generateChallenge(ChallengeGenerationConfig.profile(profile), seed);
   }
 
-  /// Builds a Practice-only combo-friendly challenge (`gen-001.practice-combo.v1`).
+  /// Fixed-supply Practice combo baseline (`gen-001.practice-combo.v1`).
   PracticeComboGenerationResult generatePracticeCombo({
     required DifficultyProfile profile,
     required int seed,
   }) {
     return generatePracticeComboChallenge(difficulty: profile, seed: seed);
+  }
+
+  /// Adaptive-supply Practice candidate (C/D).
+  PracticeAdaptiveGenerationResult generatePracticeAdaptive({
+    required DifficultyProfile profile,
+    required int seed,
+    PracticeAdaptiveVariant variant = PracticeAdaptiveVariant.standard,
+  }) {
+    return generatePracticeAdaptiveChallenge(
+      difficulty: profile,
+      seed: seed,
+      variant: variant,
+    );
   }
 }
