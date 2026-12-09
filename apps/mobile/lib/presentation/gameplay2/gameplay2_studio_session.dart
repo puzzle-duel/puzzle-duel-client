@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show ChangeNotifier;
 import 'package:puzzle_duel_mobile/presentation/gameplay2/gameplay2_combo_escalation.dart';
@@ -92,12 +93,16 @@ final class Gameplay2ComboCue {
     required this.bonusPoints,
     required this.generation,
     this.resolutionId = 0,
+    this.previewIdentity = 0,
   });
 
   final int wave;
   final int bonusPoints;
   final int generation;
   final int resolutionId;
+
+  /// Non-zero while a Studio preview owns the headline. Authoritative cues use 0.
+  final int previewIdentity;
 }
 
 /// Cells flashing on clear impact (row, col, shape color key).
@@ -238,6 +243,7 @@ final class Gameplay2StudioSession extends ChangeNotifier {
   var _visualReducedMotion = false;
   Timer? _comboClearTimer;
   Timer? _impactPreviewTimer;
+  Timer? _previewClearTimer;
   var _impactPreviewEpoch = 0;
 
   Gameplay2Audio get audio => _audio;
@@ -256,8 +262,7 @@ final class Gameplay2StudioSession extends ChangeNotifier {
   }
 
   void setHapticStyle(Gameplay2HapticStyle style) {
-    _haptics.style = style;
-    if (style == Gameplay2HapticStyle.disabled) _haptics.cancel();
+    _haptics.applyStyle(style);
     notifyListeners();
   }
 
@@ -277,22 +282,38 @@ final class Gameplay2StudioSession extends ChangeNotifier {
     notifyListeners();
   }
 
+  bool get _gameplayPresentationActive => inputLocked || activeTimeline != null;
+
   /// Presentation-only tier preview. Does not apply a move or write records.
+  ///
+  /// A running resolution keeps its own headline. Each call gets a new preview
+  /// identity, so repeating a tier or choosing a lower tier starts cleanly.
   void previewEscalation(int wave, {bool sound = true}) {
+    if (_gameplayPresentationActive) return;
     _impactPreviewEpoch++;
     _impactPreviewTimer?.cancel();
-    _presentEscalationPreview(wave, sound: sound);
+    _presentEscalationPreview(
+      wave,
+      sound: sound,
+      previewIdentity: _impactPreviewEpoch,
+    );
+    _schedulePreviewCleanup(_impactPreviewEpoch, wave);
   }
 
   /// W1 through W5 on the real overlay, explosion layer and haptic director.
+  ///
+  /// The sequence shares one preview identity so each higher tier retargets.
   void previewEscalationSequence({bool sound = true}) {
+    if (_gameplayPresentationActive) return;
     _impactPreviewEpoch++;
     final epoch = _impactPreviewEpoch;
     _impactPreviewTimer?.cancel();
     var wave = 1;
     void step() {
       if (!_alive || epoch != _impactPreviewEpoch) return;
-      _presentEscalationPreview(wave, sound: sound);
+      if (_gameplayPresentationActive) return;
+      _presentEscalationPreview(wave, sound: sound, previewIdentity: epoch);
+      _schedulePreviewCleanup(epoch, wave);
       if (wave >= 5) return;
       wave += 1;
       _impactPreviewTimer = Timer(const Duration(milliseconds: 420), step);
@@ -460,7 +481,7 @@ final class Gameplay2StudioSession extends ChangeNotifier {
     notifyListeners();
   }
 
-  void tapCell(int row, int col) {
+  void tapCell(int row, int col, {bool reducedMotion = false}) {
     final current = state;
     final offerIndex = selectedOfferIndex;
     if (inputLocked || current == null || offerIndex == null || generating) {
@@ -473,7 +494,11 @@ final class Gameplay2StudioSession extends ChangeNotifier {
     );
     switch (result) {
       case V4MoveApplied applied:
-        _beginResolution(applied, offerIndex: offerIndex);
+        _beginResolution(
+          applied,
+          offerIndex: offerIndex,
+          reducedMotion: reducedMotion,
+        );
       case V4MoveRejected():
         _audio.play(Gameplay2SfxId.reject);
       case V4MoveUnsafe():
@@ -920,13 +945,33 @@ final class Gameplay2StudioSession extends ChangeNotifier {
   void _cancelImpactPreview() {
     _impactPreviewEpoch++;
     _impactPreviewTimer?.cancel();
+    _previewClearTimer?.cancel();
     _impactPreviewTimer = null;
+    _previewClearTimer = null;
+  }
+
+  void _schedulePreviewCleanup(int previewIdentity, int wave) {
+    _previewClearTimer?.cancel();
+    final tier = ComboEscalationProfile.of(wave);
+    final ms = math.max(tier.effectMs, tier.typographyMs);
+    _previewClearTimer = Timer(Duration(milliseconds: ms <= 0 ? 360 : ms), () {
+      if (!_alive || previewIdentity != _impactPreviewEpoch) return;
+      if (_gameplayPresentationActive) return;
+      if (comboCue?.previewIdentity == previewIdentity) comboCue = null;
+      final flash = explosionFlash;
+      if (flash != null &&
+          flash.identity.startsWith('preview-$previewIdentity-')) {
+        explosionFlash = null;
+      }
+      notifyListeners();
+    });
   }
 
   void _raiseCombo(int wave, {required int bonusPoints}) {
     final current = comboCue;
     final sameResolution =
         current != null &&
+        current.previewIdentity == 0 &&
         current.generation == _generation &&
         current.resolutionId == _resolutionId;
     final nextWave = sameResolution && current.wave > wave
@@ -940,12 +985,16 @@ final class Gameplay2StudioSession extends ChangeNotifier {
     );
   }
 
-  void _presentEscalationPreview(int wave, {required bool sound}) {
+  void _presentEscalationPreview(
+    int wave, {
+    required bool sound,
+    required int previewIdentity,
+  }) {
     final tier = wave.clamp(1, 5);
     explosionFlash = Gameplay2ExplosionFlash(
       cells: _previewFlashCells(),
       generation: _generation,
-      identity: 'preview-$_impactPreviewEpoch-$tier',
+      identity: 'preview-$previewIdentity-$tier',
       wave: tier,
     );
     if (tier >= 2) {
@@ -954,6 +1003,7 @@ final class Gameplay2StudioSession extends ChangeNotifier {
         bonusPoints: 0,
         generation: _generation,
         resolutionId: _resolutionId,
+        previewIdentity: previewIdentity,
       );
     } else {
       comboCue = null;

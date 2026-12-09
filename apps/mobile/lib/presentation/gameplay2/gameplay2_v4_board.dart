@@ -134,7 +134,7 @@ final class Gameplay2V4Board extends StatelessWidget {
                       child: Center(
                         child: Gameplay2ComboOverlay(
                           key: ValueKey(
-                            'combo-${comboCue!.generation}-${comboCue!.resolutionId}',
+                            'combo-${comboCue!.generation}-${comboCue!.resolutionId}-${comboCue!.previewIdentity}',
                           ),
                           wave: comboCue!.wave,
                           bonusPoints: comboCue!.bonusPoints,
@@ -144,6 +144,7 @@ final class Gameplay2V4Board extends StatelessWidget {
                           boardWidth: side,
                           generation: comboCue!.generation,
                           resolutionId: comboCue!.resolutionId,
+                          previewIdentity: comboCue!.previewIdentity,
                         ),
                       ),
                     ),

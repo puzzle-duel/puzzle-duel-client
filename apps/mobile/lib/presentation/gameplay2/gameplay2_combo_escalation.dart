@@ -1,5 +1,6 @@
 import 'dart:math' as math;
-import 'dart:ui';
+
+import 'package:material_ui/material_ui.dart';
 
 /// Staging comparison for the combo reward. Legacy keeps the previous
 /// callout and burst. Celestial Impact V2 is the physical-UAT candidate.
@@ -139,11 +140,19 @@ int comboHeadlineHoldMs(int wave) {
   return math.max(900, tier.typographyMs);
 }
 
-/// Progress to seek when a higher cascade replaces the active headline.
-/// `null` means the current motion continues.
-double? comboRetargetProgress({required int fromWave, required int toWave}) {
-  if (toWave <= fromWave) return null;
-  return 0.14;
+/// Visual state to carry into the next tier. `null` keeps the current motion.
+ComboMotionSample? comboRetargetOrigin({
+  required int fromWave,
+  required int toWave,
+  required double progress,
+  required bool reducedMotion,
+}) {
+  if (toWave <= fromWave || fromWave < 2) return null;
+  return sampleComboMotion(
+    progress: progress,
+    overshoot: ComboEscalationProfile.of(fromWave).overshoot,
+    reducedMotion: reducedMotion,
+  );
 }
 
 /// Normalized headline motion from the approved prototype.
@@ -186,45 +195,106 @@ ComboMotionSample sampleComboMotion({
   return ComboMotionSample(mix(scales), mix(opacities), mix(offsets));
 }
 
-/// One scale for every tier on this board, based on the widest capped headline
-/// at its peak animation scale.
-double comboSharedScale({required double boardWidth, required bool turkish}) {
-  final sample = turkish ? 'DURDURULAMAZ!' : 'UNSTOPPABLE!';
-  final tier = ComboEscalationProfile.of(5);
-  return comboTypographyScale(
-    boardWidth: boardWidth,
-    fontSize: tier.fontSize,
-    peakScale: math.max(tier.overshoot, 1.06),
-    text: sample,
+/// Continues from [origin] into this tier's curve. Progress 0 is [origin].
+ComboMotionSample sampleRetargetedComboMotion({
+  required double progress,
+  required double overshoot,
+  required bool reducedMotion,
+  required ComboMotionSample origin,
+}) {
+  final natural = sampleComboMotion(
+    progress: progress,
+    overshoot: overshoot,
+    reducedMotion: reducedMotion,
+  );
+  final blend = _easeOut((progress / 0.36).clamp(0.0, 1.0));
+  return ComboMotionSample(
+    origin.scale + (natural.scale - origin.scale) * blend,
+    origin.opacity + (natural.opacity - origin.opacity) * blend,
+    origin.dy + (natural.dy - origin.dy) * blend,
   );
 }
 
-double comboTypographyScale({
+/// Approved font size for this headline, reduced only when its own measured
+/// peak does not fit. W6+ is measured on its own copy and does not shrink W2–W5.
+double comboHeadlineFontSize({
   required double boardWidth,
-  required double fontSize,
-  required double peakScale,
+  required int wave,
   required String text,
+  double textScale = 1,
 }) {
-  if (boardWidth <= 16 || fontSize <= 0 || text.isEmpty || peakScale <= 0) {
-    return 1;
+  final tier = ComboEscalationProfile.of(wave);
+  if (tier.fontSize <= 0 || text.isEmpty || boardWidth <= 16) {
+    return tier.fontSize;
   }
-  const charFactor = 0.56;
-  final peakWidth = fontSize * peakScale * text.length * charFactor;
   final limit = boardWidth - 16;
-  if (peakWidth <= limit) return 1;
-  return limit / peakWidth;
+  final peakScale = math.max(tier.overshoot, 1.06);
+  final measured = measureComboTextWidth(
+    text: text,
+    fontSize: tier.fontSize,
+    fontWeight: tier.fontWeight,
+    textScale: textScale,
+  );
+  final peakWidth = measured * peakScale;
+  if (peakWidth <= limit) return tier.fontSize;
+  var font = tier.fontSize * (limit / peakWidth);
+  for (var guard = 0; guard < 3; guard++) {
+    final fitted = measureComboTextWidth(
+      text: text,
+      fontSize: font,
+      fontWeight: tier.fontWeight,
+      textScale: textScale,
+    );
+    final fittedPeak = fitted * peakScale;
+    if (fittedPeak <= limit || fittedPeak <= 0) return font;
+    font *= limit / fittedPeak;
+  }
+  return font;
 }
 
-double comboPeakWidth({
-  required double boardWidth,
-  required bool turkish,
-  required int wave,
+double measureComboTextWidth({
+  required String text,
+  required double fontSize,
+  required int fontWeight,
+  double textScale = 1,
 }) {
-  final tier = ComboEscalationProfile.of(wave < 2 ? 5 : wave);
-  final scale = comboSharedScale(boardWidth: boardWidth, turkish: turkish);
-  final font = tier.fontSize * scale;
-  final sample = turkish ? 'DURDURULAMAZ!' : 'UNSTOPPABLE!';
-  return font * math.max(tier.overshoot, 1.06) * sample.length * 0.56;
+  final painter = TextPainter(
+    text: TextSpan(
+      text: text,
+      style: TextStyle(
+        fontSize: fontSize,
+        fontWeight: fontWeight >= 900 ? FontWeight.w900 : FontWeight.w800,
+        fontStyle: FontStyle.italic,
+        letterSpacing: 0.6,
+      ),
+    ),
+    textDirection: TextDirection.ltr,
+    textScaler: TextScaler.linear(textScale <= 0 ? 1 : textScale),
+    maxLines: 1,
+  )..layout();
+  return painter.width;
+}
+
+double comboMeasuredPeakWidth({
+  required double boardWidth,
+  required int wave,
+  required String text,
+  double textScale = 1,
+}) {
+  final tier = ComboEscalationProfile.of(wave);
+  final font = comboHeadlineFontSize(
+    boardWidth: boardWidth,
+    wave: wave,
+    text: text,
+    textScale: textScale,
+  );
+  return measureComboTextWidth(
+        text: text,
+        fontSize: font,
+        fontWeight: tier.fontWeight,
+        textScale: textScale,
+      ) *
+      math.max(tier.overshoot, 1.06);
 }
 
 String comboSupportingCopy(int wave) => wave >= 2 ? '$wave× COMBO' : '';

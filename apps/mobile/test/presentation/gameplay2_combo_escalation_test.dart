@@ -49,29 +49,57 @@ void main() {
     expect(comboSupportingCopy(6), '6× COMBO');
   });
 
-  test('shared scale keeps the peak headline inside the board', () {
+  test('measured headlines keep approved sizes when they fit', () {
+    const wide = 1400.0;
     for (final turkish in [true, false]) {
-      for (final width in [280.0, 340.0, 420.0]) {
-        final scale = comboSharedScale(boardWidth: width, turkish: turkish);
-        final fonts = [
-          for (final wave in [2, 3, 4, 5])
-            ComboEscalationProfile.of(wave).fontSize * scale,
-        ];
-        for (var i = 1; i < fonts.length; i++) {
-          expect(fonts[i], greaterThan(fonts[i - 1]));
-        }
+      final fonts = [
+        for (final wave in [2, 3, 4, 5])
+          comboHeadlineFontSize(
+            boardWidth: wide,
+            wave: wave,
+            text: turkish ? comboCopyTr(wave) : comboCopyEn(wave),
+          ),
+      ];
+      expect(fonts, [30, 38, 46, 56]);
+    }
+    const tight = 280.0;
+    for (final turkish in [true, false]) {
+      for (final wave in [2, 3, 4, 5, 8]) {
+        final text = turkish ? comboCopyTr(wave) : comboCopyEn(wave);
         expect(
-          ComboEscalationProfile.of(8).fontSize,
-          ComboEscalationProfile.of(5).fontSize,
+          comboMeasuredPeakWidth(boardWidth: tight, wave: wave, text: text),
+          lessThanOrEqualTo(tight - 16 + 0.01),
         );
-        for (final wave in [2, 3, 4, 5, 8]) {
-          expect(
-            comboPeakWidth(boardWidth: width, turkish: turkish, wave: wave),
-            lessThanOrEqualTo(width - 16 + 0.01),
-          );
-        }
       }
     }
+    final bravo = comboHeadlineFontSize(
+      boardWidth: 420,
+      wave: 2,
+      text: comboCopyEn(2),
+    );
+    final unstoppable = comboHeadlineFontSize(
+      boardWidth: 420,
+      wave: 8,
+      text: comboCopyEn(8),
+    );
+    expect(bravo, 30);
+    expect(unstoppable, lessThan(56));
+    final scaled = comboHeadlineFontSize(
+      boardWidth: wide,
+      wave: 5,
+      text: comboCopyEn(5),
+      textScale: 2,
+    );
+    expect(scaled, lessThan(56));
+    expect(
+      comboHeadlineFontSize(
+        boardWidth: wide,
+        wave: 2,
+        text: comboCopyEn(2),
+        textScale: 2,
+      ),
+      30,
+    );
   });
 
   test('motion keyframes and retarget keep one headline', () {
@@ -106,9 +134,65 @@ void main() {
     expect(reduced.scale, 1);
     expect(reduced.dy, 0);
     expect(reduced.opacity, 1);
-    expect(comboRetargetProgress(fromWave: 2, toWave: 3), 0.14);
-    expect(comboRetargetProgress(fromWave: 5, toWave: 5), isNull);
-    expect(comboRetargetProgress(fromWave: 5, toWave: 4), isNull);
+    final held = sampleComboMotion(
+      progress: 0.5,
+      overshoot: 1.12,
+      reducedMotion: false,
+    );
+    expect(held.scale, closeTo(1, 0.001));
+    expect(held.opacity, 1);
+    expect(held.dy, 0);
+    final origin = comboRetargetOrigin(
+      fromWave: 2,
+      toWave: 3,
+      progress: 0.5,
+      reducedMotion: false,
+    )!;
+    final carried = sampleRetargetedComboMotion(
+      progress: 0,
+      overshoot: 1.20,
+      reducedMotion: false,
+      origin: origin,
+    );
+    expect(carried.scale, closeTo(origin.scale, 0.001));
+    expect(carried.opacity, closeTo(origin.opacity, 0.001));
+    expect(carried.dy, closeTo(origin.dy, 0.001));
+    expect(carried.scale, isNot(closeTo(1.20, 0.001)));
+    final blended = sampleRetargetedComboMotion(
+      progress: 0.14,
+      overshoot: 1.20,
+      reducedMotion: false,
+      origin: origin,
+    );
+    expect(blended.opacity, greaterThan(0.9));
+    expect(blended.scale, lessThan(1.20));
+    final finished = sampleRetargetedComboMotion(
+      progress: 1,
+      overshoot: 1.20,
+      reducedMotion: false,
+      origin: origin,
+    );
+    expect(finished.scale, closeTo(exit.scale, 0.001));
+    expect(finished.opacity, closeTo(exit.opacity, 0.001));
+    expect(finished.dy, closeTo(exit.dy, 0.001));
+    expect(
+      comboRetargetOrigin(
+        fromWave: 5,
+        toWave: 5,
+        progress: 0.5,
+        reducedMotion: false,
+      ),
+      isNull,
+    );
+    expect(
+      comboRetargetOrigin(
+        fromWave: 5,
+        toWave: 4,
+        progress: 0.5,
+        reducedMotion: false,
+      ),
+      isNull,
+    );
   });
 
   test('haptic envelopes stay inside native limits', () {
@@ -419,4 +503,238 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(milliseconds: 400));
   });
+
+  testWidgets(
+    'retarget keeps the visible sample and reduced motion stays safe',
+    (tester) async {
+      Future<void> show({
+        required int wave,
+        bool reduced = false,
+        bool celestial = true,
+        double textScale = 1,
+      }) {
+        return tester.pumpWidget(
+          MediaQuery(
+            data: MediaQueryData(textScaler: TextScaler.linear(textScale)),
+            child: MaterialApp(
+              home: Center(
+                child: Gameplay2ComboOverlay(
+                  wave: wave,
+                  bonusPoints: 0,
+                  localeTurkish: false,
+                  celestial: celestial,
+                  reducedMotion: reduced,
+                  boardWidth: 1400,
+                  generation: 1,
+                  resolutionId: 1,
+                ),
+              ),
+            ),
+          ),
+        );
+      }
+
+      await show(wave: 2);
+      await tester.pump(const Duration(milliseconds: 400));
+      final before = tester.widget<Transform>(
+        find.byKey(const Key('gameplay2-combo-scale')),
+      );
+      final beforeScale = before.transform.getMaxScaleOnAxis();
+      final beforeOpacity = tester
+          .widget<Opacity>(find.byKey(const Key('gameplay2-combo-motion')))
+          .opacity;
+      expect(beforeOpacity, greaterThan(0.9));
+
+      await show(wave: 3);
+      final carried = tester.widget<Transform>(
+        find.byKey(const Key('gameplay2-combo-scale')),
+      );
+      expect(carried.transform.getMaxScaleOnAxis(), closeTo(beforeScale, 0.02));
+      expect(
+        tester
+            .widget<Opacity>(find.byKey(const Key('gameplay2-combo-motion')))
+            .opacity,
+        closeTo(beforeOpacity, 0.02),
+      );
+
+      await show(wave: 3, reduced: true);
+      expect(
+        tester
+            .widget<Opacity>(find.byKey(const Key('gameplay2-combo-motion')))
+            .opacity,
+        greaterThan(0.9),
+      );
+      expect(tester.takeException(), isNull);
+
+      await show(wave: 4, celestial: false);
+      expect(find.text('LEGENDARY!'), findsOneWidget);
+      await show(wave: 4, celestial: true);
+      expect(find.text('LEGENDARY!'), findsOneWidget);
+      await show(wave: 4, celestial: false);
+      await show(wave: 4, celestial: true);
+      expect(find.text('LEGENDARY!'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      final headline = tester.widget<Text>(find.text('LEGENDARY!'));
+      expect(
+        headline.style!.fontSize,
+        comboHeadlineFontSize(boardWidth: 1400, wave: 4, text: 'LEGENDARY!'),
+      );
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(milliseconds: 1800));
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  test('repeated and lower previews restart without touching the oracle', () {
+    final session = Gameplay2StudioSession(
+      audio: RecordingGameplay2Audio(),
+      haptics: Gameplay2HapticDirector(transport: RecordingHapticTransport()),
+      backgroundGeneration: false,
+    );
+    addTearDown(session.dispose);
+    session.setScenario(Gameplay2UatScenarioId.cascade5);
+    final before = stateHashV4(session.state!);
+    session.previewEscalation(5, sound: false);
+    final first = session.comboCue!;
+    expect(first.wave, 5);
+    expect(first.previewIdentity, isNot(0));
+    session.previewEscalation(5, sound: false);
+    final second = session.comboCue!;
+    expect(second.wave, 5);
+    expect(second.previewIdentity, isNot(first.previewIdentity));
+    session.previewEscalation(2, sound: false);
+    expect(session.comboCue?.wave, 2);
+    expect(session.comboCue?.previewIdentity, isNot(second.previewIdentity));
+    expect(stateHashV4(session.state!), before);
+  });
+
+  testWidgets(
+    'a sequence shares identity and a finished preview clears itself',
+    (tester) async {
+      final session = Gameplay2StudioSession(
+        audio: RecordingGameplay2Audio(),
+        haptics: Gameplay2HapticDirector(transport: RecordingHapticTransport()),
+        backgroundGeneration: false,
+      );
+      addTearDown(session.dispose);
+      session.previewEscalationSequence(sound: false);
+      expect(session.comboCue, isNull);
+      await tester.pump(const Duration(milliseconds: 430));
+      expect(session.comboCue?.wave, 2);
+      final identity = session.comboCue!.previewIdentity;
+      await tester.pump(const Duration(milliseconds: 430));
+      expect(session.comboCue?.wave, 3);
+      expect(session.comboCue?.previewIdentity, identity);
+
+      session.previewEscalation(2, sound: false);
+      expect(session.comboCue?.wave, 2);
+      await tester.pump(const Duration(milliseconds: 749));
+      expect(session.comboCue, isNotNull);
+      await tester.pump(const Duration(milliseconds: 2));
+      expect(session.comboCue, isNull);
+      expect(session.explosionFlash, isNull);
+    },
+  );
+
+  test('an active resolution keeps its presentation and taps honor motion', () {
+    final playing = Gameplay2StudioSession(
+      audio: RecordingGameplay2Audio(),
+      haptics: Gameplay2HapticDirector(transport: RecordingHapticTransport()),
+      backgroundGeneration: false,
+    );
+    playing.setScenario(Gameplay2UatScenarioId.cascade2);
+    expect(playing.applySuggestedTap(), isTrue);
+    expect(playing.inputLocked, isTrue);
+    playing.previewEscalation(5, sound: false);
+    expect(playing.comboCue, isNull);
+    expect(playing.explosionFlash, isNull);
+    playing.dispose();
+
+    final tap = suggestedTapFor(Gameplay2UatScenarioId.cascade2)!;
+    final full = Gameplay2StudioSession(
+      audio: RecordingGameplay2Audio(),
+      haptics: Gameplay2HapticDirector(transport: RecordingHapticTransport()),
+      backgroundGeneration: false,
+    );
+    full.setScenario(Gameplay2UatScenarioId.cascade2);
+    full.selectOffer(0);
+    full.tapCell(tap.row, tap.col);
+    expect(full.inputLocked, isTrue);
+    full.dispose();
+
+    final reduced = Gameplay2StudioSession(
+      audio: RecordingGameplay2Audio(),
+      haptics: Gameplay2HapticDirector(transport: RecordingHapticTransport()),
+      backgroundGeneration: false,
+    );
+    addTearDown(reduced.dispose);
+    reduced.setScenario(Gameplay2UatScenarioId.cascade2);
+    reduced.selectOffer(0);
+    reduced.tapCell(tap.row, tap.col, reducedMotion: true);
+    expect(reduced.inputLocked, isFalse);
+    expect(reduced.metrics.lastWaveCount, 2);
+    expect(reduced.metrics.score, 900);
+    expect(stateHashV4(reduced.state!), isNotEmpty);
+  });
+
+  test(
+    'W5 priority expires without cutting the tail, and stale cues stay quiet',
+    () {
+      final transport = RecordingHapticTransport();
+      var clock = DateTime.utc(2026);
+      final director = Gameplay2HapticDirector(
+        transport: transport,
+        now: () => clock,
+      );
+      director.handle(
+        const Gameplay2Event(
+          kind: Gameplay2EventKind.clearImpact,
+          atMs: 0,
+          wave: 5,
+        ),
+      );
+      expect(gameplay2WavePattern(5).durationMs, 680);
+      final duringTail = transport.cancels;
+      clock = clock.add(const Duration(milliseconds: 679));
+      director.handle(
+        const Gameplay2Event(
+          kind: Gameplay2EventKind.placementAccepted,
+          atMs: 0,
+        ),
+      );
+      expect(transport.cancels, duringTail);
+      expect(director.patterns.last.id, 'w5');
+      clock = clock.add(const Duration(milliseconds: 1));
+      director.handle(
+        const Gameplay2Event(
+          kind: Gameplay2EventKind.placementAccepted,
+          atMs: 0,
+        ),
+      );
+      expect(transport.cancels, duringTail);
+      expect(director.patterns.last.id, 'place');
+
+      void stale(void Function(Gameplay2HapticDirector director) drop) {
+        final deferred = RecordingHapticTransport()..deferUnsupported = true;
+        final waiting = Gameplay2HapticDirector(transport: deferred);
+        waiting.handle(
+          const Gameplay2Event(
+            kind: Gameplay2EventKind.clearImpact,
+            atMs: 0,
+            wave: 5,
+          ),
+        );
+        drop(waiting);
+        deferred.releaseDeferred();
+        expect(waiting.fallbacks, isEmpty);
+      }
+
+      stale((director) => director.applyStyle(Gameplay2HapticStyle.legacy));
+      stale((director) => director.setGlobalEnabled(false));
+      stale((director) => director.cancel());
+      stale((director) => director.dispose());
+    },
+  );
 }

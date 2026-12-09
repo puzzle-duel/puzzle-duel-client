@@ -37,11 +37,11 @@ Normalized progress, ease-out between marks. Overshoot is the tier value.
 | 75% | 1.00× | 1 | 0 |
 | 100% | 1.06× | 0 | −20 dp |
 
-The headline is centered on the board grid, not on the board-plus-tray column. One shared scale, taken from the widest capped headline at its peak scale, keeps W2 through W5 monotonic and inside the board on 5×5, 6×6, and 7×7 widths. Turkish and English headlines stay on the existing copy. W6+ remains `DURDURULAMAZ!` / `UNSTOPPABLE!` at tier 5 intensity, with a `6× COMBO` support line.
+The headline is centered on the board grid, not on the board-plus-tray column. Each headline is measured with its own weight, italic, letter spacing, locale string, and accessibility text scale. The peak width is that measurement times `max(overshoot, 1.06)`. W2–W5 keep 30/38/46/56 when that peak fits in the board minus 16 dp. A string that does not fit is scaled on its own. W6+ is measured independently, so `DURDURULAMAZ!` / `UNSTOPPABLE!` does not shrink W2–W5. A lower tier is not enlarged past the size its own peak still fits. Turkish and English headlines stay on the existing copy. W6+ keeps tier 5 intensity and a `6× COMBO` support line.
 
-A later cascade seeks the motion to 14% instead of restarting from invisible. The same wave, including a bonus grant, does not restart or downgrade the headline. The headline may finish after the board unlocks. A new resolution, scenario reload, background, or dispose drops it. The overlay key is generation plus resolution.
+A later cascade captures the scale, opacity, and position already on screen and eases from that sample into the next tier. Progress 0 of the blend is the captured sample. By 36% the blend has reached the new tier's own curve, and progress 1 is that tier's exit. It does not jump to the 14% overshoot keyframe and it does not restart from invisible. The same wave, including a bonus grant, does not restart or downgrade the headline. The headline may finish after the board unlocks. A new resolution, scenario reload, background, or dispose drops it. The overlay key is generation, resolution, and preview identity.
 
-Reduced motion keeps the tier color and a short opacity fade. Scale stays 1. Shake, traveling particles, and shockwaves are omitted. The OS reduced-motion setting is never forced off. Studio can preview reduced motion only while the OS setting is off.
+Reduced motion keeps the tier color and a short opacity fade. Scale stays 1. Shake, traveling particles, and shockwaves are omitted. Turning reduced motion on or off during an active headline captures the current sample and blends into the new curve. It does not reset opacity to 0. A resolution already in progress keeps its timeline; the next manual tap uses the current setting. Ordinary board taps pass the same reduced-motion value as Restart + Demo. The OS reduced-motion setting is never forced off. Studio can preview reduced motion only while the OS setting is off.
 
 ## Haptic identities
 
@@ -99,7 +99,7 @@ Intensity and sharpness stay in 0..1. Studio intensity scales intensity only. Du
 6. Bonus and special
 7. Placement
 
-A higher cascade replaces a lower one. Bonus, special, `comboAnnounce`, and placement do not cut an active W4 or W5. `comboAnnounce` still has no haptic. A new accepted resolution, reload, background, dispose, and the global haptic preference cancel immediately. The W5 tail is allowed to finish when none of those arrive. Explicit Studio previews may replace the active pattern so the owner can compare a lower tier on purpose.
+A higher cascade replaces a lower one. Bonus, special, `comboAnnounce`, and placement do not cut an active W4 or W5. `comboAnnounce` still has no haptic. The active priority expires when the pattern's own duration elapses. That expiry does not call cancel, so the W5 tail through 680 ms is left to finish. A lower cue during those 680 ms is skipped. After the clock passes 680 ms, a lower cue may start without an extra cancel. Placement's table duration is 0 ms, so a later wave does not send a second cancel for a placement that has already ended. W2–W5 keep their real durations, and a higher wave still replaces one that is inside that window. A new accepted resolution, reload, background, dispose, a haptic style change, and the global haptic preference cancel immediately and bump the director epoch. A late unsupported callback after any of those is ignored. Explicit Studio previews may replace the active pattern so the owner can compare a lower tier on purpose. Legacy style uses the same epoch-bumping cancel before its one-shot impact.
 
 ## Native bridge
 
@@ -113,17 +113,21 @@ A late unsupported callback is ignored after cancel or dispose. The director doe
 
 `clearImpact` is the shared anchor for the explosion WAV, the main haptic, the crystal burst, the light impulse, and the headline entrance. `comboAnnounce` updates the same headline a few milliseconds later and does not restart it. Placement, reject, Finale, explosion tails, voice-off, mute independence, and the asset checksums stay as they were. No extra piano, bomb, voice, or synthetic layer was added.
 
+## Studio previews
+
+An independent preview gets its own `previewIdentity`. Repeating the same tier, or choosing a lower tier, starts that headline again. The W1→W5 sequence shares one identity, so each higher wave retargets. A preview does nothing while a resolution is in progress (`inputLocked` or an active timeline). When the preview's own effect and typography time elapses, it clears its headline and `preview-<identity>-` burst only if that identity is still current and no resolution has started. Reload, background, a new resolution, and dispose cancel the preview timers. Authoritative gameplay cues use preview identity 0. The overlay keeps one `AnimationController` for the life of the State. Legacy stops it. Celestial reuses it. It is disposed with the State, including a Legacy → V2 → Legacy → V2 switch during an active combo.
+
 ## Performance constraints
 
 Particle counts are capped per wave and built once per burst. The explosion painter sits in its own `RepaintBoundary` and does not rebuild the grid. Shake uses `transformHitTests: false`, so input cells stay on their logical positions. Effects are `IgnorePointer`. There is no full-screen white flash. This document does not claim 60 Hz or 120 Hz device performance. That measurement is **NOT_RUN**.
 
 ## Tests
 
-Local `flutter analyze` on the Gameplay 2.0 presentation paths: **No issues**. The Gameplay 2.0 suite (timeline, studio, presentation trace, haptics, combo escalation, audio director, playback, assets, terminal audio) was **57 PASS / 0 FAIL**. Cascade 5 remains 1 move, 5 waves, score 5100, bonus 3, and the same `stateHashV4`. A Studio preview of W5 does not change that hash.
+Local `flutter analyze` on the Gameplay 2.0 presentation paths: **No issues** (1.6s). The Gameplay 2.0 suite (timeline, studio, presentation trace, haptics, combo escalation, audio director, playback, assets, terminal audio) was **62 PASS / 0 FAIL**. Cascade 5 remains 1 move, 5 waves, score 5100, bonus 3, and the same `stateHashV4`. A Studio preview of W5 does not change that hash.
 
-Native checks on this machine: `flutter build ios --debug --no-codesign` produced `build/ios/iphoneos/Runner.app` (Xcode 64s, exit 0). `flutter build apk --debug` produced `build/app/outputs/flutter-apk/app-debug.apk` (Gradle assembleDebug 387s, exit 0). These compile the Core Haptics and waveform bridges. They do not measure felt haptics or frame time.
+Native checks on this machine: `flutter build ios --debug --no-codesign` produced `build/ios/iphoneos/Runner.app` (Xcode 17.9s, exit 0). `flutter build apk --debug` produced `build/app/outputs/flutter-apk/app-debug.apk` (Gradle assembleDebug 15.8s, exit 0). These compile the Core Haptics and waveform bridges. They do not measure felt haptics or frame time.
 
-Covered here: tier mapping and monotonic type size, Turkish and English copy, peak-width fit, keyframes, retarget and bonus continuity, reduced-motion scale of 1, dispose, W2 equal to the former W5 pulses, W3–W5 continuous plus transient events, envelope bounds, intensity scaling, channel payload, `comboAnnounce` silence, bonus and placement not cancelling W5, a higher wave replacing a lower one, preference-off and dispose cancellation, a stale unsupported callback, reduced-motion haptic parity, particle budget 56, shake hit-test isolation, and Legacy versus Celestial Impact V2 in Studio.
+Covered here: measured headline fit at 30/38/46/56 when the board allows it, accessibility text scale, W6+ fitted independently, origin-blend retarget, bonus continuity, reduced-motion mid-headline blend, one ticker across Legacy → V2 → Legacy → V2, preview identity for a repeated or lower tier, shared identity for the W1→W5 sequence, preview cleanup, previews blocked during a resolution, manual taps forwarding reduced motion, W5 priority expiry without cutting the 680 ms tail, stale unsupported callbacks after a style change, preference-off, cancel, and dispose, W2 equal to the former W5 pulses, W3–W5 envelopes, `comboAnnounce` silence, particle budget 56, shake hit-test isolation, and the Cascade 5 oracle.
 
 ## Physical UAT
 

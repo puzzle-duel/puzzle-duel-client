@@ -18,6 +18,7 @@ final class Gameplay2ComboOverlay extends StatefulWidget {
     this.boardWidth = 320,
     this.generation = 0,
     this.resolutionId = 0,
+    this.previewIdentity = 0,
   });
 
   final int wave;
@@ -28,6 +29,7 @@ final class Gameplay2ComboOverlay extends StatefulWidget {
   final double boardWidth;
   final int generation;
   final int resolutionId;
+  final int previewIdentity;
 
   @override
   State<Gameplay2ComboOverlay> createState() => _Gameplay2ComboOverlayState();
@@ -35,14 +37,19 @@ final class Gameplay2ComboOverlay extends StatefulWidget {
 
 final class _Gameplay2ComboOverlayState extends State<Gameplay2ComboOverlay>
     with SingleTickerProviderStateMixin {
-  AnimationController? _controller;
+  late final AnimationController _controller;
   late int _visualWave;
+  ComboMotionSample? _retargetFrom;
 
   @override
   void initState() {
     super.initState();
     _visualWave = widget.wave;
-    _start(0);
+    _controller = AnimationController(
+      vsync: this,
+      duration: Duration(milliseconds: _durationMs()),
+    );
+    _play(from: 0);
   }
 
   @override
@@ -51,46 +58,65 @@ final class _Gameplay2ComboOverlayState extends State<Gameplay2ComboOverlay>
     final restarted =
         widget.generation != oldWidget.generation ||
         widget.resolutionId != oldWidget.resolutionId ||
+        widget.previewIdentity != oldWidget.previewIdentity ||
         widget.celestial != oldWidget.celestial;
     if (restarted) {
       _visualWave = widget.wave;
-      _start(0);
+      _retargetFrom = null;
+      _play(from: 0);
       return;
     }
-    final retarget = comboRetargetProgress(
-      fromWave: _visualWave,
-      toWave: widget.wave,
+    final upgrading = widget.wave > _visualWave;
+    final motionChanged = widget.reducedMotion != oldWidget.reducedMotion;
+    if (!upgrading && !motionChanged) return;
+    final origin = _displayedSample(
+      wave: _visualWave,
+      reducedMotion: oldWidget.reducedMotion,
     );
-    if (retarget != null) {
-      _visualWave = widget.wave;
-      _start(retarget);
-    }
+    if (upgrading) _visualWave = widget.wave;
+    _retargetFrom = origin;
+    _play(from: 0);
   }
 
-  void _start(double from) {
-    if (!widget.celestial) {
-      _controller?.dispose();
-      _controller = null;
-      return;
-    }
+  int _durationMs() {
     final tier = ComboEscalationProfile.of(_visualWave);
-    final ms = widget.reducedMotion ? 280 : tier.typographyMs;
-    if (ms <= 0) return;
-    final controller = _controller;
-    if (controller == null) {
-      _controller = AnimationController(
-        vsync: this,
-        duration: Duration(milliseconds: ms),
-      )..forward(from: from.clamp(0.0, 1.0));
+    if (!widget.celestial || tier.typographyMs <= 0) return 1;
+    return widget.reducedMotion ? 280 : tier.typographyMs;
+  }
+
+  void _play({required double from}) {
+    _controller.duration = Duration(milliseconds: _durationMs());
+    if (!widget.celestial) {
+      _controller.stop();
       return;
     }
-    controller.duration = Duration(milliseconds: ms);
-    controller.forward(from: from.clamp(0.0, 1.0));
+    _controller.forward(from: from.clamp(0.0, 1.0));
+  }
+
+  ComboMotionSample _displayedSample({
+    required int wave,
+    required bool reducedMotion,
+  }) {
+    final tier = ComboEscalationProfile.of(wave);
+    final origin = _retargetFrom;
+    if (origin == null) {
+      return sampleComboMotion(
+        progress: _controller.value,
+        overshoot: tier.overshoot,
+        reducedMotion: reducedMotion,
+      );
+    }
+    return sampleRetargetedComboMotion(
+      progress: _controller.value,
+      overshoot: tier.overshoot,
+      reducedMotion: reducedMotion,
+      origin: origin,
+    );
   }
 
   @override
   void dispose() {
-    _controller?.dispose();
+    _controller.dispose();
     super.dispose();
   }
 
@@ -137,24 +163,23 @@ final class _Gameplay2ComboOverlayState extends State<Gameplay2ComboOverlay>
 
   Widget _celestial(String headline) {
     final tier = ComboEscalationProfile.of(_visualWave);
-    final controller = _controller;
-    final scale = comboSharedScale(
+    final textScale = MediaQuery.textScalerOf(context).scale(1);
+    final fontSize = comboHeadlineFontSize(
       boardWidth: widget.boardWidth,
-      turkish: widget.localeTurkish,
+      wave: _visualWave,
+      text: headline,
+      textScale: textScale,
     );
-    final fontSize = tier.fontSize * scale;
+    final supportScale = tier.fontSize <= 0 ? 1.0 : fontSize / tier.fontSize;
     return IgnorePointer(
       child: RepaintBoundary(
         child: AnimatedBuilder(
-          animation: controller ?? const AlwaysStoppedAnimation<double>(1),
+          animation: _controller,
           builder: (context, _) {
-            final sample = controller == null
-                ? const ComboMotionSample(1, 1, 0)
-                : sampleComboMotion(
-                    progress: controller.value,
-                    overshoot: tier.overshoot,
-                    reducedMotion: widget.reducedMotion,
-                  );
+            final sample = _displayedSample(
+              wave: _visualWave,
+              reducedMotion: widget.reducedMotion,
+            );
             return Opacity(
               key: const Key('gameplay2-combo-motion'),
               opacity: sample.opacity.clamp(0.0, 1.0),
@@ -200,7 +225,7 @@ final class _Gameplay2ComboOverlayState extends State<Gameplay2ComboOverlay>
                           key: const Key('gameplay2-combo-support'),
                           maxLines: 1,
                           style: TextStyle(
-                            fontSize: (12 * scale).clamp(10, 14),
+                            fontSize: (12 * supportScale).clamp(10, 14),
                             fontWeight: FontWeight.w700,
                             letterSpacing: 1.4,
                             color: tier.glow.withValues(alpha: 0.92),

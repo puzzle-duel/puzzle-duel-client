@@ -56,7 +56,10 @@
 - [ ] Combo Escalation Studio: Legacy vs Celestial Impact V2 (default V2)
 - [ ] W1–W5 previews and the W1→W5 sequence use the real board overlay and explosion layer. They do not write a record
 - [ ] Reduced-motion preview removes shake, overshoot, traveling particles, and shockwaves. System reduced motion stays on when the OS requests it
-- [ ] BRAVO → HARİKA → EFSANE → İNANILMAZ grows in place. One headline. Bonus does not restart it
+- [ ] BRAVO → HARİKA → EFSANE → İNANILMAZ grows in place. One headline. Bonus does not restart it. The next tier continues the size and opacity already on screen
+- [ ] Repeating one tier, or choosing a lower tier, shows that tier. The W1→W5 sequence keeps one growing headline and clears itself when it finishes
+- [ ] A preview does not replace a cascade that is already resolving
+- [ ] A manual board tap follows the same reduced-motion setting as Restart + Demo
 - [ ] W2 haptic feels like the previous İNANILMAZ pattern. W3, W4, and W5 feel progressively heavier
 - [ ] Settings haptics OFF silences Studio, including preview. Studio cannot turn that preference back on
 

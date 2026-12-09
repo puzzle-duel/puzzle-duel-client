@@ -322,7 +322,11 @@ final class _Gameplay2StudioScreenState extends State<Gameplay2StudioScreen>
                               enabled:
                                   !_session.inputLocked && !_session.generating,
                               onSelectOffer: _session.selectOffer,
-                              onTapCell: _session.tapCell,
+                              onTapCell: (row, col) => _session.tapCell(
+                                row,
+                                col,
+                                reducedMotion: _reducedMotion,
+                              ),
                               explosionFlash: _session.explosionFlash,
                               shiftCue: _session.shiftCue,
                               comboCue: _session.comboCue,

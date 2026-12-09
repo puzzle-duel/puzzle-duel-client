@@ -75,7 +75,9 @@ void main() {
     );
     expect(director.patterns.map((p) => p.id), ['place', 'w4', 'w5']);
     expect(director.legacyCues, isEmpty);
-    expect(transport.cancels, 2);
+    // Placement's table duration is 0, so it has already expired and the
+    // following wave does not send another cancel. W5 still replaces W4.
+    expect(transport.cancels, 1);
     expect(director.patterns.last.id, 'w5');
     final before = transport.cancels;
     director.handle(

@@ -538,8 +538,10 @@ final class Gameplay2HapticDirector {
     this.globalEnabled = true,
     this.style = Gameplay2HapticStyle.progressive,
     this.intensity = 1,
+    DateTime Function()? now,
     void Function(Gameplay2HapticPattern pattern)? unsupportedFallback,
   }) : transport = transport ?? RecordingHapticTransport(),
+       now = now ?? DateTime.now,
        _unsupportedFallback = unsupportedFallback ?? _deviceFallback;
 
   final Gameplay2HapticTransport transport;
@@ -551,6 +553,9 @@ final class Gameplay2HapticDirector {
   /// 0.50–1.00. Scales intensity only. Peaks in the table are already 1.0.
   double intensity;
 
+  /// Test clock. Production uses [DateTime.now].
+  DateTime Function() now;
+
   final List<Gameplay2HapticPattern> patterns = [];
   final List<String> legacyCues = [];
   final List<String> fallbacks = [];
@@ -558,6 +563,7 @@ final class Gameplay2HapticDirector {
   var _disposed = false;
   var _epoch = 0;
   var _activePriority = 0;
+  DateTime? _activeUntil;
 
   bool get _allowed =>
       globalEnabled && style != Gameplay2HapticStyle.disabled && !_disposed;
@@ -569,6 +575,13 @@ final class Gameplay2HapticDirector {
   void setGlobalEnabled(bool value) {
     globalEnabled = value;
     if (!value) cancel();
+  }
+
+  /// A style change drops any cue still waiting, including a late fallback.
+  void applyStyle(Gameplay2HapticStyle value) {
+    if (style == value) return;
+    style = value;
+    cancel();
   }
 
   void handle(Gameplay2Event event) {
@@ -589,8 +602,7 @@ final class Gameplay2HapticDirector {
       return;
     }
     if (style == Gameplay2HapticStyle.legacy) {
-      transport.cancel();
-      _activePriority = 0;
+      cancel();
       legacyCues.add('w${wave.clamp(1, 5)}');
       _legacyImpact(wave >= 4 ? 'w5' : 'w1');
       return;
@@ -604,8 +616,7 @@ final class Gameplay2HapticDirector {
   void emit(Gameplay2HapticPattern pattern) {
     if (!_allowed) return;
     if (style == Gameplay2HapticStyle.legacy) {
-      transport.cancel();
-      _activePriority = 0;
+      cancel();
       legacyCues.add(pattern.id);
       _legacyImpact(pattern.id);
       return;
@@ -616,6 +627,7 @@ final class Gameplay2HapticDirector {
   void cancel() {
     _epoch++;
     _activePriority = 0;
+    _activeUntil = null;
     transport.cancel();
   }
 
@@ -623,16 +635,28 @@ final class Gameplay2HapticDirector {
     _disposed = true;
     _epoch++;
     _activePriority = 0;
+    _activeUntil = null;
     transport.dispose();
   }
 
+  void _releaseExpiredPriority() {
+    final until = _activeUntil;
+    if (until == null) return;
+    if (!now().isBefore(until)) {
+      _activePriority = 0;
+      _activeUntil = null;
+    }
+  }
+
   void _dispatch(Gameplay2HapticPattern pattern, {bool force = false}) {
+    _releaseExpiredPriority();
     if (!force && _activePriority > 0 && pattern.priority < _activePriority) {
       return;
     }
     final epoch = ++_epoch;
     final replacing = _activePriority > 0;
     _activePriority = pattern.priority;
+    _activeUntil = now().add(Duration(milliseconds: pattern.durationMs));
     if (replacing) transport.cancel();
     if (!transport.supported) {
       transport.play(pattern, onUnsupported: () => _fallback(pattern, epoch));
