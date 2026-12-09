@@ -5,6 +5,7 @@ import '../advertising/pzd_ad_manager.dart';
 import '../advertising/pzd_ad_slot.dart';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:puzzle_duel_mobile/badges/domain/badge_milestones.dart';
 import 'package:puzzle_duel_mobile/challenge_share/share_card_data.dart';
 import 'package:puzzle_duel_mobile/challenge_share/share_preview.dart';
 import 'package:puzzle_duel_mobile/application/game_constants.dart';
@@ -15,6 +16,7 @@ import 'package:puzzle_duel_mobile/presentation/game/board/accessible_board.dart
 import 'package:puzzle_duel_mobile/presentation/game/offer_tray.dart';
 import 'package:puzzle_duel_mobile/presentation/gameplay2/gameplay2_practice_feedback.dart';
 import 'package:puzzle_duel_mobile/presentation/gameplay2/practice_celestial_feedback_config.dart';
+import 'package:puzzle_duel_mobile/presentation/gameplay2/practice_combo_friendly_config.dart';
 import 'package:puzzle_duel_mobile/presentation/widgets/arcade_backdrop.dart';
 import 'package:puzzle_duel_mobile/theme/game_tokens.dart';
 import 'package:puzzle_duel_mobile/tournament/practice_store.dart';
@@ -187,7 +189,11 @@ final class _PracticeFlowState extends State<PracticeFlow>
     _store = widget.controller.practiceStore();
     _roundAccountEpoch = widget.controller.accountStateEpoch;
     final issued = seed ?? await _store.nextSeed();
-    final started = _session.startRound(profile: profile, seed: issued);
+    final started = _session.startRound(
+      profile: profile,
+      seed: issued,
+      practiceComboFriendly: PracticeComboFriendlyConfig.enabled,
+    );
     if (!started || !mounted) return;
     setState(() {
       _profile = profile;
@@ -225,16 +231,17 @@ final class _PracticeFlowState extends State<PracticeFlow>
     final accountEpoch = widget.controller.accountStateEpoch;
     final recordStore = _store;
     final when = DateTime.now().toUtc().toIso8601String();
+    final generatorVersion = _session.generatorVersionId;
     final priorBest = await recordStore.bestScore(
       profile.wire,
       rulesVersion: state.rulesVersion.id,
-      generatorVersion: GeneratorVersion.gen001V1.id,
+      generatorVersion: generatorVersion,
     );
     final record = PracticeRecord(
       sessionId: 'practice-$seed-$when',
       difficulty: profile.wire,
       rulesVersion: state.rulesVersion.id,
-      generatorVersion: GeneratorVersion.gen001V1.id,
+      generatorVersion: generatorVersion,
       seed: seed,
       score: state.score,
       terminalReason: state.terminalReason?.wire ?? 'ended',
@@ -259,22 +266,28 @@ final class _PracticeFlowState extends State<PracticeFlow>
     ));
     // Guest-compatible badge ledger (loyalty / practice_master / unstoppable).
     // Does not touch gameplay scoring or tournament On-Time awards.
+    // New Practice balance identities are excluded until allowlisted to prevent
+    // badge/XP inflation from incomparable completions.
     final completedAtMs = DateTime.parse(when).millisecondsSinceEpoch;
-    unawaited(
-      widget.controller.localBadgeLedger
-          .recordPracticeCompletion(
-            completionId: record.sessionId,
-            completedAtMs: completedAtMs,
-            difficulty: record.difficulty,
-            rulesVersion: record.rulesVersion,
-            generatorVersion: record.generatorVersion,
-          )
-          .then((_) => widget.controller.badgeSync.scheduleSyncIfNeeded()),
-    );
+    if (BadgeMilestones.supportedPracticeGenerators.contains(
+      record.generatorVersion,
+    )) {
+      unawaited(
+        widget.controller.localBadgeLedger
+            .recordPracticeCompletion(
+              completionId: record.sessionId,
+              completedAtMs: completedAtMs,
+              difficulty: record.difficulty,
+              rulesVersion: record.rulesVersion,
+              generatorVersion: record.generatorVersion,
+            )
+            .then((_) => widget.controller.badgeSync.scheduleSyncIfNeeded()),
+      );
+    }
     final best = await recordStore.bestScore(
       profile.wire,
       rulesVersion: state.rulesVersion.id,
-      generatorVersion: GeneratorVersion.gen001V1.id,
+      generatorVersion: generatorVersion,
     );
     if (!mounted) return;
     final celestial = _celestialFeedback;

@@ -59,6 +59,26 @@ void main() {
     expect(again.view.canonicalState, a);
   });
 
+  test('practice combo-friendly start pins distinct generator identity', () {
+    final legacy = GameSession()
+      ..startRound(profile: DifficultyProfile.easy, seed: 42);
+    final combo = GameSession()
+      ..startRound(
+        profile: DifficultyProfile.easy,
+        seed: 42,
+        practiceComboFriendly: true,
+      );
+    expect(legacy.generatorVersionId, GeneratorVersion.gen001V1.id);
+    expect(combo.generatorVersionId, kPracticeComboGeneratorV1);
+    expect(combo.balanceLabel, kPracticeComboBalanceV1);
+    expect(combo.view.canonicalState!.moveLimit, 25);
+    expect(legacy.view.canonicalState!.moveLimit, 15);
+    expect(
+      combo.view.canonicalState!.toJson(),
+      isNot(equals(legacy.view.canonicalState!.toJson())),
+    );
+  });
+
   test('legal tap invokes applyMove once and respects landing', () {
     final session = GameSession();
     session.startRound(

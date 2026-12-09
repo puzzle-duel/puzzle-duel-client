@@ -39,6 +39,8 @@ final class GameSessionView {
     this.feedbackKind = MoveFeedbackKind.none,
     this.feedbackCode,
     this.generationFailure,
+    this.generatorVersionId = 'gen-001.v1',
+    this.balanceLabel,
   });
 
   final GameScreenPhase phase;
@@ -56,6 +58,8 @@ final class GameSessionView {
   final MoveFeedbackKind feedbackKind;
   final String? feedbackCode;
   final ChallengeGenerationError? generationFailure;
+  final String generatorVersionId;
+  final String? balanceLabel;
 
   bool get isResolving => phase == GameScreenPhase.resolving;
   bool get acceptsInput =>
@@ -92,6 +96,8 @@ final class GameSession extends ChangeNotifier {
   MoveFeedbackKind _feedbackKind = MoveFeedbackKind.none;
   String? _feedbackCode;
   ChallengeGenerationError? _generationFailure;
+  String _generatorVersionId = GeneratorVersion.gen001V1.id;
+  String? _balanceLabel;
 
   /// Optional hook for tests: count of applyMove invocations.
   @visibleForTesting
@@ -139,6 +145,12 @@ final class GameSession extends ChangeNotifier {
   bool _authoritativeBusy = false;
   bool authoritativeOutcomeUnknown = false;
 
+  /// Active round generator identity (`gen-001.v1` or Practice combo variant).
+  String get generatorVersionId => _generatorVersionId;
+
+  /// Practice balance label when using combo-friendly generation; otherwise null.
+  String? get balanceLabel => _balanceLabel;
+
   GameSessionView get view => GameSessionView(
     phase: _phase,
     generation: _generation,
@@ -152,6 +164,8 @@ final class GameSession extends ChangeNotifier {
     feedbackKind: _feedbackKind,
     feedbackCode: _feedbackCode,
     generationFailure: _generationFailure,
+    generatorVersionId: _generatorVersionId,
+    balanceLabel: _balanceLabel,
   );
 
   void returnToMenu() {
@@ -164,6 +178,8 @@ final class GameSession extends ChangeNotifier {
     _selectedOffer = null;
     _clearFeedback();
     _generationFailure = null;
+    _generatorVersionId = GeneratorVersion.gen001V1.id;
+    _balanceLabel = null;
     notifyListeners();
   }
 
@@ -263,24 +279,63 @@ final class GameSession extends ChangeNotifier {
   }
 
   /// Starts a new in-memory round from the accepted generator.
+  ///
+  /// When [practiceComboFriendly] is true, uses Practice-only
+  /// `gen-001.practice-combo.v1` balance. The chosen identity is pinned for
+  /// the round (records / replay). Tournament must never pass true.
   bool startRound({
     required DifficultyProfile profile,
     int seed = kUatChallengeSeed,
+    bool practiceComboFriendly = false,
   }) {
     InteractionPerf.mark('session.startRound.begin');
-    final result = InteractionPerf.spanSync('session.generateChallenge', () {
-      return _factory.generate(profile: profile, seed: seed);
-    });
     _invalidateResolutions();
     _generation += 1;
     _profile = profile;
     _seed = seed;
     _selectedOffer = null;
     _clearFeedback();
+
+    if (practiceComboFriendly) {
+      final combo = InteractionPerf.spanSync('session.generatePracticeCombo', () {
+        return _factory.generatePracticeCombo(profile: profile, seed: seed);
+      });
+      switch (combo) {
+        case PracticeComboChallenge(
+            :final state,
+            :final generatorVersion,
+            :final balanceLabel,
+          ):
+          _canonical = state;
+          _generationFailure = null;
+          _generatorVersionId = generatorVersion;
+          _balanceLabel = balanceLabel;
+          _phase = state.status == GameStatus.ended
+              ? GameScreenPhase.ended
+              : GameScreenPhase.playing;
+          notifyListeners();
+          InteractionPerf.mark('session.startRound.ready');
+          return true;
+        case PracticeComboGenerationFailure(:final code):
+          _canonical = null;
+          _generationFailure = code;
+          _generatorVersionId = GeneratorVersion.gen001V1.id;
+          _balanceLabel = null;
+          _phase = GameScreenPhase.menu;
+          notifyListeners();
+          return false;
+      }
+    }
+
+    final result = InteractionPerf.spanSync('session.generateChallenge', () {
+      return _factory.generate(profile: profile, seed: seed);
+    });
     switch (result) {
-      case GeneratedChallenge(:final state):
+      case GeneratedChallenge(:final state, :final generatorVersion):
         _canonical = state;
         _generationFailure = null;
+        _generatorVersionId = generatorVersion.id;
+        _balanceLabel = null;
         _phase = state.status == GameStatus.ended
             ? GameScreenPhase.ended
             : GameScreenPhase.playing;
@@ -290,6 +345,8 @@ final class GameSession extends ChangeNotifier {
       case ChallengeGenerationFailure(:final code):
         _canonical = null;
         _generationFailure = code;
+        _generatorVersionId = GeneratorVersion.gen001V1.id;
+        _balanceLabel = null;
         _phase = GameScreenPhase.menu;
         notifyListeners();
         return false;

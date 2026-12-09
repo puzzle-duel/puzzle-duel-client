@@ -65,6 +65,8 @@ final class Gameplay2PracticeFeedbackController extends ChangeNotifier {
   var _generation = 0;
   var _resolutionId = 0;
   var _waveCount = 0;
+  var _peakRewardCombo = 0;
+  List<int> _cumulativeComboByWave = const [];
   var _visualReducedMotion = false;
   var _finaleArmedIdentity = '';
   Timer? _comboClearTimer;
@@ -102,6 +104,8 @@ final class Gameplay2PracticeFeedbackController extends ChangeNotifier {
     _playedAudioKeys.clear();
     _playedHapticKeys.clear();
     _waveCount = 0;
+    _peakRewardCombo = 0;
+    _cumulativeComboByWave = const [];
     _finaleArmedIdentity = '';
     if (bumpGeneration) _generation++;
     if (_alive) notifyListeners();
@@ -121,6 +125,10 @@ final class Gameplay2PracticeFeedbackController extends ChangeNotifier {
     _resolutionId = script.resolutionId;
     _generation = script.generation;
     _waveCount = waveCountOverride ?? script.waves.length;
+    _cumulativeComboByWave = script.applied.cumulativeComboByWave;
+    _peakRewardCombo = _cumulativeComboByWave.isEmpty
+        ? 0
+        : _cumulativeComboByWave.last;
     _playedAudioKeys.clear();
     _playedHapticKeys.clear();
     _finaleArmedIdentity = '';
@@ -148,15 +156,16 @@ final class Gameplay2PracticeFeedbackController extends ChangeNotifier {
         );
         _playAudio(Gameplay2SfxId.place, suffix: 'place');
       case AnimationStepKind.clearWave:
-        final wave = step.wave ?? 1;
-        _dispatch(
-          Gameplay2Event(
-            kind: Gameplay2EventKind.clearImpact,
-            atMs: 0,
-            wave: wave,
-          ),
+        final physicalWave = step.wave ?? 1;
+        final rewardCombo = _rewardComboForPhysicalWave(physicalWave);
+        _dispatchClearImpact(
+          physicalWave: physicalWave,
+          rewardCombo: rewardCombo,
         );
-        _playClearWave(wave);
+        _playClearWave(
+          physicalWave: physicalWave,
+          rewardCombo: rewardCombo,
+        );
         explosionFlash = Gameplay2ExplosionFlash(
           cells: [
             for (final cell in clearCells)
@@ -167,11 +176,11 @@ final class Gameplay2PracticeFeedbackController extends ChangeNotifier {
               ),
           ],
           generation: _generation,
-          identity: 'practice-r$_resolutionId-clear-$wave',
-          wave: wave,
+          identity: 'practice-r$_resolutionId-clear-$physicalWave',
+          wave: rewardCombo.clamp(1, 5),
         );
-        if (wave >= 2) {
-          _raiseCombo(wave);
+        if (rewardCombo >= 2) {
+          _raiseCombo(rewardCombo);
         }
         if (_visualReducedMotion) {
           // Keep readable typography; drop traveling FX.
@@ -202,7 +211,7 @@ final class Gameplay2PracticeFeedbackController extends ChangeNotifier {
     _finaleArmedIdentity = identity;
     _audio.noteTerminalPresentation(
       terminal: true,
-      waveCount: _waveCount,
+      waveCount: _peakRewardCombo > 0 ? _peakRewardCombo : _waveCount,
       identity: identity,
     );
   }
@@ -261,32 +270,53 @@ final class Gameplay2PracticeFeedbackController extends ChangeNotifier {
     _haptics.handle(event);
   }
 
+  /// Physical wave identity for dedupe; reward tier selects the haptic pattern.
+  void _dispatchClearImpact({
+    required int physicalWave,
+    required int rewardCombo,
+  }) {
+    final key = 'h|$_resolutionId|clearImpact|$physicalWave';
+    if (!_playedHapticKeys.add(key)) return;
+    _haptics.emit(gameplay2WavePattern(rewardCombo.clamp(1, 5)));
+  }
+
   void _playAudio(Gameplay2SfxId id, {required String suffix}) {
     final key = 'a|$_resolutionId|${id.name}|$suffix';
     if (!_playedAudioKeys.add(key)) return;
     _audio.play(id);
   }
 
-  void _playClearWave(int wave) {
-    final key = 'a|$_resolutionId|clear|$wave';
+  void _playClearWave({
+    required int physicalWave,
+    required int rewardCombo,
+  }) {
+    final key = 'a|$_resolutionId|clear|$physicalWave';
     if (!_playedAudioKeys.add(key)) return;
     _audio.playClearWave(
-      wave: wave,
-      totalWaves: _waveCount,
-      isFinal: _waveCount > 0 && wave == _waveCount,
+      wave: rewardCombo.clamp(1, 5),
+      totalWaves: _peakRewardCombo > 0 ? _peakRewardCombo : _waveCount,
+      isFinal: _waveCount > 0 && physicalWave == _waveCount,
     );
   }
 
-  void _raiseCombo(int wave) {
+  int _rewardComboForPhysicalWave(int physicalWave) {
+    final index = physicalWave - 1;
+    if (index < 0 || index >= _cumulativeComboByWave.length) {
+      return physicalWave;
+    }
+    return _cumulativeComboByWave[index];
+  }
+
+  void _raiseCombo(int rewardCombo) {
     final current = comboCue;
     if (current != null &&
         current.generation == _generation &&
         current.resolutionId == _resolutionId &&
-        wave <= current.wave) {
+        rewardCombo <= current.wave) {
       return;
     }
     comboCue = Gameplay2ComboCue(
-      wave: wave,
+      wave: rewardCombo,
       bonusPoints: 0,
       generation: _generation,
       resolutionId: _resolutionId,
