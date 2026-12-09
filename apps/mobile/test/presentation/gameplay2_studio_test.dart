@@ -49,8 +49,9 @@ void main() {
     expect(session.metrics.lastBonusThisMove, 1);
     expect(audio.events, contains(Gameplay2SfxId.place));
     expect(audio.events, isNot(contains(Gameplay2SfxId.combo)));
-    expect(audio.director.scheduledVoiceLog, [Gameplay2SfxId.voiceHarika]);
-    expect(audio.events.where((e) => e.isDarkTitanVoice), isEmpty);
+    expect(audio.director.scheduledVoiceLog, isEmpty);
+    expect(audio.director.pendingVoice, isNull);
+    expect(audio.events.where((id) => id.isDarkTitanVoice), isEmpty);
     expect(audio.events, contains(Gameplay2SfxId.bonus));
   });
 
@@ -140,9 +141,57 @@ void main() {
       findsOneWidget,
     );
     expect(find.byKey(const Key('gameplay2-audio-ducking')), findsOneWidget);
+    expect(
+      tester
+          .widget<ChoiceChip>(
+            find.byKey(const Key('gameplay2-audio-mode-celestial')),
+          )
+          .selected,
+      isTrue,
+    );
+    expect(
+      tester
+          .widget<SwitchListTile>(
+            find.byKey(const Key('gameplay2-audio-voice-enabled')),
+          )
+          .value,
+      isFalse,
+    );
+    expect(
+      tester
+          .widget<SwitchListTile>(
+            find.byKey(const Key('gameplay2-audio-ducking')),
+          )
+          .onChanged,
+      isNull,
+    );
+
+    await tester.ensureVisible(find.byKey(const Key('gameplay2-haptic-tile')));
+    await tester.tap(find.byKey(const Key('gameplay2-haptic-tile')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(
+      tester
+          .widget<ChoiceChip>(
+            find.byKey(const Key('gameplay2-haptic-mode-progressive')),
+          )
+          .selected,
+      isTrue,
+    );
+    expect(find.byKey(const Key('gameplay2-haptic-preview-1')), findsOneWidget);
+    expect(find.byKey(const Key('gameplay2-haptic-preview-5')), findsOneWidget);
+    expect(find.byKey(const Key('gameplay2-haptic-intensity')), findsOneWidget);
 
     // Diff controls live in collapsed debug drawer.
     expect(find.byKey(const Key('gameplay2-diff-easy')), findsNothing);
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('gameplay2-metrics-tile')),
+      240,
+      scrollable: find.ancestor(
+        of: find.byKey(const Key('gameplay2-haptic-tile')),
+        matching: find.byType(Scrollable),
+      ),
+    );
     await tester.tap(find.byKey(const Key('gameplay2-metrics-tile')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));

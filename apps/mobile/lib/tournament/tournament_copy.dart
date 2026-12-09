@@ -434,8 +434,24 @@ final class TournamentCopy {
   String get gameplay2StudioAudioDucking =>
       pick('Duck SFX under voice', 'Ses varken SFX kıs');
   String get gameplay2StudioAudioHint => pick(
-    'Staging only. Not in production Settings. Balance needs iPhone UAT.',
-    'Yalnızca staging. Production Ayarlarda yok. Denge iPhone UAT ister.',
+    'Staging only. Spoken combo lines are off until a later UAT. Not in production Settings.',
+    'Yalnızca staging. Konuşulan kombo anonsları bu UAT için kapalı. Production Ayarlarda yok.',
+  );
+  String get gameplay2StudioHapticTitle => pick('Haptics', 'Titreşim');
+  String get gameplay2StudioHapticLegacy => pick('Legacy', 'Eski');
+  String get gameplay2StudioHapticProgressive =>
+      pick('Progressive Celestial', 'Kademeli Celestial');
+  String get gameplay2StudioHapticOff => pick('Haptics off', 'Titreşim kapalı');
+  String get gameplay2StudioHapticIntensity => pick('Intensity', 'Yoğunluk');
+  String gameplay2StudioHapticPreview(String wave) =>
+      pick('Preview $wave', 'Önizle $wave');
+  String get gameplay2StudioHapticHint => pick(
+    'Staging only. Initial tuning, not a frozen mix. Device Settings override this.',
+    'Yalnızca staging. İlk ayar, kalıcı karışım değil. Cihaz ayarı bunu ezer.',
+  );
+  String get gameplay2StudioHapticPreferenceOff => pick(
+    'Device haptics are off. Studio cannot turn them on.',
+    'Cihaz titreşimi kapalı. Studio bunu açamaz.',
   );
   String gameplay2StudioAudioVoiceState(bool allowed) => pick(
     allowed ? 'Final-tier voice on' : 'Final-tier voice off',

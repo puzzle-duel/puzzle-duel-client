@@ -2,7 +2,7 @@
 
 **Scope:** Staging-only Studio under Settings. Occupancy candidate **16/15/18**. Production defaults remain **10/15/22**. No ranked/records/XP/badge sync. No `PZD_GAMEPLAY2_ENABLED`. O4 and other owner gates remain open.
 
-**Assets:** Celestial Ascension V6 explosions are **FINAL_APPROVED**. Original Dark Titan voices are **selected for this UAT**, not a frozen mix. Special-stone artwork and their individual SFX remain candidate.
+**Assets:** Celestial Ascension V6 explosions are **FINAL_APPROVED** and unchanged. Spoken Dark Titan lines are **off** for this UAT; the files stay in the bundle. Placement still uses the existing place asset because the owner placement WAV was not available to copy byte-for-byte. Progressive haptics are an initial candidate, not a frozen mix. Special-stone artwork and their individual SFX remain candidate.
 
 ## Preflight
 
@@ -33,19 +33,20 @@
 - [ ] Special: Joker / Bomb / Lightning / Multiplier scenarios load (labeled separately from Generated)
 - [ ] Cascade 2 / 3 / 4 / 5+ **Restart + Demo** starts from the verified fixture even if the board was already played
 - [ ] Cascade 5 after that demo: used moves **1**, waves **5**, score **5100**, bonus moves **3**
-- [ ] Combo copy still walks BRAVO → HARİKA → EFSANE → İNANILMAZ. Only the final tier speaks
-- [ ] Wave 1 has no voice. Wave 2 Bravo only. Wave 3 Harika only. Wave 4 Efsane only. Wave 5+ İnanılmaz only
+- [ ] Combo copy still walks BRAVO → HARİKA → EFSANE → İNANILMAZ on screen. Nothing is spoken in the default Studio mode
+- [ ] Celestial + Dark Titan is an explicit opt-in. Only then: wave 1 silent, wave 2 Bravo, wave 3 Harika, wave 4 Efsane, wave 5+ İnanılmaz
 - [ ] Each wave plays its Celestial file (C, D, Eb, G, upper C). Wave 5+ repeats upper C. Tails overlap
 - [ ] Bonus move feedback when bonus granted
 - [ ] Special stone actual-size previews visible (candidate artwork disclaimer)
 
 ## Studio audio comparison (not production Settings)
 
-- [ ] Default mode is Celestial + Dark Titan
-- [ ] Celestial only leaves explosions and hides the voice
-- [ ] Explosion volume, voice volume, voice onset, voice switch, and ducking switch are isolated
-- [ ] Global sound mute still silences Studio playback
-- [ ] Haptics still follow the existing haptics preference
+- [ ] Default mode is Celestial only. Voice and ducking switches are off
+- [ ] Celestial + Dark Titan turns the final-tier voice back on. Ducking stays off while voice is off
+- [ ] Explosion volume, voice volume, and voice onset stay isolated
+- [ ] Global sound mute still silences Studio playback and does not change haptics
+- [ ] Haptic comparison: Legacy / Progressive Celestial (default) / Haptics off, plus intensity and W1–W5+ preview
+- [ ] Settings haptics OFF silences Studio, including preview. Studio cannot turn that preference back on
 
 ## Presentation / a11y
 
@@ -64,7 +65,8 @@
 
 ## Honest NOT_RUN until owner completes
 
-- [ ] Owner listening approval of Dark Titan balance and the overall gameplay mix (explosions are already final)
+- [ ] Owner listening approval of the mix (explosions are already final; spoken lines are off; placement WAV was not swapped)
+- [ ] Owner device approval of progressive haptic feel (automated mapping is not physical approval)
 - [ ] Owner visual approval of special artwork / remaining special SFX
 - [ ] O4 final balance acceptance
 - [ ] Flag / ranked cutover (forbidden in this prep)

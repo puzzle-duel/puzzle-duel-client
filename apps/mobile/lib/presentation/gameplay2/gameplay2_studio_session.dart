@@ -171,16 +171,17 @@ _GenResponse _generateOnBackground(_GenRequest req) {
 final class Gameplay2StudioSession extends ChangeNotifier {
   Gameplay2StudioSession({
     Gameplay2Audio? audio,
+    Gameplay2HapticDirector? haptics,
     this._hapticsEnabled = true,
     this._backgroundGeneration = true,
-    Future<void> Function(Gameplay2Event event, {required bool enabled})?
-    hapticPlayer,
   }) : _audio = audio ?? RecordingGameplay2Audio(),
-       _playHaptic = hapticPlayer ?? playHapticForEvent {
-    // Production Studio screen should pass AssetGameplay2Audio(); tests use
-    // RecordingGameplay2Audio by default to avoid plugin channels.
+       _haptics = haptics ?? Gameplay2HapticDirector() {
+    _haptics.globalEnabled = _hapticsEnabled;
+    // Production Studio screen should pass AssetGameplay2Audio() and the
+    // native haptic director. Tests use the recording defaults.
     // ignore: discarded_futures
     _audio.prepare();
+    _haptics.prepare();
     loadScenario();
   }
 
@@ -209,8 +210,7 @@ final class Gameplay2StudioSession extends ChangeNotifier {
   List<int> specialIndices = const [];
 
   final Gameplay2Audio _audio;
-  final Future<void> Function(Gameplay2Event event, {required bool enabled})
-  _playHaptic;
+  final Gameplay2HapticDirector _haptics;
   var _generation = 0;
   var _resolutionId = 0;
   Timer? _timelineTimer;
@@ -232,7 +232,35 @@ final class Gameplay2StudioSession extends ChangeNotifier {
 
   Gameplay2Audio get audio => _audio;
 
-  set hapticsEnabled(bool value) => _hapticsEnabled = value;
+  Gameplay2HapticDirector get haptics => _haptics;
+
+  bool get hapticsEnabled => _hapticsEnabled;
+
+  Gameplay2HapticStyle get hapticStyle => _haptics.style;
+
+  double get hapticIntensity => _haptics.intensity;
+
+  set hapticsEnabled(bool value) {
+    _hapticsEnabled = value;
+    _haptics.globalEnabled = value;
+    if (!value) _haptics.cancel();
+  }
+
+  void setHapticStyle(Gameplay2HapticStyle style) {
+    _haptics.style = style;
+    if (style == Gameplay2HapticStyle.disabled) _haptics.cancel();
+    notifyListeners();
+  }
+
+  void setHapticIntensity(double value) {
+    _haptics.intensity = value.clamp(0.5, 1.0);
+    notifyListeners();
+  }
+
+  /// Studio preview of a progressive wave pattern. Does not touch the board.
+  void previewHaptic(int wave) {
+    _haptics.previewWave(wave);
+  }
 
   /// Sync mute with the shared sound preference. Studio mix stays local.
   void syncAudioMuted(bool muted) {
@@ -248,6 +276,7 @@ final class Gameplay2StudioSession extends ChangeNotifier {
 
   void onAppBackground() {
     _audio.background();
+    _haptics.cancel();
   }
 
   void onAppResume() {
@@ -278,6 +307,7 @@ final class Gameplay2StudioSession extends ChangeNotifier {
 
   void loadScenario() {
     _audio.invalidate();
+    _haptics.cancel();
     _cancelTimeline();
     selectedOfferIndex = null;
     comboCue = null;
@@ -509,8 +539,7 @@ final class Gameplay2StudioSession extends ChangeNotifier {
   ) {
     final hapticKey = 'h|${event.dedupeKey}';
     if (_playedHapticKeys.add(hapticKey)) {
-      // ignore: discarded_futures
-      _playHaptic(event, enabled: _hapticsEnabled);
+      _haptics.handle(event);
     }
     _playAudioForEvent(event);
 
@@ -743,6 +772,7 @@ final class Gameplay2StudioSession extends ChangeNotifier {
   void dispose() {
     _alive = false;
     _cancelTimeline();
+    _haptics.dispose();
     _audio.dispose();
     super.dispose();
   }

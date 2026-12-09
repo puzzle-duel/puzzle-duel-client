@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 
 import '../advertising/pzd_ad_manager.dart';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:puzzle_duel_mobile/badges/presentation/badge_evolution_studio.dart';
 import 'package:puzzle_duel_mobile/presentation/gameplay2/gameplay2_studio_screen.dart';
@@ -88,7 +89,12 @@ final class _TournamentSettingsScreenState
                     ListTile(
                       key: const Key('settings-ad-privacy'),
                       leading: const Icon(Icons.privacy_tip_outlined),
-                      title: Text(copy.pick('Ad privacy options', 'Reklam gizlilik seçenekleri')),
+                      title: Text(
+                        copy.pick(
+                          'Ad privacy options',
+                          'Reklam gizlilik seçenekleri',
+                        ),
+                      ),
                       onTap: ads.showPrivacyOptions,
                     ),
                   ],
@@ -224,7 +230,9 @@ final class _TournamentSettingsScreenState
                       onTap: () {
                         Navigator.of(context).push(
                           MaterialPageRoute<void>(
-                            builder: (_) => const Gameplay2StudioScreen(),
+                            builder: (_) => Gameplay2StudioScreen(
+                              hapticsEnabled: () => controller.settings.haptics,
+                            ),
                           ),
                         );
                       },

@@ -1,7 +1,12 @@
 package app.puzzleduel.puzzle_duel_mobile
 
 import android.content.ClipData
+import android.content.Context
 import android.content.Intent
+import android.os.Build
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
 import androidx.core.content.FileProvider
 import java.io.File
 import java.util.UUID
@@ -62,6 +67,22 @@ class MainActivity : FlutterActivity() {
                     } catch (_: Exception) {
                         result.error("SHARE_FAILED", null, null)
                     }
+                }
+            }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "pzd/gameplay2_haptics")
+            .setMethodCallHandler { call, result ->
+                try {
+                    when (call.method) {
+                        "prepare" -> result.success(hapticStatus(played = false))
+                        "play" -> result.success(playGameplay2Haptics(call))
+                        "cancel", "dispose" -> {
+                            gameplay2Vibrator().cancel()
+                            result.success(null)
+                        }
+                        else -> result.notImplemented()
+                    }
+                } catch (_: Exception) {
+                    result.success(mapOf("supported" to false, "played" to false))
                 }
             }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
@@ -148,6 +169,65 @@ class MainActivity : FlutterActivity() {
                 .build()
         )
         return generator.generateKeyPair()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun gameplay2Vibrator(): Vibrator {
+        return if (Build.VERSION.SDK_INT >= 31) {
+            getSystemService(VibratorManager::class.java).defaultVibrator
+        } else {
+            getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
+        }
+    }
+
+    private fun hapticStatus(played: Boolean): Map<String, Any> {
+        val vibrator = gameplay2Vibrator()
+        val amplitude = Build.VERSION.SDK_INT >= 26 && vibrator.hasAmplitudeControl()
+        return mapOf(
+            "supported" to vibrator.hasVibrator(),
+            "played" to played,
+            "amplitudeControl" to amplitude
+        )
+    }
+
+    @Suppress("DEPRECATION")
+    private fun playGameplay2Haptics(call: MethodCall): Map<String, Any> {
+        val vibrator = gameplay2Vibrator()
+        if (!vibrator.hasVibrator()) return hapticStatus(played = false)
+        vibrator.cancel()
+        val pulses = call.argument<List<*>>("pulses").orEmpty()
+        val steps = ArrayList<Pair<Long, Int>>()
+        var cursor = 0
+        for (raw in pulses) {
+            val map = raw as? Map<*, *> ?: continue
+            val onset = (map["onsetMs"] as? Number)?.toInt() ?: 0
+            val intensity = ((map["intensity"] as? Number)?.toDouble() ?: 0.0)
+                .coerceIn(0.0, 1.0)
+            val delay = (onset - cursor).coerceAtLeast(0)
+            val duration = (14 + (intensity * 12).toInt()).coerceIn(12, 28)
+            if (delay > 0) steps.add(delay.toLong() to 0)
+            val amplitude = (intensity * 255).toInt().coerceIn(1, 255)
+            steps.add(duration.toLong() to amplitude)
+            cursor = onset + duration
+        }
+        if (steps.isEmpty()) return hapticStatus(played = false)
+        if (Build.VERSION.SDK_INT >= 26) {
+            val timings = steps.map { it.first }.toLongArray()
+            val effect = if (vibrator.hasAmplitudeControl()) {
+                VibrationEffect.createWaveform(
+                    timings,
+                    steps.map { it.second }.toIntArray(),
+                    -1
+                )
+            } else {
+                VibrationEffect.createWaveform(timings, -1)
+            }
+            vibrator.vibrate(effect)
+        } else {
+            val pulse = steps.filter { it.second > 0 }.maxOfOrNull { it.first } ?: 16L
+            vibrator.vibrate(pulse.coerceAtMost(28))
+        }
+        return hapticStatus(played = true)
     }
 
     private fun sign(message: String, key: java.security.PrivateKey): String =

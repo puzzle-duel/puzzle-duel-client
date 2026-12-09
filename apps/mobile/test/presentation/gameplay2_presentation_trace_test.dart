@@ -45,9 +45,14 @@ void main() {
     expect(plan.where((e) => e == Gameplay2SfxId.clearWave5), hasLength(1));
     expect(plan, isNot(contains(Gameplay2SfxId.clear)));
     expect(plan, isNot(contains(Gameplay2SfxId.combo)));
-    expect(plan.where((e) => e.isDarkTitanVoice), [
-      Gameplay2SfxId.voiceInanilmaz,
-    ]);
+    expect(plan.where((e) => e.isDarkTitanVoice), isEmpty);
+    expect(
+      sfxPlanFor(
+        timeline,
+        mix: Gameplay2AudioMix.voiceArchitecture,
+      ).where((e) => e.isDarkTitanVoice),
+      [Gameplay2SfxId.voiceInanilmaz],
+    );
     expect(
       [
         for (final event in timeline.events)
@@ -99,7 +104,8 @@ void main() {
     session.setScenario(Gameplay2UatScenarioId.cascade3);
     session.applySuggestedTap(reducedMotion: true);
     expect(audio.events, contains(Gameplay2SfxId.place));
-    expect(audio.director.scheduledVoiceLog, [Gameplay2SfxId.voiceHarika]);
+    expect(audio.director.scheduledVoiceLog, isEmpty);
+    expect(audio.director.pendingVoice, isNull);
     expect(audio.events.where((e) => e.isDarkTitanVoice), isEmpty);
     expect(audio.events.where((e) => e.isCelestialExplosion), hasLength(3));
     expect(audio.events, isNot(contains(Gameplay2SfxId.clear)));
@@ -152,14 +158,12 @@ void main() {
 
   test('cascade 5 restart + demo stays on the verified fixture', () {
     final audio = RecordingGameplay2Audio();
-    final haptics = <Gameplay2EventKind>[];
+    final transport = RecordingHapticTransport();
     final session = Gameplay2StudioSession(
       audio: audio,
+      haptics: Gameplay2HapticDirector(transport: transport),
       backgroundGeneration: false,
       hapticsEnabled: true,
-      hapticPlayer: (event, {required enabled}) async {
-        if (enabled) haptics.add(event.kind);
-      },
     );
     addTearDown(session.dispose);
     final oracle = applyGameplay2UatDemoMove(Gameplay2UatScenarioId.cascade5)!;
@@ -180,43 +184,78 @@ void main() {
       hasLength(1),
     );
     expect(audio.events.where((id) => id.isCelestialExplosion), hasLength(5));
-    expect(audio.director.scheduledVoiceLog, [Gameplay2SfxId.voiceInanilmaz]);
-    expect(audio.events, isNot(contains(Gameplay2SfxId.voiceBravo)));
     expect(
-      haptics.where((k) => k == Gameplay2EventKind.clearImpact),
-      hasLength(5),
+      audio.events.where((id) => id == Gameplay2SfxId.place),
+      hasLength(1),
+    );
+    expect(audio.director.scheduledVoiceLog, isEmpty);
+    expect(audio.director.pendingVoice, isNull);
+    expect(audio.events.where((id) => id.isDarkTitanVoice), isEmpty);
+    expect(
+      session.haptics.patterns
+          .where((pattern) => pattern.id.startsWith('w'))
+          .map((pattern) => pattern.id),
+      ['w1', 'w2', 'w3', 'w4', 'w5'],
     );
     expect(
-      haptics.where((k) => k == Gameplay2EventKind.comboAnnounce),
-      hasLength(4),
+      session.haptics.patterns.where((pattern) => pattern.id == 'place'),
+      hasLength(1),
     );
+    expect(session.haptics.legacyCues, isEmpty);
+    expect(transport.cancels, greaterThanOrEqualTo(transport.plays.length));
 
+    final played = session.haptics.patterns.length;
     final dirtyHash = stateHashV4(session.state!);
     expect(session.applySuggestedTap(reducedMotion: true), isFalse);
     expect(stateHashV4(session.state!), dirtyHash);
     expect(session.metrics.turnsUsed, 1);
+    expect(session.haptics.patterns, hasLength(played));
 
     expect(session.restartAndPlayDemo(reducedMotion: true), isTrue);
     expect(session.metrics.score, 5100);
     expect(session.metrics.turnsUsed, 1);
     expect(session.metrics.lastWaveCount, 5);
     expect(stateHashV4(session.state!), stateHashV4(oracle.finalState));
+    expect(
+      session.haptics.patterns
+          .where((pattern) => pattern.id.startsWith('w'))
+          .map((pattern) => pattern.id),
+      ['w1', 'w2', 'w3', 'w4', 'w5', 'w1', 'w2', 'w3', 'w4', 'w5'],
+    );
   });
 
   test('haptics stay off when the preference is disabled', () {
-    final haptics = <Gameplay2EventKind>[];
     final session = Gameplay2StudioSession(
       audio: RecordingGameplay2Audio(),
       backgroundGeneration: false,
       hapticsEnabled: false,
-      hapticPlayer: (event, {required enabled}) async {
-        if (enabled) haptics.add(event.kind);
-      },
     );
     addTearDown(session.dispose);
     session.setScenario(Gameplay2UatScenarioId.cascade2);
+    session.previewHaptic(5);
     session.applySuggestedTap(reducedMotion: true);
-    expect(haptics, isEmpty);
+    expect(session.haptics.patterns, isEmpty);
+    expect(session.haptics.legacyCues, isEmpty);
+    expect(session.haptics.fallbacks, isEmpty);
+  });
+
+  test('audio mute does not suppress progressive haptics', () {
+    final audio = RecordingGameplay2Audio();
+    final session = Gameplay2StudioSession(
+      audio: audio,
+      backgroundGeneration: false,
+    );
+    addTearDown(session.dispose);
+    session.syncAudioMuted(true);
+    session.setScenario(Gameplay2UatScenarioId.cascade2);
+    session.applySuggestedTap(reducedMotion: true);
+    expect(audio.events, isEmpty);
+    expect(
+      session.haptics.patterns
+          .where((pattern) => pattern.id.startsWith('w'))
+          .map((pattern) => pattern.id),
+      ['w1', 'w2'],
+    );
   });
 
   test('scenario reset and background drop a pending voice', () {
@@ -229,13 +268,18 @@ void main() {
     addTearDown(session.dispose);
     session.setScenario(Gameplay2UatScenarioId.cascade3);
     session.applySuggestedTap(reducedMotion: true);
-    expect(audio.director.pendingVoice, Gameplay2SfxId.voiceHarika);
+    expect(audio.director.pendingVoice, isNull);
+    expect(audio.director.scheduledVoiceLog, isEmpty);
+    final transport = session.haptics.transport as RecordingHapticTransport;
+    final cancels = transport.cancels;
     session.onAppBackground();
+    expect(transport.cancels, greaterThan(cancels));
     expect(audio.director.pendingVoice, isNull);
     session.onAppResume();
     audio.elapse(500);
     expect(audio.events.where((id) => id.isDarkTitanVoice), isEmpty);
 
+    session.setAudioMix(Gameplay2AudioMix.voiceArchitecture);
     session.setScenario(Gameplay2UatScenarioId.cascade2);
     session.applySuggestedTap(reducedMotion: true);
     expect(audio.director.pendingVoice, Gameplay2SfxId.voiceBravo);

@@ -2,6 +2,7 @@ import Flutter
 import UIKit
 import Security
 import CryptoKit
+import CoreHaptics
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
@@ -19,6 +20,9 @@ import CryptoKit
     }
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "PzdDeviceSigning") {
       PzdDeviceSigning.register(with: registrar)
+    }
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "PzdGameplay2Haptics") {
+      PzdGameplay2Haptics.register(with: registrar)
     }
   }
 }
@@ -255,5 +259,142 @@ final class PzdChallengeShare: NSObject, FlutterPlugin {
       }
       presenter.present(sheet, animated: true)
     }
+  }
+}
+
+/// Gameplay 2.0 progressive haptics. Transient Core Haptics events only.
+/// Failures stay on this channel and never affect placements or scoring.
+final class PzdGameplay2Haptics: NSObject, FlutterPlugin {
+  private let engineLock = NSRecursiveLock()
+  private var engine: CHHapticEngine?
+  private var player: CHHapticPatternPlayer?
+  private var started = false
+
+  static func register(with registrar: FlutterPluginRegistrar) {
+    let channel = FlutterMethodChannel(
+      name: "pzd/gameplay2_haptics",
+      binaryMessenger: registrar.messenger()
+    )
+    let instance = PzdGameplay2Haptics()
+    registrar.addMethodCallDelegate(instance, channel: channel)
+    instance.observeLifecycle()
+  }
+
+  func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+    switch call.method {
+    case "prepare":
+      let supported = startEngine()
+      result(["supported": supported, "played": false])
+    case "play":
+      let pulses = (call.arguments as? [String: Any])?["pulses"] as? [[String: Any]] ?? []
+      let played = play(pulses)
+      let supported = CHHapticEngine.capabilitiesForHardware().supportsHaptics
+      result(["supported": supported, "played": played])
+    case "cancel", "dispose":
+      stopPlayer()
+      if call.method == "dispose" { stopEngine() }
+      result(nil)
+    default:
+      result(FlutterMethodNotImplemented)
+    }
+  }
+
+  private func observeLifecycle() {
+    let center = NotificationCenter.default
+    center.addObserver(
+      self,
+      selector: #selector(backgrounded),
+      name: UIApplication.didEnterBackgroundNotification,
+      object: nil
+    )
+    center.addObserver(
+      self,
+      selector: #selector(foregrounded),
+      name: UIApplication.willEnterForegroundNotification,
+      object: nil
+    )
+  }
+
+  @objc private func backgrounded() {
+    stopPlayer()
+    stopEngine()
+  }
+
+  @objc private func foregrounded() {
+    if started { _ = startEngine() }
+  }
+
+  private func startEngine() -> Bool {
+    guard CHHapticEngine.capabilitiesForHardware().supportsHaptics else {
+      return false
+    }
+    engineLock.lock()
+    defer { engineLock.unlock() }
+    do {
+      if engine == nil {
+        let created = try CHHapticEngine()
+        created.isAutoShutdownEnabled = false
+        created.resetHandler = { [weak self] in
+          guard let self else { return }
+          self.engineLock.lock()
+          defer { self.engineLock.unlock() }
+          try? self.engine?.start()
+        }
+        created.stoppedHandler = { [weak self] _ in
+          self?.player = nil
+        }
+        engine = created
+      }
+      try engine?.start()
+      started = true
+      return true
+    } catch {
+      engine = nil
+      started = false
+      return false
+    }
+  }
+
+  private func play(_ pulses: [[String: Any]]) -> Bool {
+    guard startEngine(), let engine else { return false }
+    stopPlayer()
+    var events: [CHHapticEvent] = []
+    for pulse in pulses {
+      let onset = (pulse["onsetMs"] as? NSNumber)?.doubleValue ?? 0
+      let intensity = min(1, max(0, (pulse["intensity"] as? NSNumber)?.floatValue ?? 0))
+      let sharpness = min(1, max(0, (pulse["sharpness"] as? NSNumber)?.floatValue ?? 0))
+      let event = CHHapticEvent(
+        eventType: .hapticTransient,
+        parameters: [
+          CHHapticEventParameter(parameterID: .hapticIntensity, value: intensity),
+          CHHapticEventParameter(parameterID: .hapticSharpness, value: sharpness)
+        ],
+        relativeTime: max(0, onset) / 1000
+      )
+      events.append(event)
+    }
+    guard !events.isEmpty else { return false }
+    do {
+      let pattern = try CHHapticPattern(events: events, parameters: [])
+      let next = try engine.makePlayer(with: pattern)
+      try next.start(atTime: CHHapticTimeImmediate)
+      player = next
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  private func stopPlayer() {
+    try? player?.stop(atTime: CHHapticTimeImmediate)
+    player = nil
+  }
+
+  private func stopEngine() {
+    engineLock.lock()
+    engine?.stop(completionHandler: nil)
+    engine = nil
+    started = false
+    engineLock.unlock()
   }
 }

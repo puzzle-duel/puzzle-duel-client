@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:puzzle_duel_mobile/presentation/gameplay2/gameplay2_timeline.dart';
 
 export 'gameplay2_audio.dart';
+export 'gameplay2_haptics.dart';
 
 /// Best-effort haptic plan. Failures must never affect move outcomes.
 Future<void> playHapticForEvent(
@@ -16,7 +17,7 @@ Future<void> playHapticForEvent(
       case Gameplay2EventKind.clearImpact:
         await HapticFeedback.mediumImpact();
       case Gameplay2EventKind.comboAnnounce:
-        await HapticFeedback.heavyImpact();
+        break;
       case Gameplay2EventKind.specialActivation:
         await HapticFeedback.lightImpact();
       case Gameplay2EventKind.bonusGrant:

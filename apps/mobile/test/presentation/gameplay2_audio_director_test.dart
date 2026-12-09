@@ -27,8 +27,36 @@ void main() {
     );
   });
 
-  test('one voice per resolution and latest pending wins', () {
+  test('default mix emits no voice and does not duck', () {
     final audio = RecordingGameplay2Audio();
+    expect(audio.mix.mode, Gameplay2StudioAudioMode.celestialOnly);
+    expect(audio.mix.voiceAllowed, isFalse);
+    expect(audio.mix.duckingEnabled, isFalse);
+    audio.beginResolution();
+    audio.playClearWave(wave: 5, totalWaves: 5, isFinal: true);
+    audio.elapse(800);
+    expect(audio.director.pendingVoice, isNull);
+    expect(audio.director.scheduledVoiceLog, isEmpty);
+    expect(audio.events.where((id) => id.isDarkTitanVoice), isEmpty);
+    expect(audio.events.where((id) => id.isCelestialExplosion), hasLength(1));
+    expect(audio.director.duck, 1);
+    audio.applyMix(
+      const Gameplay2AudioMix(
+        mode: Gameplay2StudioAudioMode.celestialOnly,
+        voiceEnabled: true,
+        duckingEnabled: true,
+      ),
+    );
+    expect(audio.mix.duckingEnabled, isFalse);
+    expect(audio.director.duck, 1);
+    audio.elapse(800);
+    expect(audio.events.where((id) => id.isDarkTitanVoice), isEmpty);
+  });
+
+  test('one voice per resolution and latest pending wins', () {
+    final audio = RecordingGameplay2Audio(
+      mix: Gameplay2AudioMix.voiceArchitecture,
+    );
     audio.beginResolution();
     audio.playClearWave(wave: 2, totalWaves: 2, isFinal: true);
     audio.playClearWave(wave: 2, totalWaves: 2, isFinal: true);
@@ -54,7 +82,9 @@ void main() {
   });
 
   test('mute, disposal and ducking do not replay a stale voice', () {
-    final audio = RecordingGameplay2Audio();
+    final audio = RecordingGameplay2Audio(
+      mix: Gameplay2AudioMix.voiceArchitecture,
+    );
     audio.beginResolution();
     audio.playClearWave(wave: 3, totalWaves: 3, isFinal: true);
     audio.muted = true;

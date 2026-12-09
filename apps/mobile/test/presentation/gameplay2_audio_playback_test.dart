@@ -39,9 +39,10 @@ final class _FakePcm implements Gameplay2PcmPlayer {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  AssetGameplay2Audio build(List<_FakePcm> created) {
+  AssetGameplay2Audio build(List<_FakePcm> created, {Gameplay2AudioMix? mix}) {
     return AssetGameplay2Audio(
       manualClock: true,
+      mix: mix ?? Gameplay2AudioMix.voiceArchitecture,
       cacheLoadAll: (_) async {},
       playerFactory: () {
         final player = _FakePcm();
@@ -50,6 +51,30 @@ void main() {
       },
     );
   }
+
+  test('default mix plays the explosion and never the voice', () async {
+    final created = <_FakePcm>[];
+    final audio = build(created, mix: const Gameplay2AudioMix());
+    addTearDown(audio.dispose);
+    await audio.prepare();
+    audio.beginResolution();
+    audio.playClearWave(wave: 3, totalWaves: 3, isFinal: true);
+    audio.debugTick(800);
+    expect(
+      created.where(
+        (player) => player.plays.any((path) => path.contains('clear_wave_3')),
+      ),
+      hasLength(1),
+    );
+    expect(
+      created.where(
+        (player) => player.plays.any((path) => path.contains('dark_titan')),
+      ),
+      isEmpty,
+    );
+    expect(audio.director.pendingVoice, isNull);
+    expect(audio.director.duck, 1);
+  });
 
   test('explosion tails overlap without stealing a busy player', () async {
     final created = <_FakePcm>[];

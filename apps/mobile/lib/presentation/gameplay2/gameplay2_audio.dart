@@ -98,13 +98,21 @@ final class Gameplay2AudioMix {
     this.voiceGain = 1,
     this.sfxGain = 1,
     this.voiceOnset = const Duration(milliseconds: 120),
-    this.voiceEnabled = true,
-    this.duckingEnabled = true,
+    this.voiceEnabled = false,
+    this.duckingEnabled = false,
     this.duckingDb = -3,
     this.duckAttack = const Duration(milliseconds: 60),
     this.duckRelease = const Duration(milliseconds: 180),
-    this.mode = Gameplay2StudioAudioMode.celestialAndDarkTitan,
+    this.mode = Gameplay2StudioAudioMode.celestialOnly,
   });
+
+  /// Opt-in path that still schedules one final-tier Dark Titan voice.
+  /// The current UAT mix does not use it.
+  static const voiceArchitecture = Gameplay2AudioMix(
+    voiceEnabled: true,
+    duckingEnabled: true,
+    mode: Gameplay2StudioAudioMode.celestialAndDarkTitan,
+  );
 
   final double explosionGain;
   final double voiceGain;
@@ -202,8 +210,9 @@ final class Gameplay2PlaybackDirector {
     return wait < 0 ? 0 : wait;
   }
 
-  double get _duckTarget =>
-      mix.duckingEnabled ? Gameplay2AudioMix.dbToLinear(mix.duckingDb) : 1;
+  double get _duckTarget => mix.voiceAllowed && mix.duckingEnabled
+      ? Gameplay2AudioMix.dbToLinear(mix.duckingDb)
+      : 1;
 
   double get explosionLinear {
     final n = activeExplosions < 1 ? 1 : activeExplosions;
@@ -361,16 +370,21 @@ final class Gameplay2PlaybackDirector {
   }
 
   void applyMix(Gameplay2AudioMix value) {
-    mix = value;
+    var next = value;
+    if (!next.voiceAllowed && next.duckingEnabled) {
+      next = next.copyWith(duckingEnabled: false);
+    }
+    mix = next;
     if (!mix.voiceAllowed) {
       pendingVoice = null;
+      _rampDurMs = 0;
+      duck = 1;
       if (voicePlaying) {
         voicePlaying = false;
         activeVoice = null;
         voiceStopRequested = true;
       }
-    }
-    if (voicePlaying) {
+    } else if (voicePlaying) {
       _beginRamp(_duckTarget, mix.duckAttack.inMilliseconds);
     } else if (!mix.duckingEnabled) {
       _beginRamp(1, mix.duckRelease.inMilliseconds);
@@ -439,7 +453,10 @@ final class Gameplay2PlaybackDirector {
 }
 
 /// Audible plan. Intermediate combo rows stay visual-only.
-List<Gameplay2SfxId> sfxPlanFor(Gameplay2Timeline timeline) {
+List<Gameplay2SfxId> sfxPlanFor(
+  Gameplay2Timeline timeline, {
+  Gameplay2AudioMix mix = const Gameplay2AudioMix(),
+}) {
   final out = <Gameplay2SfxId>[];
   final waves = timeline.applied.waves;
   final lastWave = waves.isEmpty ? null : waves.last.wave;
@@ -466,7 +483,7 @@ List<Gameplay2SfxId> sfxPlanFor(Gameplay2Timeline timeline) {
         break;
     }
   }
-  if (lastWave != null) {
+  if (mix.voiceAllowed && lastWave != null) {
     final voice = finalVoiceForTotalWaves(waves.length);
     if (voice != null) out.add(voice);
   }

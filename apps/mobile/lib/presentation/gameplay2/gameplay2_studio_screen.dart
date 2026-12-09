@@ -17,7 +17,10 @@ import 'package:puzzle_duel_rules/core001_v4.dart';
 
 /// Staging-only Gameplay 2.0 physical UAT studio. No ranked/records/XP mutation.
 final class Gameplay2StudioScreen extends StatefulWidget {
-  const Gameplay2StudioScreen({super.key});
+  const Gameplay2StudioScreen({super.key, this.hapticsEnabled});
+
+  /// Global Settings preference. Studio styles cannot turn haptics back on.
+  final bool Function()? hapticsEnabled;
 
   @override
   State<Gameplay2StudioScreen> createState() => _Gameplay2StudioScreenState();
@@ -35,6 +38,10 @@ final class _Gameplay2StudioScreenState extends State<Gameplay2StudioScreen>
     WidgetsBinding.instance.addObserver(this);
     _session = Gameplay2StudioSession(
       audio: AssetGameplay2Audio(),
+      haptics: Gameplay2HapticDirector(
+        transport: NativeGameplay2HapticTransport(),
+      ),
+      hapticsEnabled: widget.hapticsEnabled?.call() ?? true,
       backgroundGeneration: true,
     );
     DiagnosticRuntime.logger.log(
@@ -56,12 +63,19 @@ final class _Gameplay2StudioScreenState extends State<Gameplay2StudioScreen>
       _boundSfx?.addListener(_syncMute);
     }
     _syncMute();
+    _syncHaptics();
   }
 
   void _syncMute() {
     final sfx = _boundSfx;
     if (sfx == null) return;
     _session.syncAudioMuted(sfx.muted);
+  }
+
+  void _syncHaptics() {
+    final enabled = widget.hapticsEnabled?.call();
+    if (enabled == null) return;
+    _session.hapticsEnabled = enabled;
   }
 
   @override
@@ -73,6 +87,7 @@ final class _Gameplay2StudioScreenState extends State<Gameplay2StudioScreen>
         _session.onAppBackground();
       case AppLifecycleState.resumed:
         _session.onAppResume();
+        _syncHaptics();
       case AppLifecycleState.inactive:
         break;
     }
@@ -104,8 +119,35 @@ final class _Gameplay2StudioScreenState extends State<Gameplay2StudioScreen>
     }
   }
 
+  bool get _hapticPreviewEnabled =>
+      _session.hapticsEnabled &&
+      _session.hapticStyle != Gameplay2HapticStyle.disabled;
+
+  void _setHapticStyle(Gameplay2HapticStyle style) {
+    _session.setHapticStyle(style);
+    final operation = switch (style) {
+      Gameplay2HapticStyle.legacy => 'gameplay2_studio_haptic_legacy',
+      Gameplay2HapticStyle.progressive => 'gameplay2_studio_haptic_progressive',
+      Gameplay2HapticStyle.disabled => 'gameplay2_studio_haptic_off',
+    };
+    DiagnosticRuntime.logger.log(
+      LogEvent(
+        level: LogLevel.info,
+        code: LogCode.screenOpened,
+        operation: operation,
+      ),
+    );
+  }
+
   void _setAudioMode(Gameplay2StudioAudioMode mode) {
-    _session.setAudioMix(_session.audioMix.copyWith(mode: mode));
+    final voice = mode == Gameplay2StudioAudioMode.celestialAndDarkTitan;
+    _session.setAudioMix(
+      _session.audioMix.copyWith(
+        mode: mode,
+        voiceEnabled: voice,
+        duckingEnabled: voice,
+      ),
+    );
     final operation = mode == Gameplay2StudioAudioMode.celestialAndDarkTitan
         ? 'gameplay2_studio_audio_with_voice'
         : 'gameplay2_studio_audio_sfx_only';
@@ -365,21 +407,134 @@ final class _Gameplay2StudioScreenState extends State<Gameplay2StudioScreen>
                               title: Text(
                                 copy.gameplay2StudioAudioVoiceEnabled,
                               ),
-                              value: _session.audioMix.voiceEnabled,
-                              onChanged: (enabled) => _session.setAudioMix(
-                                _session.audioMix.copyWith(
-                                  voiceEnabled: enabled,
-                                ),
-                              ),
+                              value: _session.audioMix.voiceAllowed,
+                              onChanged:
+                                  _session.audioMix.mode ==
+                                      Gameplay2StudioAudioMode
+                                          .celestialAndDarkTitan
+                                  ? (enabled) => _session.setAudioMix(
+                                      _session.audioMix.copyWith(
+                                        voiceEnabled: enabled,
+                                        duckingEnabled:
+                                            enabled &&
+                                            _session.audioMix.duckingEnabled,
+                                      ),
+                                    )
+                                  : null,
                             ),
                             SwitchListTile(
                               key: const Key('gameplay2-audio-ducking'),
                               title: Text(copy.gameplay2StudioAudioDucking),
-                              value: _session.audioMix.duckingEnabled,
-                              onChanged: (enabled) => _session.setAudioMix(
-                                _session.audioMix.copyWith(
-                                  duckingEnabled: enabled,
+                              value:
+                                  _session.audioMix.voiceAllowed &&
+                                  _session.audioMix.duckingEnabled,
+                              onChanged: _session.audioMix.voiceAllowed
+                                  ? (enabled) => _session.setAudioMix(
+                                      _session.audioMix.copyWith(
+                                        duckingEnabled: enabled,
+                                      ),
+                                    )
+                                  : null,
+                            ),
+                          ],
+                        ),
+                        ExpansionTile(
+                          key: const Key('gameplay2-haptic-tile'),
+                          title: Text(copy.gameplay2StudioHapticTitle),
+                          children: [
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                              child: Text(
+                                _session.hapticsEnabled
+                                    ? copy.gameplay2StudioHapticHint
+                                    : copy.gameplay2StudioHapticPreferenceOff,
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  color: GameTokens.textSecondary,
                                 ),
+                              ),
+                            ),
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                              child: Wrap(
+                                spacing: 8,
+                                children: [
+                                  ChoiceChip(
+                                    key: const Key(
+                                      'gameplay2-haptic-mode-legacy',
+                                    ),
+                                    label: Text(
+                                      copy.gameplay2StudioHapticLegacy,
+                                    ),
+                                    selected:
+                                        _session.hapticStyle ==
+                                        Gameplay2HapticStyle.legacy,
+                                    onSelected: (_) => _setHapticStyle(
+                                      Gameplay2HapticStyle.legacy,
+                                    ),
+                                  ),
+                                  ChoiceChip(
+                                    key: const Key(
+                                      'gameplay2-haptic-mode-progressive',
+                                    ),
+                                    label: Text(
+                                      copy.gameplay2StudioHapticProgressive,
+                                    ),
+                                    selected:
+                                        _session.hapticStyle ==
+                                        Gameplay2HapticStyle.progressive,
+                                    onSelected: (_) => _setHapticStyle(
+                                      Gameplay2HapticStyle.progressive,
+                                    ),
+                                  ),
+                                  ChoiceChip(
+                                    key: const Key('gameplay2-haptic-mode-off'),
+                                    label: Text(copy.gameplay2StudioHapticOff),
+                                    selected:
+                                        _session.hapticStyle ==
+                                        Gameplay2HapticStyle.disabled,
+                                    onSelected: (_) => _setHapticStyle(
+                                      Gameplay2HapticStyle.disabled,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            _AudioSlider(
+                              label:
+                                  '${copy.gameplay2StudioHapticIntensity}: ${_session.hapticIntensity.toStringAsFixed(2)}',
+                              sliderKey: const Key(
+                                'gameplay2-haptic-intensity',
+                              ),
+                              value: (_session.hapticIntensity - 0.5) / 0.5,
+                              onChanged: (v) =>
+                                  _session.setHapticIntensity(0.5 + (v * 0.5)),
+                            ),
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                              child: Wrap(
+                                spacing: 8,
+                                runSpacing: 8,
+                                children: [
+                                  for (final wave in const [1, 2, 3, 4, 5])
+                                    OutlinedButton(
+                                      key: Key(
+                                        'gameplay2-haptic-preview-$wave',
+                                      ),
+                                      onPressed: _hapticPreviewEnabled
+                                          ? () => _session.previewHaptic(wave)
+                                          : null,
+                                      child: Text(
+                                        wave == 5
+                                            ? copy.gameplay2StudioHapticPreview(
+                                                'W5+',
+                                              )
+                                            : copy.gameplay2StudioHapticPreview(
+                                                'W$wave',
+                                              ),
+                                      ),
+                                    ),
+                                ],
                               ),
                             ),
                           ],
