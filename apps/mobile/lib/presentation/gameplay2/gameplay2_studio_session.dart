@@ -171,11 +171,9 @@ _GenResponse _generateOnBackground(_GenRequest req) {
 final class Gameplay2StudioSession extends ChangeNotifier {
   Gameplay2StudioSession({
     Gameplay2Audio? audio,
-    bool hapticsEnabled = true,
-    bool backgroundGeneration = true,
-  }) : _audio = audio ?? RecordingGameplay2Audio(),
-       _hapticsEnabled = hapticsEnabled,
-       _backgroundGeneration = backgroundGeneration {
+    this._hapticsEnabled = true,
+    this._backgroundGeneration = true,
+  }) : _audio = audio ?? RecordingGameplay2Audio() {
     // Production Studio screen should pass AssetGameplay2Audio(); tests use
     // RecordingGameplay2Audio by default to avoid plugin channels.
     // ignore: discarded_futures

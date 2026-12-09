@@ -121,13 +121,12 @@ final class RecordingGameplay2Audio implements Gameplay2Audio {
 /// Asset-backed preloaded player integrated with existing sound settings.
 final class AssetGameplay2Audio implements Gameplay2Audio {
   AssetGameplay2Audio({
-    GameSfx? hostSfx,
+    this._hostSfx,
     AudioPlayer Function()? playerFactory,
     this.playOverride,
     this.cacheLoadAll,
     int poolSize = 3,
-  }) : _hostSfx = hostSfx,
-       _playerFactory = playerFactory ?? AudioPlayer.new,
+  }) : _playerFactory = playerFactory ?? AudioPlayer.new,
        _poolSize = poolSize.clamp(2, 4);
 
   final GameSfx? _hostSfx;
@@ -238,7 +237,7 @@ final class AssetGameplay2Audio implements Gameplay2Audio {
       runZonedGuarded(() {
         // ignore: discarded_futures
         _playAsset(path, volume, epoch: epoch);
-      }, (_, __) {});
+      }, (_, _) {});
     });
     if (override != null) {
       // override path also scheduled above when playOverride set inside _playAsset
