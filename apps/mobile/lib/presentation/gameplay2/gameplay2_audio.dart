@@ -54,7 +54,7 @@ extension Gameplay2SfxIdKind on Gameplay2SfxId {
 
 /// Asset paths relative to the Flutter `assets/` directory (audioplayers).
 const gameplay2SfxAssets = <Gameplay2SfxId, String>{
-  Gameplay2SfxId.place: 'sfx/place.wav',
+  Gameplay2SfxId.place: 'sfx/celestial_ascension/place.wav',
   Gameplay2SfxId.reject: 'sfx/celestial_ascension/reject.wav',
   Gameplay2SfxId.clearWave1: 'sfx/celestial_ascension/clear_wave_1.wav',
   Gameplay2SfxId.clearWave2: 'sfx/celestial_ascension/clear_wave_2.wav',

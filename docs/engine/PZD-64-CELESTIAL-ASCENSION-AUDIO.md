@@ -1,12 +1,12 @@
 # PZD-64 — Celestial Ascension audio
 
-**Status:** Owner-approved explosion assets stay byte-for-byte on `feature/PZD-64-gameplay-2` (client PR #92). Spoken combo lines are **disabled for the current UAT**. Dark Titan files and the one-voice player remain for a later opt-in. Celestial Reject and Celestial Finale are copied byte-for-byte for Gameplay 2.0 Studio. The owner placement WAV is still **missing**, so accepted placement still uses `sfx/place.wav`. Physical listening and haptic feel remain **NOT_RUN**. No merge, deploy, production activation, or ranked cutover.
+**Status:** Owner-approved explosion assets stay byte-for-byte on `feature/PZD-64-gameplay-2` (client PR #92). Spoken combo lines are **disabled for the current UAT**. Dark Titan files and the one-voice player remain for a later opt-in. Celestial Placement, Reject, and Finale are copied byte-for-byte for Gameplay 2.0 Studio. Accepted placement uses `celestial_ascension/place.wav` (320 ms). Physical listening and haptic feel remain **NOT_RUN**. No merge, deploy, production activation, or ranked cutover.
 
 Machine-readable checksums: [`PZD-64-AUDIO-ASSET-MANIFEST.json`](PZD-64-AUDIO-ASSET-MANIFEST.json).
 
 ## Asset contract
 
-Eleven bundled PCM files. The five explosions and four Dark Titan voices are unchanged. Reject and Finale were added byte-for-byte. Playback may change runtime gain. The files are not resampled, trimmed, normalized, compressed, pitch-shifted, equalized, or given extra reverb.
+Twelve bundled PCM files. The five explosions and four Dark Titan voices are unchanged. Placement, Reject, and Finale were copied byte-for-byte. Playback may change runtime gain. The files are not resampled, trimmed, normalized, compressed, pitch-shifted, equalized, or given extra reverb.
 
 | Cascade wave | Note | Repository asset |
 | --- | --- | --- |
@@ -30,7 +30,7 @@ Voice approval: **OWNER_SELECTED_FOR_IN_GAME_UAT**, then **disabled for the curr
 
 ### Placement asset
 
-The owner asked for `PZD_Celestial_Placement.wav` (SHA-256 `44e8129c3e59929e32a41a2e2b4648bf21b08ee0b1708a5e87e91896f1fee7c7`, 320 ms) at `apps/mobile/assets/sfx/celestial_ascension/place.wav`. That file was still absent. `PZD_Celestial_Feedback_Preview.wav` and `PZD_Celestial_Placement_Cascade_Demo.wav` were not used. Accepted placement still plays once per `placementAccepted`, on its own slot, using `sfx/place.wav` (55 ms). The five explosion checksums are unchanged.
+`PZD_Celestial_Placement.wav` is now `apps/mobile/assets/sfx/celestial_ascension/place.wav`. SHA-256 `44e8129c3e59929e32a41a2e2b4648bf21b08ee0b1708a5e87e91896f1fee7c7`, 61484 bytes, 15360 frames, 320 ms, PCM16, 48 kHz stereo. Preview and cascade-demo WAVs were not used. Gameplay 2.0 plays it once per `placementAccepted` on its own slot. The tail continues when the first explosion starts. A terminal move with no cascade waits this 320 ms, then the 80 ms gap, then one Finale. The five explosion checksums are unchanged. Production `GameSfx` still uses `sfx/place.wav`.
 
 | Role | Source | Destination | SHA-256 | Duration |
 | --- | --- | --- | --- | --- |
@@ -65,7 +65,7 @@ Waits use the director clock, known WAV durations, and completion callbacks. The
 | C. Terminal without a new placement | After the settled board is shown and active gameplay audio has ended, one Finale |
 | D. Result banner | The banner shares `presentationIdentity`. It does not play Finale again and does not block on audio |
 
-Known durations: explosions 1430 ms, celestial reject 560 ms, Finale 1950 ms, legacy place 55 ms, celestial place 320 ms once that file exists. A completion callback may shorten the remaining wait. If it never arrives, the known duration still releases the Finale. If relevant audio is still inside its known duration at 2000 ms after the board is committed, Finale is suppressed. That timeout does not stop the explosion. The 80/100 ms gaps are Studio sliders (0–200 ms).
+Known durations: explosions 1430 ms, celestial placement 320 ms, celestial reject 560 ms, Finale 1950 ms. A completion callback may shorten the remaining wait. If it never arrives, the known duration still releases the Finale. If relevant audio is still inside its known duration at 2000 ms after the board is committed, Finale is suppressed. That timeout does not stop the explosion. The 80/100 ms gaps are Studio sliders (0–200 ms).
 
 Reject plays only for `V4MoveRejected`. Locked input, unsafe moves, and network failures do not play it. A repeat is dropped while the 560 ms clip is active or until 300 ms after the last onset. Repeats are not queued.
 

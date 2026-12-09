@@ -209,14 +209,24 @@
       "note": "Game completion only. Not played after each move.",
       "provenance": "Owner Celestial game-end candidate, copied byte-for-byte",
       "owner_approval": "CANDIDATE_INTEGRATED_FOR_UAT"
+    },
+    {
+      "role": "celestial_placement",
+      "source_filename": "PZD_Celestial_Placement.wav",
+      "destination": "apps/mobile/assets/sfx/celestial_ascension/place.wav",
+      "bundle_key": "assets/sfx/celestial_ascension/place.wav",
+      "player_asset": "sfx/celestial_ascension/place.wav",
+      "sha256": "44e8129c3e59929e32a41a2e2b4648bf21b08ee0b1708a5e87e91896f1fee7c7",
+      "bytes": 61484,
+      "duration_ms": 320.0,
+      "frames": 15360,
+      "sample_rate": 48000,
+      "channels": 2,
+      "bits_per_sample": 16,
+      "audio_format": "PCM signed 16-bit little-endian WAV",
+      "note": "Accepted placement only. Tail overlaps the first explosion. Not a move-completion sound.",
+      "provenance": "Owner Celestial placement WAV, copied byte-for-byte",
+      "owner_approval": "OWNER_SUPPLIED_FOR_UAT"
     }
-  ],
-  "placement_blocker": {
-    "source_filename": "PZD_Celestial_Placement.wav",
-    "expected_sha256": "44e8129c3e59929e32a41a2e2b4648bf21b08ee0b1708a5e87e91896f1fee7c7",
-    "expected_duration_ms": 320,
-    "status": "MISSING",
-    "gameplay2_place_asset": "sfx/place.wav",
-    "note": "Demo and preview WAVs were not used. Gameplay 2.0 placement stays on the legacy place asset until this file is present and matches."
-  }
+  ]
 }

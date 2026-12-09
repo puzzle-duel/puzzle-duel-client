@@ -22,12 +22,12 @@ void main() {
     ];
   });
 
-  test('manifest lists the eleven bundled assets and no personal paths', () {
-    expect(assets, hasLength(11));
+  test('manifest lists the twelve bundled assets and no personal paths', () {
+    expect(assets, hasLength(12));
     expect(manifestText.contains('/Users/'), isFalse);
     expect(manifestText.contains('Downloads'), isFalse);
     final destinations = assets.map((item) => item['destination']).toSet();
-    expect(destinations, hasLength(11));
+    expect(destinations, hasLength(12));
     final explosions = assets
         .where((item) => item['role'] == 'celestial_ascension_explosion')
         .map((item) => item['sha256'])

@@ -10,10 +10,16 @@ import 'package:puzzle_duel_rules/core001_v4.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test('reject and finale bytes match, placement file stays absent', () {
+  test('placement, reject and finale bytes match the owner files', () {
+    final place = File('assets/sfx/celestial_ascension/place.wav');
     final reject = File('assets/sfx/celestial_ascension/reject.wav');
     final finale = File('assets/sfx/celestial_ascension/game_end.wav');
-    final place = File('assets/sfx/celestial_ascension/place.wav');
+    final legacy = File('assets/sfx/place.wav');
+    expect(place.lengthSync(), 61484);
+    expect(
+      sha256.convert(place.readAsBytesSync()).toString(),
+      '44e8129c3e59929e32a41a2e2b4648bf21b08ee0b1708a5e87e91896f1fee7c7',
+    );
     expect(
       sha256.convert(reject.readAsBytesSync()).toString(),
       '8ac548e782b6e8b8fb3400bb02c1b8c3b57a97d69723a100043201e004681d24',
@@ -22,7 +28,15 @@ void main() {
       sha256.convert(finale.readAsBytesSync()).toString(),
       '630b210e6f70bf785458d14595725346d22edcf19c7b52c20b79a9801ba21eb9',
     );
-    expect(place.existsSync(), isFalse);
+    expect(legacy.existsSync(), isTrue);
+    expect(
+      gameplay2SfxAssets[Gameplay2SfxId.place],
+      'sfx/celestial_ascension/place.wav',
+    );
+    expect(
+      gameplay2ClipDurationMs(Gameplay2SfxId.place),
+      gameplay2CelestialPlaceDurationMs,
+    );
     expect(
       gameplay2SfxAssets[Gameplay2SfxId.reject],
       'sfx/celestial_ascension/reject.wav',
@@ -31,7 +45,6 @@ void main() {
       gameplay2SfxAssets[Gameplay2SfxId.gameEnd],
       'sfx/celestial_ascension/game_end.wav',
     );
-    expect(gameplay2SfxAssets[Gameplay2SfxId.place], 'sfx/place.wav');
     expect(gameplay2SfxAssets.containsKey(Gameplay2SfxId.clear), isFalse);
     expect(gameplay2SfxAssets.containsKey(Gameplay2SfxId.combo), isFalse);
     for (final wave in [1, 2, 3, 4, 5]) {
@@ -67,6 +80,7 @@ void main() {
     );
     await audio.prepare();
     final explosionStops = created.where((player) => player.stops == 0).length;
+    audio.play(Gameplay2SfxId.place);
     for (var wave = 1; wave <= 5; wave++) {
       audio.playClearWave(wave: wave, totalWaves: 5, isFinal: wave == 5);
     }
@@ -83,6 +97,11 @@ void main() {
         .toList();
     expect(explosions, hasLength(5));
     expect(explosions.every((player) => player.stops == 0), isTrue);
+    final placement = created.where(
+      (player) => player.plays.any((path) => path.endsWith('place.wav')),
+    );
+    expect(placement, hasLength(1));
+    expect(placement.single.stops, 0);
     expect(explosionStops, greaterThanOrEqualTo(5));
     expect(
       created.where(
@@ -114,7 +133,7 @@ void main() {
       identity: 'quiet',
     );
     expect(audio.events, isNot(contains(Gameplay2SfxId.gameEnd)));
-    audio.elapse(gameplay2LegacyPlaceDurationMs + 79);
+    audio.elapse(gameplay2CelestialPlaceDurationMs + 79);
     expect(audio.events, isNot(contains(Gameplay2SfxId.gameEnd)));
     audio.elapse(1);
     audio.noteTerminalPresentation(
@@ -304,6 +323,10 @@ void main() {
     expect(audio.events, [Gameplay2SfxId.place]);
     expect(transport.plays, isNotEmpty);
     audio.elapse(gameplay2LegacyPlaceDurationMs + 80);
+    expect(audio.events, [Gameplay2SfxId.place]);
+    audio.elapse(
+      gameplay2CelestialPlaceDurationMs - gameplay2LegacyPlaceDurationMs,
+    );
     expect(audio.events, [Gameplay2SfxId.place, Gameplay2SfxId.gameEnd]);
     audio.noteTerminalPresentation(
       terminal: true,
@@ -417,13 +440,13 @@ void main() {
 
     audio.muted = false;
     expect(session.applyQuietTerminal(reducedMotion: true), isTrue);
-    audio.elapse(gameplay2LegacyPlaceDurationMs + 80);
+    audio.elapse(gameplay2CelestialPlaceDurationMs + 80);
     expect(
       audio.events.where((id) => id == Gameplay2SfxId.gameEnd),
       hasLength(1),
     );
     expect(session.applyQuietTerminal(reducedMotion: true), isTrue);
-    audio.elapse(gameplay2LegacyPlaceDurationMs + 80);
+    audio.elapse(gameplay2CelestialPlaceDurationMs + 80);
     expect(
       audio.events.where((id) => id == Gameplay2SfxId.gameEnd),
       hasLength(2),
@@ -470,7 +493,7 @@ void main() {
       waveCount: 0,
       identity: 'gap',
     );
-    audio.elapse(gameplay2LegacyPlaceDurationMs + 199);
+    audio.elapse(gameplay2CelestialPlaceDurationMs + 199);
     expect(audio.events, isNot(contains(Gameplay2SfxId.gameEnd)));
     audio.elapse(1);
     expect(audio.events, contains(Gameplay2SfxId.gameEnd));

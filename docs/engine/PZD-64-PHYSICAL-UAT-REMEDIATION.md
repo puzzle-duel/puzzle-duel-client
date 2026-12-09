@@ -1,6 +1,6 @@
 # PZD-64 Physical UAT FAIL — Game Feel Remediation Evidence
 
-**Status:** Remediation landed on `feature/PZD-64-gameplay-2` (PR #92 / #103). Explosions remain the owner-approved Celestial Ascension V6 files. Spoken combo lines are off for the current UAT; Dark Titan assets stay in the bundle. Progressive haptics are initial Studio tuning (`PZD-64-PROGRESSIVE-HAPTICS.md`). Celestial Reject and Celestial Finale are in the Gameplay 2.0 bundle. The owner placement WAV is still missing, so placement still uses the existing place asset. Physical device re-UAT **NOT_RUN**. CI PASS ≠ physical UAT PASS. No merge / deploy / flag / Done without owner approval after device UAT.
+**Status:** Remediation landed on `feature/PZD-64-gameplay-2` (PR #92 / #103). Explosions remain the owner-approved Celestial Ascension V6 files. Spoken combo lines are off for the current UAT; Dark Titan assets stay in the bundle. Progressive haptics are initial Studio tuning (`PZD-64-PROGRESSIVE-HAPTICS.md`). Celestial Placement (320 ms), Reject, and Finale are in the Gameplay 2.0 bundle. Production `sfx/place.wav` stays on Practice and Tournament. Physical device re-UAT **NOT_RUN**. CI PASS ≠ physical UAT PASS. No merge / deploy / flag / Done without owner approval after device UAT.
 
 ## Owner FAIL (recorded)
 

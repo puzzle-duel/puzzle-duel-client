@@ -2,7 +2,7 @@
 
 **Scope:** Staging-only Studio under Settings. Occupancy candidate **16/15/18**. Production defaults remain **10/15/22**. No ranked/records/XP/badge sync. No `PZD_GAMEPLAY2_ENABLED`. O4 and other owner gates remain open.
 
-**Assets:** Celestial Ascension V6 explosions are **FINAL_APPROVED** and unchanged. Spoken Dark Titan lines are **off** for this UAT; the files stay in the bundle. Celestial Reject and Celestial Finale are integrated. Placement still uses the existing place asset because `PZD_Celestial_Placement.wav` was not available to copy byte-for-byte. Progressive haptics are an initial candidate, not a frozen mix. Special-stone artwork and their individual SFX remain candidate.
+**Assets:** Celestial Ascension V6 explosions are **FINAL_APPROVED** and unchanged. Spoken Dark Titan lines are **off** for this UAT; the files stay in the bundle. Celestial Placement, Reject, and Finale are integrated. Gameplay 2.0 placement is the 320 ms celestial file. Production `sfx/place.wav` is unchanged. Progressive haptics are an initial candidate, not a frozen mix. Special-stone artwork and their individual SFX remain candidate.
 
 ## Preflight
 
@@ -72,7 +72,7 @@
 
 ## Honest NOT_RUN until owner completes
 
-- [ ] Owner listening approval of the mix (explosions are already final; spoken lines are off; placement WAV was not swapped; reject and finale are candidates)
+- [ ] Owner listening approval of placement, reject, finale, and the already-final explosions. Spoken lines stay off
 - [ ] Owner device approval of progressive haptic feel (automated mapping is not physical approval)
 - [ ] Owner visual approval of special artwork / remaining special SFX
 - [ ] O4 final balance acceptance
