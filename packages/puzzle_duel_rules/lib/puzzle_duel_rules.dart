@@ -9,6 +9,7 @@ library;
 
 import 'dart:convert';
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 
@@ -16,6 +17,7 @@ part 'src/canonical.dart';
 part 'src/challenge_generator.dart';
 part 'src/checked_int.dart';
 part 'src/deterministic_rng.dart';
+part 'src/dfd_math.dart';
 part 'src/failure.dart';
 part 'src/match_shift.dart';
 part 'src/parse.dart';
@@ -24,4 +26,5 @@ part 'src/practice_adaptive_supply.dart';
 part 'src/practice_combo_generator.dart';
 part 'src/practice_dynamic_fun_director.dart';
 part 'src/resolution.dart';
+part 'src/tournament_dynamic_fun.dart';
 part 'src/values.dart';

@@ -3,7 +3,8 @@ import 'package:puzzle_duel_mobile/diagnostics/diagnostic_policy.dart';
 /// Staging-only activation for Celestial Impact V2 inside production Practice.
 ///
 /// Presentation-only. Does **not** enable `core-001.v4`, `gen-001.v2`, or
-/// `PZD_GAMEPLAY2_ENABLED`. Tournament keeps the legacy feedback pipeline.
+/// `PZD_GAMEPLAY2_ENABLED`. Legacy Tournament series keep the legacy feedback
+/// pipeline; ranked Dynamic Fun series reuse this one under the same flag.
 ///
 /// Enable on staging builds:
 /// `--dart-define=PZD_PRACTICE_CELESTIAL_FEEDBACK=true` (default)

@@ -286,6 +286,7 @@ final class GameSession extends ChangeNotifier {
     required int offerIndex,
     required Coordinate tap,
     required GameState authoritative,
+    MoveResult Function(GameState state, Move move)? resolve,
   }) {
     _authoritativeBusy = false;
     authoritativeOutcomeUnknown = false;
@@ -301,7 +302,7 @@ final class GameSession extends ChangeNotifier {
 
     final move = Move(offerIndex: offerIndex, tap: tap);
     applyMoveCallCount += 1;
-    final apply = applyMoveOverride ?? applyMove;
+    final apply = applyMoveOverride ?? resolve ?? applyMove;
     final result = apply(preState, move);
     if (result is! MoveApplied || result.finalState != authoritative) {
       // Do not animate a locally invented path that disagrees with the server.

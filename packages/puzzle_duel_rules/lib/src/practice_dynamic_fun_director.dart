@@ -309,8 +309,60 @@ PracticeDynamicFunGenerationResult generatePracticeDynamicFunChallenge({
   }
 
   final balance = PracticeComboBalanceProfile.of(difficulty);
+  final best = _generateDynamicFunCore(
+    balance: balance,
+    seed: seed,
+    ablation: ablation,
+    rulesVersion: RulesVersion.core001V2,
+    maxBoardAttempts: maxBoardAttempts,
+    maxCandidates: maxCandidates,
+    legalProbeBudget: legalProbeBudget,
+  );
+  if (best == null) {
+    return const PracticeDynamicFunGenerationFailure(
+      ChallengeGenerationError.generationExhausted,
+    );
+  }
+  return PracticeDynamicFunChallenge(
+    seed: seed,
+    profile: difficulty,
+    balance: balance,
+    state: best.state,
+    supply: best.supply,
+    generatorVersion: kPracticeDynamicFunGeneratorV1,
+    balanceLabel: kPracticeDynamicFunBalanceV1,
+    candidateAttempts: best.attempts,
+    selectedScore: best.score,
+    candidateIndex: best.candidateIndex,
+  );
+}
+
+/// Shared candidate search for Practice E and ranked Tournament.
+///
+/// Highest initial score wins; ties keep the lowest candidate index.
+({
+  GameState state,
+  PracticeDynamicFunSupply supply,
+  int attempts,
+  int score,
+  int candidateIndex,
+})? _generateDynamicFunCore({
+  required PracticeComboBalanceProfile balance,
+  required int seed,
+  required DynamicFunAblation ablation,
+  required RulesVersion rulesVersion,
+  required int maxBoardAttempts,
+  required int maxCandidates,
+  required int legalProbeBudget,
+}) {
   final domain = Pcg32()..seed32(_dynFunDomainSeed(seed));
-  PracticeDynamicFunChallenge? best;
+  ({
+    GameState state,
+    PracticeDynamicFunSupply supply,
+    int attempts,
+    int score,
+    int candidateIndex,
+  })? best;
   var attempts = 0;
 
   for (var i = 0; i < maxCandidates && attempts < maxBoardAttempts; i++) {
@@ -319,6 +371,7 @@ PracticeDynamicFunGenerationResult generatePracticeDynamicFunChallenge({
       balance: balance,
       sessionSeed: seed,
       ablation: ablation,
+      rulesVersion: rulesVersion,
       maxAttempts: maxBoardAttempts - attempts,
     );
     attempts += built.attempts;
@@ -330,29 +383,19 @@ PracticeDynamicFunGenerationResult generatePracticeDynamicFunChallenge({
       legalProbeBudget: legalProbeBudget,
       probeRng: Pcg32()..seed32(_dynFunProbeSeed(seed, i)),
     );
-    final challenge = PracticeDynamicFunChallenge(
-      seed: seed,
-      profile: difficulty,
-      balance: balance,
-      state: state,
-      supply: supply,
-      generatorVersion: kPracticeDynamicFunGeneratorV1,
-      balanceLabel: kPracticeDynamicFunBalanceV1,
-      candidateAttempts: attempts,
-      selectedScore: score,
-      candidateIndex: i,
-    );
     if (best == null ||
-        score > best.selectedScore ||
-        (score == best.selectedScore && i < best.candidateIndex)) {
-      best = challenge;
+        score > best.score ||
+        (score == best.score && i < best.candidateIndex)) {
+      best = (
+        state: state,
+        supply: supply,
+        attempts: attempts,
+        score: score,
+        candidateIndex: i,
+      );
     }
   }
-
-  if (best != null) return best;
-  return const PracticeDynamicFunGenerationFailure(
-    ChallengeGenerationError.generationExhausted,
-  );
+  return best;
 }
 
 /// Authoritative Practice move + Dynamic Fun offer replenishment.
@@ -395,6 +438,7 @@ PracticeDynamicFunApplyResult applyPracticeDynamicFunMove(
     settled: after,
     fillOfferIndex: fillIndex,
     supply: supply,
+    fp: _platformDfdMath,
   );
   sw.stop();
 
@@ -485,12 +529,14 @@ PracticeDynamicFunDistribution computePracticeDynamicFunDistribution({
         fillOfferIndex: fillOfferIndex,
         piece: piece,
         supply: ready,
+        fp: _platformDfdMath,
       ),
   ];
   final weights = _computeSelectionWeights(
     settled: settled,
     supply: ready,
     features: features,
+    fp: _platformDfdMath,
   );
   final shapeWeights = <String, int>{};
   for (var i = 0; i < catalog.length; i++) {
@@ -577,6 +623,7 @@ PracticeDynamicFunSupply _ensurePoolInventory(PracticeDynamicFunSupply supply) {
   required PracticeComboBalanceProfile balance,
   required int sessionSeed,
   required DynamicFunAblation ablation,
+  required RulesVersion rulesVersion,
   required int maxAttempts,
 }) {
   var attempts = 0;
@@ -626,7 +673,7 @@ PracticeDynamicFunSupply _ensurePoolInventory(PracticeDynamicFunSupply supply) {
     ]);
     final future = List<Piece>.unmodifiable(placeholders);
     final state = GameState._(
-      rulesVersion: RulesVersion.core001V2,
+      rulesVersion: rulesVersion,
       boardSize: balance.boardSize,
       moveLimit: balance.moveLimit,
       blocked: board.blocked,
@@ -727,6 +774,7 @@ _DynFunPick _selectDynamicFunPiece({
   required GameState settled,
   required int fillOfferIndex,
   required PracticeDynamicFunSupply supply,
+  required DfdMath fp,
 }) {
   final ready = _ensurePoolInventory(supply);
   final catalog = ready.remainingPool;
@@ -779,6 +827,7 @@ _DynFunPick _selectDynamicFunPiece({
         fillOfferIndex: fillOfferIndex,
         piece: piece,
         supply: ready,
+        fp: fp,
       ),
   ];
 
@@ -786,6 +835,7 @@ _DynFunPick _selectDynamicFunPiece({
     settled: settled,
     supply: ready,
     features: features,
+    fp: fp,
   );
 
   final rng = Pcg32()
@@ -856,6 +906,7 @@ _PieceFeatures _evaluatePieceFeatures({
   required int fillOfferIndex,
   required Piece piece,
   required PracticeDynamicFunSupply supply,
+  required DfdMath fp,
 }) {
   final probeOffers = [
     for (var o = 0; o < settled.offers.length; o++)
@@ -898,7 +949,7 @@ _PieceFeatures _evaluatePieceFeatures({
       legal += 1;
       final combo = result.comboCount;
       // Generator-only capped log utility; does not alter displayed combo.
-      final g = _cappedComboUtilityMilli(combo);
+      final g = _cappedComboUtilityMilli(combo, fp);
       final immediate = g + result.cascadeDepth * 80 + result.scoreDelta ~/ 80;
       if (immediate > bestImmediate) bestImmediate = immediate;
       if (combo > bestCombo) bestCombo = combo;
@@ -937,17 +988,16 @@ _PieceFeatures _evaluatePieceFeatures({
     strategicChoiceValue: choice,
     boardPotential: boardPotential,
     immediateClear: clearSlots > 0,
-    comboUtility: _cappedComboUtilityMilli(bestCombo),
+    comboUtility: _cappedComboUtilityMilli(bestCombo, fp),
     cascadeUtility: _clampMilli(bestCascade * 200),
     altPlacements: meaningful,
   );
 }
 
-int _cappedComboUtilityMilli(int k) {
+int _cappedComboUtilityMilli(int k, DfdMath fp) {
   final capped = k < 0 ? 0 : (k > 5 ? 5 : k);
   // g(k) = ln(1+min(k,5)) / ln(6) → milli
-  final g = math.log(1 + capped) / math.log(6);
-  return _clampMilli((g * kDynFunScale).round());
+  return fp.comboUtilityMilli(capped);
 }
 
 int _shapeBoardPotential(GameState state, Shape shape) {
@@ -1046,13 +1096,17 @@ DynamicFunCategoryWeights _adaptCategoryWeights(GameState settled) {
   ).normalized();
 }
 
-int _recentRepetitionCostMilli(Shape shape, List<Shape> recent) {
+int _recentRepetitionCostMilli(
+  Shape shape,
+  List<Shape> recent,
+  DfdMath fp,
+) {
   if (recent.isEmpty) return 0;
   var cost = 0.0;
   var norm = 0.0;
   for (var age = 0; age < recent.length; age++) {
     final shapeAt = recent[recent.length - 1 - age];
-    final w = math.pow(0.72, age).toDouble();
+    final w = fp.fatigueWeight(age);
     norm += w;
     if (shapeAt == shape) cost += w;
   }
@@ -1064,6 +1118,7 @@ Map<Shape, int> _colorUtilities({
   required GameState settled,
   required PracticeDynamicFunSupply supply,
   required List<_PieceFeatures> features,
+  required DfdMath fp,
 }) {
   final counts = _shapeCounts(settled);
   final playable = math.max(1, settled.boardSize * settled.boardSize - settled.blocked.length);
@@ -1090,7 +1145,7 @@ Map<Shape, int> _colorUtilities({
       continue;
     }
     final dens = ((counts[shape] ?? 0) * kDynFunScale) ~/ playable;
-    final fatigue = _recentRepetitionCostMilli(shape, supply.recentShapes);
+    final fatigue = _recentRepetitionCostMilli(shape, supply.recentShapes, fp);
     final underrep = kDynFunScale - fatigue;
     final offerDiv = offerShapes.contains(shape) ? 200 : 800;
     final exploration = 500; // flat stochastic slot; softmax adds ε
@@ -1106,7 +1161,8 @@ Map<Shape, int> _colorUtilities({
         final sOther = strategic[other] ?? 0;
         if (sSelf >= 80 && sOther >= 80) {
           // Comparable opportunity → prefer recently underrepresented.
-          if (fatigue > _recentRepetitionCostMilli(other, supply.recentShapes)) {
+          if (fatigue >
+              _recentRepetitionCostMilli(other, supply.recentShapes, fp)) {
             rotationBoost = (rotationBoost * 6) ~/ 5;
           }
         }
@@ -1128,6 +1184,7 @@ Map<Shape, int> _colorUtilities({
   required GameState settled,
   required PracticeDynamicFunSupply supply,
   required List<_PieceFeatures> features,
+  required DfdMath fp,
 }) {
   final n = features.length;
   if (n == 0) {
@@ -1149,7 +1206,7 @@ Map<Shape, int> _colorUtilities({
       final w = List<int>.filled(n, 1);
       return (
         weights: w,
-        entropyMilli: _normalizedEntropyMilli(w),
+        entropyMilli: _normalizedEntropyMilli(w, fp),
         fellBack: false,
       );
     case DynamicFunAblation.poolColor:
@@ -1160,6 +1217,7 @@ Map<Shape, int> _colorUtilities({
         params: baseParams,
         directionAware: false,
         funAware: false,
+        fp: fp,
       );
     case DynamicFunAblation.poolColorDirection:
       return _weightsWithEntropySoftening(
@@ -1169,6 +1227,7 @@ Map<Shape, int> _colorUtilities({
         params: baseParams,
         directionAware: true,
         funAware: false,
+        fp: fp,
       );
     case DynamicFunAblation.full:
       return _weightsWithEntropySoftening(
@@ -1178,6 +1237,7 @@ Map<Shape, int> _colorUtilities({
         params: baseParams,
         directionAware: true,
         funAware: true,
+        fp: fp,
       );
   }
 }
@@ -1190,6 +1250,7 @@ Map<Shape, int> _colorUtilities({
   required DynamicFunDifficultyParams params,
   required bool directionAware,
   required bool funAware,
+  required DfdMath fp,
 }) {
   final first = _hierarchicalColorWeights(
     settled: settled,
@@ -1198,6 +1259,7 @@ Map<Shape, int> _colorUtilities({
     params: params,
     directionAware: directionAware,
     funAware: funAware,
+    fp: fp,
   );
   final softer = _maybeSoftenBeta(params, first.entropyMilli);
   if (identical(softer, params) || softer.betaMilli == params.betaMilli) {
@@ -1210,6 +1272,7 @@ Map<Shape, int> _colorUtilities({
     params: softer,
     directionAware: directionAware,
     funAware: funAware,
+    fp: fp,
   );
 }
 
@@ -1220,12 +1283,14 @@ Map<Shape, int> _colorUtilities({
   required DynamicFunDifficultyParams params,
   required bool directionAware,
   required bool funAware,
+  required DfdMath fp,
 }) {
   final n = features.length;
   final colorU = _colorUtilities(
     settled: settled,
     supply: supply,
     features: features,
+    fp: fp,
   );
   final cats = _adaptCategoryWeights(settled);
 
@@ -1237,7 +1302,7 @@ Map<Shape, int> _colorUtilities({
   final shapeScores = <int>[
     for (final s in shapeList) colorU[s] ?? 0,
   ];
-  var shapeP = _softmaxMilli(shapeScores, params.betaMilli);
+  var shapeP = _softmaxMilli(shapeScores, params.betaMilli, fp);
 
   // Piece utilities.
   final pieceU = <int>[];
@@ -1260,7 +1325,7 @@ Map<Shape, int> _colorUtilities({
     }
     // Full Fun Director mixture.
     final diversity = kDynFunScale -
-        _recentRepetitionCostMilli(f.piece.shape, supply.recentShapes);
+        _recentRepetitionCostMilli(f.piece.shape, supply.recentShapes, fp);
     final u = (cats.action * f.actionValue +
             cats.setup * f.setupValue +
             cats.surprise * f.directionalValue +
@@ -1268,7 +1333,12 @@ Map<Shape, int> _colorUtilities({
             15 * diversity +
             10 * f.strategicChoiceValue +
             8 * f.boardPotential -
-            20 * _recentRepetitionCostMilli(f.piece.shape, supply.recentShapes)) ~/
+            20 *
+                _recentRepetitionCostMilli(
+                  f.piece.shape,
+                  supply.recentShapes,
+                  fp,
+                )) ~/
         100;
     pieceU.add(_clampMilli(u));
   }
@@ -1291,7 +1361,7 @@ Map<Shape, int> _colorUtilities({
       dirP[0] += kDynFunScale - sum;
     } else {
       final scores = [for (final i in idxs) pieceU[i]];
-      dirP = _softmaxMilli(scores, params.betaMilli);
+      dirP = _softmaxMilli(scores, params.betaMilli, fp);
     }
     for (var j = 0; j < idxs.length; j++) {
       joint[idxs[j]] = (pShape * dirP[j]) ~/ kDynFunScale;
@@ -1312,7 +1382,7 @@ Map<Shape, int> _colorUtilities({
   }
 
   // Entropy concentration control: soften beta at most once (bounded).
-  final entropy = _normalizedEntropyMilli(mixed);
+  final entropy = _normalizedEntropyMilli(mixed, fp);
   return (weights: mixed, entropyMilli: entropy, fellBack: false);
 }
 
@@ -1330,7 +1400,7 @@ DynamicFunDifficultyParams _maybeSoftenBeta(
   );
 }
 
-List<int> _softmaxMilli(List<int> scores, int betaMilli) {
+List<int> _softmaxMilli(List<int> scores, int betaMilli, DfdMath fp) {
   if (scores.isEmpty) return const [];
   if (scores.length == 1) return [kDynFunScale];
   final beta = betaMilli / kDynFunScale;
@@ -1341,7 +1411,7 @@ List<int> _softmaxMilli(List<int> scores, int betaMilli) {
   }
   final exps = <double>[
     for (final s in scores)
-      math.exp(beta * ((s - maxS) / kDynFunScale)),
+      fp.exp(beta * ((s - maxS) / kDynFunScale)),
   ];
   var sum = 0.0;
   for (final e in exps) {
@@ -1360,7 +1430,7 @@ List<int> _softmaxMilli(List<int> scores, int betaMilli) {
   return out;
 }
 
-int _normalizedEntropyMilli(List<int> weights) {
+int _normalizedEntropyMilli(List<int> weights, DfdMath fp) {
   final n = weights.length;
   if (n <= 1) return 0;
   final total = weights.fold<int>(0, (a, b) => a + b);
@@ -1369,9 +1439,9 @@ int _normalizedEntropyMilli(List<int> weights) {
   for (final w in weights) {
     if (w <= 0) continue;
     final p = w / total;
-    h -= p * (math.log(p) / math.ln2);
+    h -= p * (fp.log(p) / math.ln2);
   }
-  final hMax = math.log(n) / math.ln2;
+  final hMax = fp.log(n.toDouble()) / math.ln2;
   if (hMax <= 0) return 0;
   return _clampMilli(((h / hMax) * kDynFunScale).round());
 }

@@ -984,6 +984,12 @@ final class TournamentCopy {
     'Too many requests. Wait and retry the same move.',
     'Çok fazla istek. Bekle ve aynı hamleyi dene.',
   );
+  /// The day's ranked ruleset needs a newer app; Practice is unaffected.
+  String get clientUpgradeRequired => pick(
+    'Update Puzzle Duel to play today’s tournament. Practice stays available.',
+    'Bugünün turnuvasını oynamak için Puzzle Duel\'i güncelle. Antrenman açık kalır.',
+  );
+
   String get windowClosed => pick(
     'Today’s claim window is closed.',
     'Bugünün kayıt penceresi kapalı.',
@@ -1070,6 +1076,7 @@ final class TournamentCopy {
       ),
       'WEEKLY_OVERVIEW_UNAVAILABLE' ||
       'AUTH_UNAVAILABLE' => weeklyOverviewUnavailable,
+      'CLIENT_UPGRADE_REQUIRED' => clientUpgradeRequired,
       null || '' => genericFailure,
       _ => genericFailure,
     };
@@ -1086,6 +1093,7 @@ final class TournamentCopy {
       'MALFORMED_REQUEST' => couldNotRead,
       'RATE_LIMITED' => rateLimited,
       'CLAIM_WINDOW_CLOSED' => windowClosed,
+      'CLIENT_UPGRADE_REQUIRED' => clientUpgradeRequired,
       'IDLE_EXPIRED' => pick(
         'Inactivity pause ended. Reopen the challenge to continue — your progress is preserved.',
         'Hareketsizlik süresi doldu. Devam etmek için mücadeleyi yeniden aç — ilerlemen korunuyor.',
