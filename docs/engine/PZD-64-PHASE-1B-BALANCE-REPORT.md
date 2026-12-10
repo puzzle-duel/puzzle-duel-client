@@ -3,7 +3,7 @@
 **Harness:** `packages/puzzle_duel_rules/tool/practice_combo_sim.dart`  
 **Prior fixed-B corpus (preserved):** `docs/engine/evidence/PZD-64-PHASE-1B-SIM-FULL-10000-1000.json` @ `7a67069`  
 **Adaptive smoke:** `PZD-64-PHASE-1B-ADAPTIVE-SMOKE.json`, `…-SMOKE2.json`  
-**Adaptive full:** `PZD-64-PHASE-1B-ADAPTIVE-FULL.json` (regenerating / attached when complete)
+**Adaptive full (n=10_000 initial / 1_000 games):** `PZD-64-PHASE-1B-ADAPTIVE-FULL.json` ✅
 
 ## Rejection of initial-only acceptance
 
@@ -52,15 +52,43 @@ Hypothesis: Easy 25–40%, Medium 20–35%, Hard 15–25%.
 
 Original Phase 1B bands (70–85% Easy etc.) also **not met** — not redefined.
 
+## Full corpus (10k / 1k, seed cohort 0)
+
+### Initial combo2+
+
+| Cand | Easy | Medium | Hard |
+| --- | ---: | ---: | ---: |
+| A | 0.11 | 1.62 | 7.11 |
+| B | 17.34 | 42.67 | 72.00 |
+| C | 17.06 | 42.77 | 72.49 |
+| D | 34.16 | 58.50 | 61.39 |
+
+### Visited combo2+ — randomLegal vs setupAware
+
+| Cand | Diff | random vis2+ | random mid | setupAware vis2+ | setupAware mid | games w/ 2+ (setup) |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| A | Easy | 5.60 | 6.66 | 0.17 | 0.20 | 2.6% |
+| B | Easy | 10.50 | 9.59 | 0.83 | 0.07 | 20.5% |
+| **C** | Easy | **12.46** | **11.19** | 0.81 | **0.00** | 20.3% |
+| D | Easy | 14.17 | 10.85 | 1.50 | 0.00 | 37.2% |
+| C | Medium | 23.00 | 19.26 | 2.18 | 0.00 | 47.2% |
+| C | Hard | 33.57 | 26.24 | 4.29 | 0.01 | 80.3% |
+| D | Hard | 32.27 | 25.33 | 3.69 | 0.01 | 70.6% |
+
+### Verdict vs targets
+
+- Intermediate setupAware visited 2+ (Easy 25–40% / Med 20–35% / Hard 15–25%): **FAIL** (C ≈ 0.8 / 2.2 / 4.3%).
+- Original Phase 1B bands: **FAIL** (not redefined).
+- Adaptive **does** lift random mid-game vs A and modestly vs B (C Easy mid 11.19% vs B 9.59%; games-with-2+ random Easy C 46.9% vs B 24.2%).
+- Under greedy/setupAware play, mid/late opportunity still collapses (~0%) after early clears.
+
 ## Selection for staging UAT
 
 **Candidate C** (`gen-001.practice-combo.adaptive.v1`):
 
 - Same occupancy as B (fair ablation of replenishment).
-- Best Hard random mid continuity in smoke.
-- Distinct identity; records isolated; sync still blocked for non-`gen-001.v1`.
-
-D remains available for comparison (denser openings) but is not the default Practice pin.
+- Best Hard random continuity among adaptive peers; records isolated.
+- D opens denser (Easy init 34%) but setupAware mid still ~0%.
 
 ## Limitations (honest)
 
@@ -78,5 +106,5 @@ D remains available for comparison (denser openings) but is not the default Prac
 ## Next
 
 1. Physical Practice UAT on C (Home → Practice).
-2. Full 10k/1k A/B/C/D corpus when sim completes — update this report with exact figures.
-3. If setupAware mid-game remains ~0%, consider a follow-up density/replenish policy (still no specials) under a new identity.
+2. If setupAware mid-game remains ~0% on device feel, consider a follow-up density/replenish policy (still no specials) under a new identity.
+3. Do not mark Phase 1B Done on initial-only or random-only gains.
