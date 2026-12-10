@@ -147,11 +147,7 @@ final class V4Piece {
   factory V4Piece.normal({
     required V4Shape shape,
     required V4Direction direction,
-  }) => V4Piece._(
-    kind: V4PieceKind.normal,
-    shape: shape,
-    direction: direction,
-  );
+  }) => V4Piece._(kind: V4PieceKind.normal, shape: shape, direction: direction);
 
   factory V4Piece.wild({required V4Direction direction}) =>
       V4Piece._(kind: V4PieceKind.wild, direction: direction);

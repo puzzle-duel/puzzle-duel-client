@@ -258,16 +258,17 @@ MatchGroupScan scanMatchGroups(List<List<Piece?>> cells) {
     roots.add(find(i));
   }
 
-  final ordered = <Coordinate>[
-    for (final entry in cellOwners.entries)
-      Coordinate._(
-        int.parse(entry.key.split(',')[0]),
-        int.parse(entry.key.split(',')[1]),
-      ),
-  ]..sort((left, right) {
-      final byRow = left.row.compareTo(right.row);
-      return byRow != 0 ? byRow : left.column.compareTo(right.column);
-    });
+  final ordered =
+      <Coordinate>[
+        for (final entry in cellOwners.entries)
+          Coordinate._(
+            int.parse(entry.key.split(',')[0]),
+            int.parse(entry.key.split(',')[1]),
+          ),
+      ]..sort((left, right) {
+        final byRow = left.row.compareTo(right.row);
+        return byRow != 0 ? byRow : left.column.compareTo(right.column);
+      });
 
   return MatchGroupScan(
     cleared: List<Coordinate>.unmodifiable(ordered),
@@ -277,10 +278,7 @@ MatchGroupScan scanMatchGroups(List<List<Piece?>> cells) {
 
 /// Cleared unique cells plus independent match-group count.
 final class MatchGroupScan {
-  const MatchGroupScan({
-    required this.cleared,
-    required this.matchGroupCount,
-  });
+  const MatchGroupScan({required this.cleared, required this.matchGroupCount});
 
   final List<Coordinate> cleared;
   final int matchGroupCount;

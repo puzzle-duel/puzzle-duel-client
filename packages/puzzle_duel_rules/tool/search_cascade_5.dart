@@ -52,9 +52,7 @@ bool tryMove(
     'bonus=${result.bonusGrantedThisMove}',
   );
   dumpBoard(cells);
-  stdout.writeln(
-    'OFFER ${piece.shape!.wire}/${piece.direction.wire} @$er,$ec',
-  );
+  stdout.writeln('OFFER ${piece.shape!.wire}/${piece.direction.wire} @$er,$ec');
   for (final w in result.waves) {
     stdout.writeln(
       'W${w.wave} clear=${w.cleared.map((c) => '(${c.row},${c.column})').join(' ')} '
@@ -66,42 +64,47 @@ bool tryMove(
 }
 
 List<List<V4Piece?>> baseW4() => [
-      [
-        null,
-        n(V4Shape.circle, V4Direction.left),
-        n(V4Shape.triangle, V4Direction.right),
-        n(V4Shape.diamond, V4Direction.up),
-        n(V4Shape.circle, V4Direction.down),
-      ],
-      [
-        n(V4Shape.circle, V4Direction.right),
-        n(V4Shape.triangle, V4Direction.down),
-        n(V4Shape.triangle, V4Direction.up),
-        n(V4Shape.circle, V4Direction.left),
-        n(V4Shape.circle, V4Direction.down),
-      ],
-      [n(V4Shape.triangle, V4Direction.up), null, null, n(V4Shape.triangle, V4Direction.left), null],
-      [
-        null,
-        n(V4Shape.diamond, V4Direction.left),
-        n(V4Shape.triangle, V4Direction.right),
-        n(V4Shape.circle, V4Direction.up),
-        null,
-      ],
-      [
-        n(V4Shape.circle, V4Direction.up),
-        null,
-        n(V4Shape.circle, V4Direction.left),
-        null,
-        n(V4Shape.circle, V4Direction.up),
-      ],
-    ];
+  [
+    null,
+    n(V4Shape.circle, V4Direction.left),
+    n(V4Shape.triangle, V4Direction.right),
+    n(V4Shape.diamond, V4Direction.up),
+    n(V4Shape.circle, V4Direction.down),
+  ],
+  [
+    n(V4Shape.circle, V4Direction.right),
+    n(V4Shape.triangle, V4Direction.down),
+    n(V4Shape.triangle, V4Direction.up),
+    n(V4Shape.circle, V4Direction.left),
+    n(V4Shape.circle, V4Direction.down),
+  ],
+  [
+    n(V4Shape.triangle, V4Direction.up),
+    null,
+    null,
+    n(V4Shape.triangle, V4Direction.left),
+    null,
+  ],
+  [
+    null,
+    n(V4Shape.diamond, V4Direction.left),
+    n(V4Shape.triangle, V4Direction.right),
+    n(V4Shape.circle, V4Direction.up),
+    null,
+  ],
+  [
+    n(V4Shape.circle, V4Direction.up),
+    null,
+    n(V4Shape.circle, V4Direction.left),
+    null,
+    n(V4Shape.circle, V4Direction.up),
+  ],
+];
 
 void main() {
   final pool = <V4Piece>[
     for (final s in V4Shape.values)
-      for (final d in V4Direction.values)
-        n(s, d),
+      for (final d in V4Direction.values) n(s, d),
   ];
 
   // Strategy A: extend verified 4-wave by filling empty cells (need ≥14 pre-place).
@@ -143,7 +146,7 @@ void main() {
     }
   }
 
-  // W4 has 16 occupied? count: row0=4, row1=5, row2=2, row3=3, row4=3 = 17? 
+  // W4 has 16 occupied? count: row0=4, row1=5, row2=2, row3=3, row4=3 = 17?
   // Actually empties are: (0,0)(2,1)(2,2)(2,4)(3,0)(3,4)(4,1)(4,3) = 8 empty → 17 occ
   // Wait 25-8=17. So already ≥14. Just try all placements on W4 empties first.
   stdout.writeln('W4 occ=${occupiedCount(w4)} empties=${empties.length}');
@@ -207,8 +210,10 @@ void main() {
           score: 0,
           status: V4GameStatus.inProgress,
         );
-        final result =
-            applyMoveV4(state, V4Move(offerIndex: 0, row: er, col: ec));
+        final result = applyMoveV4(
+          state,
+          V4Move(offerIndex: 0, row: er, col: ec),
+        );
         if (result is! V4MoveApplied) continue;
         if (result.waves.length > best) {
           best = result.waves.length;

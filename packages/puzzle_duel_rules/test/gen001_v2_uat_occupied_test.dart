@@ -18,30 +18,29 @@ void main() {
     expect(V4Difficulty.easy.occupied, isNot(kGameplay2UatOccupiedEasy));
   });
 
-  test('occupiedOverride affects generated occupancy; default uses production',
-      () {
-    const seed = 99;
-    final production = generateChallengeV2Raw(
-      profile: V4Difficulty.easy,
-      seed: seed,
-    );
-    final uat = generateChallengeV2Raw(
-      profile: V4Difficulty.easy,
-      seed: seed,
-      occupiedOverride: V4Difficulty.easy.uatOccupied,
-    );
-    expect(production.ok, isTrue);
-    expect(uat.ok, isTrue);
-    expect(
-      occupiedCount(production.state!.cells),
-      V4Difficulty.easy.occupied,
-    );
-    expect(
-      occupiedCount(uat.state!.cells),
-      V4Difficulty.easy.uatOccupied,
-    );
-    expect(production.state!.toJson(), isNot(uat.state!.toJson()));
-  });
+  test(
+    'occupiedOverride affects generated occupancy; default uses production',
+    () {
+      const seed = 99;
+      final production = generateChallengeV2Raw(
+        profile: V4Difficulty.easy,
+        seed: seed,
+      );
+      final uat = generateChallengeV2Raw(
+        profile: V4Difficulty.easy,
+        seed: seed,
+        occupiedOverride: V4Difficulty.easy.uatOccupied,
+      );
+      expect(production.ok, isTrue);
+      expect(uat.ok, isTrue);
+      expect(
+        occupiedCount(production.state!.cells),
+        V4Difficulty.easy.occupied,
+      );
+      expect(occupiedCount(uat.state!.cells), V4Difficulty.easy.uatOccupied);
+      expect(production.state!.toJson(), isNot(uat.state!.toJson()));
+    },
+  );
 
   test('COE path honors uat occupied override', () {
     final result = generateChallengeV2WithOpportunity(
@@ -52,9 +51,6 @@ void main() {
       occupiedOverride: V4Difficulty.medium.uatOccupied,
     );
     expect(result.ok, isTrue);
-    expect(
-      occupiedCount(result.state!.cells),
-      V4Difficulty.medium.uatOccupied,
-    );
+    expect(occupiedCount(result.state!.cells), V4Difficulty.medium.uatOccupied);
   });
 }

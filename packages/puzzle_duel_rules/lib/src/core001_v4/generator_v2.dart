@@ -77,18 +77,17 @@ enum V4Difficulty {
 
   /// Ephemeral UAT occupancy (does not mutate production enum defaults).
   int get uatOccupied => switch (this) {
-        V4Difficulty.easy => kGameplay2UatOccupiedEasy,
-        V4Difficulty.medium => kGameplay2UatOccupiedMedium,
-        V4Difficulty.hard => kGameplay2UatOccupiedHard,
-      };
+    V4Difficulty.easy => kGameplay2UatOccupiedEasy,
+    V4Difficulty.medium => kGameplay2UatOccupiedMedium,
+    V4Difficulty.hard => kGameplay2UatOccupiedHard,
+  };
 }
 
 int domainSeed(String domain, int seed) {
   final digest = sha256.convert(utf8.encode('PZD|gen-001.v2|$domain|$seed'));
   final bytes = digest.bytes;
-  return ByteData.sublistView(
-    Uint8List.fromList(bytes),
-  ).getUint32(0, Endian.big);
+  return ByteData.sublistView(Uint8List.fromList(bytes))
+      .getUint32(0, Endian.big);
 }
 
 final class GenV2Result {
@@ -128,10 +127,7 @@ GenV2Result generateChallengeV2Raw({
   final typeRng = V4Pcg32()..seed32(domainSeed('type', seed));
   final descRng = V4Pcg32()..seed32(domainSeed('descriptor', seed));
 
-  final specialIndices = _pickSpecialIndices(
-    scheduleRng,
-    profile: profile,
-  );
+  final specialIndices = _pickSpecialIndices(scheduleRng, profile: profile);
   if (specialIndices.length != profile.specials) {
     return const GenV2Result.fail('special_schedule_corrupt');
   }
@@ -206,10 +202,7 @@ GenV2Result generateChallengeV2Raw({
   return const GenV2Result.fail('generation_exhausted');
 }
 
-List<int> _pickSpecialIndices(
-  V4Pcg32 rng, {
-  required V4Difficulty profile,
-}) {
+List<int> _pickSpecialIndices(V4Pcg32 rng, {required V4Difficulty profile}) {
   // Candidate windows from spec §7 (accepted-move k → supply index k+2).
   final windows = switch (profile) {
     V4Difficulty.easy => [
@@ -304,11 +297,10 @@ List<V4Coord> _selectBlocked(V4Pcg32 rng, V4Difficulty profile) {
     for (var r = 0; r < profile.boardSize; r++)
       for (var c = 0; c < profile.boardSize; c++) V4Coord(r, c),
   ];
-  return _selectK(rng, cells, profile.obstacles)
-    ..sort((a, b) {
-      final byRow = a.row.compareTo(b.row);
-      return byRow != 0 ? byRow : a.column.compareTo(b.column);
-    });
+  return _selectK(rng, cells, profile.obstacles)..sort((a, b) {
+    final byRow = a.row.compareTo(b.row);
+    return byRow != 0 ? byRow : a.column.compareTo(b.column);
+  });
 }
 
 List<V4Coord> _selectK(V4Pcg32 rng, List<V4Coord> pool, int k) {

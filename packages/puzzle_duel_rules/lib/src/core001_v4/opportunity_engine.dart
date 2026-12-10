@@ -47,8 +47,7 @@ final class CoeCandidateMetrics {
 
   /// Profile-aware lexicographic rank (higher is better).
   List<int> rankKeyFor(V4Difficulty profile) {
-    final early =
-        earlyTwoPlusDepth == 99 ? 0 : (100 - earlyTwoPlusDepth);
+    final early = earlyTwoPlusDepth == 99 ? 0 : (100 - earlyTwoPlusDepth);
     final hasEarlyTwoPlus = earlyTwoPlusDepth <= kCoeBeamDepth ? 1 : 0;
     switch (profile) {
       case V4Difficulty.easy:
@@ -74,14 +73,15 @@ final class CoeCandidateMetrics {
           early,
           distinctTwoPlusRoots,
           firstMoveScoringOptions,
-          - (firstMoveTwoPlusOptions < 8 ? firstMoveTwoPlusOptions : 8),
+          -(firstMoveTwoPlusOptions < 8 ? firstMoveTwoPlusOptions : 8),
           maxWaveInProbe,
           -ordinal,
         ];
       case V4Difficulty.hard:
         // Prefer skill-dependent paths: 2+ exists in probe, but not as free
         // first-move auto-combos / dense cascade boards for casual bots.
-        final skillGap = distinctTwoPlusRoots > 0 && firstMoveTwoPlusOptions == 0
+        final skillGap =
+            distinctTwoPlusRoots > 0 && firstMoveTwoPlusOptions == 0
             ? 2
             : (distinctTwoPlusRoots > 0 ? 1 : 0);
         return [
@@ -121,9 +121,8 @@ int candidateDomainSeed(int seed, int ordinal) {
   final digest = sha256.convert(
     utf8.encode('PZD|gen-001.v2|candidate|$seed|$ordinal'),
   );
-  return ByteData.sublistView(
-    Uint8List.fromList(digest.bytes),
-  ).getUint32(0, Endian.big);
+  return ByteData.sublistView(Uint8List.fromList(digest.bytes))
+      .getUint32(0, Endian.big);
 }
 
 /// Public COE entry (alias). Prefer this for ranked/practice v2 generation.
@@ -134,15 +133,14 @@ GenV2Result generateChallengeV2({
   int maxCandidates = kCoeMaxCandidates,
   int nodeBudget = kCoeNodeBudget,
   int? occupiedOverride,
-}) =>
-    generateChallengeV2WithOpportunity(
-      profile: profile,
-      seed: seed,
-      maxAttempts: maxAttempts,
-      maxCandidates: maxCandidates,
-      nodeBudget: nodeBudget,
-      occupiedOverride: occupiedOverride,
-    );
+}) => generateChallengeV2WithOpportunity(
+  profile: profile,
+  seed: seed,
+  maxAttempts: maxAttempts,
+  maxCandidates: maxCandidates,
+  nodeBudget: nodeBudget,
+  occupiedOverride: occupiedOverride,
+);
 
 /// Generate via COE: evaluate up to 16 deterministic candidates and pick best.
 GenV2Result generateChallengeV2WithOpportunity({
@@ -214,7 +212,11 @@ CoeSelection? selectOpportunityManifest({
       occupiedOverride: occupiedOverride,
     );
     if (!raw.ok || raw.state == null || raw.specialIndices == null) return null;
-    final metrics = probeCandidate(raw.state!, ordinal: 0, nodeBudget: nodeBudget);
+    final metrics = probeCandidate(
+      raw.state!,
+      ordinal: 0,
+      nodeBudget: nodeBudget,
+    );
     return CoeSelection(
       state: raw.state!,
       specialIndices: raw.specialIndices!,
@@ -314,10 +316,11 @@ CoeCandidateMetrics probeCandidate(
   if (rootEnum.exhausted) fullyProbed = false;
 
   final rootChildren =
-      <({V4GameState state, int depth, String rootKey, int score, int waves})>[];
+      <
+        ({V4GameState state, int depth, String rootKey, int score, int waves})
+      >[];
   for (final item in rootEnum.applied) {
-    final rootKey =
-        '${item.move.offerIndex}:${item.move.row}:${item.move.col}';
+    final rootKey = '${item.move.offerIndex}:${item.move.row}:${item.move.col}';
     final waves = item.result.waves.length;
     final scoreDelta = item.result.finalState.score - initial.score;
     if (scoreDelta > 0) firstMoveScoring++;
@@ -356,7 +359,9 @@ CoeCandidateMetrics probeCandidate(
       break;
     }
     final next =
-        <({V4GameState state, int depth, String rootKey, int score, int waves})>[];
+        <
+          ({V4GameState state, int depth, String rootKey, int score, int waves})
+        >[];
     for (final node in beam) {
       final moves = _legalMoveList(node.state);
       legalSamples += moves.length;

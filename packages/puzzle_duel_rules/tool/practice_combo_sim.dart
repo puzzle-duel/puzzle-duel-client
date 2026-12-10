@@ -58,10 +58,7 @@ void main(List<String> args) {
   stdout.writeln('Wrote ${path.path}');
 }
 
-Map<String, Object?> _runCandidate({
-  required String id,
-  required _Opts opts,
-}) {
+Map<String, Object?> _runCandidate({required String id, required _Opts opts}) {
   final byDiff = <String, Object?>{};
   for (final difficulty in DifficultyProfile.values) {
     stdout.writeln('[$id] ${difficulty.wire} initial…');
@@ -155,10 +152,7 @@ Map<String, Object?> _runCandidate({
 }
 
 bool _isDynamicFun(String id) =>
-    id == 'E' ||
-    id == 'E-uniform' ||
-    id == 'E-color' ||
-    id == 'E-color-dir';
+    id == 'E' || id == 'E-uniform' || id == 'E-color' || id == 'E-color-dir';
 
 Map<String, Object?> _measureInitial({
   required DifficultyProfile difficulty,
@@ -283,7 +277,10 @@ Map<String, Object?> _measureGames({
       if (offer is! OfferLive) continue;
       _bump(shapeGen, offer.piece.shape.wire);
       _bump(dirGen, offer.piece.direction.wire);
-      _bump(pieceGen, '${offer.piece.shape.wire}/${offer.piece.direction.wire}');
+      _bump(
+        pieceGen,
+        '${offer.piece.shape.wire}/${offer.piece.direction.wire}',
+      );
       if (lastGenShape == offer.piece.shape) {
         curStreak++;
       } else {
@@ -300,8 +297,8 @@ Map<String, Object?> _measureGames({
       final phase = progress < 1 / 3
           ? 0
           : progress < 2 / 3
-              ? 1
-              : 2;
+          ? 1
+          : 2;
       final occ = _occupiedCount(state);
       if (phase == 0) {
         earlyPos++;
@@ -403,7 +400,7 @@ Map<String, Object?> _measureGames({
         _bump(dirGen, piece.direction.wire);
         _bump(pieceGen, '${piece.shape.wire}/${piece.direction.wire}');
         if (lastGenShape != null) {
-          _bump(transition, '${lastGenShape!.wire}->${piece.shape.wire}');
+          _bump(transition, '${lastGenShape.wire}->${piece.shape.wire}');
         }
         if (lastGenShape == piece.shape) {
           curStreak++;
@@ -559,7 +556,9 @@ double _transitionEntropy(Map<String, int> transition) {
   return _probeFromLegal(_legalMoves(state, id, seed));
 }
 
-({int legal, int maxCombo, int maxCascade}) _probeFromLegal(List<_Legal> moves) {
+({int legal, int maxCombo, int maxCascade}) _probeFromLegal(
+  List<_Legal> moves,
+) {
   var maxCombo = 0;
   var maxCascade = 0;
   for (final m in moves) {
@@ -581,7 +580,10 @@ List<_Legal> _legalMoves(GameState state, String id, int sessionSeed) {
         if (state.cells[r][c] != null) continue;
         final result = applyMove(
           state,
-          Move(offerIndex: o, tap: Coordinate(row: r, column: c)),
+          Move(
+            offerIndex: o,
+            tap: Coordinate(row: r, column: c),
+          ),
         );
         if (result is MoveApplied) {
           out.add(_Legal(offerIndex: o, row: r, col: c, applied: result));
@@ -601,9 +603,7 @@ List<_Legal> _legalMoves(GameState state, String id, int sessionSeed) {
 
 int _emptyPlayableCount(GameState state) {
   var n = 0;
-  final blocked = {
-    for (final b in state.blocked) '${b.row},${b.column}',
-  };
+  final blocked = {for (final b in state.blocked) '${b.row},${b.column}'};
   for (var r = 0; r < state.boardSize; r++) {
     for (var c = 0; c < state.boardSize; c++) {
       if (blocked.contains('$r,$c')) continue;
@@ -639,7 +639,8 @@ enum _Policy {
               m.applied.comboCount * 100000 + m.applied.scoreDelta;
           if (m.applied.comboCount >= 2) return immediate + 500000;
           // Prefer moves that leave more length-2 setup without hidden supply.
-          final setup = _pairDensity(m.applied.finalState) * 50 +
+          final setup =
+              _pairDensity(m.applied.finalState) * 50 +
               _emptyPlayableCount(m.applied.finalState);
           return immediate + setup;
         });

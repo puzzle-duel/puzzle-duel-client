@@ -10,12 +10,14 @@ V4Piece parseV4Piece(Object? raw, V4Issues issues) {
     issues.add(V4ValidationCode.malformedPiece);
     return V4Piece.normal(shape: V4Shape.circle, direction: V4Direction.up);
   }
-  final map = Map<String, Object?>.from(raw as Map);
+  final map = Map<String, Object?>.from(raw);
   final kind = V4PieceKind.tryParse(map['kind']);
   if (kind == null) {
     // Legacy shape+direction without kind → treat as normal for generator
     // migration helpers only when explicitly allowed. Strict v4 requires kind.
-    if (map.containsKey('shape') && map.containsKey('direction') && !map.containsKey('kind')) {
+    if (map.containsKey('shape') &&
+        map.containsKey('direction') &&
+        !map.containsKey('kind')) {
       issues.add(V4ValidationCode.malformedKind);
     } else {
       issues.add(V4ValidationCode.malformedKind);
@@ -31,7 +33,9 @@ V4Piece parseV4Piece(Object? raw, V4Issues issues) {
 
   switch (kind) {
     case V4PieceKind.wild:
-      if (map.containsKey('shape') || map.containsKey('axis') || map.containsKey('factor')) {
+      if (map.containsKey('shape') ||
+          map.containsKey('axis') ||
+          map.containsKey('factor')) {
         issues.add(V4ValidationCode.malformedPiece);
       }
       return V4Piece.wild(direction: direction);
@@ -60,7 +64,8 @@ V4Piece parseV4Piece(Object? raw, V4Issues issues) {
       final axis = V4Axis.tryParse(map['axis']);
       if (shape == null) issues.add(V4ValidationCode.malformedShape);
       if (axis == null) issues.add(V4ValidationCode.malformedAxis);
-      if (map.containsKey('factor')) issues.add(V4ValidationCode.malformedPiece);
+      if (map.containsKey('factor'))
+        issues.add(V4ValidationCode.malformedPiece);
       return V4Piece.lightning(
         shape: shape ?? V4Shape.circle,
         direction: direction,
@@ -83,7 +88,7 @@ V4OfferSlot parseV4Offer(Object? raw, V4Issues issues) {
     issues.add(V4ValidationCode.malformedOfferSlot);
     return const V4OfferSpent();
   }
-  final map = Map<String, Object?>.from(raw as Map);
+  final map = Map<String, Object?>.from(raw);
   final kind = map['kind'];
   if (kind == 'spent') {
     if (map.length != 1) issues.add(V4ValidationCode.malformedOfferSlot);
@@ -132,7 +137,10 @@ const int _kJsonMaxSafeInteger = 9007199254740991;
 /// Parses fixture/offer flattened form used in ENG fixtures:
 /// `{"kind":"piece","piece":{...}}` OR offer with embedded piece fields where
 /// first kind is piece and inner kind is stone kind — handled above.
-V4GameState parseV4GameState(Map<String, Object?> object, {bool initial = false}) {
+V4GameState parseV4GameState(
+  Map<String, Object?> object, {
+  bool initial = false,
+}) {
   final issues = V4Issues();
   for (final key in object.keys) {
     if (!_kV4StateKeys.contains(key)) {
@@ -175,7 +183,10 @@ V4GameState parseV4GameState(Map<String, Object?> object, {bool initial = false}
   final blocked = <V4Coord>[];
   if (blockedRaw is List) {
     for (final item in blockedRaw) {
-      if (item is List && item.length == 2 && item[0] is int && item[1] is int) {
+      if (item is List &&
+          item.length == 2 &&
+          item[0] is int &&
+          item[1] is int) {
         blocked.add(V4Coord(item[0] as int, item[1] as int));
       } else {
         issues.add(V4ValidationCode.malformedCoordinate);
@@ -241,7 +252,8 @@ V4GameState parseV4GameState(Map<String, Object?> object, {bool initial = false}
   final tr = object['terminalReason'];
   if (tr != null) {
     terminal = V4TerminalReason.tryParse(tr);
-    if (terminal == null) issues.add(V4ValidationCode.inconsistentTerminalReason);
+    if (terminal == null)
+      issues.add(V4ValidationCode.inconsistentTerminalReason);
   }
 
   if (boardSize < 1 || cells.length != boardSize) {
@@ -273,7 +285,8 @@ V4GameState parseV4GameState(Map<String, Object?> object, {bool initial = false}
     }
     if (index > 0) {
       final previous = blocked[index - 1];
-      final ordered = coord.row > previous.row ||
+      final ordered =
+          coord.row > previous.row ||
           (coord.row == previous.row && coord.column > previous.column);
       if (!ordered) issues.add(V4ValidationCode.blockedNotRowMajor);
     }

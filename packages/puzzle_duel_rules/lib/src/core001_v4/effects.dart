@@ -98,8 +98,7 @@ V4ClosureResult resolveSpecialClosure({
   );
 }
 
-bool _activatable(V4Piece? p) =>
-    p != null && p.kind.hasActivationEffect;
+bool _activatable(V4Piece? p) => p != null && p.kind.hasActivationEffect;
 
 int _rowMajor(V4Coord a, V4Coord b) {
   final byRow = a.row.compareTo(b.row);

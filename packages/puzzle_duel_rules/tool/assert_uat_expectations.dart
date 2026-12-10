@@ -1,5 +1,4 @@
 import 'package:puzzle_duel_rules/core001_v4.dart';
-import 'package:puzzle_duel_rules/src/core001_v4/uat_scenarios.dart';
 
 String coord((int, int) c) => '(${c.$1},${c.$2})';
 
@@ -20,8 +19,11 @@ void main() {
       continue;
     }
     final problems = <String>[];
-    if (res.landing.row != exp.landingRow || res.landing.column != exp.landingCol) {
-      problems.add('landing ${res.landing} != (${exp.landingRow},${exp.landingCol})');
+    if (res.landing.row != exp.landingRow ||
+        res.landing.column != exp.landingCol) {
+      problems.add(
+        'landing ${res.landing} != (${exp.landingRow},${exp.landingCol})',
+      );
     }
     if (res.waves.length != exp.expectedWaves) {
       problems.add('waves ${res.waves.length} != ${exp.expectedWaves}');

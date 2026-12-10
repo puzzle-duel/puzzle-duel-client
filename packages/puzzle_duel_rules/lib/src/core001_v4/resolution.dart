@@ -80,7 +80,7 @@ V4MoveResult applyMoveV4(V4GameState state, V4Move move) {
     case V4PlacementApplied():
       break;
   }
-  final placement = placed as V4PlacementApplied;
+  final placement = placed;
 
   var board = copyCells(placement.cells);
   final waves = <V4WaveResult>[];

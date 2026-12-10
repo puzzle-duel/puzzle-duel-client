@@ -115,7 +115,10 @@ void main() {
               }
               final result = applyMove(
                 state,
-                Move(offerIndex: o, tap: Coordinate(row: r, column: c)),
+                Move(
+                  offerIndex: o,
+                  tap: Coordinate(row: r, column: c),
+                ),
               );
               if (result is MoveApplied && result.cascadeDepth >= 1) {
                 sample = result;
@@ -287,9 +290,9 @@ final _upDiamond = Piece(shape: Shape.diamond, direction: Direction.up);
 final _leftTriangle = Piece(shape: Shape.triangle, direction: Direction.left);
 
 List<List<Piece?>> _empty(int size) => [
-      for (var r = 0; r < size; r++)
-        [for (var c = 0; c < size; c++) null as Piece?],
-    ];
+  for (var r = 0; r < size; r++)
+    [for (var c = 0; c < size; c++) null as Piece?],
+];
 
 GameState _board({
   required int size,
@@ -303,14 +306,9 @@ GameState _board({
     'moveLimit': moveLimit,
     'blocked': const <Object?>[],
     'cells': [
-      for (final row in cells)
-        [
-          for (final cell in row) cell?.toJson(),
-        ],
+      for (final row in cells) [for (final cell in row) cell?.toJson()],
     ],
-    'offers': [
-      for (final piece in offers) piece.toJson(),
-    ],
+    'offers': [for (final piece in offers) piece.toJson()],
     'futurePieces': [
       for (var i = 0; i < moveLimit - 1; i++) _leftTriangle.toJson(),
     ],

@@ -55,7 +55,10 @@ void main() {
     expect(result, isA<V4MoveApplied>());
     final applied = result as V4MoveApplied;
     expect(applied.waves, isNotEmpty);
-    expect(applied.waves.first.activations.any((a) => a.kind == V4PieceKind.bomb), isTrue);
+    expect(
+      applied.waves.first.activations.any((a) => a.kind == V4PieceKind.bomb),
+      isTrue,
+    );
     expect(applied.finalState.score, 800);
     expect(applied.waves.first.cleared.length, 8);
   });
@@ -110,7 +113,9 @@ void main() {
     expect(result, isA<V4MoveApplied>());
     final applied = result as V4MoveApplied;
     expect(
-      applied.waves.first.activations.any((a) => a.kind == V4PieceKind.lightning),
+      applied.waves.first.activations.any(
+        (a) => a.kind == V4PieceKind.lightning,
+      ),
       isTrue,
     );
     // Obstacle at (2,2) must remain (blocked cells aren't pieces anyway).
@@ -130,7 +135,10 @@ void main() {
           null,
           V4Piece.normal(shape: V4Shape.circle, direction: V4Direction.down),
           null,
-          V4Piece.multiplier(shape: V4Shape.circle, direction: V4Direction.down),
+          V4Piece.multiplier(
+            shape: V4Shape.circle,
+            direction: V4Direction.down,
+          ),
           null,
         ],
         [null, null, null, null, null],
@@ -171,10 +179,7 @@ void main() {
   });
 
   test('all-wild run does not match', () {
-    final cells = List.generate(
-      5,
-      (_) => List<V4Piece?>.filled(5, null),
-    );
+    final cells = List.generate(5, (_) => List<V4Piece?>.filled(5, null));
     cells[0][0] = V4Piece.wild(direction: V4Direction.down);
     cells[0][1] = V4Piece.wild(direction: V4Direction.down);
     cells[0][2] = V4Piece.wild(direction: V4Direction.down);

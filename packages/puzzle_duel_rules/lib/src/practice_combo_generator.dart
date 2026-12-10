@@ -62,7 +62,8 @@ sealed class PracticeComboGenerationResult {
   const PracticeComboGenerationResult();
 }
 
-final class PracticeComboGenerationFailure extends PracticeComboGenerationResult {
+final class PracticeComboGenerationFailure
+    extends PracticeComboGenerationResult {
   const PracticeComboGenerationFailure(this.code);
 
   final ChallengeGenerationError code;
@@ -104,7 +105,10 @@ PracticeComboGenerationResult generatePracticeComboChallenge({
   int maxCandidates = 8,
   int legalProbeBudget = 120,
 }) {
-  if (seed < 0 || seed > 4294967295 || maxBoardAttempts < 1 || maxCandidates < 1) {
+  if (seed < 0 ||
+      seed > 4294967295 ||
+      maxBoardAttempts < 1 ||
+      maxCandidates < 1) {
     return const PracticeComboGenerationFailure(
       ChallengeGenerationError.invalidConfig,
     );
@@ -229,8 +233,16 @@ int _scoreInitialBoard({
   var combo5 = 0;
   for (var offer = 0; offer < 3 && probed < legalProbeBudget; offer++) {
     if (!state.offers[offer].isSelectable) continue;
-    for (var row = 0; row < state.boardSize && probed < legalProbeBudget; row++) {
-      for (var col = 0; col < state.boardSize && probed < legalProbeBudget; col++) {
+    for (
+      var row = 0;
+      row < state.boardSize && probed < legalProbeBudget;
+      row++
+    ) {
+      for (
+        var col = 0;
+        col < state.boardSize && probed < legalProbeBudget;
+        col++
+      ) {
         final tap = Coordinate(row: row, column: col);
         if (state.blocked.contains(tap)) continue;
         if (state.cells[row][col] != null) continue;
@@ -244,7 +256,8 @@ int _scoreInitialBoard({
         if (combo >= 2) combo2 += 1;
         if (combo >= 3) combo3 += 1;
         if (combo >= 5) combo5 += 1;
-        score += combo * 10 + result.cascadeDepth * 3 + result.scoreDelta ~/ 100;
+        score +=
+            combo * 10 + result.cascadeDepth * 3 + result.scoreDelta ~/ 100;
       }
     }
   }

@@ -6,8 +6,7 @@ part of '../puzzle_duel_rules.dart';
 const String kPracticeAdaptiveGeneratorV1 =
     'gen-001.practice-combo.adaptive.v1';
 
-const String kPracticeAdaptiveBalanceV1 =
-    'practice.combo.adaptive.balance.v1';
+const String kPracticeAdaptiveBalanceV1 = 'practice.combo.adaptive.balance.v1';
 
 /// Dense + setup-weighted adaptive variant (candidate D).
 const String kPracticeAdaptiveDenseGeneratorV1 =
@@ -149,7 +148,10 @@ PracticeAdaptiveGenerationResult generatePracticeAdaptiveChallenge({
   int maxCandidates = 8,
   int legalProbeBudget = 120,
 }) {
-  if (seed < 0 || seed > 4294967295 || maxBoardAttempts < 1 || maxCandidates < 1) {
+  if (seed < 0 ||
+      seed > 4294967295 ||
+      maxBoardAttempts < 1 ||
+      maxCandidates < 1) {
     return const PracticeAdaptiveGenerationFailure(
       ChallengeGenerationError.invalidConfig,
     );
@@ -303,7 +305,11 @@ int _adaptiveDomainSeed(int seed, PracticeAdaptiveVariant variant) {
   return (seed ^ salt) & 0xFFFFFFFF;
 }
 
-int _adaptiveProbeSeed(int seed, int candidate, PracticeAdaptiveVariant variant) {
+int _adaptiveProbeSeed(
+  int seed,
+  int candidate,
+  PracticeAdaptiveVariant variant,
+) {
   final salt = variant == PracticeAdaptiveVariant.denseSetup ? 0xDE50 : 0xC0B0;
   return (seed ^ (salt ^ (candidate * 0x9E3779B9))) & 0xFFFFFFFF;
 }
@@ -391,7 +397,9 @@ _AdaptivePick _selectAdaptivePiece({
   if (scored.isEmpty) {
     // Deterministic uniform fallback among catalog.
     final rng = Pcg32()
-      ..seed32(_replenishRngSeed(sessionSeed, settled.turnsUsed, fillOfferIndex));
+      ..seed32(
+        _replenishRngSeed(sessionSeed, settled.turnsUsed, fillOfferIndex),
+      );
     final piece = catalog[rng.randBound(catalog.length)];
     return _AdaptivePick(
       piece: piece,
@@ -484,11 +492,15 @@ List<Piece> _regularCatalog() {
       if (probe.cells[row][col] != null) continue;
       final result = applyMove(
         probe,
-        Move(offerIndex: offerIndex, tap: Coordinate(row: row, column: col)),
+        Move(
+          offerIndex: offerIndex,
+          tap: Coordinate(row: row, column: col),
+        ),
       );
       if (result is! MoveApplied) continue;
       legal += 1;
-      final immediate = result.comboCount * 120 +
+      final immediate =
+          result.comboCount * 120 +
           result.cascadeDepth * 30 +
           result.scoreDelta ~/ 40;
       if (immediate > bestImmediate) bestImmediate = immediate;
@@ -496,10 +508,7 @@ List<Piece> _regularCatalog() {
       if (result.comboCount >= 1) clearCount += 1;
       if (result.comboCount >= 2) combo2Slots += 1;
       if (result.comboCount >= 3) combo3Slots += 1;
-      final setup = _setupPotential(
-        before: probe,
-        after: result.finalState,
-      );
+      final setup = _setupPotential(before: probe, after: result.finalState);
       if (setup > bestSetup) bestSetup = setup;
     }
   }
@@ -513,7 +522,8 @@ List<Piece> _regularCatalog() {
   final restore = sparse
       ? combo2Slots * 80 + combo3Slots * 120 + bestCombo * 60
       : combo2Slots * 40 + combo3Slots * 60 + bestCombo * 30;
-  final score = bestImmediate +
+  final score =
+      bestImmediate +
       (bestSetup * mix.setupWeight) ~/ 8 +
       clearCount * 4 +
       restore +
@@ -533,10 +543,7 @@ int _occupiedRegular(GameState state) {
 
 /// Near-match / directional setup heuristic on the settled board (no hidden
 /// future supply). Counts shape runs of length 2 and empty extensions.
-int _setupPotential({
-  required GameState before,
-  required GameState after,
-}) {
+int _setupPotential({required GameState before, required GameState after}) {
   final cells = after.cells;
   final size = after.boardSize;
   var score = 0;
@@ -550,10 +557,12 @@ int _setupPotential({
       if (col > 0 && cells[row][col - 1] == null) score += 2;
       if (col + 2 < size && cells[row][col + 2] == null) score += 2;
       // Length-2 only (not already a match of 3+).
-      final leftMore = col > 0 &&
+      final leftMore =
+          col > 0 &&
           cells[row][col - 1] != null &&
           cells[row][col - 1]!.shape == a.shape;
-      final rightMore = col + 2 < size &&
+      final rightMore =
+          col + 2 < size &&
           cells[row][col + 2] != null &&
           cells[row][col + 2]!.shape == a.shape;
       if (!leftMore && !rightMore) score += 1;
@@ -567,10 +576,12 @@ int _setupPotential({
       if (a == null || b == null || a.shape != b.shape) continue;
       if (row > 0 && cells[row - 1][col] == null) score += 2;
       if (row + 2 < size && cells[row + 2][col] == null) score += 2;
-      final upMore = row > 0 &&
+      final upMore =
+          row > 0 &&
           cells[row - 1][col] != null &&
           cells[row - 1][col]!.shape == a.shape;
-      final downMore = row + 2 < size &&
+      final downMore =
+          row + 2 < size &&
           cells[row + 2][col] != null &&
           cells[row + 2][col]!.shape == a.shape;
       if (!upMore && !downMore) score += 1;

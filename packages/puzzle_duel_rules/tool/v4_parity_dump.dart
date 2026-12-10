@@ -16,12 +16,13 @@ void main(List<String> args) {
     stderr.writeln('fixtures dir missing: ${fixturesDir.path}');
     exit(2);
   }
-  final files = fixturesDir
-      .listSync()
-      .whereType<File>()
-      .where((f) => f.path.endsWith('.json'))
-      .toList()
-    ..sort((a, b) => a.path.compareTo(b.path));
+  final files =
+      fixturesDir
+          .listSync()
+          .whereType<File>()
+          .where((f) => f.path.endsWith('.json'))
+          .toList()
+        ..sort((a, b) => a.path.compareTo(b.path));
 
   for (final file in files) {
     final raw = jsonDecode(file.readAsStringSync()) as Map<String, Object?>;

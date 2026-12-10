@@ -38,8 +38,7 @@ List<V4Coord> findMatchesV4(List<List<V4Piece?>> cells) {
 
   void consider(List<V4Shape> assign) {
     final map = <String, V4Shape>{
-      for (var i = 0; i < wildCoords.length; i++)
-        wildCoords[i].key: assign[i],
+      for (var i = 0; i < wildCoords.length; i++) wildCoords[i].key: assign[i],
     };
     final matched = _matchesWithAssignment(cells, map);
     if (matched.isEmpty) return;

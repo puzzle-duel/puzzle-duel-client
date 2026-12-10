@@ -70,7 +70,10 @@ void main() {
             if (state.blocked.any((b) => b.row == r && b.column == c)) continue;
             final result = applyPracticeAdaptiveMove(
               state,
-              Move(offerIndex: o, tap: Coordinate(row: r, column: c)),
+              Move(
+                offerIndex: o,
+                tap: Coordinate(row: r, column: c),
+              ),
               sessionSeed: 21,
             );
             if (result is MoveApplied) {
@@ -88,7 +91,10 @@ void main() {
         expect(applied.finalState.offers[i], state.offers[i]);
       }
       expect(applied.finalState.offers[offer], isA<OfferLive>());
-      expect(applied.finalState.futurePieces.length, state.futurePieces.length - 1);
+      expect(
+        applied.finalState.futurePieces.length,
+        state.futurePieces.length - 1,
+      );
     });
 
     test('same seed and move sequence is deterministic', () {
@@ -97,8 +103,7 @@ void main() {
           difficulty: DifficultyProfile.easy,
           seed: seed,
           variant: PracticeAdaptiveVariant.denseSetup,
-        ) as PracticeAdaptiveChallenge)
-            .state;
+        ) as PracticeAdaptiveChallenge).state;
         MoveApplied? last;
         for (var turn = 0; turn < 3; turn++) {
           outer:
@@ -111,7 +116,10 @@ void main() {
                 }
                 final result = applyPracticeAdaptiveMove(
                   state,
-                  Move(offerIndex: o, tap: Coordinate(row: r, column: c)),
+                  Move(
+                    offerIndex: o,
+                    tap: Coordinate(row: r, column: c),
+                  ),
                   sessionSeed: seed,
                   variant: PracticeAdaptiveVariant.denseSetup,
                 );
@@ -161,7 +169,10 @@ void main() {
         for (var r = 0; r < 5 && !found; r++) {
           for (var c = 0; c < 5; c++) {
             if (legacy.state.cells[r][c] != null) continue;
-            move = Move(offerIndex: o, tap: Coordinate(row: r, column: c));
+            move = Move(
+              offerIndex: o,
+              tap: Coordinate(row: r, column: c),
+            );
             final result = applyMove(legacy.state, move);
             if (result is MoveApplied) {
               first = result;

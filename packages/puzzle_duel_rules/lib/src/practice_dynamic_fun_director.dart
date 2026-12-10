@@ -98,7 +98,8 @@ final class DynamicFunCategoryWeights {
       action: (action * 100) ~/ s,
       setup: (setup * 100) ~/ s,
       surprise: (surprise * 100) ~/ s,
-      freedom: 100 -
+      freedom:
+          100 -
           ((action * 100) ~/ s) -
           ((setup * 100) ~/ s) -
           ((surprise * 100) ~/ s),
@@ -146,8 +147,8 @@ final class PracticeDynamicFunSupply {
     required List<Shape> recentShapes,
     required this.generatedCount,
     this.ablation = DynamicFunAblation.full,
-  })  : remainingPool = List<Piece>.unmodifiable(remainingPool),
-        recentShapes = List<Shape>.unmodifiable(recentShapes);
+  }) : remainingPool = List<Piece>.unmodifiable(remainingPool),
+       recentShapes = List<Shape>.unmodifiable(recentShapes);
 
   final int sessionSeed;
   final int cycleIndex;
@@ -174,15 +175,13 @@ final class PracticeDynamicFunSupply {
   }
 
   Map<String, Object?> toJson() => {
-        'sessionSeed': sessionSeed,
-        'cycleIndex': cycleIndex,
-        'remainingPool': [
-          for (final p in remainingPool) p.toJson(),
-        ],
-        'recentShapes': [for (final s in recentShapes) s.wire],
-        'generatedCount': generatedCount,
-        'ablation': ablation.name,
-      };
+    'sessionSeed': sessionSeed,
+    'cycleIndex': cycleIndex,
+    'remainingPool': [for (final p in remainingPool) p.toJson()],
+    'recentShapes': [for (final s in recentShapes) s.wire],
+    'generatedCount': generatedCount,
+    'ablation': ablation.name,
+  };
 }
 
 /// Metrics from one Dynamic Fun replenishment.
@@ -302,7 +301,10 @@ PracticeDynamicFunGenerationResult generatePracticeDynamicFunChallenge({
   int maxCandidates = 8,
   int legalProbeBudget = 120,
 }) {
-  if (seed < 0 || seed > 4294967295 || maxBoardAttempts < 1 || maxCandidates < 1) {
+  if (seed < 0 ||
+      seed > 4294967295 ||
+      maxBoardAttempts < 1 ||
+      maxCandidates < 1) {
     return const PracticeDynamicFunGenerationFailure(
       ChallengeGenerationError.invalidConfig,
     );
@@ -346,7 +348,8 @@ PracticeDynamicFunGenerationResult generatePracticeDynamicFunChallenge({
   int attempts,
   int score,
   int candidateIndex,
-})? _generateDynamicFunCore({
+})?
+_generateDynamicFunCore({
   required PracticeComboBalanceProfile balance,
   required int seed,
   required DynamicFunAblation ablation,
@@ -362,7 +365,8 @@ PracticeDynamicFunGenerationResult generatePracticeDynamicFunChallenge({
     int attempts,
     int score,
     int candidateIndex,
-  })? best;
+  })?
+  best;
   var attempts = 0;
 
   for (var i = 0; i < maxCandidates && attempts < maxBoardAttempts; i++) {
@@ -604,7 +608,9 @@ List<Piece> _buildPermutationPool(int sessionSeed, int cycleIndex) {
   }
   // Invariant: every complete pool contains each unique piece once.
   assert(pool.length == 12);
-  assert({for (final p in pool) '${p.shape.wire}/${p.direction.wire}'}.length == 12);
+  assert(
+    {for (final p in pool) '${p.shape.wire}/${p.direction.wire}'}.length == 12,
+  );
   return pool;
 }
 
@@ -618,7 +624,7 @@ PracticeDynamicFunSupply _ensurePoolInventory(PracticeDynamicFunSupply supply) {
 }
 
 ({GameState? state, PracticeDynamicFunSupply? supply, int attempts})
-    _buildDynamicFunCandidate({
+_buildDynamicFunCandidate({
   required Pcg32 domain,
   required PracticeComboBalanceProfile balance,
   required int sessionSeed,
@@ -663,10 +669,7 @@ PracticeDynamicFunSupply _ensurePoolInventory(PracticeDynamicFunSupply supply) {
     // Placeholders preserve exact base supply budget; live fills override.
     final placeholders = <Piece>[
       for (var i = 0; i < supplyLength - 3; i++)
-        Piece(
-          shape: _shapes[i % 3],
-          direction: _directions[i % 4],
-        ),
+        Piece(shape: _shapes[i % 3], direction: _directions[i % 4]),
     ];
     final offers = List<OfferSlot>.unmodifiable([
       for (final piece in initial) OfferLive(piece),
@@ -943,7 +946,10 @@ _PieceFeatures _evaluatePieceFeatures({
       if (probe.cells[row][col] != null) continue;
       final result = applyMove(
         probe,
-        Move(offerIndex: fillOfferIndex, tap: Coordinate(row: row, column: col)),
+        Move(
+          offerIndex: fillOfferIndex,
+          tap: Coordinate(row: row, column: col),
+        ),
       );
       if (result is! MoveApplied) continue;
       legal += 1;
@@ -970,7 +976,9 @@ _PieceFeatures _evaluatePieceFeatures({
   final action = _clampMilli(
     clearSlots * 40 + combo2 * 80 + combo3 * 120 + bestImmediate ~/ 2,
   );
-  final setup = _clampMilli(bestSetup * 35 + (legal > 0 && clearSlots == 0 ? 120 : 0));
+  final setup = _clampMilli(
+    bestSetup * 35 + (legal > 0 && clearSlots == 0 ? 120 : 0),
+  );
   final directional = _clampMilli(
     bestCascade * 150 + crossColor * 100 + combo2 * 40,
   );
@@ -1011,9 +1019,7 @@ int _shapeBoardPotential(GameState state, Shape shape) {
 }
 
 Map<Shape, int> _shapeCounts(GameState state) {
-  final counts = <Shape, int>{
-    for (final s in _shapes) s: 0,
-  };
+  final counts = <Shape, int>{for (final s in _shapes) s: 0};
   for (final row in state.cells) {
     for (final cell in row) {
       if (cell != null) {
@@ -1096,11 +1102,7 @@ DynamicFunCategoryWeights _adaptCategoryWeights(GameState settled) {
   ).normalized();
 }
 
-int _recentRepetitionCostMilli(
-  Shape shape,
-  List<Shape> recent,
-  DfdMath fp,
-) {
+int _recentRepetitionCostMilli(Shape shape, List<Shape> recent, DfdMath fp) {
   if (recent.isEmpty) return 0;
   var cost = 0.0;
   var norm = 0.0;
@@ -1121,7 +1123,10 @@ Map<Shape, int> _colorUtilities({
   required DfdMath fp,
 }) {
   final counts = _shapeCounts(settled);
-  final playable = math.max(1, settled.boardSize * settled.boardSize - settled.blocked.length);
+  final playable = math.max(
+    1,
+    settled.boardSize * settled.boardSize - settled.blocked.length,
+  );
   final offerShapes = <Shape>{
     for (final o in settled.offers)
       if (o is OfferLive) o.piece.shape,
@@ -1169,7 +1174,8 @@ Map<Shape, int> _colorUtilities({
       }
     }
 
-    final u = (cw.strategic * (strategic[shape] ?? 0) +
+    final u =
+        (cw.strategic * (strategic[shape] ?? 0) +
             cw.rotation * rotationBoost +
             cw.density * dens +
             cw.offerDiversity * offerDiv +
@@ -1180,7 +1186,8 @@ Map<Shape, int> _colorUtilities({
   return utils;
 }
 
-({List<int> weights, int entropyMilli, bool fellBack}) _computeSelectionWeights({
+({List<int> weights, int entropyMilli, bool fellBack})
+_computeSelectionWeights({
   required GameState settled,
   required PracticeDynamicFunSupply supply,
   required List<_PieceFeatures> features,
@@ -1243,7 +1250,7 @@ Map<Shape, int> _colorUtilities({
 }
 
 ({List<int> weights, int entropyMilli, bool fellBack})
-    _weightsWithEntropySoftening({
+_weightsWithEntropySoftening({
   required GameState settled,
   required PracticeDynamicFunSupply supply,
   required List<_PieceFeatures> features,
@@ -1276,7 +1283,8 @@ Map<Shape, int> _colorUtilities({
   );
 }
 
-({List<int> weights, int entropyMilli, bool fellBack}) _hierarchicalColorWeights({
+({List<int> weights, int entropyMilli, bool fellBack})
+_hierarchicalColorWeights({
   required GameState settled,
   required PracticeDynamicFunSupply supply,
   required List<_PieceFeatures> features,
@@ -1299,9 +1307,7 @@ Map<Shape, int> _colorUtilities({
     for (final s in _shapes)
       if (features.any((f) => f.piece.shape == s)) s,
   ];
-  final shapeScores = <int>[
-    for (final s in shapeList) colorU[s] ?? 0,
-  ];
+  final shapeScores = <int>[for (final s in shapeList) colorU[s] ?? 0];
   var shapeP = _softmaxMilli(shapeScores, params.betaMilli, fp);
 
   // Piece utilities.
@@ -1324,9 +1330,11 @@ Map<Shape, int> _colorUtilities({
       continue;
     }
     // Full Fun Director mixture.
-    final diversity = kDynFunScale -
+    final diversity =
+        kDynFunScale -
         _recentRepetitionCostMilli(f.piece.shape, supply.recentShapes, fp);
-    final u = (cats.action * f.actionValue +
+    final u =
+        (cats.action * f.actionValue +
             cats.setup * f.setupValue +
             cats.surprise * f.directionalValue +
             cats.freedom * 400 +
@@ -1410,8 +1418,7 @@ List<int> _softmaxMilli(List<int> scores, int betaMilli, DfdMath fp) {
     if (s > maxS) maxS = s;
   }
   final exps = <double>[
-    for (final s in scores)
-      fp.exp(beta * ((s - maxS) / kDynFunScale)),
+    for (final s in scores) fp.exp(beta * ((s - maxS) / kDynFunScale)),
   ];
   var sum = 0.0;
   for (final e in exps) {

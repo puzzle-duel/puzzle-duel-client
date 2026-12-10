@@ -49,7 +49,13 @@ V4ShiftResult applyShiftV4(
     }
   }
 
-  final proposals = <String, List<({int row, int col, V4Piece piece, int sourceIndex, int tr, int tc})>>{};
+  final proposals =
+      <
+        String,
+        List<
+          ({int row, int col, V4Piece piece, int sourceIndex, int tr, int tc})
+        >
+      >{};
   for (final item in pieces) {
     final (dr, dc) = item.piece.direction.delta;
     final tr = item.row + dr;

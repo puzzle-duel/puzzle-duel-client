@@ -26,7 +26,9 @@ String stateHashV4(V4GameState state) {
   if (state.rulesVersion != kCore001V4) {
     throw V4CanonicalJsonException('stateHashV4 requires core-001.v4');
   }
-  return sha256.convert(utf8.encode(canonicalJsonV4(state.toJson()))).toString();
+  return sha256
+      .convert(utf8.encode(canonicalJsonV4(state.toJson())))
+      .toString();
 }
 
 String sha256HexOfUtf8V4(String canonical) =>

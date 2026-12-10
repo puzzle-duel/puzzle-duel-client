@@ -142,7 +142,8 @@ void main() {
       expect(
         dist.shapeProbability(Shape.diamond),
         greaterThan(dist.shapeProbability(Shape.circle)),
-        reason: 'purple should beat green under green fatigue + comparable dens',
+        reason:
+            'purple should beat green under green fatigue + comparable dens',
       );
     });
 
@@ -248,7 +249,8 @@ void main() {
         ],
       );
       final allowed = {
-        for (final p in supply.remainingPool) '${p.shape.wire}/${p.direction.wire}',
+        for (final p in supply.remainingPool)
+          '${p.shape.wire}/${p.direction.wire}',
       };
       final legal = _firstLegal(state);
       expect(legal, isNotNull);
@@ -263,7 +265,9 @@ void main() {
       final fill = legal.offerIndex;
       final filled = applied.finalState.offers[fill] as OfferLive;
       expect(
-        allowed.contains('${filled.piece.shape.wire}/${filled.piece.direction.wire}'),
+        allowed.contains(
+          '${filled.piece.shape.wire}/${filled.piece.direction.wire}',
+        ),
         isTrue,
       );
       for (var i = 0; i < 3; i++) {
@@ -388,7 +392,10 @@ Move? _firstLegal(GameState state) {
       for (var c = 0; c < state.boardSize; c++) {
         if (state.cells[r][c] != null) continue;
         if (state.blocked.any((b) => b.row == r && b.column == c)) continue;
-        final move = Move(offerIndex: o, tap: Coordinate(row: r, column: c));
+        final move = Move(
+          offerIndex: o,
+          tap: Coordinate(row: r, column: c),
+        );
         if (applyMove(state, move) is MoveApplied) return move;
       }
     }
@@ -404,9 +411,9 @@ final _dDown = Piece(shape: Shape.diamond, direction: Direction.down);
 final _tDown = Piece(shape: Shape.triangle, direction: Direction.down);
 
 List<List<Piece?>> _empty(int size) => [
-      for (var r = 0; r < size; r++)
-        [for (var c = 0; c < size; c++) null as Piece?],
-    ];
+  for (var r = 0; r < size; r++)
+    [for (var c = 0; c < size; c++) null as Piece?],
+];
 
 GameState _board({
   required List<List<Piece?>> cells,
@@ -420,13 +427,10 @@ GameState _board({
     'moveLimit': moveLimit,
     'blocked': const <Object?>[],
     'cells': [
-      for (final row in cells)
-        [for (final cell in row) cell?.toJson()],
+      for (final row in cells) [for (final cell in row) cell?.toJson()],
     ],
     'offers': [for (final piece in offers) piece.toJson()],
-    'futurePieces': [
-      for (var i = 0; i < moveLimit - 1; i++) _tUp.toJson(),
-    ],
+    'futurePieces': [for (var i = 0; i < moveLimit - 1; i++) _tUp.toJson()],
     'turnsUsed': 0,
     'score': 0,
     'status': 'in_progress',
@@ -449,10 +453,7 @@ GameState _comparableGreenPurpleBoard() {
   cells[2][2] = _dUp;
   cells[3][2] = _dUp;
   cells[4][1] = _dDown;
-  return _board(
-    cells: cells,
-    offers: [_tUp, _cUp, _dUp],
-  );
+  return _board(cells: cells, offers: [_tUp, _cUp, _dUp]);
 }
 
 GameState _comparablePurpleYellowBoard() {
@@ -469,10 +470,7 @@ GameState _comparablePurpleYellowBoard() {
   cells[2][2] = _tUp;
   cells[3][2] = _tUp;
   cells[4][1] = _tDown;
-  return _board(
-    cells: cells,
-    offers: [_cUp, _dUp, _tUp],
-  );
+  return _board(cells: cells, offers: [_cUp, _dUp, _tUp]);
 }
 
 GameState _setupOnlyYellowBoard() {
@@ -482,10 +480,7 @@ GameState _setupOnlyYellowBoard() {
   cells[0][1] = _cDown;
   // Yellow has only a single stone + empty neighbors (setup, not immediate 3).
   cells[3][3] = _tUp;
-  return _board(
-    cells: cells,
-    offers: [_dUp, _cUp, _tDown],
-  );
+  return _board(cells: cells, offers: [_dUp, _cUp, _tDown]);
 }
 
 GameState _threeColorComparableBoard() {
@@ -499,8 +494,5 @@ GameState _threeColorComparableBoard() {
   cells[4][3] = _cUp;
   cells[2][2] = _dUp;
   cells[4][4] = _tUp;
-  return _board(
-    cells: cells,
-    offers: [_cUp, _dUp, _tUp],
-  );
+  return _board(cells: cells, offers: [_cUp, _dUp, _tUp]);
 }

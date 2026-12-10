@@ -15,8 +15,8 @@ Map<String, dynamic>? pieceJson(V4Piece? p) {
 }
 
 List<List<Map<String, dynamic>?>> cellsJson(List<List<V4Piece?>> cells) => [
-      for (final row in cells) [for (final c in row) pieceJson(c)],
-    ];
+  for (final row in cells) [for (final c in row) pieceJson(c)],
+];
 
 String cellsHash(List<List<V4Piece?>> cells) {
   final canonical = canonicalJsonV4(cellsJson(cells));
@@ -25,7 +25,9 @@ String cellsHash(List<List<V4Piece?>> cells) {
 
 void main() {
   final clientRoot = Directory.current.uri.resolve('../../').toFilePath();
-  final clientOut = Directory('${clientRoot}docs/contracts/gameplay/v4/fixtures');
+  final clientOut = Directory(
+    '${clientRoot}docs/contracts/gameplay/v4/fixtures',
+  );
   final backendOut = Directory(
     '/Users/gokhanaydin/Desktop/workspace/puzzle-duel-backend/.worktrees/feature-PZD-64-gameplay-2/docs/contracts/gameplay/v4/fixtures',
   );
@@ -53,8 +55,14 @@ void main() {
     final waveTraces = <Map<String, dynamic>>[];
     for (final w in applied.waves) {
       final before = frameOf(Gameplay2FrameKind.waveBeforeClear, wave: w.wave)!;
-      final afterClear = frameOf(Gameplay2FrameKind.waveAfterClear, wave: w.wave)!;
-      final afterShift = frameOf(Gameplay2FrameKind.waveAfterShift, wave: w.wave);
+      final afterClear = frameOf(
+        Gameplay2FrameKind.waveAfterClear,
+        wave: w.wave,
+      )!;
+      final afterShift = frameOf(
+        Gameplay2FrameKind.waveAfterShift,
+        wave: w.wave,
+      );
       waveTraces.add({
         'wave': w.wave,
         'scoreDelta': w.scoreDelta,
@@ -65,8 +73,7 @@ void main() {
               'kind': a.kind.wire,
               'at': {'row': a.at.row, 'column': a.at.column},
               'targets': [
-                for (final t in a.targets)
-                  {'row': t.row, 'column': t.column},
+                for (final t in a.targets) {'row': t.row, 'column': t.column},
               ],
             },
         ],
@@ -162,9 +169,9 @@ void main() {
     for (final dir in [clientOut, if (backendOut.existsSync()) backendOut]) {
       dir.createSync(recursive: true);
       final path = '${dir.path}/PZD64-UAT-${id.wire}.json';
-      File(path).writeAsStringSync(
-        const JsonEncoder.withIndent('  ').convert(fixture),
-      );
+      File(
+        path,
+      ).writeAsStringSync(const JsonEncoder.withIndent('  ').convert(fixture));
       stdout.writeln('wrote $path');
     }
   }
