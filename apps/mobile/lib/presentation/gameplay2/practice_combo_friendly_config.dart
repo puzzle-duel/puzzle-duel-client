@@ -5,11 +5,16 @@ import 'package:puzzle_duel_mobile/diagnostics/diagnostic_policy.dart';
 /// Independent of [PracticeCelestialFeedbackConfig]. Does **not** enable
 /// specials, bonus moves, Tournament, or `PZD_GAMEPLAY2_ENABLED`.
 ///
+/// When enabled with `PracticeDynamicFunConfig`, staging Practice uses
+/// candidate E (Dynamic Fun Director). With Dynamic Fun disabled, Practice
+/// rolls back to adaptive candidate C.
+///
 /// Enable on staging UAT builds:
 /// `--dart-define=PZD_PRACTICE_COMBO_FRIENDLY_ENABLED=true` (default true)
 /// **and** a staging diagnostic environment.
 ///
-/// Immediate rollback: `--dart-define=PZD_PRACTICE_COMBO_FRIENDLY_ENABLED=false`.
+/// Immediate rollback to legacy Practice:
+/// `--dart-define=PZD_PRACTICE_COMBO_FRIENDLY_ENABLED=false`.
 /// Production remains OFF even if the define is accidentally true.
 final class PracticeComboFriendlyConfig {
   const PracticeComboFriendlyConfig._();

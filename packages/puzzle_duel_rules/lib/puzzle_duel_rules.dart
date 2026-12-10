@@ -8,6 +8,7 @@
 library;
 
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:crypto/crypto.dart';
 
@@ -21,5 +22,6 @@ part 'src/parse.dart';
 part 'src/placement.dart';
 part 'src/practice_adaptive_supply.dart';
 part 'src/practice_combo_generator.dart';
+part 'src/practice_dynamic_fun_director.dart';
 part 'src/resolution.dart';
 part 'src/values.dart';

@@ -6,11 +6,13 @@ import 'dart:math' as math;
 
 import 'package:puzzle_duel_rules/puzzle_duel_rules.dart';
 
-/// Phase 1B remediation sim — candidates A/B/C/D + setup-aware policy.
+/// Phase 1B remediation sim — candidates A/B/C/D/E (+ E ablations) + policies.
 ///
 ///   dart run tool/practice_combo_sim.dart \
-///     --candidates=A,B,C,D --initial=200 --games=40 \
+///     --candidates=A,B,C,D,E --initial=200 --games=40 \
 ///     --out=../../docs/engine/evidence
+///
+/// E ablations: E-uniform, E-color, E-color-dir, E (full).
 void main(List<String> args) {
   final opts = _Opts.parse(args);
   final outDir = Directory(opts.out)..createSync(recursive: true);
@@ -20,9 +22,26 @@ void main(List<String> args) {
     'initialSamplesPerDifficulty': opts.initialN,
     'gamesPerDifficultyPerPolicy': opts.gamesN,
     'candidates': <String, Object?>{},
+    'phase1bComboTargetsVisible': {
+      'note':
+          'Original Phase 1B bands and intermediate setupAware targets remain '
+          'visible and unmet unless evidence shows otherwise. Candidate E is '
+          'selected for fun/diversity/strategic opportunity, not max combo %.',
+      'originalVisitedCombo2plusBands': {
+        'easy': '70-85%',
+        'medium': '55-75%',
+        'hard': '40-60%',
+      },
+      'intermediateSetupAwareVisited2plus': {
+        'easy': '25-40%',
+        'medium': '20-35%',
+        'hard': '15-25%',
+      },
+    },
     'notes':
         'A=legacy gen-001.v1; B=fixed practice-combo.v1; '
-        'C=adaptive.v1; D=adaptive-dense.v1. '
+        'C=adaptive.v1; D=adaptive-dense.v1; '
+        'E=dynamic-fun.v1; E-uniform/E-color/E-color-dir=ablations. '
         'skilledCombo=immediate; setupAware=bounded 1-ply setup without hidden supply.',
   };
 
@@ -68,14 +87,26 @@ Map<String, Object?> _runCandidate({
   return byDiff;
 }
 
-({GameState? state, int? seed}) _generate(String id, DifficultyProfile d, int seed) {
+({GameState? state, PracticeDynamicFunSupply? supply, int? seed}) _generate(
+  String id,
+  DifficultyProfile d,
+  int seed,
+) {
   switch (id) {
     case 'A':
       final r = generateChallenge(ChallengeGenerationConfig.profile(d), seed);
-      return (state: r is GeneratedChallenge ? r.state : null, seed: seed);
+      return (
+        state: r is GeneratedChallenge ? r.state : null,
+        supply: null,
+        seed: seed,
+      );
     case 'B':
       final r = generatePracticeComboChallenge(difficulty: d, seed: seed);
-      return (state: r is PracticeComboChallenge ? r.state : null, seed: seed);
+      return (
+        state: r is PracticeComboChallenge ? r.state : null,
+        supply: null,
+        seed: seed,
+      );
     case 'C':
       final r = generatePracticeAdaptiveChallenge(
         difficulty: d,
@@ -84,6 +115,7 @@ Map<String, Object?> _runCandidate({
       );
       return (
         state: r is PracticeAdaptiveChallenge ? r.state : null,
+        supply: null,
         seed: seed,
       );
     case 'D':
@@ -94,12 +126,39 @@ Map<String, Object?> _runCandidate({
       );
       return (
         state: r is PracticeAdaptiveChallenge ? r.state : null,
+        supply: null,
+        seed: seed,
+      );
+    case 'E':
+    case 'E-uniform':
+    case 'E-color':
+    case 'E-color-dir':
+      final ablation = switch (id) {
+        'E-uniform' => DynamicFunAblation.uniformPool,
+        'E-color' => DynamicFunAblation.poolColor,
+        'E-color-dir' => DynamicFunAblation.poolColorDirection,
+        _ => DynamicFunAblation.full,
+      };
+      final r = generatePracticeDynamicFunChallenge(
+        difficulty: d,
+        seed: seed,
+        ablation: ablation,
+      );
+      return (
+        state: r is PracticeDynamicFunChallenge ? r.state : null,
+        supply: r is PracticeDynamicFunChallenge ? r.supply : null,
         seed: seed,
       );
     default:
       throw ArgumentError('unknown candidate $id');
   }
 }
+
+bool _isDynamicFun(String id) =>
+    id == 'E' ||
+    id == 'E-uniform' ||
+    id == 'E-color' ||
+    id == 'E-color-dir';
 
 Map<String, Object?> _measureInitial({
   required DifficultyProfile difficulty,
@@ -181,6 +240,7 @@ Map<String, Object?> _measureGames({
   var earlyPos = 0, midPos = 0, latePos = 0;
   var early2 = 0, mid2 = 0, late2 = 0;
   var early3 = 0, mid3 = 0, late3 = 0;
+  var earlyOcc = 0, midOcc = 0, lateOcc = 0;
   var visClear = 0, vis2 = 0, vis3 = 0, vis4 = 0, vis5 = 0;
   var wave2 = 0, wave3 = 0;
   final realized = <int, int>{};
@@ -188,6 +248,15 @@ Map<String, Object?> _measureGames({
   var replFallback = 0;
   var replReject = 0;
   var replN = 0;
+  final shapeGen = <String, int>{};
+  final dirGen = <String, int>{};
+  final pieceGen = <String, int>{};
+  final streakHist = <String, int>{};
+  final longestStreaks = <int>[];
+  final transition = <String, int>{};
+  var offer1c = 0, offer2c = 0, offer3c = 0;
+  var crossColorCascades = 0;
+  var meaningfulAlts = 0;
 
   for (var i = 0; i < n; i++) {
     final seed = seedStart + i;
@@ -199,12 +268,31 @@ Map<String, Object?> _measureGames({
     }
     played++;
     var state = state0;
+    var supply = gen.supply;
     final moveRng = Pcg32()..seed32((seed ^ policy.salt) & 0xFFFFFFFF);
     var maxCombo = 0;
     var turnsSinceCombo = 0;
     var maxDrought = 0;
     var saw2 = false, saw3 = false, saw4 = false, saw5 = false;
     final limit = state.moveLimit;
+    Shape? lastGenShape;
+    var curStreak = 0;
+    var longestStreak = 0;
+    // Count initial offers as generated supply.
+    for (final offer in state.offers) {
+      if (offer is! OfferLive) continue;
+      _bump(shapeGen, offer.piece.shape.wire);
+      _bump(dirGen, offer.piece.direction.wire);
+      _bump(pieceGen, '${offer.piece.shape.wire}/${offer.piece.direction.wire}');
+      if (lastGenShape == offer.piece.shape) {
+        curStreak++;
+      } else {
+        if (curStreak > 0) _bump(streakHist, '$curStreak');
+        curStreak = 1;
+        lastGenShape = offer.piece.shape;
+      }
+      longestStreak = math.max(longestStreak, curStreak);
+    }
 
     while (state.status == GameStatus.inProgress) {
       pos++;
@@ -214,15 +302,34 @@ Map<String, Object?> _measureGames({
           : progress < 2 / 3
               ? 1
               : 2;
-      if (phase == 0) earlyPos++;
-      if (phase == 1) midPos++;
-      if (phase == 2) latePos++;
+      final occ = _occupiedCount(state);
+      if (phase == 0) {
+        earlyPos++;
+        earlyOcc += occ;
+      }
+      if (phase == 1) {
+        midPos++;
+        midOcc += occ;
+      }
+      if (phase == 2) {
+        latePos++;
+        lateOcc += occ;
+      }
+
+      final colors = <String>{
+        for (final o in state.offers)
+          if (o is OfferLive) o.piece.shape.wire,
+      };
+      if (colors.length == 1) offer1c++;
+      if (colors.length == 2) offer2c++;
+      if (colors.length >= 3) offer3c++;
 
       final legal = _legalMoves(state, id, seed);
       if (legal.isEmpty) {
         emptyLegalWhileInProgress++;
         break;
       }
+      meaningfulAlts += legal.length;
       final probe = _probeFromLegal(legal);
       if (probe.maxCombo >= 1) visClear++;
       if (probe.maxCombo >= 2) {
@@ -244,6 +351,7 @@ Map<String, Object?> _measureGames({
 
       final choice = policy.pick(legal, moveRng, state);
       PracticeAdaptiveReplenishStats? stats;
+      PracticeDynamicFunReplenishStats? funStats;
       final move = Move(
         offerIndex: choice.offerIndex,
         tap: Coordinate(row: choice.row, column: choice.col),
@@ -259,6 +367,17 @@ Map<String, Object?> _measureGames({
               : PracticeAdaptiveVariant.standard,
           onReplenishStats: (s) => stats = s,
         );
+      } else if (_isDynamicFun(id) && supply != null) {
+        final outcome = applyPracticeDynamicFunMove(
+          state,
+          move,
+          supply: supply,
+          onReplenishStats: (s) => funStats = s,
+        );
+        result = outcome.result;
+        if (result is MoveApplied) {
+          supply = outcome.supply;
+        }
       } else {
         result = choice.applied;
       }
@@ -269,8 +388,34 @@ Map<String, Object?> _measureGames({
         if (stats!.fellBackToUniform) replFallback++;
         replReject += stats!.rejectedZeroLegal;
       }
+      if (funStats != null) {
+        replN++;
+        replLat.add(funStats!.latencyUs);
+        if (funStats!.fellBackToUniform) replFallback++;
+      }
 
       final applied = result;
+      // Track replenished offer diversity.
+      final filled = applied.finalState.offers[move.offerIndex];
+      if (filled is OfferLive) {
+        final piece = filled.piece;
+        _bump(shapeGen, piece.shape.wire);
+        _bump(dirGen, piece.direction.wire);
+        _bump(pieceGen, '${piece.shape.wire}/${piece.direction.wire}');
+        if (lastGenShape != null) {
+          _bump(transition, '${lastGenShape!.wire}->${piece.shape.wire}');
+        }
+        if (lastGenShape == piece.shape) {
+          curStreak++;
+        } else {
+          if (curStreak > 0) _bump(streakHist, '$curStreak');
+          curStreak = 1;
+          lastGenShape = piece.shape;
+        }
+        longestStreak = math.max(longestStreak, curStreak);
+      }
+      if (applied.cascadeDepth >= 2) crossColorCascades++;
+
       maxCombo = math.max(maxCombo, applied.comboCount);
       realized[applied.comboCount] = (realized[applied.comboCount] ?? 0) + 1;
       if (applied.comboCount >= 2) {
@@ -286,6 +431,8 @@ Map<String, Object?> _measureGames({
       if (applied.comboCount >= 5) saw5 = true;
       state = applied.finalState;
     }
+    if (curStreak > 0) _bump(streakHist, '$curStreak');
+    longestStreaks.add(longestStreak);
 
     if (saw2) gamesWith2++;
     if (saw3) gamesWith3++;
@@ -328,16 +475,19 @@ Map<String, Object?> _measureGames({
         'positions': earlyPos,
         'pctCombo2plus': _pct(early2, earlyPos),
         'pctCombo3plus': _pct(early3, earlyPos),
+        'avgOccupancy': earlyPos == 0 ? 0 : earlyOcc / earlyPos,
       },
       'middle': {
         'positions': midPos,
         'pctCombo2plus': _pct(mid2, midPos),
         'pctCombo3plus': _pct(mid3, midPos),
+        'avgOccupancy': midPos == 0 ? 0 : midOcc / midPos,
       },
       'late': {
         'positions': latePos,
         'pctCombo2plus': _pct(late2, latePos),
         'pctCombo3plus': _pct(late3, latePos),
+        'avgOccupancy': latePos == 0 ? 0 : lateOcc / latePos,
       },
     },
     'pctGamesWithCombo2plus': _pct(gamesWith2, played),
@@ -355,7 +505,50 @@ Map<String, Object?> _measureGames({
     'replenishLatencyUs': _latency(replLat),
     'replenishFallbackRate': _pct(replFallback, math.max(1, replN)),
     'replenishRejectSum': replReject,
+    'diversity': {
+      'generatedShapeDistribution': shapeGen,
+      'generatedDirectionDistribution': dirGen,
+      'uniquePiecesObserved': pieceGen.length,
+      'exactPieceRepetition': pieceGen,
+      'sameColorStreakHistogram': streakHist,
+      'longestSameColorStreakPerGame': _dist(longestStreaks),
+      'colorTransitionMatrix': transition,
+      'colorTransitionEntropyBits': _transitionEntropy(transition),
+      'visibleOfferColorRates': {
+        'oneColorPct': _pct(offer1c, pos),
+        'twoColorPct': _pct(offer2c, pos),
+        'threeColorPct': _pct(offer3c, pos),
+      },
+      'crossColorCascadeEvents': crossColorCascades,
+      'avgMeaningfulLegalAlternatives': pos == 0 ? 0 : meaningfulAlts / pos,
+    },
   };
+}
+
+void _bump(Map<String, int> map, String key) {
+  map[key] = (map[key] ?? 0) + 1;
+}
+
+int _occupiedCount(GameState state) {
+  var n = 0;
+  for (final row in state.cells) {
+    for (final cell in row) {
+      if (cell != null) n++;
+    }
+  }
+  return n;
+}
+
+double _transitionEntropy(Map<String, int> transition) {
+  final total = transition.values.fold<int>(0, (a, b) => a + b);
+  if (total <= 0) return 0;
+  var h = 0.0;
+  for (final c in transition.values) {
+    if (c <= 0) continue;
+    final p = c / total;
+    h -= p * (math.log(p) / math.ln2);
+  }
+  return h;
 }
 
 ({int legal, int maxCombo, int maxCascade}) _probe(
@@ -555,12 +748,12 @@ final class _Opts {
   final String outName;
 
   factory _Opts.parse(List<String> args) {
-    var candidates = ['A', 'B', 'C', 'D'];
+    var candidates = ['A', 'B', 'C', 'D', 'E'];
     var initialN = 100;
     var gamesN = 25;
     var seedStart = 0;
     var out = '../../docs/engine/evidence';
-    var outName = 'PZD-64-PHASE-1B-ADAPTIVE-SIM.json';
+    var outName = 'PZD-64-PHASE-1B-DYNAMIC-FUN-SIM.json';
     for (final arg in args) {
       if (arg.startsWith('--candidates=')) {
         candidates = arg.substring(13).split(',').map((s) => s.trim()).toList();

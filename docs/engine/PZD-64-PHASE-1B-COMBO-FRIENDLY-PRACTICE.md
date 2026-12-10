@@ -1,6 +1,8 @@
 # PZD-64 — Phase 1B: Combo-Friendly Practice Engine & Generator
 
-**Status:** Adaptive Combo Supply remediation on `feature/PZD-64-gameplay-2` (client PR #92). Fixed-supply candidate (B) retained as baseline. Staging Practice uses adaptive candidate **C**. Physical Phase 1B UAT **NOT_RUN**. No merge, deploy, production activation, Tournament cutover, or PZD-64 Done.
+**Status:** Dynamic Fun Director (candidate **E**) on `feature/PZD-64-gameplay-2` (client PR #92). A/B/C/D identities and evidence preserved. Staging Practice defaults to **E**; rollback to **C** or legacy **A** via dart-defines. Physical Phase 1B UAT **NOT_RUN**. No merge, deploy, production activation, Tournament cutover, or PZD-64 Done.
+
+**Design:** [`PZD-64-DYNAMIC-FUN-DIRECTOR.md`](PZD-64-DYNAMIC-FUN-DIRECTOR.md).
 
 **Prior tip (fixed B evidence):** `7a67069ae7b37d731835618eb74017e0ffb073c2`.
 
@@ -56,10 +58,11 @@ Tournament wave-based presentation is untouched (Tournament does not use the Pra
 | --- | --- | --- |
 | A | `gen-001.v1` | Legacy baseline |
 | B | `gen-001.practice-combo.v1` | Fixed-supply Phase 1B (preserved) |
-| C | `gen-001.practice-combo.adaptive.v1` | **Staging UAT** adaptive replenishment |
+| C | `gen-001.practice-combo.adaptive.v1` | Adaptive replenishment (rollback) |
 | D | `gen-001.practice-combo.adaptive-dense.v1` | Adaptive + denser occupancy experiment |
+| **E** | **`gen-001.practice-combo.dynamic-fun.v1`** | **Staging UAT — Dynamic Fun Director** |
 
-Rules version remains `core-001.v2`. Specials / bonus = **0 / 0**. Legacy `gen-001.v1` byte-stable.
+Rules version remains `core-001.v2`. Specials / bonus = **0 / 0**. Legacy `gen-001.v1` byte-stable. A/B/C/D outputs under historical identities are never mutated.
 
 ### Adaptive replenishment (C/D)
 
@@ -71,6 +74,12 @@ Authoritative transition: `applyPracticeAdaptiveMove` (shared by sim + `GameSess
 4. Deterministic RNG from `sessionSeed ^ turnsUsed ^ offerIndex`.
 5. Mixture pick among top-3 scored candidates (not always greedy); early/dense diversifies, sparse restores combo-capable stones.
 6. `futurePieces` placeholders keep exact base supply budget; live fill is adaptive.
+
+### Dynamic Fun Director (E)
+
+Authoritative transition: `applyPracticeDynamicFunMove` + transactional `PracticeDynamicFunSupply` (shared by sim + `GameSession`).
+
+See [`PZD-64-DYNAMIC-FUN-DIRECTOR.md`](PZD-64-DYNAMIC-FUN-DIRECTOR.md): permutation pool, Color/Direction/Fun directors, hierarchical ε-softmax, owner color-rotation regressions. Fun First, Mathematics Behind.
 
 ### Candidate balance profiles (initial)
 
@@ -99,13 +108,14 @@ No state-aware mid-round offer replacement in Phase 1B — fixed supply only.
 
 ## Activation
 
-`PracticeComboFriendlyConfig` / `--dart-define=PZD_PRACTICE_COMBO_FRIENDLY_ENABLED` (default **true**) ∧ staging diagnostic environment.
+`PracticeComboFriendlyConfig` + `PracticeDynamicFunConfig` (both default **true** at compile time) ∧ staging diagnostic environment.
 
-- Staging UAT: ON (with Celestial feedback flag independent).
-- Production: OFF even if define is accidentally true.
-- Rollback: define `false` → legacy `gen-001.v1` Practice.
+- Staging UAT: **E** ON (Celestial feedback flag independent).
+- Production: OFF even if defines are accidentally true.
+- Rollback to **C**: `--dart-define=PZD_PRACTICE_DYNAMIC_FUN_ENABLED=false`.
+- Rollback to legacy **A**: `--dart-define=PZD_PRACTICE_COMBO_FRIENDLY_ENABLED=false`.
 - Round start pins generator identity for records / replay.
-- Tournament never passes `practiceComboFriendly: true`.
+- Tournament never passes `practiceComboFriendly` / `practiceDynamicFun`.
 
 ## Practice integration
 

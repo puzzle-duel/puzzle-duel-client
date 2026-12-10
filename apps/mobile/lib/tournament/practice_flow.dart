@@ -17,6 +17,7 @@ import 'package:puzzle_duel_mobile/presentation/game/offer_tray.dart';
 import 'package:puzzle_duel_mobile/presentation/gameplay2/gameplay2_practice_feedback.dart';
 import 'package:puzzle_duel_mobile/presentation/gameplay2/practice_celestial_feedback_config.dart';
 import 'package:puzzle_duel_mobile/presentation/gameplay2/practice_combo_friendly_config.dart';
+import 'package:puzzle_duel_mobile/presentation/gameplay2/practice_dynamic_fun_config.dart';
 import 'package:puzzle_duel_mobile/presentation/widgets/arcade_backdrop.dart';
 import 'package:puzzle_duel_mobile/theme/game_tokens.dart';
 import 'package:puzzle_duel_mobile/tournament/practice_store.dart';
@@ -193,6 +194,7 @@ final class _PracticeFlowState extends State<PracticeFlow>
       profile: profile,
       seed: issued,
       practiceComboFriendly: PracticeComboFriendlyConfig.enabled,
+      practiceDynamicFun: PracticeDynamicFunConfig.enabled,
     );
     if (!started || !mounted) return;
     setState(() {

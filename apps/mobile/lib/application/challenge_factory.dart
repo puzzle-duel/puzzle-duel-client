@@ -36,4 +36,17 @@ final class ChallengeFactory {
       variant: variant,
     );
   }
+
+  /// Dynamic Fun Director Practice candidate (E).
+  PracticeDynamicFunGenerationResult generatePracticeDynamicFun({
+    required DifficultyProfile profile,
+    required int seed,
+    DynamicFunAblation ablation = DynamicFunAblation.full,
+  }) {
+    return generatePracticeDynamicFunChallenge(
+      difficulty: profile,
+      seed: seed,
+      ablation: ablation,
+    );
+  }
 }
