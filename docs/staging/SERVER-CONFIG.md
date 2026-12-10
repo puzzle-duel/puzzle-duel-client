@@ -198,3 +198,16 @@ Server-only activation; the client needs no new dart-define. Backend env (stagin
 - `PZD_RANKED_DYNAMIC_FUN_FROM_UTC_DATE=<UTC Monday YYYY-MM-DD>` (non-Monday = OFF; Monday cutover keeps daily/weekly leaderboards single-epoch)
 
 Only new, unpinned UTC days ≥ the cutover get the Dynamic Fun manifest; pinned days never regenerate or mix. Independent of `PZD_GAMEPLAY2_ENABLED`. No schema migration. Clients send `x-pzd-ranked-rules: core-001.v3,core-001.v3.dynamic-fun.v1` on `/v1/tournament/*`; a Dynamic Fun day answers legacy clients with **426 `CLIENT_UPGRADE_REQUIRED`** on claim (no claim row written) and board GET. `CLIENT_UPGRADE_REQUIRED` is an allowlisted safe diagnostic error code on both sides. Tournament Celestial cues follow the existing client `PZD_PRACTICE_CELESTIAL_FEEDBACK` (staging ON, production OFF) and apply only to Dynamic Fun series. Production remains OFF; activation, deploy and timer changes require explicit owner approval. Detail: `docs/engine/PZD-64-PHASE-1C-RANKED-DYNAMIC-FUN.md`.
+
+## PZD-64 Phase 1C — Dynamic Fun Practice record sync (2026-12-10)
+
+- No new env flag. Backend `practiceRecordIdentityPolicy()` accepts Dynamic Fun
+  Practice records (`core-001.v2` + `gen-001.practice-combo.dynamic-fun.v1`)
+  only when `PZD_RUNTIME_PROFILE=staging` and `NODE_ENV` is not production;
+  everything else is legacy-only (`gen-001.v1`). No migration (same
+  `player_personal_best` PK); no staging DB reset.
+- Practice sync `200` gains additive `rejections[]`
+  (`UNSUPPORTED_RECORD_IDENTITY`); structural errors stay whole-batch `400`.
+- Safe diagnostic code `PRACTICE_RECORD_REJECTED` (backend `SAFE_ERROR_CODES`,
+  Inspector `allowed_codes`, client report allowlist).
+- Spec: `docs/engine/PZD-64-PHASE-1C-PRACTICE-RECORD-SYNC.md`.

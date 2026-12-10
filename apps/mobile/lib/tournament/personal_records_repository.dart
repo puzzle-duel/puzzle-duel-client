@@ -12,9 +12,54 @@ import 'package:puzzle_duel_mobile/tournament/uat_api.dart';
 const personalRecordsPracticeRules = 'core-001.v2';
 const personalRecordsPracticeGenerator = 'gen-001.v1';
 
+/// PZD-64 Phase 1B candidate E Practice identity (staging Practice default).
+const personalRecordsPracticeDynamicFunRules = 'core-001.v2';
+const personalRecordsPracticeDynamicFunGenerator =
+    'gen-001.practice-combo.dynamic-fun.v1';
+
 /// Tournament publication ruleset (server F2-B subgame scores).
 const personalRecordsTournamentRules = 'core-001.v3';
 const personalRecordsTournamentGenerator = 'gen-001.v1';
+
+/// PZD-64 Phase 1C ranked Dynamic Fun score epoch.
+const personalRecordsTournamentDynamicFunRules = 'core-001.v3.dynamic-fun.v1';
+const personalRecordsTournamentDynamicFunGenerator =
+    'gen-001.tournament.dynamic-fun.v1';
+
+const _legacyPracticeSyncRules = {'core-001.v1', 'core-001.v2', 'core-001.v3'};
+
+/// Mirrors the backend closed Practice identity allowlist. Other Practice
+/// candidates stay local-only (never queued, never relabelled).
+bool isSyncablePracticeIdentity(String rulesVersion, String generatorVersion) {
+  if (generatorVersion == personalRecordsPracticeGenerator) {
+    return _legacyPracticeSyncRules.contains(rulesVersion);
+  }
+  return generatorVersion == personalRecordsPracticeDynamicFunGenerator &&
+      rulesVersion == personalRecordsPracticeDynamicFunRules;
+}
+
+String practiceRecordKey(
+  String difficulty,
+  String rulesVersion,
+  String generatorVersion,
+) => '$difficulty|$rulesVersion|$generatorVersion';
+
+/// Display preference: the Dynamic Fun epoch when it has a record, else legacy.
+/// Scores are never compared across identities.
+const _practiceDisplayIdentities = [
+  (
+    personalRecordsPracticeDynamicFunRules,
+    personalRecordsPracticeDynamicFunGenerator,
+  ),
+  (personalRecordsPracticeRules, personalRecordsPracticeGenerator),
+];
+const _tournamentDisplayIdentities = [
+  (
+    personalRecordsTournamentDynamicFunRules,
+    personalRecordsTournamentDynamicFunGenerator,
+  ),
+  (personalRecordsTournamentRules, personalRecordsTournamentGenerator),
+];
 
 const personalRecordDifficulties = ['easy', 'medium', 'hard'];
 
@@ -120,7 +165,8 @@ final class PendingPracticeSyncEntry {
   final String completionId;
   final int localRevision;
 
-  String get versionKey => '$difficulty|$rulesVersion|$generatorVersion';
+  String get versionKey =>
+      practiceRecordKey(difficulty, rulesVersion, generatorVersion);
 
   Map<String, Object?> toJson() => {
     'difficulty': difficulty,
@@ -198,6 +244,39 @@ final class CachedRemotePersonalRecord {
   }
 }
 
+/// Permanently rejected by the server. Kept durable (never deleted); the local
+/// PracticeStore best is unaffected. Re-queued only by a higher local best or
+/// after [PersonalRecordsRepository.parkedRetryAfter].
+final class ParkedPracticeSyncEntry {
+  const ParkedPracticeSyncEntry({
+    required this.entry,
+    required this.parkedAtMs,
+    required this.reason,
+  });
+
+  final PendingPracticeSyncEntry entry;
+  final int parkedAtMs;
+  final String reason;
+
+  Map<String, Object?> toJson() => {
+    ...entry.toJson(),
+    'parkedAtMs': parkedAtMs,
+    'reason': reason,
+  };
+
+  static ParkedPracticeSyncEntry? tryParse(Object? raw) {
+    final entry = PendingPracticeSyncEntry.tryParse(raw);
+    if (entry == null || raw is! Map) return null;
+    final at = raw['parkedAtMs'];
+    if (at is! num) return null;
+    return ParkedPracticeSyncEntry(
+      entry: entry,
+      parkedAtMs: at.toInt(),
+      reason: raw['reason']?.toString() ?? 'MALFORMED_REQUEST',
+    );
+  }
+}
+
 final class _ScopedCache {
   Map<String, CachedRemotePersonalRecord> remoteByKey = {};
   bool schemaReady = true;
@@ -225,6 +304,9 @@ final class PersonalRecordsRepository {
   static const _remoteSchema = 1;
   static const _maxSyncAttempts = 4;
   static const _baseBackoffMs = 800;
+
+  /// Bounded re-offer of a permanently rejected record (no retry storm).
+  static const parkedRetryAfter = Duration(hours: 24);
 
   final LocalKvStore kv;
   final UatApi api;
@@ -419,6 +501,21 @@ final class PersonalRecordsRepository {
     required bool improved,
   }) async {
     if (!improved || !_isVerified) return;
+    if (!isSyncablePracticeIdentity(
+      record.rulesVersion,
+      record.generatorVersion,
+    )) {
+      unawaited(
+        DiagnosticRuntime.logger.log(
+          LogEvent(
+            level: LogLevel.info,
+            code: LogCode.screenOpened,
+            operation: 'syncPracticeRecords_local_only_identity',
+          ),
+        ),
+      );
+      return;
+    }
     final generation = _accountSyncGeneration;
     final scopeKey = scopeKeyForActiveAccount();
     if (scopeKey == null) return;
@@ -438,9 +535,9 @@ final class PersonalRecordsRepository {
         localRevision: revision,
       );
       final keyed = Map<String, PendingPracticeSyncEntry>.of(pending);
-      final existing = keyed[record.difficulty];
+      final existing = keyed[entry.versionKey];
       // Keep higher score; never let equal/lower overwrite a better pending.
-      keyed[record.difficulty] = _maxPending(existing, entry);
+      keyed[entry.versionKey] = _maxPending(existing, entry);
       await _savePending(scopeKey, keyed);
     });
 
@@ -483,29 +580,45 @@ final class PersonalRecordsRepository {
       final pending = Map<String, PendingPracticeSyncEntry>.of(
         await _loadPending(scopeKey),
       );
+      final parked = await _loadParked(scopeKey);
       final cache = _cacheFor(scopeKey);
+      final nowMs = _clock().toUtc().millisecondsSinceEpoch;
       var changed = false;
       for (final difficulty in personalRecordDifficulties) {
-        final local = await store.personalBestForDifficulty(
-          difficulty,
-          rulesVersion: personalRecordsPracticeRules,
-          preferredGeneratorVersion: personalRecordsPracticeGenerator,
-        );
-        if (local == null) continue;
-        final remoteBest = _bestRemotePractice(cache.remoteByKey, difficulty);
-        if (remoteBest != null && local.score <= remoteBest.score) continue;
-        final existing = pending[difficulty];
-        if (existing != null && existing.score >= local.score) continue;
-        pending[difficulty] = PendingPracticeSyncEntry(
-          difficulty: difficulty,
-          score: local.score,
-          rulesVersion: local.rulesVersion,
-          generatorVersion: local.generatorVersion,
-          achievedAt: local.completedAt,
-          completionId: local.sessionId,
-          localRevision: _nextRevision(pending),
-        );
-        changed = true;
+        for (final (rules, generator) in _practiceDisplayIdentities) {
+          final local = await store.personalBest(
+            difficulty,
+            rulesVersion: rules,
+            generatorVersion: generator,
+          );
+          if (local == null) continue;
+          final remoteBest = _bestRemotePractice(
+            cache.remoteByKey,
+            difficulty,
+            rules,
+            generator,
+          );
+          if (remoteBest != null && local.score <= remoteBest.score) continue;
+          final key = practiceRecordKey(difficulty, rules, generator);
+          final existing = pending[key];
+          if (existing != null && existing.score >= local.score) continue;
+          final park = parked[key];
+          if (park != null &&
+              park.entry.score >= local.score &&
+              nowMs - park.parkedAtMs < parkedRetryAfter.inMilliseconds) {
+            continue;
+          }
+          pending[key] = PendingPracticeSyncEntry(
+            difficulty: difficulty,
+            score: local.score,
+            rulesVersion: local.rulesVersion,
+            generatorVersion: local.generatorVersion,
+            achievedAt: local.completedAt,
+            completionId: local.sessionId,
+            localRevision: _nextRevision(pending),
+          );
+          changed = true;
+        }
       }
       if (changed && _scopeStillActive(scopeKey, expectedGeneration)) {
         await _savePending(scopeKey, pending);
@@ -517,12 +630,14 @@ final class PersonalRecordsRepository {
   CachedRemotePersonalRecord? _bestRemotePractice(
     Map<String, CachedRemotePersonalRecord> remote,
     String difficulty,
+    String rulesVersion,
+    String generatorVersion,
   ) {
     CachedRemotePersonalRecord? best;
     for (final r in remote.values) {
       if (r.source != 'practice' || r.difficulty != difficulty) continue;
-      if (r.rulesVersion != personalRecordsPracticeRules) continue;
-      if (r.generatorVersion != personalRecordsPracticeGenerator) continue;
+      if (r.rulesVersion != rulesVersion) continue;
+      if (r.generatorVersion != generatorVersion) continue;
       if (best == null || r.score > best.score) best = r;
     }
     return best;
@@ -800,6 +915,8 @@ final class PersonalRecordsRepository {
     );
 
     var attempt = 0;
+    var isolate = false;
+    var permanentRounds = 0;
     while (attempt < _maxSyncAttempts &&
         _scopeStillActive(scopeKey, generation)) {
       final pending = await _loadPending(scopeKey);
@@ -830,9 +947,11 @@ final class PersonalRecordsRepository {
         return PersonalRecordsSyncOutcome.aborted;
       }
 
-      final batch = pending.values.toList();
+      final ordered = pending.values.toList()
+        ..sort((a, b) => a.versionKey.compareTo(b.versionKey));
+      final batch = isolate ? [ordered.first] : ordered;
       final postedSnapshot = <String, PendingPracticeSyncEntry>{
-        for (final entry in batch) entry.difficulty: entry,
+        for (final entry in batch) entry.versionKey: entry,
       };
       final body = {
         'records': [
@@ -928,6 +1047,40 @@ final class PersonalRecordsRepository {
         );
         return PersonalRecordsSyncOutcome.routeNotFound;
       }
+      if (_isPermanentRejection(result.status)) {
+        // Permanent: never back off and resend the same body. Isolate a
+        // multi-record batch once, then park only the offending record.
+        if (++permanentRounds > _maxPermanentRounds) {
+          cache.syncStatus = PersonalRecordsSyncStatus.serverError;
+          return PersonalRecordsSyncOutcome.noProgress;
+        }
+        if (batch.length > 1) {
+          isolate = true;
+          unawaited(
+            DiagnosticRuntime.logger.log(
+              LogEvent(
+                level: LogLevel.warning,
+                code: LogCode.httpFailed,
+                operation: 'syncPracticeRecords_isolate',
+                httpStatus: result.status,
+                errorCode: result.error,
+              ),
+            ),
+          );
+          continue;
+        }
+        final parkedCount = await _parkPosted(
+          scopeKey: scopeKey,
+          generation: generation,
+          posted: batch,
+          reason: result.error,
+        );
+        if (!_scopeStillActive(scopeKey, generation)) {
+          return PersonalRecordsSyncOutcome.aborted;
+        }
+        _logParked(parkedCount, httpStatus: result.status);
+        continue;
+      }
       if (result.status < 200 || result.status >= 300) {
         cache.syncStatus = PersonalRecordsSyncStatus.serverError;
         unawaited(
@@ -949,15 +1102,18 @@ final class PersonalRecordsRepository {
       }
       final map = result.map;
       cache.schemaReady = map['schemaReady'] == true;
-      final clearedAny = await _applySyncResponse(
+      final applied = await _applySyncResponse(
         scopeKey: scopeKey,
         generation: generation,
         acknowledgements: map['acknowledgements'],
         records: map['records'],
+        rejections: map['rejections'],
       );
+      final clearedAny = applied.clearedAny || applied.parked > 0;
       if (!_scopeStillActive(scopeKey, generation)) {
         return PersonalRecordsSyncOutcome.aborted;
       }
+      _logParked(applied.parked, httpStatus: result.status);
       unawaited(
         DiagnosticRuntime.logger.log(
           LogEvent(
@@ -983,7 +1139,7 @@ final class PersonalRecordsRepository {
       // Follow-up when acks cleared work, or pending was superseded in-flight
       // (e.g. higher PB arrived while the POST was outstanding).
       final superseded = remaining.values.any((entry) {
-        final posted = postedSnapshot[entry.difficulty];
+        final posted = postedSnapshot[entry.versionKey];
         if (posted == null) return true;
         return posted.score != entry.score ||
             posted.localRevision != entry.localRevision ||
@@ -997,22 +1153,110 @@ final class PersonalRecordsRepository {
     return PersonalRecordsSyncOutcome.retryExhausted;
   }
 
-  /// Reloads durable pending before applying acks so an in-flight higher PB
-  /// written while the request was outstanding cannot be overwritten.
-  /// Returns true when at least one durable pending entry was cleared.
-  Future<bool> _applySyncResponse({
+  static const _maxPermanentRounds = 16;
+
+  static bool _isPermanentRejection(int status) =>
+      status == 400 || status == 413 || status == 422;
+
+  void _logParked(int count, {required int httpStatus}) {
+    if (count <= 0) return;
+    unawaited(
+      DiagnosticRuntime.logger.log(
+        LogEvent(
+          level: LogLevel.warning,
+          code: LogCode.httpFailed,
+          operation: 'syncPracticeRecords_rejected',
+          httpStatus: httpStatus,
+          errorCode: 'PRACTICE_RECORD_REJECTED',
+        ),
+      ),
+    );
+  }
+
+  /// Moves posted entries to the durable parked set only when the pending
+  /// entry is still the exact one posted (a newer higher PB stays pending).
+  Future<int> _parkPosted({
     required String scopeKey,
     required int generation,
-    required Object? acknowledgements,
-    required Object? records,
+    required List<PendingPracticeSyncEntry> posted,
+    required String reason,
   }) async {
-    var clearedAny = false;
+    var count = 0;
     await _withPendingLock(scopeKey, () async {
       if (!_scopeStillActive(scopeKey, generation)) return;
       final pending = Map<String, PendingPracticeSyncEntry>.of(
         await _loadPending(scopeKey),
       );
+      final parked = Map<String, ParkedPracticeSyncEntry>.of(
+        await _loadParked(scopeKey),
+      );
       if (!_scopeStillActive(scopeKey, generation)) return;
+      final nowMs = _clock().toUtc().millisecondsSinceEpoch;
+      for (final entry in posted) {
+        final current = pending[entry.versionKey];
+        if (current == null ||
+            current.localRevision != entry.localRevision ||
+            current.score != entry.score) {
+          continue;
+        }
+        pending.remove(entry.versionKey);
+        parked[entry.versionKey] = ParkedPracticeSyncEntry(
+          entry: current,
+          parkedAtMs: nowMs,
+          reason: reason,
+        );
+        count++;
+      }
+      if (count > 0) {
+        await _savePending(scopeKey, pending, parked: parked);
+      }
+    });
+    return count;
+  }
+
+  /// Reloads durable pending before applying acks so an in-flight higher PB
+  /// written while the request was outstanding cannot be overwritten.
+  Future<({bool clearedAny, int parked})> _applySyncResponse({
+    required String scopeKey,
+    required int generation,
+    required Object? acknowledgements,
+    required Object? records,
+    required Object? rejections,
+  }) async {
+    var clearedAny = false;
+    var parkedCount = 0;
+    await _withPendingLock(scopeKey, () async {
+      if (!_scopeStillActive(scopeKey, generation)) return;
+      final pending = Map<String, PendingPracticeSyncEntry>.of(
+        await _loadPending(scopeKey),
+      );
+      final parked = Map<String, ParkedPracticeSyncEntry>.of(
+        await _loadParked(scopeKey),
+      );
+      if (!_scopeStillActive(scopeKey, generation)) return;
+
+      PendingPracticeSyncEntry? match(
+        String difficulty,
+        String rulesVersion,
+        String generatorVersion,
+        int revision,
+      ) {
+        final entry = rulesVersion.isNotEmpty && generatorVersion.isNotEmpty
+            ? pending[practiceRecordKey(
+                difficulty,
+                rulesVersion,
+                generatorVersion,
+              )]
+            : pending.values
+                  .where(
+                    (e) =>
+                        e.difficulty == difficulty &&
+                        e.localRevision == revision,
+                  )
+                  .firstOrNull;
+        if (entry == null || entry.localRevision != revision) return null;
+        return entry;
+      }
 
       if (acknowledgements is List) {
         for (final raw in acknowledgements) {
@@ -1029,28 +1273,53 @@ final class PersonalRecordsRepository {
           final acceptedScore = raw['acceptedScore'] is num
               ? (raw['acceptedScore'] as num).toInt()
               : remoteScore;
-          final entry = pending[difficulty];
+          final entry = match(
+            difficulty,
+            rulesVersion,
+            generatorVersion,
+            revision,
+          );
           if (entry == null) continue;
-          if (entry.localRevision != revision) continue;
-          if (rulesVersion.isNotEmpty && entry.rulesVersion != rulesVersion) {
-            continue;
-          }
-          if (generatorVersion.isNotEmpty &&
-              entry.generatorVersion != generatorVersion) {
-            continue;
-          }
           // Clear only when the ack covers this exact pending score/revision.
           if (remoteScore >= entry.score && acceptedScore <= entry.score) {
-            pending.remove(difficulty);
+            pending.remove(entry.versionKey);
             clearedAny = true;
           } else if (remoteScore >= entry.score) {
-            pending.remove(difficulty);
+            pending.remove(entry.versionKey);
             clearedAny = true;
           }
         }
       }
 
-      await _savePending(scopeKey, pending);
+      if (rejections is List) {
+        final nowMs = _clock().toUtc().millisecondsSinceEpoch;
+        for (final raw in rejections) {
+          if (raw is! Map) continue;
+          final revision = raw['localRevision'] is num
+              ? (raw['localRevision'] as num).toInt()
+              : -1;
+          final entry = match(
+            raw['difficulty']?.toString() ?? '',
+            raw['rulesVersion']?.toString() ?? '',
+            raw['generatorVersion']?.toString() ?? '',
+            revision,
+          );
+          if (entry == null) continue;
+          pending.remove(entry.versionKey);
+          parked[entry.versionKey] = ParkedPracticeSyncEntry(
+            entry: entry,
+            parkedAtMs: nowMs,
+            reason: raw['reason']?.toString() ?? 'UNSUPPORTED_RECORD_IDENTITY',
+          );
+          parkedCount++;
+        }
+      }
+
+      await _savePending(
+        scopeKey,
+        pending,
+        parked: parkedCount > 0 ? parked : null,
+      );
       final parsed = _parseRemoteRecords(records);
       if (parsed.isNotEmpty && _scopeStillActive(scopeKey, generation)) {
         final cache = _cacheFor(scopeKey);
@@ -1058,7 +1327,7 @@ final class PersonalRecordsRepository {
         await _saveRemoteCache(scopeKey, cache.remoteByKey);
       }
     });
-    return clearedAny;
+    return (clearedAny: clearedAny, parked: parkedCount);
   }
 
   Future<void> _backoff(int attempt) async {
@@ -1098,8 +1367,10 @@ final class PersonalRecordsRepository {
       final out = <String, PendingPracticeSyncEntry>{};
       for (final item in entries.values) {
         final parsed = PendingPracticeSyncEntry.tryParse(item);
+        // Pre-remediation files were keyed by difficulty; re-key by identity
+        // so Dynamic Fun and legacy entries no longer collide.
         if (parsed != null) {
-          out[parsed.difficulty] = _maxPending(out[parsed.difficulty], parsed);
+          out[parsed.versionKey] = _maxPending(out[parsed.versionKey], parsed);
         }
       }
       return out;
@@ -1108,10 +1379,37 @@ final class PersonalRecordsRepository {
     }
   }
 
+  Future<Map<String, ParkedPracticeSyncEntry>> _loadParked(
+    String? scopeKey,
+  ) async {
+    if (scopeKey == null) return {};
+    final text = await kv.read(_pendingFile(scopeKey));
+    if (text == null) return {};
+    try {
+      final raw = jsonDecode(text);
+      if (raw is! Map || raw['schemaVersion'] != _pendingSchema) return {};
+      final storedScope = raw['scopeKey']?.toString();
+      if (storedScope != null && storedScope != scopeKey) return {};
+      final entries = raw['parked'];
+      if (entries is! Map) return {};
+      final out = <String, ParkedPracticeSyncEntry>{};
+      for (final item in entries.values) {
+        final parsed = ParkedPracticeSyncEntry.tryParse(item);
+        if (parsed != null) out[parsed.entry.versionKey] = parsed;
+      }
+      return out;
+    } catch (_) {
+      return {};
+    }
+  }
+
+  /// [parked] null keeps the durable parked set unchanged.
   Future<void> _savePending(
     String scopeKey,
-    Map<String, PendingPracticeSyncEntry> pending,
-  ) async {
+    Map<String, PendingPracticeSyncEntry> pending, {
+    Map<String, ParkedPracticeSyncEntry>? parked,
+  }) async {
+    final keepParked = parked ?? await _loadParked(scopeKey);
     await kv.writeAtomic(
       _pendingFile(scopeKey),
       jsonEncode({
@@ -1120,6 +1418,11 @@ final class PersonalRecordsRepository {
         'pending': {
           for (final entry in pending.entries) entry.key: entry.value.toJson(),
         },
+        if (keepParked.isNotEmpty)
+          'parked': {
+            for (final entry in keepParked.entries)
+              entry.key: entry.value.toJson(),
+          },
       }),
     );
   }
@@ -1199,63 +1502,91 @@ final class PersonalRecordsRepository {
     }
     final out = <String, PersonalRecordCardModel?>{};
     for (final difficulty in personalRecordDifficulties) {
-      final local = await store.personalBestForDifficulty(
-        difficulty,
-        rulesVersion: personalRecordsPracticeRules,
-        preferredGeneratorVersion: personalRecordsPracticeGenerator,
-      );
-      final remoteBest = _bestRemotePractice(cache.remoteByKey, difficulty);
-      final pend = pending[difficulty];
       PersonalRecordCardModel? best;
-      void consider(PersonalRecordCardModel card) {
-        if (best == null || card.score > best!.score) best = card;
-      }
-
-      if (local != null) {
-        consider(
-          PersonalRecordCardModel(
-            difficulty: difficulty,
-            score: local.score,
-            rulesVersion: local.rulesVersion,
-            generatorVersion: local.generatorVersion,
-            achievedAt: local.completedAt,
-            completionId: local.sessionId,
-            moveCount: local.moveCount,
-            displaySource: PersonalRecordDisplaySource.practice,
-            localOnly: !_isVerified,
-          ),
+      for (final (rules, generator) in _practiceDisplayIdentities) {
+        best = await _practiceCardForIdentity(
+          store,
+          cache,
+          pending,
+          difficulty,
+          rules,
+          generator,
         );
-      }
-      if (remoteBest != null) {
-        consider(
-          PersonalRecordCardModel(
-            difficulty: difficulty,
-            score: remoteBest.score,
-            rulesVersion: remoteBest.rulesVersion,
-            generatorVersion: remoteBest.generatorVersion,
-            achievedAt: remoteBest.achievedAt,
-            completionId: remoteBest.completionId,
-            displaySource: PersonalRecordDisplaySource.practice,
-          ),
-        );
-      }
-      if (pend != null) {
-        consider(
-          PersonalRecordCardModel(
-            difficulty: difficulty,
-            score: pend.score,
-            rulesVersion: pend.rulesVersion,
-            generatorVersion: pend.generatorVersion,
-            achievedAt: pend.achievedAt,
-            completionId: pend.completionId,
-            displaySource: PersonalRecordDisplaySource.practice,
-            localOnly: true,
-          ),
-        );
+        if (best != null) break;
       }
       out[difficulty] = best;
     }
     return out;
+  }
+
+  Future<PersonalRecordCardModel?> _practiceCardForIdentity(
+    PracticeStore store,
+    _ScopedCache cache,
+    Map<String, PendingPracticeSyncEntry> pending,
+    String difficulty,
+    String rules,
+    String generator,
+  ) async {
+    final local = await store.personalBest(
+      difficulty,
+      rulesVersion: rules,
+      generatorVersion: generator,
+    );
+    final remoteBest = _bestRemotePractice(
+      cache.remoteByKey,
+      difficulty,
+      rules,
+      generator,
+    );
+    final pend = pending[practiceRecordKey(difficulty, rules, generator)];
+    PersonalRecordCardModel? best;
+    void consider(PersonalRecordCardModel card) {
+      if (best == null || card.score > best!.score) best = card;
+    }
+
+    if (local != null) {
+      consider(
+        PersonalRecordCardModel(
+          difficulty: difficulty,
+          score: local.score,
+          rulesVersion: local.rulesVersion,
+          generatorVersion: local.generatorVersion,
+          achievedAt: local.completedAt,
+          completionId: local.sessionId,
+          moveCount: local.moveCount,
+          displaySource: PersonalRecordDisplaySource.practice,
+          localOnly: !_isVerified,
+        ),
+      );
+    }
+    if (remoteBest != null) {
+      consider(
+        PersonalRecordCardModel(
+          difficulty: difficulty,
+          score: remoteBest.score,
+          rulesVersion: remoteBest.rulesVersion,
+          generatorVersion: remoteBest.generatorVersion,
+          achievedAt: remoteBest.achievedAt,
+          completionId: remoteBest.completionId,
+          displaySource: PersonalRecordDisplaySource.practice,
+        ),
+      );
+    }
+    if (pend != null) {
+      consider(
+        PersonalRecordCardModel(
+          difficulty: difficulty,
+          score: pend.score,
+          rulesVersion: pend.rulesVersion,
+          generatorVersion: pend.generatorVersion,
+          achievedAt: pend.achievedAt,
+          completionId: pend.completionId,
+          displaySource: PersonalRecordDisplaySource.practice,
+          localOnly: true,
+        ),
+      );
+    }
+    return best;
   }
 
   Map<String, PersonalRecordCardModel?> _tournamentCardsFromRemote(
@@ -1264,15 +1595,17 @@ final class PersonalRecordsRepository {
     final out = <String, PersonalRecordCardModel?>{};
     for (final difficulty in personalRecordDifficulties) {
       CachedRemotePersonalRecord? best;
-      for (final record in cache.remoteByKey.values) {
-        if (record.source != 'tournament' || record.difficulty != difficulty) {
-          continue;
+      for (final (rules, generator) in _tournamentDisplayIdentities) {
+        for (final record in cache.remoteByKey.values) {
+          if (record.source != 'tournament' ||
+              record.difficulty != difficulty) {
+            continue;
+          }
+          if (record.rulesVersion != rules) continue;
+          if (record.generatorVersion != generator) continue;
+          if (best == null || record.score > best.score) best = record;
         }
-        if (record.rulesVersion != personalRecordsTournamentRules) continue;
-        if (record.generatorVersion != personalRecordsTournamentGenerator) {
-          continue;
-        }
-        if (best == null || record.score > best.score) best = record;
+        if (best != null) break;
       }
       out[difficulty] = best == null
           ? null
@@ -1359,12 +1692,27 @@ final class PersonalRecordsRepository {
         },
       ],
       records: const [],
+      rejections: const [],
     );
   }
 
-  /// Test helper: durable pending scores for [scopeKey].
+  /// Test helper: durable pending scores for [scopeKey], keyed by difficulty
+  /// for legacy-identity entries and by full identity key otherwise.
   Future<Map<String, int>> debugPendingScores(String scopeKey) async {
     final pending = await _loadPending(scopeKey);
-    return {for (final e in pending.entries) e.key: e.value.score};
+    return {
+      for (final e in pending.values)
+        (e.rulesVersion == personalRecordsPracticeRules &&
+                    e.generatorVersion == personalRecordsPracticeGenerator
+                ? e.difficulty
+                : e.versionKey):
+            e.score,
+    };
+  }
+
+  /// Test helper: durable parked (permanently rejected) scores by identity.
+  Future<Map<String, int>> debugParkedScores(String scopeKey) async {
+    final parked = await _loadParked(scopeKey);
+    return {for (final e in parked.entries) e.key: e.value.entry.score};
   }
 }
