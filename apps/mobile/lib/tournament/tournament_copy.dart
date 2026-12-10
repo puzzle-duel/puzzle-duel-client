@@ -401,18 +401,136 @@ final class TournamentCopy {
     ProfileFrameTier.immortal => pick('Immortal', 'Ölümsüz'),
     ProfileFrameTier.infinity => pick('Infinity', 'Sonsuzluk'),
   };
-  String profileXpRemaining(int xp) => pick(
-    '$xp XP to next level',
-    'Sonraki seviyeye $xp XP',
+  String profileXpRemaining(int xp) =>
+      pick('$xp XP to next level', 'Sonraki seviyeye $xp XP');
+  String profileLevelChipLabel(String levelLabel) =>
+      pick('Lv $levelLabel', 'Sv $levelLabel');
+  String get gameplay2StudioTitle =>
+      pick('Gameplay 2.0 Studio (STAGING)', 'Gameplay 2.0 Stüdyosu (STAGING)');
+  String get gameplay2StudioSubtitle => pick(
+    'PZD-64 core-001.v4 / gen-001.v2 UAT: COE generation at 16/15/18 occupancy, deterministic scenarios, no records or XP mutation.',
+    'PZD-64 core-001.v4 / gen-001.v2 UAT: COE üretim 16/15/18 doluluk, deterministik senaryolar; rekor veya XP yazılmaz.',
   );
-  String profileLevelChipLabel(String levelLabel) => pick(
-    'Lv $levelLabel',
-    'Sv $levelLabel',
+  String get gameplay2StudioDifficulty => pick('Difficulty', 'Zorluk');
+  String get gameplay2StudioScenario => pick('Scenario', 'Senaryo');
+  String get gameplay2StudioSeed => pick('Seed', 'Tohum');
+  String get gameplay2StudioApplySeed => pick('Apply seed', 'Tohumu uygula');
+  String get gameplay2StudioRegenerate => pick('Regenerate', 'Yeniden üret');
+  String get gameplay2StudioSuggestedTap => pick('Demo tap', 'Demo hamle');
+  String get gameplay2StudioRestartDemo =>
+      pick('Restart + Demo', 'Yeniden başlat + Demo');
+  String get gameplay2StudioAudioTitle =>
+      pick('Audio comparison (Studio)', 'Ses karşılaştırması (Stüdyo)');
+  String get gameplay2StudioAudioModeCombined =>
+      pick('Celestial + Dark Titan', 'Celestial + Dark Titan');
+  String get gameplay2StudioAudioModeCelestial =>
+      pick('Celestial only', 'Yalnız Celestial');
+  String get gameplay2StudioAudioExplosion =>
+      pick('Explosion volume', 'Patlama sesi');
+  String get gameplay2StudioAudioVoice => pick('Voice volume', 'Seslendirme');
+  String get gameplay2StudioAudioOnset => pick('Voice onset', 'Ses gecikmesi');
+  String get gameplay2StudioAudioVoiceEnabled =>
+      pick('Voice announcements', 'Sesli anons');
+  String get gameplay2StudioAudioDucking =>
+      pick('Duck SFX under voice', 'Ses varken SFX kıs');
+  String get gameplay2StudioAudioHint => pick(
+    'Staging only. Spoken combo lines are off until a later UAT. Not in production Settings.',
+    'Yalnızca staging. Konuşulan kombo anonsları bu UAT için kapalı. Production Ayarlarda yok.',
   );
-  String get levelFrameStudioTitle => pick(
-    'Level Frame Studio (STAGING)',
-    'Seviye Çerçeve Stüdyosu (STAGING)',
+  String get gameplay2StudioHapticTitle => pick('Haptics', 'Titreşim');
+  String get gameplay2StudioHapticLegacy => pick('Legacy', 'Eski');
+  String get gameplay2StudioHapticProgressive =>
+      pick('Progressive Celestial', 'Kademeli Celestial');
+  String get gameplay2StudioHapticOff => pick('Haptics off', 'Titreşim kapalı');
+  String get gameplay2StudioHapticIntensity => pick('Intensity', 'Yoğunluk');
+  String gameplay2StudioHapticPreview(String wave) =>
+      pick('Preview $wave', 'Önizle $wave');
+  String get gameplay2StudioHapticHint => pick(
+    'Staging only. Initial tuning, not a frozen mix. Device Settings override this.',
+    'Yalnızca staging. İlk ayar, kalıcı karışım değil. Cihaz ayarı bunu ezer.',
   );
+  String get gameplay2StudioHapticPreferenceOff => pick(
+    'Device haptics are off. Studio cannot turn them on.',
+    'Cihaz titreşimi kapalı. Studio bunu açamaz.',
+  );
+  String get gameplay2StudioImpactTitle =>
+      pick('Combo Escalation Studio', 'Kombo Yükselme Stüdyosu');
+  String get gameplay2StudioImpactLegacy => pick('Legacy', 'Eski');
+  String get gameplay2StudioImpactCelestial =>
+      pick('Celestial Impact V2', 'Celestial Impact V2');
+  String get gameplay2StudioImpactHint => pick(
+    'Staging only. Previews use the gameplay presentation and do not write a record.',
+    'Yalnızca staging. Önizleme oyun sunumunu kullanır ve kayıt yazmaz.',
+  );
+  String get gameplay2StudioImpactReduced =>
+      pick('Preview reduced motion', 'Azaltılmış hareket önizlemesi');
+  String get gameplay2StudioImpactReducedHint => pick(
+    'Comparison only. The system accessibility setting stays in control.',
+    'Yalnızca karşılaştırma. Sistem erişilebilirlik ayarı geçerliliğini korur.',
+  );
+  String get gameplay2StudioImpactReducedOs => pick(
+    'Reduced motion is on in system settings.',
+    'Azaltılmış hareket sistem ayarlarında açık.',
+  );
+  String gameplay2StudioImpactPreview(int wave) =>
+      pick('W$wave preview', 'W$wave önizleme');
+  String get gameplay2StudioImpactSequence => pick('W1 to W5', 'W1 → W5');
+  String get gameplay2StudioFinaleGapQuiet =>
+      pick('Finale gap, no cascade', 'Final boşluğu, kaskadsız');
+  String get gameplay2StudioFinaleGapCascade =>
+      pick('Finale gap, with cascade', 'Final boşluğu, kaskadlı');
+  String get gameplay2StudioAudioMute =>
+      pick('Mute gameplay audio', 'Oyun sesini kapat');
+  String get gameplay2StudioPreviewPlace => pick(
+    'Preview placement (not engine verification)',
+    'Yerleştirme önizlemesi (motor doğrulaması değil)',
+  );
+  String get gameplay2StudioPreviewReject => pick(
+    'Preview reject (not engine verification)',
+    'Red önizlemesi (motor doğrulaması değil)',
+  );
+  String get gameplay2StudioPreviewFinale => pick(
+    'Preview finale (not engine verification)',
+    'Final önizlemesi (motor doğrulaması değil)',
+  );
+  String get gameplay2StudioQuietTerminal =>
+      pick('Game end, no cascade', 'Oyun sonu, kaskadsız');
+  String get gameplay2StudioCascadeTerminal =>
+      pick('Game end, this cascade', 'Oyun sonu, bu kaskad');
+  String get gameplay2StudioRapidReject =>
+      pick('Rapid rejected taps', 'Hızlı reddedilen hamle');
+  String get gameplay2StudioTerminalBanner => pick(
+    'Game complete. Finale continues with this result.',
+    'Oyun bitti. Final sesi bu sonuçla sürer.',
+  );
+  String gameplay2StudioAudioVoiceState(bool allowed) => pick(
+    allowed ? 'Final-tier voice on' : 'Final-tier voice off',
+    allowed ? 'Son kademe sesi açık' : 'Son kademe sesi kapalı',
+  );
+  String get gameplay2StudioLoadError => pick('Load error', 'Yükleme hatası');
+  String get gameplay2StudioMetricsTitle =>
+      pick('Engine metrics', 'Motor metrikleri');
+  String get gameplay2StudioMetricOccupied =>
+      pick('Occupied cells', 'Dolu hücreler');
+  String get gameplay2StudioMetricSpecials =>
+      pick('Special stones', 'Özel taşlar');
+  String get gameplay2StudioMetricBonus =>
+      pick('Bonus moves granted', 'Verilen ek hamle');
+  String get gameplay2StudioMetricLastWaves =>
+      pick('Last move waves', 'Son hamle dalgaları');
+  String get gameplay2StudioMetricGenLatency =>
+      pick('Generation latency', 'Üretim süresi');
+  String get gameplay2StudioMetricStateHash =>
+      pick('stateHashV4', 'stateHashV4');
+  String get gameplay2StudioSpecialPreviews =>
+      pick('Special stone marks (overlay)', 'Özel taş işaretleri (üst katman)');
+  String gameplay2StudioScoreLine(int score, int turns) => pick(
+    'Score $score · turns used $turns',
+    'Skor $score · kullanılan hamle $turns',
+  );
+
+  String get levelFrameStudioTitle =>
+      pick('Level Frame Studio (STAGING)', 'Seviye Çerçeve Stüdyosu (STAGING)');
   String get levelFrameStudioSubtitle => pick(
     'PZD-65 final PNG artwork vs legacy thin rings. Production Profile Option C: 253/104; Compact stays 36. Badge centers unchanged. No live XP mutation.',
     'PZD-65 nihai PNG artwork ile eski ince halkalar. Production Profile Option C: 253/104; Compact 36. Rozet merkezleri aynı. Canlı XP değişmez.',
@@ -421,10 +539,8 @@ final class TournamentCopy {
     'Production ProfileFrame: outer 253 / photo 104 (Option C). Compact/leaderboard: outer 36 unchanged. Studio left column = legacy rings only.',
     'Production ProfileFrame: dış 253 / foto 104 (Option C). Compact/leaderboard: dış 36 sabit. Stüdyo sol sütun yalnızca eski halkalar.',
   );
-  String get levelFrameStudioAppearanceSection => pick(
-    'Studio appearance',
-    'Stüdyo görünümü',
-  );
+  String get levelFrameStudioAppearanceSection =>
+      pick('Studio appearance', 'Stüdyo görünümü');
   String get levelFrameStudioBrightnessSystem => pick('System', 'Sistem');
   String get levelFrameStudioBrightnessLight => pick('Light', 'Aydınlık');
   String get levelFrameStudioBrightnessDark => pick('Dark', 'Karanlık');
@@ -440,14 +556,10 @@ final class TournamentCopy {
     'All tiers — legacy profile/compact · final PNG profile/compact',
     'Tüm katmanlar — eski profil/kompakt · nihai PNG profil/kompakt',
   );
-  String get levelFrameStudioProductionLabel => pick(
-    'Legacy rings',
-    'Eski halkalar',
-  );
-  String get levelFrameStudioPremiumCandidateLabel => pick(
-    'Artwork V2 (production)',
-    'Artwork V2 (production)',
-  );
+  String get levelFrameStudioProductionLabel =>
+      pick('Legacy rings', 'Eski halkalar');
+  String get levelFrameStudioPremiumCandidateLabel =>
+      pick('Artwork V2 (production)', 'Artwork V2 (production)');
 
   String get levelFrameStudioCelestialQaSection => pick(
     'Artwork V2 on celestial / navy / black / light',
@@ -462,11 +574,10 @@ final class TournamentCopy {
     'Gerçek boyutlu profil önizleme (açıklığa uyan PNG)',
   );
   String get levelFrameStudioPrototypeSection => pick('Prototype', 'Prototip');
-  String get levelFrameStudioTierSection => pick('Tier palette', 'Katman paleti');
-  String get levelFrameStudioLevelSamples => pick(
-    'Large level layout samples',
-    'Büyük seviye etiket örnekleri',
-  );
+  String get levelFrameStudioTierSection =>
+      pick('Tier palette', 'Katman paleti');
+  String get levelFrameStudioLevelSamples =>
+      pick('Large level layout samples', 'Büyük seviye etiket örnekleri');
   String get levelFrameStudioCompactHint => pick(
     'Leaderboard compact size (production 28 px photo / 36 outer)',
     'Liderlik kompakt boyutu (production 28 px foto / 36 dış)',
@@ -474,11 +585,10 @@ final class TournamentCopy {
   String levelFrameStudioPaletteLine({
     required String tierWire,
     required int level,
-  }) =>
-      pick(
-        '$tierWire palette · preview L$level',
-        '$tierWire paleti · önizleme S$level',
-      );
+  }) => pick(
+    '$tierWire palette · preview L$level',
+    '$tierWire paleti · önizleme S$level',
+  );
   String progressionSeriesXpAwardBanner({
     required int xpGranted,
     int? newLevel,
@@ -495,6 +605,7 @@ final class TournamentCopy {
       'Sonraki seviyene +$xpGranted XP.',
     );
   }
+
   String get profileNoActivity => pick(
     'No completed practice games on this device yet.',
     'Bu cihazda henüz tamamlanmış pratik oyunu yok.',
@@ -873,6 +984,12 @@ final class TournamentCopy {
     'Too many requests. Wait and retry the same move.',
     'Çok fazla istek. Bekle ve aynı hamleyi dene.',
   );
+  /// The day's ranked ruleset needs a newer app; Practice is unaffected.
+  String get clientUpgradeRequired => pick(
+    'Update Puzzle Duel to play today’s tournament. Practice stays available.',
+    'Bugünün turnuvasını oynamak için Puzzle Duel\'i güncelle. Antrenman açık kalır.',
+  );
+
   String get windowClosed => pick(
     'Today’s claim window is closed.',
     'Bugünün kayıt penceresi kapalı.',
@@ -959,6 +1076,7 @@ final class TournamentCopy {
       ),
       'WEEKLY_OVERVIEW_UNAVAILABLE' ||
       'AUTH_UNAVAILABLE' => weeklyOverviewUnavailable,
+      'CLIENT_UPGRADE_REQUIRED' => clientUpgradeRequired,
       null || '' => genericFailure,
       _ => genericFailure,
     };
@@ -975,6 +1093,7 @@ final class TournamentCopy {
       'MALFORMED_REQUEST' => couldNotRead,
       'RATE_LIMITED' => rateLimited,
       'CLAIM_WINDOW_CLOSED' => windowClosed,
+      'CLIENT_UPGRADE_REQUIRED' => clientUpgradeRequired,
       'IDLE_EXPIRED' => pick(
         'Inactivity pause ended. Reopen the challenge to continue — your progress is preserved.',
         'Hareketsizlik süresi doldu. Devam etmek için mücadeleyi yeniden aç — ilerlemen korunuyor.',

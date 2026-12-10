@@ -6,6 +6,7 @@ import 'dart:typed_data';
 
 import 'package:puzzle_duel_mobile/diagnostics/diagnostic_runtime.dart';
 import 'package:puzzle_duel_mobile/diagnostics/puzzle_duel_logger.dart';
+import 'package:puzzle_duel_mobile/tournament/ranked_rules.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_request_policy.dart';
 
 /// Authenticated Tournament UAT client. It never sends a score or a seal.
@@ -200,6 +201,8 @@ class UatApi {
     'MODERATION_FORBIDDEN',
     'SUPPORT_UNCONFIGURED',
     'AVATAR_RETIRED',
+    'CLIENT_UPGRADE_REQUIRED',
+    'PRACTICE_RECORD_REJECTED',
   };
 
   Future<UatHttpResult> get(String path, {String? traceId}) =>
@@ -377,6 +380,9 @@ class UatApi {
           : normalizeBearer(await accessTokenProvider!());
       request.headers.set(HttpHeaders.authorizationHeader, token);
       request.headers.set('x-request-id', requestId);
+      if (tournamentPathname(path).startsWith('/v1/tournament/')) {
+        request.headers.set('x-pzd-ranked-rules', kClientRankedRulesHeader);
+      }
       final secret = sessionSecretOverride ?? sessionSecret;
       if (secret != null && secret.isNotEmpty) {
         request.headers.set('x-pzd-session-secret', secret);
@@ -623,6 +629,7 @@ class UatApi {
           'MODERATION_FORBIDDEN',
           'SUPPORT_UNCONFIGURED',
           'SCHEMA_NOT_READY',
+          'CLIENT_UPGRADE_REQUIRED',
         }.contains(code)
         ? code
         : null;

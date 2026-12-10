@@ -5,6 +5,7 @@ import '../advertising/pzd_ad_manager.dart';
 import '../advertising/pzd_ad_slot.dart';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:puzzle_duel_mobile/badges/domain/badge_milestones.dart';
 import 'package:puzzle_duel_mobile/challenge_share/share_card_data.dart';
 import 'package:puzzle_duel_mobile/challenge_share/share_preview.dart';
 import 'package:puzzle_duel_mobile/application/game_constants.dart';
@@ -13,6 +14,10 @@ import 'package:puzzle_duel_mobile/presentation/audio/game_sfx.dart';
 import 'package:puzzle_duel_mobile/presentation/audio/game_sfx_scope.dart';
 import 'package:puzzle_duel_mobile/presentation/game/board/accessible_board.dart';
 import 'package:puzzle_duel_mobile/presentation/game/offer_tray.dart';
+import 'package:puzzle_duel_mobile/presentation/gameplay2/gameplay2_practice_feedback.dart';
+import 'package:puzzle_duel_mobile/presentation/gameplay2/practice_celestial_feedback_config.dart';
+import 'package:puzzle_duel_mobile/presentation/gameplay2/practice_combo_friendly_config.dart';
+import 'package:puzzle_duel_mobile/presentation/gameplay2/practice_dynamic_fun_config.dart';
 import 'package:puzzle_duel_mobile/presentation/widgets/arcade_backdrop.dart';
 import 'package:puzzle_duel_mobile/theme/game_tokens.dart';
 import 'package:puzzle_duel_mobile/tournament/practice_store.dart';
@@ -30,7 +35,8 @@ final class PracticeFlow extends StatefulWidget {
   State<PracticeFlow> createState() => _PracticeFlowState();
 }
 
-final class _PracticeFlowState extends State<PracticeFlow> {
+final class _PracticeFlowState extends State<PracticeFlow>
+    with WidgetsBindingObserver {
   final GameSession _session = GameSession();
   late PracticeStore _store = widget.controller.practiceStore();
   DifficultyProfile? _profile;
@@ -50,11 +56,55 @@ final class _PracticeFlowState extends State<PracticeFlow> {
   Timer? _resultHold;
   int? _adCompletionBoundary;
   int _adRound = 0;
+  Gameplay2PracticeFeedbackController? _celestialFeedback;
+  GameSfx? _boundSfx;
+
+  bool get _celestialEnabled => PracticeCelestialFeedbackConfig.enabled;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _session.addListener(_onSession);
+    if (_celestialEnabled) {
+      _celestialFeedback =
+          Gameplay2PracticeFeedbackController.forProductionPractice(
+            hapticsEnabled: widget.controller.settings.haptics,
+          );
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final sfx = GameSfxScope.maybeOf(context);
+    if (!identical(_boundSfx, sfx)) {
+      _boundSfx?.removeListener(_syncCelestialMute);
+      _boundSfx = sfx;
+      _boundSfx?.addListener(_syncCelestialMute);
+      _syncCelestialMute();
+    }
+    _celestialFeedback?.setHapticsEnabled(widget.controller.settings.haptics);
+  }
+
+  void _syncCelestialMute() {
+    _celestialFeedback?.syncAudioMuted(_boundSfx?.muted ?? false);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final feedback = _celestialFeedback;
+    if (feedback == null) return;
+    switch (state) {
+      case AppLifecycleState.paused:
+      case AppLifecycleState.hidden:
+      case AppLifecycleState.detached:
+        feedback.enterBackground();
+      case AppLifecycleState.resumed:
+        feedback.leaveBackground();
+      case AppLifecycleState.inactive:
+        break;
+    }
   }
 
   bool get _reduceMotion {
@@ -69,20 +119,29 @@ final class _PracticeFlowState extends State<PracticeFlow> {
 
   void _onSession() {
     if (!mounted) return;
+    _celestialFeedback?.setHapticsEnabled(widget.controller.settings.haptics);
     final view = _session.view;
     final script = view.activeScript;
+    final celestial = _celestialFeedback;
     if (script != null && script.resolutionId != _seenResolution) {
       _seenResolution = script.resolutionId;
-      if (script.applied.scoreDelta > 0) {
-        widget.controller.haptics.cleared();
-      } else {
-        widget.controller.haptics.accepted();
+      // Progressive Celestial owns placement/clear haptics when active.
+      if (celestial == null) {
+        if (script.applied.scoreDelta > 0) {
+          widget.controller.haptics.cleared();
+        } else {
+          widget.controller.haptics.accepted();
+        }
       }
     }
     if (view.feedbackKind == MoveFeedbackKind.rejected &&
         _seenFeedback != MoveFeedbackKind.rejected) {
-      widget.controller.haptics.rejected();
-      GameSfxScope.maybeOf(context)?.play(GameSfxEvent.reject);
+      if (celestial != null) {
+        celestial.handleRejected();
+      } else {
+        widget.controller.haptics.rejected();
+        GameSfxScope.maybeOf(context)?.play(GameSfxEvent.reject);
+      }
     }
     _seenFeedback = view.feedbackKind;
 
@@ -109,7 +168,11 @@ final class _PracticeFlowState extends State<PracticeFlow> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _boundSfx?.removeListener(_syncCelestialMute);
     _resultHold?.cancel();
+    _celestialFeedback?.dispose();
+    _celestialFeedback = null;
     _session.removeListener(_onSession);
     _session.dispose();
     super.dispose();
@@ -121,12 +184,18 @@ final class _PracticeFlowState extends State<PracticeFlow> {
     bool replay = false,
   }) async {
     _resultHold?.cancel();
+    _celestialFeedback?.cancelActive();
     _adCompletionBoundary = null;
     _adRound++;
     _store = widget.controller.practiceStore();
     _roundAccountEpoch = widget.controller.accountStateEpoch;
     final issued = seed ?? await _store.nextSeed();
-    final started = _session.startRound(profile: profile, seed: issued);
+    final started = _session.startRound(
+      profile: profile,
+      seed: issued,
+      practiceComboFriendly: PracticeComboFriendlyConfig.enabled,
+      practiceDynamicFun: PracticeDynamicFunConfig.enabled,
+    );
     if (!started || !mounted) return;
     setState(() {
       _profile = profile;
@@ -164,16 +233,17 @@ final class _PracticeFlowState extends State<PracticeFlow> {
     final accountEpoch = widget.controller.accountStateEpoch;
     final recordStore = _store;
     final when = DateTime.now().toUtc().toIso8601String();
+    final generatorVersion = _session.generatorVersionId;
     final priorBest = await recordStore.bestScore(
       profile.wire,
       rulesVersion: state.rulesVersion.id,
-      generatorVersion: GeneratorVersion.gen001V1.id,
+      generatorVersion: generatorVersion,
     );
     final record = PracticeRecord(
       sessionId: 'practice-$seed-$when',
       difficulty: profile.wire,
       rulesVersion: state.rulesVersion.id,
-      generatorVersion: GeneratorVersion.gen001V1.id,
+      generatorVersion: generatorVersion,
       seed: seed,
       score: state.score,
       terminalReason: state.terminalReason?.wire ?? 'ended',
@@ -198,26 +268,39 @@ final class _PracticeFlowState extends State<PracticeFlow> {
     ));
     // Guest-compatible badge ledger (loyalty / practice_master / unstoppable).
     // Does not touch gameplay scoring or tournament On-Time awards.
+    // New Practice balance identities are excluded until allowlisted to prevent
+    // badge/XP inflation from incomparable completions.
     final completedAtMs = DateTime.parse(when).millisecondsSinceEpoch;
-    unawaited(
-      widget.controller.localBadgeLedger
-          .recordPracticeCompletion(
-            completionId: record.sessionId,
-            completedAtMs: completedAtMs,
-            difficulty: record.difficulty,
-            rulesVersion: record.rulesVersion,
-            generatorVersion: record.generatorVersion,
-          )
-          .then((_) => widget.controller.badgeSync.scheduleSyncIfNeeded()),
-    );
+    if (BadgeMilestones.supportedPracticeGenerators.contains(
+      record.generatorVersion,
+    )) {
+      unawaited(
+        widget.controller.localBadgeLedger
+            .recordPracticeCompletion(
+              completionId: record.sessionId,
+              completedAtMs: completedAtMs,
+              difficulty: record.difficulty,
+              rulesVersion: record.rulesVersion,
+              generatorVersion: record.generatorVersion,
+            )
+            .then((_) => widget.controller.badgeSync.scheduleSyncIfNeeded()),
+      );
+    }
     final best = await recordStore.bestScore(
       profile.wire,
       rulesVersion: state.rulesVersion.id,
-      generatorVersion: GeneratorVersion.gen001V1.id,
+      generatorVersion: generatorVersion,
     );
     if (!mounted) return;
-    GameSfxScope.maybeOf(context)?.play(GameSfxEvent.roundEnd);
-    widget.controller.haptics.completed();
+    final celestial = _celestialFeedback;
+    if (celestial != null) {
+      celestial.handleGameEnded(
+        identity: 'practice-finale-${record.sessionId}',
+      );
+    } else {
+      GameSfxScope.maybeOf(context)?.play(GameSfxEvent.roundEnd);
+      widget.controller.haptics.completed();
+    }
     setState(() {
       _deviceBest = best;
       if (adRound == _adRound &&
@@ -239,6 +322,7 @@ final class _PracticeFlowState extends State<PracticeFlow> {
     _adRound++;
     _adCompletionBoundary = null;
     _resultHold?.cancel();
+    _celestialFeedback?.cancelActive();
     _session.returnToMenu();
     setState(() {
       _profile = null;
@@ -409,6 +493,7 @@ final class _PracticeFlowState extends State<PracticeFlow> {
         copy: copy,
         session: _session,
         haptics: widget.controller.haptics,
+        celestialFeedback: _celestialFeedback,
         onLeave: _leave,
         onChangeDifficulty: _changeDifficulty,
       ),
@@ -564,11 +649,13 @@ final class _PracticePlay extends StatelessWidget {
     required this.haptics,
     required this.onLeave,
     required this.onChangeDifficulty,
+    this.celestialFeedback,
   });
 
   final TournamentCopy copy;
   final GameSession session;
   final TournamentHaptics haptics;
+  final Gameplay2PracticeFeedbackController? celestialFeedback;
   final Future<void> Function() onLeave;
   final Future<void> Function() onChangeDifficulty;
 
@@ -666,6 +753,8 @@ final class _PracticePlay extends StatelessWidget {
                             session: session,
                             view: session.view,
                             showPlacementPreview: true,
+                            celestialFeedback: celestialFeedback,
+                            comboLocaleTurkish: copy.isTurkish,
                           ),
                         ),
                       );
@@ -685,7 +774,11 @@ final class _PracticePlay extends StatelessWidget {
                     selectionLabel: copy.selectPiece,
                     onSelect: (index) {
                       session.selectOffer(index);
-                      GameSfxScope.maybeOf(context)?.play(GameSfxEvent.place);
+                      // Celestial placement WAV fires on accepted board place,
+                      // not on tray selection — avoid duplicate place audio.
+                      if (celestialFeedback == null) {
+                        GameSfxScope.maybeOf(context)?.play(GameSfxEvent.place);
+                      }
                       haptics.selection();
                     },
                   ),

@@ -4,6 +4,10 @@ import 'package:puzzle_duel_mobile/application/animation_script.dart';
 import 'package:puzzle_duel_mobile/application/game_session.dart';
 import 'package:puzzle_duel_mobile/presentation/audio/game_sfx_scope.dart';
 import 'package:puzzle_duel_mobile/presentation/game/board/puzzle_board_game.dart';
+import 'package:puzzle_duel_mobile/presentation/gameplay2/gameplay2_combo_escalation.dart';
+import 'package:puzzle_duel_mobile/presentation/gameplay2/gameplay2_combo_overlay.dart';
+import 'package:puzzle_duel_mobile/presentation/gameplay2/gameplay2_explosion_layer.dart';
+import 'package:puzzle_duel_mobile/presentation/gameplay2/gameplay2_practice_feedback.dart';
 import 'package:puzzle_duel_mobile/presentation/widgets/piece_glyph.dart';
 import 'package:puzzle_duel_mobile/theme/game_tokens.dart';
 import 'package:puzzle_duel_rules/puzzle_duel_rules.dart';
@@ -15,6 +19,8 @@ final class AccessibleBoard extends StatefulWidget {
     required this.session,
     required this.view,
     this.showPlacementPreview = false,
+    this.celestialFeedback,
+    this.comboLocaleTurkish = false,
   });
 
   final GameSession session;
@@ -23,6 +29,13 @@ final class AccessibleBoard extends StatefulWidget {
   /// Highlights empty legal taps for the selected piece. Off unless a caller
   /// opts in, so existing board goldens keep their pixels.
   final bool showPlacementPreview;
+
+  /// When non-null, Celestial Impact V2 owns place/clear audio and overlays.
+  /// Tournament leaves this null so the legacy pipeline is unchanged.
+  final Gameplay2PracticeFeedbackController? celestialFeedback;
+
+  /// Turkish combo headlines when [celestialFeedback] is active.
+  final bool comboLocaleTurkish;
 
   @override
   State<AccessibleBoard> createState() => _AccessibleBoardState();
@@ -46,7 +59,16 @@ final class _AccessibleBoardState extends State<AccessibleBoard> {
         if (!mounted) return;
         GameSfxScope.maybeOf(context)?.play(event);
       },
+      onAnimationStep: (step, {clearCells = const []}) {
+        widget.celestialFeedback?.handleStep(step, clearCells: clearCells);
+      },
     );
+    _game.suppressLegacySfx = widget.celestialFeedback != null;
+    widget.celestialFeedback?.addListener(_onCelestialFeedback);
+  }
+
+  void _onCelestialFeedback() {
+    if (mounted) setState(() {});
   }
 
   bool get _reducedMotion {
@@ -70,6 +92,11 @@ final class _AccessibleBoardState extends State<AccessibleBoard> {
   @override
   void didUpdateWidget(covariant AccessibleBoard oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.celestialFeedback != widget.celestialFeedback) {
+      oldWidget.celestialFeedback?.removeListener(_onCelestialFeedback);
+      widget.celestialFeedback?.addListener(_onCelestialFeedback);
+      _game.suppressLegacySfx = widget.celestialFeedback != null;
+    }
     _syncBoard();
   }
 
@@ -102,6 +129,10 @@ final class _AccessibleBoardState extends State<AccessibleBoard> {
           _playing!.resolutionId == script.resolutionId;
       if (!same) {
         _playing = script;
+        final celestial = widget.celestialFeedback;
+        if (celestial != null) {
+          celestial.beginResolution(script, reducedMotion: reducedMotion);
+        }
         _game.playScript(script, reducedMotion: reducedMotion);
         // First visible frame of a prediction-armed script (latency contract).
         widget.session.notePredictionAnimationFirstFrame();
@@ -122,6 +153,7 @@ final class _AccessibleBoardState extends State<AccessibleBoard> {
 
   @override
   void dispose() {
+    widget.celestialFeedback?.removeListener(_onCelestialFeedback);
     _game.disposeGame();
     super.dispose();
   }
@@ -166,24 +198,109 @@ final class _AccessibleBoardState extends State<AccessibleBoard> {
                 child: Semantics(
                   label:
                       'Puzzle board, ${state.boardSize} by ${state.boardSize}',
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      IgnorePointer(child: GameWidget(game: _game)),
-                      _SemanticsGrid(
-                        state: interactionState,
-                        enabled: widget.view.acceptsInput,
-                        previewOfferIndex: widget.showPlacementPreview
-                            ? widget.view.selectedOfferIndex
-                            : null,
-                        onTapCell: (coord) => widget.session.submitTap(coord),
-                      ),
-                    ],
+                  child: _CelestialPracticeBoardStack(
+                    boardSize: state.boardSize,
+                    reducedMotion: _reducedMotion,
+                    comboLocaleTurkish: widget.comboLocaleTurkish,
+                    feedback: widget.celestialFeedback,
+                    board: IgnorePointer(child: GameWidget(game: _game)),
+                    input: _SemanticsGrid(
+                      state: interactionState,
+                      enabled: widget.view.acceptsInput,
+                      previewOfferIndex: widget.showPlacementPreview
+                          ? widget.view.selectedOfferIndex
+                          : null,
+                      onTapCell: (coord) => widget.session.submitTap(coord),
+                    ),
                   ),
                 ),
               ),
             ),
           ),
+        );
+      },
+    );
+  }
+}
+
+/// Keeps hit-testing on the untransformed semantics grid while Celestial
+/// shake / explosions / typography paint over the Flame board.
+final class _CelestialPracticeBoardStack extends StatelessWidget {
+  const _CelestialPracticeBoardStack({
+    required this.boardSize,
+    required this.reducedMotion,
+    required this.comboLocaleTurkish,
+    required this.feedback,
+    required this.board,
+    required this.input,
+  });
+
+  final int boardSize;
+  final bool reducedMotion;
+  final bool comboLocaleTurkish;
+  final Gameplay2PracticeFeedbackController? feedback;
+  final Widget board;
+  final Widget input;
+
+  @override
+  Widget build(BuildContext context) {
+    final celestial = feedback;
+    if (celestial == null) {
+      return Stack(
+        fit: StackFit.expand,
+        children: [board, input],
+      );
+    }
+    final flash = celestial.explosionFlash;
+    final combo = celestial.comboCue;
+    final wave = flash?.wave ?? combo?.wave ?? 1;
+    final tier = ComboEscalationProfile.of(wave);
+    final shakeDp = reducedMotion ? 0.0 : tier.shakeDp;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final side = constraints.biggest.shortestSide;
+        final cell = side / boardSize;
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            Gameplay2VisualShake(
+              shakeDp: shakeDp,
+              token: flash?.identity,
+              child: board,
+            ),
+            if (flash != null && !reducedMotion)
+              IgnorePointer(
+                child: Gameplay2ExplosionLayer(
+                  key: ValueKey(flash.identity),
+                  boardSize: boardSize,
+                  cellExtent: cell,
+                  gap: 0,
+                  padding: 0,
+                  flashes: flash.cells,
+                  wave: flash.wave,
+                  celestial: true,
+                ),
+              ),
+            input,
+            if (combo != null)
+              Positioned.fill(
+                child: Center(
+                  child: Gameplay2ComboOverlay(
+                    key: ValueKey(
+                      'practice-combo-${combo.generation}-${combo.resolutionId}',
+                    ),
+                    wave: combo.wave,
+                    bonusPoints: 0,
+                    localeTurkish: comboLocaleTurkish,
+                    celestial: true,
+                    reducedMotion: reducedMotion,
+                    boardWidth: side,
+                    generation: combo.generation,
+                    resolutionId: combo.resolutionId,
+                  ),
+                ),
+              ),
+          ],
         );
       },
     );

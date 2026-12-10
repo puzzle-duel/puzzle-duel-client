@@ -59,6 +59,42 @@ void main() {
     expect(again.view.canonicalState, a);
   });
 
+  test('practice combo-friendly start pins Dynamic Fun generator by default', () {
+    final legacy = GameSession()
+      ..startRound(profile: DifficultyProfile.easy, seed: 42);
+    final combo = GameSession()
+      ..startRound(
+        profile: DifficultyProfile.easy,
+        seed: 42,
+        practiceComboFriendly: true,
+        practiceDynamicFun: true,
+      );
+    expect(legacy.generatorVersionId, GeneratorVersion.gen001V1.id);
+    expect(combo.generatorVersionId, kPracticeDynamicFunGeneratorV1);
+    expect(combo.balanceLabel, kPracticeDynamicFunBalanceV1);
+    expect(combo.dynamicFunSupply, isNotNull);
+    expect(combo.view.canonicalState!.moveLimit, 25);
+    expect(legacy.view.canonicalState!.moveLimit, 15);
+    expect(
+      combo.view.canonicalState!.toJson(),
+      isNot(equals(legacy.view.canonicalState!.toJson())),
+    );
+  });
+
+  test('practice combo-friendly without Dynamic Fun rolls back to adaptive C', () {
+    final combo = GameSession()
+      ..startRound(
+        profile: DifficultyProfile.easy,
+        seed: 42,
+        practiceComboFriendly: true,
+        practiceDynamicFun: false,
+      );
+    expect(combo.generatorVersionId, kPracticeAdaptiveGeneratorV1);
+    expect(combo.balanceLabel, kPracticeAdaptiveBalanceV1);
+    expect(combo.adaptiveVariant, PracticeAdaptiveVariant.standard);
+    expect(combo.dynamicFunSupply, isNull);
+  });
+
   test('legal tap invokes applyMove once and respects landing', () {
     final session = GameSession();
     session.startRound(

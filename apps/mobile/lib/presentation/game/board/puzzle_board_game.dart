@@ -18,6 +18,15 @@ typedef ResolutionComplete = void Function({
 
 typedef AnimationSfx = void Function(GameSfxEvent event);
 
+/// Fired at the same moment as legacy step SFX (place / clear / settle).
+///
+/// [clearCells] carries pre-clear shape color keys for explosion overlays.
+typedef AnimationStepHook =
+    void Function(
+      AnimationStep step, {
+      List<({int row, int col, Shape? shape})> clearCells,
+    });
+
 final class _FlyingPiece {
   _FlyingPiece({
     required this.piece,
@@ -34,10 +43,19 @@ final class _FlyingPiece {
 
 /// Flame board renderer. Canonical rules stay in the application layer.
 final class PuzzleBoardGame extends FlameGame {
-  PuzzleBoardGame({required this.onResolutionComplete, this.onSfx});
+  PuzzleBoardGame({
+    required this.onResolutionComplete,
+    this.onSfx,
+    this.onAnimationStep,
+  });
 
   final ResolutionComplete onResolutionComplete;
   final AnimationSfx? onSfx;
+  final AnimationStepHook? onAnimationStep;
+
+  /// When true, legacy [GameSfx] step events are suppressed so Celestial V2
+  /// owns place/clear/chain audio without double playback.
+  bool suppressLegacySfx = false;
 
   PresentationBoard? _board;
   List<Coordinate> _highlight = const [];
@@ -120,7 +138,13 @@ final class PuzzleBoardGame extends FlameGame {
     if (reducedMotion) {
       _board = PresentationBoard.fromGameState(script.finalState);
       // Preserve outcome audio from actual MoveApplied waves (no invented clears).
-      _emitScriptSfxOnce(script);
+      // Celestial feedback owns playback when [suppressLegacySfx] is set; the
+      // host adapter walks the same script and must not receive a second emit.
+      if (!suppressLegacySfx) {
+        _emitScriptSfxOnce(script);
+      } else {
+        _sfxEmittedForResolution = true;
+      }
       async.scheduleMicrotask(
         () => _finish(
           generation: script.generation,
@@ -166,8 +190,16 @@ final class PuzzleBoardGame extends FlameGame {
   }
 
   void _emitStepSfx(GameSfxEvent event) {
-    if (_disposed || _sfxEmittedForResolution) return;
+    if (_disposed || _sfxEmittedForResolution || suppressLegacySfx) return;
     onSfx?.call(event);
+  }
+
+  void _emitStepHook(
+    AnimationStep step, {
+    List<({int row, int col, Shape? shape})> clearCells = const [],
+  }) {
+    if (_disposed) return;
+    onAnimationStep?.call(step, clearCells: clearCells);
   }
 
   void disposeGame() {
@@ -234,11 +266,21 @@ final class PuzzleBoardGame extends FlameGame {
         _board?.place(step.landing!, step.piece!);
         _placeAt = step.landing;
         _placePulse = 0.55;
+        _emitStepHook(step);
         _emitStepSfx(GameSfxEvent.place);
         _schedule(const Duration(milliseconds: 260));
       case AnimationStepKind.clearWave:
         _highlight = step.cleared;
         _clearedAnyWave = true;
+        final clearCells = <({int row, int col, Shape? shape})>[
+          for (final c in step.cleared)
+            (
+              row: c.row,
+              col: c.column,
+              shape: _board?.pieceAt(c.row, c.column)?.shape,
+            ),
+        ];
+        _emitStepHook(step, clearCells: clearCells);
         _emitStepSfx(sfxForClearWave(step.wave ?? 1));
         _schedule(
           const Duration(milliseconds: 220),
@@ -249,6 +291,7 @@ final class PuzzleBoardGame extends FlameGame {
         );
       case AnimationStepKind.shiftWave:
         // Lift pieces off the grid and interpolate presentation-only.
+        _emitStepHook(step);
         for (final item in step.moved) {
           _board?.cells[item.from.row][item.from.column] = null;
         }
@@ -264,6 +307,7 @@ final class PuzzleBoardGame extends FlameGame {
         _shiftElapsed = 0;
       // Advancement continues from [update] when interpolation completes.
       case AnimationStepKind.settle:
+        _emitStepHook(step);
         if (_clearedAnyWave) {
           _emitStepSfx(GameSfxEvent.chainComplete);
         }

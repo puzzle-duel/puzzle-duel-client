@@ -1867,6 +1867,8 @@ final class _PlayScreen extends StatelessWidget {
                                   session: controller.session,
                                   view: controller.session.view,
                                   showPlacementPreview: true,
+                                  celestialFeedback: controller.rankedCelestial,
+                                  comboLocaleTurkish: copy.isTurkish,
                                 ),
                               ),
                             ),

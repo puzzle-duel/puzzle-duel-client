@@ -28,6 +28,7 @@ final class WaveResult {
     required List<Coordinate> cleared,
     required this.scoreDelta,
     required List<MovedPiece> moved,
+    this.matchGroupCount = 0,
   }) : cleared = List<Coordinate>.unmodifiable(cleared),
        moved = List<MovedPiece>.unmodifiable(moved);
 
@@ -35,6 +36,13 @@ final class WaveResult {
   final List<Coordinate> cleared;
   final int scoreDelta;
   final List<MovedPiece> moved;
+
+  /// Independent match groups cleared in this physical wave.
+  ///
+  /// Presentation reward combo accumulates these values. Scoring still uses
+  /// cascade [wave] depth and unique cleared cells. Omitted from [toJson] so
+  /// legacy fixture contracts stay byte-stable.
+  final int matchGroupCount;
 
   Map<String, Object?> toJson() => {
     'wave': wave,
@@ -48,6 +56,7 @@ final class WaveResult {
     return other is WaveResult &&
         other.wave == wave &&
         other.scoreDelta == scoreDelta &&
+        other.matchGroupCount == matchGroupCount &&
         _sameCoordinates(other.cleared, cleared) &&
         _sameMoved(other.moved, moved);
   }
@@ -56,6 +65,7 @@ final class WaveResult {
   int get hashCode => Object.hash(
     wave,
     scoreDelta,
+    matchGroupCount,
     Object.hashAll(cleared),
     Object.hashAll(moved),
   );
@@ -81,6 +91,31 @@ final class MoveApplied extends MoveResult {
   final int scoreDelta;
   final List<WaveResult> waves;
   final GameState finalState;
+
+  /// Physical cascade depth (number of clear-shift waves).
+  int get cascadeDepth => waves.length;
+
+  /// Cumulative independent match groups cleared during this move.
+  ///
+  /// Presentation reward tiers consume this. Scoring still uses cascade depth.
+  int get comboCount {
+    var total = 0;
+    for (final wave in waves) {
+      total += wave.matchGroupCount;
+    }
+    return total;
+  }
+
+  /// Running reward combo after each physical wave (same length as [waves]).
+  List<int> get cumulativeComboByWave {
+    final out = <int>[];
+    var running = 0;
+    for (final wave in waves) {
+      running += wave.matchGroupCount;
+      out.add(running);
+    }
+    return List<int>.unmodifiable(out);
+  }
 
   Map<String, Object?> toJson() => {
     'legal': true,
@@ -417,6 +452,7 @@ _CascadeOutcome _resolveCascades({
         cleared: match.cleared,
         scoreDelta: waveScore,
         moved: shift.moved,
+        matchGroupCount: match.matchGroupCount,
       ),
     );
     board = _copyCells(shift.cells);
