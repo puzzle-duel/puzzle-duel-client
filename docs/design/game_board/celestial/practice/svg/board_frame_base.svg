@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024"><defs>
+<linearGradient id="steel" x1="0" y1="0" x2="0.15" y2="1">
+ <stop offset="0" stop-color="#f4f7fa"/><stop offset=".13" stop-color="#7d92a7"/>
+ <stop offset=".27" stop-color="#e7edf2"/><stop offset=".48" stop-color="#596f85"/>
+ <stop offset=".66" stop-color="#dce5ec"/><stop offset=".84" stop-color="#71869a"/>
+ <stop offset="1" stop-color="#e9eff4"/>
+</linearGradient>
+<linearGradient id="navy" x1="0" y1="0" x2="0" y2="1">
+ <stop offset="0" stop-color="#1b2c46"/><stop offset=".5" stop-color="#0a172b"/><stop offset="1" stop-color="#172942"/>
+</linearGradient>
+</defs>
+<path d="M 116,43 H 908 Q 988,43 988,123 V 915 Q 988,995 908,995 H 116 Q 36,995 36,915 V 123 Q 36,43 116,43 Z M 116,64 H 908 Q 960,64 960,116 V 908 Q 960,960 908,960 H 116 Q 64,960 64,908 V 116 Q 64,64 116,64 Z" fill="#020814" opacity=".82" fill-rule="evenodd"/>
+<path d="M 116,36 H 908 Q 988,36 988,116 V 908 Q 988,988 908,988 H 116 Q 36,988 36,908 V 116 Q 36,36 116,36 Z M 116,64 H 908 Q 960,64 960,116 V 908 Q 960,960 908,960 H 116 Q 64,960 64,908 V 116 Q 64,64 116,64 Z" fill="url(#steel)" fill-rule="evenodd" stroke="#263b52" stroke-width="5" stroke-linejoin="round"/>
+<path d="M 116 72 H 908 Q 952 72 952 116 V 908 Q 952 952 908 952 H 116 Q 72 952 72 908 V 116 Q 72 72 116 72 Z" fill="none" stroke="#263d55" stroke-width="6"/>
+<path d="M 116 46 H 908 Q 978 46 978 116 V 908 Q 978 978 908 978 H 116 Q 46 978 46 908 V 116 Q 46 46 116 46 Z" fill="none" stroke="#ffffff" stroke-width="2" opacity=".58"/>
+<path d="M 116 78 H 908 Q 946 78 946 116 V 908 Q 946 946 908 946 H 116 Q 78 946 78 908 V 116 Q 78 78 116 78 Z" fill="none" stroke="#dce5ed" stroke-width="1.6" opacity=".42"/>
+<g fill="url(#steel)" stroke="#334a60" stroke-width="4" stroke-linejoin="round">
+ <path d="M 492 50 L 512 26 L 532 50 L 526 66 L 512 74 L 498 66 Z"/>
+ <path d="M 492 974 L 512 998 L 532 974 L 526 958 L 512 950 L 498 958 Z"/>
+</g>
+<g fill="url(#navy)" stroke="#40576e" stroke-width="2.5">
+ <path d="M 36 496 L 52 512 L 36 528 L 28 512 Z"/>
+ <path d="M 988 496 L 972 512 L 988 528 L 996 512 Z"/>
+</g>
+</svg>

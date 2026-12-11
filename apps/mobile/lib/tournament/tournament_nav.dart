@@ -143,7 +143,11 @@ TournamentDay dayFromPayload({
   required Map<String, Object?> claim,
   Map<String, Object?>? board,
 }) {
-  final state = tournamentMap(board?['state']);
+  final rawState = tournamentMap(board?['state']);
+  // Ranked Dynamic Fun envelopes carry the CORE-001.v3 board under `board`.
+  final state = rawState != null && rawState.containsKey('contract')
+      ? tournamentMap(rawState['board'])
+      : rawState;
   final ordinal = tournamentInt(board?['ordinal']);
   return TournamentDay(
     seriesId: claim['seriesId']?.toString() ?? '',

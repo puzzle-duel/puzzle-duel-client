@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:puzzle_duel_mobile/badges/domain/badge_definition.dart';
 import 'package:puzzle_duel_mobile/badges/domain/badge_prestige.dart';
 import 'package:puzzle_duel_mobile/progression/domain/profile_frame_tier.dart';
@@ -7,10 +8,7 @@ import 'package:puzzle_duel_mobile/tournament/uat_api.dart';
 
 /// Public projection only — never includes XP totals or progress.
 final class PublicProgression {
-  const PublicProgression({
-    required this.level,
-    required this.frameTier,
-  });
+  const PublicProgression({required this.level, required this.frameTier});
 
   final int level;
   final ProfileFrameTier frameTier;
@@ -92,6 +90,22 @@ final class OwnPublicSettings {
     this.blockedPublicIds = const [],
     this.progression,
   });
+
+  OwnPublicSettings withProgression(PrivateProgression? progression) {
+    return OwnPublicSettings(
+      publicId: publicId,
+      nickname: nickname,
+      profileRevision: profileRevision,
+      showcase: showcase,
+      tournamentRecords: tournamentRecords,
+      tournamentRecordsVisible: tournamentRecordsVisible,
+      visibilityTermsAccepted: visibilityTermsAccepted,
+      visibilityTermsApproved: visibilityTermsApproved,
+      providerPhotoUrl: providerPhotoUrl,
+      blockedPublicIds: blockedPublicIds,
+      progression: progression,
+    );
+  }
 
   final String publicId;
   final String nickname;
@@ -193,16 +207,152 @@ Map<String, Object?> fenceLeaderboardPayload(
 }
 
 /// Identity shown on the signed-in profile. Cleared on account change.
-final class PublicProfileCache {
+final class PublicProfileCache extends ChangeNotifier {
   PublicProfileCache._();
 
   static final instance = PublicProfileCache._();
   int epoch = -1;
   OwnPublicSettings? own;
 
+  /// Tier learned from an authoritative award before a profile snapshot exists.
+  ProfileFrameTier? awardTier;
+
   void invalidate(int epoch) {
     this.epoch = epoch;
     own = null;
+    awardTier = null;
+    notifyListeners();
+  }
+
+  /// Publishes settings only for the current account epoch.
+  void publish(int epoch, OwnPublicSettings settings) {
+    if (this.epoch != -1 && this.epoch != epoch) return;
+    this.epoch = epoch;
+    own = settings;
+    awardTier = settings.progression?.frameTier ?? awardTier;
+    notifyListeners();
+  }
+
+  /// Applies a newer progression snapshot for [epoch] without a profile GET.
+  ///
+  /// A mismatched epoch is dropped. An older revision does not replace a
+  /// newer snapshot. The gameplay session is not involved.
+  void replaceProgression(int epoch, PrivateProgression progression) {
+    if (this.epoch != -1 && this.epoch != epoch) return;
+    final current = own?.progression;
+    if (current != null && current.revision > progression.revision) return;
+    this.epoch = epoch;
+    awardTier = progression.frameTier;
+    final settings = own;
+    if (settings != null) {
+      own = settings.withProgression(progression);
+    }
+    notifyListeners();
+  }
+
+  ProfileFrameTier? tierForEpoch(int epoch) {
+    if (this.epoch != epoch) return null;
+    return own?.progression?.frameTier ?? awardTier;
+  }
+}
+
+/// One in-flight `GET /v1/profile/me/public-settings` per account epoch.
+///
+/// Practice and Tournament join this flight. A completed snapshot is reused.
+/// A failed attempt is not repeated until the account epoch changes or a
+/// caller passes [force] (profile refresh). Guest calls do not hit the network.
+final class OwnPublicSettingsCoordinator {
+  OwnPublicSettingsCoordinator._();
+
+  static final instance = OwnPublicSettingsCoordinator._();
+
+  Future<UatHttpResult>? _flight;
+  UatApi? _flightApi;
+  int _flightEpoch = -1;
+  int _token = 0;
+  int? _failedEpoch;
+  UatHttpResult? _failedResult;
+
+  void reset() {
+    _token++;
+    _flight = null;
+    _flightApi = null;
+    _flightEpoch = -1;
+    _failedEpoch = null;
+    _failedResult = null;
+  }
+
+  Future<UatHttpResult?> load({
+    required UatApi api,
+    required int epoch,
+    required bool verified,
+    bool force = false,
+    bool? progressionEnabled,
+  }) {
+    final enabled = progressionEnabled ?? playerProgressionFeatureEnabled();
+    if (!verified || !enabled) return Future<UatHttpResult?>.value(null);
+    final cache = PublicProfileCache.instance;
+    if (!force &&
+        cache.epoch == epoch &&
+        (cache.own != null || cache.awardTier != null)) {
+      return Future<UatHttpResult?>.value(null);
+    }
+    return fetch(
+      api: api,
+      epoch: epoch,
+      force: force,
+      progressionEnabled: enabled,
+    );
+  }
+
+  /// Shared profile GET. Joins an in-flight request for [epoch].
+  ///
+  /// Profile screens pass [force] so a latched gameplay failure can still
+  /// refresh. Gameplay does not.
+  Future<UatHttpResult> fetch({
+    required UatApi api,
+    required int epoch,
+    bool force = false,
+    bool? progressionEnabled,
+  }) {
+    if (_flight != null &&
+        _flightEpoch == epoch &&
+        identical(_flightApi, api)) {
+      return _flight!;
+    }
+    if (!force && _failedEpoch == epoch && _failedResult != null) {
+      return Future<UatHttpResult>.value(_failedResult!);
+    }
+    final token = ++_token;
+    final future = PublicProfileApi(api).loadOwn();
+    _flight = future;
+    _flightApi = api;
+    _flightEpoch = epoch;
+    return future
+        .then((result) {
+          if (token != _token) return result;
+          if (result.status == 200) {
+            final parsed = parseOwnPublicSettings(
+          result.json,
+          progressionEnabled: progressionEnabled,
+        );
+            if (parsed != null) {
+              _failedEpoch = null;
+              _failedResult = null;
+              PublicProfileCache.instance.publish(epoch, parsed);
+            } else {
+              _failedEpoch = epoch;
+              _failedResult = result;
+            }
+          } else {
+            _failedEpoch = epoch;
+            _failedResult = result;
+          }
+          return result;
+        })
+        .whenComplete(() {
+          if (identical(_flight, future)) _flight = null;
+        });
   }
 }
 
@@ -315,7 +465,10 @@ PublicProgression? resolvePublicProgressionField({
   if (!present) return null;
   if (raw == null) {
     final initial = initialPrivateProgressionProjection();
-    return PublicProgression(level: initial.level, frameTier: initial.frameTier);
+    return PublicProgression(
+      level: initial.level,
+      frameTier: initial.frameTier,
+    );
   }
   return parsePublicProgression(raw);
 }
@@ -376,7 +529,10 @@ int? _safeNonNegInt(Object? raw) {
   return asInt;
 }
 
-OwnPublicSettings? parseOwnPublicSettings(Object? json) {
+OwnPublicSettings? parseOwnPublicSettings(
+  Object? json, {
+  bool? progressionEnabled,
+}) {
   if (json is! Map) return null;
   final publicId = json['publicId']?.toString() ?? '';
   final nickname = json['nickname']?.toString() ?? '';
@@ -404,7 +560,7 @@ OwnPublicSettings? parseOwnPublicSettings(Object? json) {
               : const [])
         if (item != null) item.toString(),
     ],
-    progression: playerProgressionFeatureEnabled()
+    progression: (progressionEnabled ?? playerProgressionFeatureEnabled())
         ? resolvePrivateProgressionField(
             present: json.containsKey('progression'),
             raw: json['progression'],

@@ -45,6 +45,7 @@ final class MatchClearResult {
     required List<List<Piece?>> before,
     required List<Coordinate> cleared,
     required List<List<Piece?>> cells,
+    this.matchGroupCount = 0,
   }) : before = _freezeCells(before),
        cleared = List<Coordinate>.unmodifiable(cleared),
        cells = _freezeCells(cells);
@@ -52,6 +53,10 @@ final class MatchClearResult {
   final List<List<Piece?>> before;
   final List<Coordinate> cleared;
   final List<List<Piece?>> cells;
+
+  /// Independent valid match groups after merging overlapping runs that share
+  /// cleared cells. Does not affect scoring.
+  final int matchGroupCount;
 
   int get uniqueClearedCount => cleared.length;
 
@@ -158,17 +163,19 @@ void _requireShiftBoard(List<List<Piece?>> cells, List<Coordinate> blocked) {
 /// Empty or non-square boards throw [ValidationFailure] with
 /// [ValidationCode.malformedBoard]. They do not invent matches.
 List<Coordinate> findMatches(List<List<Piece?>> cells) {
+  return scanMatchGroups(cells).cleared;
+}
+
+/// Authoritative match-group scan for reward combo counting.
+///
+/// Each maximal orthogonal run of length ≥ 3 is a candidate. Runs that share
+/// any cleared cell are merged into one group. Disjoint valid groups remain
+/// independent even when their cells merely touch. Cleared cells are still the
+/// unique union used by physical clear/shift.
+MatchGroupScan scanMatchGroups(List<List<Piece?>> cells) {
   _requireMatchBoard(cells);
   final size = cells.length;
-  final found = <String>{};
-  final ordered = <Coordinate>[];
-
-  void add(int row, int column) {
-    final key = '$row,$column';
-    if (found.add(key)) {
-      ordered.add(Coordinate._(row, column));
-    }
-  }
+  final runs = <List<Coordinate>>[];
 
   for (var row = 0; row < size; row++) {
     var column = 0;
@@ -185,9 +192,10 @@ List<Coordinate> findMatches(List<List<Piece?>> cells) {
         end += 1;
       }
       if (end - column >= 3) {
-        for (var index = column; index < end; index++) {
-          add(row, index);
-        }
+        runs.add([
+          for (var index = column; index < end; index++)
+            Coordinate._(row, index),
+        ]);
       }
       column = end;
     }
@@ -208,19 +216,72 @@ List<Coordinate> findMatches(List<List<Piece?>> cells) {
         end += 1;
       }
       if (end - row >= 3) {
-        for (var index = row; index < end; index++) {
-          add(index, column);
-        }
+        runs.add([
+          for (var index = row; index < end; index++)
+            Coordinate._(index, column),
+        ]);
       }
       row = end;
     }
   }
 
-  ordered.sort((left, right) {
-    final byRow = left.row.compareTo(right.row);
-    return byRow != 0 ? byRow : left.column.compareTo(right.column);
-  });
-  return List<Coordinate>.unmodifiable(ordered);
+  final parent = List<int>.generate(runs.length, (i) => i);
+  int find(int i) {
+    while (parent[i] != i) {
+      parent[i] = parent[parent[i]];
+      i = parent[i];
+    }
+    return i;
+  }
+
+  void union(int a, int b) {
+    final ra = find(a);
+    final rb = find(b);
+    if (ra != rb) parent[rb] = ra;
+  }
+
+  final cellOwners = <String, int>{};
+  for (var runIndex = 0; runIndex < runs.length; runIndex++) {
+    for (final cell in runs[runIndex]) {
+      final key = '${cell.row},${cell.column}';
+      final prior = cellOwners[key];
+      if (prior == null) {
+        cellOwners[key] = runIndex;
+      } else {
+        union(prior, runIndex);
+      }
+    }
+  }
+
+  final roots = <int>{};
+  for (var i = 0; i < runs.length; i++) {
+    roots.add(find(i));
+  }
+
+  final ordered =
+      <Coordinate>[
+        for (final entry in cellOwners.entries)
+          Coordinate._(
+            int.parse(entry.key.split(',')[0]),
+            int.parse(entry.key.split(',')[1]),
+          ),
+      ]..sort((left, right) {
+        final byRow = left.row.compareTo(right.row);
+        return byRow != 0 ? byRow : left.column.compareTo(right.column);
+      });
+
+  return MatchGroupScan(
+    cleared: List<Coordinate>.unmodifiable(ordered),
+    matchGroupCount: roots.length,
+  );
+}
+
+/// Cleared unique cells plus independent match-group count.
+final class MatchGroupScan {
+  const MatchGroupScan({required this.cleared, required this.matchGroupCount});
+
+  final List<Coordinate> cleared;
+  final int matchGroupCount;
 }
 
 /// Clears every unique match cell at once. Does not shift survivors.
@@ -231,9 +292,15 @@ MatchClearResult clearMatches(List<List<Piece?>> cells) {
   final before = [
     for (final row in cells) [for (final cell in row) cell],
   ];
-  final cleared = findMatches(before);
+  final scan = scanMatchGroups(before);
+  final cleared = scan.cleared;
   if (cleared.isEmpty) {
-    return MatchClearResult(before: before, cleared: cleared, cells: before);
+    return MatchClearResult(
+      before: before,
+      cleared: cleared,
+      cells: before,
+      matchGroupCount: 0,
+    );
   }
   final after = [
     for (final row in before) [for (final cell in row) cell],
@@ -244,7 +311,12 @@ MatchClearResult clearMatches(List<List<Piece?>> cells) {
     }
     after[cell.row][cell.column] = null;
   }
-  return MatchClearResult(before: before, cleared: cleared, cells: after);
+  return MatchClearResult(
+    before: before,
+    cleared: cleared,
+    cells: after,
+    matchGroupCount: scan.matchGroupCount,
+  );
 }
 
 /// One simultaneous one-cell shift using a single pre-shift occupancy snapshot.

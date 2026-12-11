@@ -1,0 +1,2367 @@
+{
+  "generatedAt": "2026-12-09T23:35:02.554866Z",
+  "seedCohortStart": 0,
+  "initialSamplesPerDifficulty": 120,
+  "gamesPerDifficultyPerPolicy": 50,
+  "candidates": {
+    "C": {
+      "easy": {
+        "initial": {
+          "sampleCount": 120,
+          "generated": 120,
+          "generationFailures": 0,
+          "pctWithLegalMove": 100.0,
+          "avgLegalMoves": 42.0,
+          "pctWithClearMove": 100.0,
+          "pctCombo2plus_group": 21.666666666666668,
+          "pctCombo3plus_group": 0.0,
+          "pctCombo4plus_group": 0.0,
+          "pctCombo5plus_group": 0.0,
+          "pctCascade2plus_wave": 21.666666666666668,
+          "pctCascade3plus_wave": 0.0,
+          "generationLatencyUs": {
+            "n": 120,
+            "p50": 7366,
+            "p95": 9668,
+            "p99": 15044
+          }
+        },
+        "games": {
+          "randomLegal": {
+            "sampleCount": 50,
+            "played": 50,
+            "generationFailures": 0,
+            "emptyLegalWhileInProgress": 0,
+            "terminalMoveLimit": 50,
+            "terminalBoardFull": 0,
+            "terminalOtherEnded": 0,
+            "visitedPositions": 1250,
+            "pctVisitedWithClear": 92.96,
+            "pctVisitedCombo2plus_group": 12.32,
+            "pctVisitedCombo3plus_group": 0.8,
+            "pctVisitedCombo4plus_group": 0.08,
+            "pctVisitedCombo5plus_group": 0.0,
+            "pctVisitedCascade2plus_wave": 12.32,
+            "pctVisitedCascade3plus_wave": 0.8,
+            "phase": {
+              "early": {
+                "positions": 450,
+                "pctCombo2plus": 14.666666666666666,
+                "pctCombo3plus": 1.3333333333333333
+              },
+              "middle": {
+                "positions": 400,
+                "pctCombo2plus": 11.25,
+                "pctCombo3plus": 1.0
+              },
+              "late": {
+                "positions": 400,
+                "pctCombo2plus": 10.75,
+                "pctCombo3plus": 0.0
+              }
+            },
+            "pctGamesWithCombo2plus": 52.0,
+            "pctGamesWithCombo3plus": 2.0,
+            "pctGamesWithCombo4plus": 0.0,
+            "pctGamesWithCombo5plus": 0.0,
+            "score": {
+              "n": 50,
+              "avg": 2400.0,
+              "p50": 2400,
+              "p95": 3100,
+              "p99": 3400,
+              "max": 3400
+            },
+            "gameLengthTurns": {
+              "n": 50,
+              "avg": 25.0,
+              "p50": 25,
+              "p95": 25,
+              "p99": 25,
+              "max": 25
+            },
+            "maxComboPerGame": {
+              "n": 50,
+              "avg": 1.54,
+              "p50": 2,
+              "p95": 2,
+              "p99": 3,
+              "max": 3
+            },
+            "maxComboDroughtTurns": {
+              "n": 50,
+              "avg": 20.9,
+              "p50": 23,
+              "p95": 25,
+              "p99": 25,
+              "max": 25
+            },
+            "turnsBetweenCombo2plus": {
+              "n": 33,
+              "avg": 12.303030303030303,
+              "p50": 13,
+              "p95": 21,
+              "p99": 23,
+              "max": 23
+            },
+            "realizedComboHistogram": {
+              "1": 268,
+              "0": 949,
+              "2": 32,
+              "3": 1
+            },
+            "replenishLatencyUs": {
+              "n": 1200,
+              "p50": 2551,
+              "p95": 3662,
+              "p99": 4158
+            },
+            "replenishFallbackRate": 0.0,
+            "replenishRejectSum": 0
+          },
+          "greedyScore": {
+            "sampleCount": 50,
+            "played": 50,
+            "generationFailures": 0,
+            "emptyLegalWhileInProgress": 0,
+            "terminalMoveLimit": 50,
+            "terminalBoardFull": 0,
+            "terminalOtherEnded": 0,
+            "visitedPositions": 1250,
+            "pctVisitedWithClear": 39.2,
+            "pctVisitedCombo2plus_group": 0.56,
+            "pctVisitedCombo3plus_group": 0.0,
+            "pctVisitedCombo4plus_group": 0.0,
+            "pctVisitedCombo5plus_group": 0.0,
+            "pctVisitedCascade2plus_wave": 0.56,
+            "pctVisitedCascade3plus_wave": 0.0,
+            "phase": {
+              "early": {
+                "positions": 450,
+                "pctCombo2plus": 1.5555555555555556,
+                "pctCombo3plus": 0.0
+              },
+              "middle": {
+                "positions": 400,
+                "pctCombo2plus": 0.0,
+                "pctCombo3plus": 0.0
+              },
+              "late": {
+                "positions": 400,
+                "pctCombo2plus": 0.0,
+                "pctCombo3plus": 0.0
+              }
+            },
+            "pctGamesWithCombo2plus": 14.0,
+            "pctGamesWithCombo3plus": 0.0,
+            "pctGamesWithCombo4plus": 0.0,
+            "pctGamesWithCombo5plus": 0.0,
+            "score": {
+              "n": 50,
+              "avg": 3062.0,
+              "p50": 3100,
+              "p95": 3600,
+              "p99": 3600,
+              "max": 3600
+            },
+            "gameLengthTurns": {
+              "n": 50,
+              "avg": 25.0,
+              "p50": 25,
+              "p95": 25,
+              "p99": 25,
+              "max": 25
+            },
+            "maxComboPerGame": {
+              "n": 50,
+              "avg": 1.14,
+              "p50": 1,
+              "p95": 2,
+              "p99": 2,
+              "max": 2
+            },
+            "maxComboDroughtTurns": {
+              "n": 50,
+              "avg": 24.86,
+              "p50": 25,
+              "p95": 25,
+              "p99": 25,
+              "max": 25
+            },
+            "turnsBetweenCombo2plus": {
+              "n": 7,
+              "avg": 0.0,
+              "p50": 0,
+              "p95": 0,
+              "p99": 0,
+              "max": 0
+            },
+            "realizedComboHistogram": {
+              "1": 483,
+              "0": 760,
+              "2": 7
+            },
+            "replenishLatencyUs": {
+              "n": 1200,
+              "p50": 3860,
+              "p95": 4795,
+              "p99": 5362
+            },
+            "replenishFallbackRate": 0.0,
+            "replenishRejectSum": 0
+          },
+          "skilledCombo": {
+            "sampleCount": 50,
+            "played": 50,
+            "generationFailures": 0,
+            "emptyLegalWhileInProgress": 0,
+            "terminalMoveLimit": 50,
+            "terminalBoardFull": 0,
+            "terminalOtherEnded": 0,
+            "visitedPositions": 1250,
+            "pctVisitedWithClear": 39.2,
+            "pctVisitedCombo2plus_group": 0.56,
+            "pctVisitedCombo3plus_group": 0.0,
+            "pctVisitedCombo4plus_group": 0.0,
+            "pctVisitedCombo5plus_group": 0.0,
+            "pctVisitedCascade2plus_wave": 0.56,
+            "pctVisitedCascade3plus_wave": 0.0,
+            "phase": {
+              "early": {
+                "positions": 450,
+                "pctCombo2plus": 1.5555555555555556,
+                "pctCombo3plus": 0.0
+              },
+              "middle": {
+                "positions": 400,
+                "pctCombo2plus": 0.0,
+                "pctCombo3plus": 0.0
+              },
+              "late": {
+                "positions": 400,
+                "pctCombo2plus": 0.0,
+                "pctCombo3plus": 0.0
+              }
+            },
+            "pctGamesWithCombo2plus": 14.0,
+            "pctGamesWithCombo3plus": 0.0,
+            "pctGamesWithCombo4plus": 0.0,
+            "pctGamesWithCombo5plus": 0.0,
+            "score": {
+              "n": 50,
+              "avg": 3062.0,
+              "p50": 3100,
+              "p95": 3600,
+              "p99": 3600,
+              "max": 3600
+            },
+            "gameLengthTurns": {
+              "n": 50,
+              "avg": 25.0,
+              "p50": 25,
+              "p95": 25,
+              "p99": 25,
+              "max": 25
+            },
+            "maxComboPerGame": {
+              "n": 50,
+              "avg": 1.14,
+              "p50": 1,
+              "p95": 2,
+              "p99": 2,
+              "max": 2
+            },
+            "maxComboDroughtTurns": {
+              "n": 50,
+              "avg": 24.86,
+              "p50": 25,
+              "p95": 25,
+              "p99": 25,
+              "max": 25
+            },
+            "turnsBetweenCombo2plus": {
+              "n": 7,
+              "avg": 0.0,
+              "p50": 0,
+              "p95": 0,
+              "p99": 0,
+              "max": 0
+            },
+            "realizedComboHistogram": {
+              "1": 483,
+              "0": 760,
+              "2": 7
+            },
+            "replenishLatencyUs": {
+              "n": 1200,
+              "p50": 3859,
+              "p95": 4789,
+              "p99": 5229
+            },
+            "replenishFallbackRate": 0.0,
+            "replenishRejectSum": 0
+          },
+          "setupAware": {
+            "sampleCount": 50,
+            "played": 50,
+            "generationFailures": 0,
+            "emptyLegalWhileInProgress": 0,
+            "terminalMoveLimit": 50,
+            "terminalBoardFull": 0,
+            "terminalOtherEnded": 0,
+            "visitedPositions": 1250,
+            "pctVisitedWithClear": 43.2,
+            "pctVisitedCombo2plus_group": 0.72,
+            "pctVisitedCombo3plus_group": 0.0,
+            "pctVisitedCombo4plus_group": 0.0,
+            "pctVisitedCombo5plus_group": 0.0,
+            "pctVisitedCascade2plus_wave": 0.72,
+            "pctVisitedCascade3plus_wave": 0.0,
+            "phase": {
+              "early": {
+                "positions": 450,
+                "pctCombo2plus": 2.0,
+                "pctCombo3plus": 0.0
+              },
+              "middle": {
+                "positions": 400,
+                "pctCombo2plus": 0.0,
+                "pctCombo3plus": 0.0
+              },
+              "late": {
+                "positions": 400,
+                "pctCombo2plus": 0.0,
+                "pctCombo3plus": 0.0
+              }
+            },
+            "pctGamesWithCombo2plus": 18.0,
+            "pctGamesWithCombo3plus": 0.0,
+            "pctGamesWithCombo4plus": 0.0,
+            "pctGamesWithCombo5plus": 0.0,
+            "score": {
+              "n": 50,
+              "avg": 3382.0,
+              "p50": 3300,
+              "p95": 3600,
+              "p99": 3700,
+              "max": 3700
+            },
+            "gameLengthTurns": {
+              "n": 50,
+              "avg": 25.0,
+              "p50": 25,
+              "p95": 25,
+              "p99": 25,
+              "max": 25
+            },
+            "maxComboPerGame": {
+              "n": 50,
+              "avg": 1.18,
+              "p50": 1,
+              "p95": 2,
+              "p99": 2,
+              "max": 2
+            },
+            "maxComboDroughtTurns": {
+              "n": 50,
+              "avg": 24.78,
+              "p50": 25,
+              "p95": 25,
+              "p99": 25,
+              "max": 25
+            },
+            "turnsBetweenCombo2plus": {
+              "n": 9,
+              "avg": 0.2222222222222222,
+              "p50": 0,
+              "p95": 1,
+              "p99": 1,
+              "max": 1
+            },
+            "realizedComboHistogram": {
+              "1": 531,
+              "0": 710,
+              "2": 9
+            },
+            "replenishLatencyUs": {
+              "n": 1200,
+              "p50": 4331,
+              "p95": 4943,
+              "p99": 5220
+            },
+            "replenishFallbackRate": 0.0,
+            "replenishRejectSum": 0
+          }
+        }
+      },
+      "medium": {
+        "initial": {
+          "sampleCount": 120,
+          "generated": 120,
+          "generationFailures": 0,
+          "pctWithLegalMove": 100.0,
+          "avgLegalMoves": 57.0,
+          "pctWithClearMove": 100.0,
+          "pctCombo2plus_group": 40.0,
+          "pctCombo3plus_group": 5.0,
+          "pctCombo4plus_group": 0.0,
+          "pctCombo5plus_group": 0.0,
+          "pctCascade2plus_wave": 40.0,
+          "pctCascade3plus_wave": 5.0,
+          "generationLatencyUs": {
+            "n": 120,
+            "p50": 11454,
+            "p95": 12236,
+            "p99": 13359
+          }
+        },
+        "games": {
+          "randomLegal": {
+            "sampleCount": 50,
+            "played": 50,
+            "generationFailures": 0,
+            "emptyLegalWhileInProgress": 0,
+            "terminalMoveLimit": 50,
+            "terminalBoardFull": 0,
+            "terminalOtherEnded": 0,
+            "visitedPositions": 1100,
+            "pctVisitedWithClear": 98.45454545454545,
+            "pctVisitedCombo2plus_group": 22.181818181818183,
+            "pctVisitedCombo3plus_group": 2.909090909090909,
+            "pctVisitedCombo4plus_group": 0.0,
+            "pctVisitedCombo5plus_group": 0.0,
+            "pctVisitedCascade2plus_wave": 22.181818181818183,
+            "pctVisitedCascade3plus_wave": 2.0,
+            "phase": {
+              "early": {
+                "positions": 400,
+                "pctCombo2plus": 31.25,
+                "pctCombo3plus": 5.0
+              },
+              "middle": {
+                "positions": 350,
+                "pctCombo2plus": 14.285714285714286,
+                "pctCombo3plus": 1.1428571428571428
+              },
+              "late": {
+                "positions": 350,
+                "pctCombo2plus": 19.714285714285715,
+                "pctCombo3plus": 2.2857142857142856
+              }
+            },
+            "pctGamesWithCombo2plus": 68.0,
+            "pctGamesWithCombo3plus": 8.0,
+            "pctGamesWithCombo4plus": 0.0,
+            "pctGamesWithCombo5plus": 0.0,
+            "score": {
+              "n": 50,
+              "avg": 2170.0,
+              "p50": 2100,
+              "p95": 3100,
+              "p99": 3600,
+              "max": 3600
+            },
+            "gameLengthTurns": {
+              "n": 50,
+              "avg": 22.0,
+              "p50": 22,
+              "p95": 22,
+              "p99": 22,
+              "max": 22
+            },
+            "maxComboPerGame": {
+              "n": 50,
+              "avg": 1.76,
+              "p50": 2,
+              "p95": 3,
+              "p99": 3,
+              "max": 3
+            },
+            "maxComboDroughtTurns": {
+              "n": 50,
+              "avg": 17.22,
+              "p50": 18,
+              "p95": 22,
+              "p99": 22,
+              "max": 22
+            },
+            "turnsBetweenCombo2plus": {
+              "n": 41,
+              "avg": 7.780487804878049,
+              "p50": 7,
+              "p95": 18,
+              "p99": 19,
+              "max": 19
+            },
+            "realizedComboHistogram": {
+              "1": 203,
+              "0": 856,
+              "3": 4,
+              "2": 37
+            },
+            "replenishLatencyUs": {
+              "n": 1050,
+              "p50": 4575,
+              "p95": 6042,
+              "p99": 6574
+            },
+            "replenishFallbackRate": 0.0,
+            "replenishRejectSum": 0
+          },
+          "greedyScore": {
+            "sampleCount": 50,
+            "played": 50,
+            "generationFailures": 0,
+            "emptyLegalWhileInProgress": 0,
+            "terminalMoveLimit": 50,
+            "terminalBoardFull": 0,
+            "terminalOtherEnded": 0,
+            "visitedPositions": 1100,
+            "pctVisitedWithClear": 41.36363636363637,
+            "pctVisitedCombo2plus_group": 2.1818181818181817,
+            "pctVisitedCombo3plus_group": 0.09090909090909091,
+            "pctVisitedCombo4plus_group": 0.0,
+            "pctVisitedCombo5plus_group": 0.0,
+            "pctVisitedCascade2plus_wave": 2.1818181818181817,
+            "pctVisitedCascade3plus_wave": 0.0,
+            "phase": {
+              "early": {
+                "positions": 400,
+                "pctCombo2plus": 6.0,
+                "pctCombo3plus": 0.25
+              },
+              "middle": {
+                "positions": 350,
+                "pctCombo2plus": 0.0,
+                "pctCombo3plus": 0.0
+              },
+              "late": {
+                "positions": 350,
+                "pctCombo2plus": 0.0,
+                "pctCombo3plus": 0.0
+              }
+            },
+            "pctGamesWithCombo2plus": 44.0,
+            "pctGamesWithCombo3plus": 2.0,
+            "pctGamesWithCombo4plus": 0.0,
+            "pctGamesWithCombo5plus": 0.0,
+            "score": {
+              "n": 50,
+              "avg": 3124.0,
+              "p50": 3100,
+              "p95": 3700,
+              "p99": 4200,
+              "max": 4200
+            },
+            "gameLengthTurns": {
+              "n": 50,
+              "avg": 22.0,
+              "p50": 22,
+              "p95": 22,
+              "p99": 22,
+              "max": 22
+            },
+            "maxComboPerGame": {
+              "n": 50,
+              "avg": 1.46,
+              "p50": 1,
+              "p95": 2,
+              "p99": 3,
+              "max": 3
+            },
+            "maxComboDroughtTurns": {
+              "n": 50,
+              "avg": 21.44,
+              "p50": 22,
+              "p95": 22,
+              "p99": 22,
+              "max": 22
+            },
+            "turnsBetweenCombo2plus": {
+              "n": 24,
+              "avg": 0.16666666666666666,
+              "p50": 0,
+              "p95": 1,
+              "p99": 1,
+              "max": 1
+            },
+            "realizedComboHistogram": {
+              "1": 431,
+              "0": 645,
+              "2": 23,
+              "3": 1
+            },
+            "replenishLatencyUs": {
+              "n": 1050,
+              "p50": 6465,
+              "p95": 7681,
+              "p99": 8096
+            },
+            "replenishFallbackRate": 0.0,
+            "replenishRejectSum": 0
+          },
+          "skilledCombo": {
+            "sampleCount": 50,
+            "played": 50,
+            "generationFailures": 0,
+            "emptyLegalWhileInProgress": 0,
+            "terminalMoveLimit": 50,
+            "terminalBoardFull": 0,
+            "terminalOtherEnded": 0,
+            "visitedPositions": 1100,
+            "pctVisitedWithClear": 41.36363636363637,
+            "pctVisitedCombo2plus_group": 2.1818181818181817,
+            "pctVisitedCombo3plus_group": 0.09090909090909091,
+            "pctVisitedCombo4plus_group": 0.0,
+            "pctVisitedCombo5plus_group": 0.0,
+            "pctVisitedCascade2plus_wave": 2.1818181818181817,
+            "pctVisitedCascade3plus_wave": 0.0,
+            "phase": {
+              "early": {
+                "positions": 400,
+                "pctCombo2plus": 6.0,
+                "pctCombo3plus": 0.25
+              },
+              "middle": {
+                "positions": 350,
+                "pctCombo2plus": 0.0,
+                "pctCombo3plus": 0.0
+              },
+              "late": {
+                "positions": 350,
+                "pctCombo2plus": 0.0,
+                "pctCombo3plus": 0.0
+              }
+            },
+            "pctGamesWithCombo2plus": 44.0,
+            "pctGamesWithCombo3plus": 2.0,
+            "pctGamesWithCombo4plus": 0.0,
+            "pctGamesWithCombo5plus": 0.0,
+            "score": {
+              "n": 50,
+              "avg": 3124.0,
+              "p50": 3100,
+              "p95": 3700,
+              "p99": 4200,
+              "max": 4200
+            },
+            "gameLengthTurns": {
+              "n": 50,
+              "avg": 22.0,
+              "p50": 22,
+              "p95": 22,
+              "p99": 22,
+              "max": 22
+            },
+            "maxComboPerGame": {
+              "n": 50,
+              "avg": 1.46,
+              "p50": 1,
+              "p95": 2,
+              "p99": 3,
+              "max": 3
+            },
+            "maxComboDroughtTurns": {
+              "n": 50,
+              "avg": 21.44,
+              "p50": 22,
+              "p95": 22,
+              "p99": 22,
+              "max": 22
+            },
+            "turnsBetweenCombo2plus": {
+              "n": 24,
+              "avg": 0.16666666666666666,
+              "p50": 0,
+              "p95": 1,
+              "p99": 1,
+              "max": 1
+            },
+            "realizedComboHistogram": {
+              "1": 431,
+              "0": 645,
+              "2": 23,
+              "3": 1
+            },
+            "replenishLatencyUs": {
+              "n": 1050,
+              "p50": 6456,
+              "p95": 7710,
+              "p99": 8225
+            },
+            "replenishFallbackRate": 0.0,
+            "replenishRejectSum": 0
+          },
+          "setupAware": {
+            "sampleCount": 50,
+            "played": 50,
+            "generationFailures": 0,
+            "emptyLegalWhileInProgress": 0,
+            "terminalMoveLimit": 50,
+            "terminalBoardFull": 0,
+            "terminalOtherEnded": 0,
+            "visitedPositions": 1100,
+            "pctVisitedWithClear": 49.36363636363637,
+            "pctVisitedCombo2plus_group": 2.272727272727273,
+            "pctVisitedCombo3plus_group": 0.09090909090909091,
+            "pctVisitedCombo4plus_group": 0.0,
+            "pctVisitedCombo5plus_group": 0.0,
+            "pctVisitedCascade2plus_wave": 2.272727272727273,
+            "pctVisitedCascade3plus_wave": 0.0,
+            "phase": {
+              "early": {
+                "positions": 400,
+                "pctCombo2plus": 6.25,
+                "pctCombo3plus": 0.25
+              },
+              "middle": {
+                "positions": 350,
+                "pctCombo2plus": 0.0,
+                "pctCombo3plus": 0.0
+              },
+              "late": {
+                "positions": 350,
+                "pctCombo2plus": 0.0,
+                "pctCombo3plus": 0.0
+              }
+            },
+            "pctGamesWithCombo2plus": 46.0,
+            "pctGamesWithCombo3plus": 2.0,
+            "pctGamesWithCombo4plus": 0.0,
+            "pctGamesWithCombo5plus": 0.0,
+            "score": {
+              "n": 50,
+              "avg": 3638.0,
+              "p50": 3700,
+              "p95": 4100,
+              "p99": 4200,
+              "max": 4200
+            },
+            "gameLengthTurns": {
+              "n": 50,
+              "avg": 22.0,
+              "p50": 22,
+              "p95": 22,
+              "p99": 22,
+              "max": 22
+            },
+            "maxComboPerGame": {
+              "n": 50,
+              "avg": 1.48,
+              "p50": 1,
+              "p95": 2,
+              "p99": 3,
+              "max": 3
+            },
+            "maxComboDroughtTurns": {
+              "n": 50,
+              "avg": 21.38,
+              "p50": 22,
+              "p95": 22,
+              "p99": 22,
+              "max": 22
+            },
+            "turnsBetweenCombo2plus": {
+              "n": 25,
+              "avg": 0.24,
+              "p50": 0,
+              "p95": 1,
+              "p99": 2,
+              "max": 2
+            },
+            "realizedComboHistogram": {
+              "1": 518,
+              "0": 557,
+              "2": 24,
+              "3": 1
+            },
+            "replenishLatencyUs": {
+              "n": 1050,
+              "p50": 7054,
+              "p95": 7983,
+              "p99": 8390
+            },
+            "replenishFallbackRate": 0.0,
+            "replenishRejectSum": 0
+          }
+        }
+      },
+      "hard": {
+        "initial": {
+          "sampleCount": 120,
+          "generated": 120,
+          "generationFailures": 0,
+          "pctWithLegalMove": 100.0,
+          "avgLegalMoves": 69.0,
+          "pctWithClearMove": 100.0,
+          "pctCombo2plus_group": 77.5,
+          "pctCombo3plus_group": 22.5,
+          "pctCombo4plus_group": 0.8333333333333334,
+          "pctCombo5plus_group": 0.0,
+          "pctCascade2plus_wave": 77.5,
+          "pctCascade3plus_wave": 14.166666666666666,
+          "generationLatencyUs": {
+            "n": 120,
+            "p50": 16697,
+            "p95": 17311,
+            "p99": 17688
+          }
+        },
+        "games": {
+          "randomLegal": {
+            "sampleCount": 50,
+            "played": 50,
+            "generationFailures": 0,
+            "emptyLegalWhileInProgress": 0,
+            "terminalMoveLimit": 50,
+            "terminalBoardFull": 0,
+            "terminalOtherEnded": 0,
+            "visitedPositions": 1000,
+            "pctVisitedWithClear": 99.1,
+            "pctVisitedCombo2plus_group": 40.1,
+            "pctVisitedCombo3plus_group": 13.2,
+            "pctVisitedCombo4plus_group": 2.1,
+            "pctVisitedCombo5plus_group": 0.8,
+            "pctVisitedCascade2plus_wave": 40.1,
+            "pctVisitedCascade3plus_wave": 9.9,
+            "phase": {
+              "early": {
+                "positions": 350,
+                "pctCombo2plus": 62.57142857142857,
+                "pctCombo3plus": 24.857142857142858
+              },
+              "middle": {
+                "positions": 350,
+                "pctCombo2plus": 32.285714285714285,
+                "pctCombo3plus": 9.714285714285714
+              },
+              "late": {
+                "positions": 300,
+                "pctCombo2plus": 23.0,
+                "pctCombo3plus": 3.6666666666666665
+              }
+            },
+            "pctGamesWithCombo2plus": 86.0,
+            "pctGamesWithCombo3plus": 36.0,
+            "pctGamesWithCombo4plus": 8.0,
+            "pctGamesWithCombo5plus": 6.0,
+            "score": {
+              "n": 50,
+              "avg": 2436.0,
+              "p50": 2400,
+              "p95": 4200,
+              "p99": 5100,
+              "max": 5100
+            },
+            "gameLengthTurns": {
+              "n": 50,
+              "avg": 20.0,
+              "p50": 20,
+              "p95": 20,
+              "p99": 20,
+              "max": 20
+            },
+            "maxComboPerGame": {
+              "n": 50,
+              "avg": 2.36,
+              "p50": 2,
+              "p95": 5,
+              "p99": 5,
+              "max": 5
+            },
+            "maxComboDroughtTurns": {
+              "n": 50,
+              "avg": 13.86,
+              "p50": 14,
+              "p95": 20,
+              "p99": 20,
+              "max": 20
+            },
+            "turnsBetweenCombo2plus": {
+              "n": 59,
+              "avg": 6.745762711864407,
+              "p50": 6,
+              "p95": 14,
+              "p99": 16,
+              "max": 19
+            },
+            "realizedComboHistogram": {
+              "0": 804,
+              "2": 40,
+              "1": 137,
+              "3": 15,
+              "5": 3,
+              "4": 1
+            },
+            "replenishLatencyUs": {
+              "n": 950,
+              "p50": 7290,
+              "p95": 8995,
+              "p99": 9922
+            },
+            "replenishFallbackRate": 0.0,
+            "replenishRejectSum": 0
+          },
+          "greedyScore": {
+            "sampleCount": 50,
+            "played": 50,
+            "generationFailures": 0,
+            "emptyLegalWhileInProgress": 0,
+            "terminalMoveLimit": 50,
+            "terminalBoardFull": 0,
+            "terminalOtherEnded": 0,
+            "visitedPositions": 1000,
+            "pctVisitedWithClear": 44.8,
+            "pctVisitedCombo2plus_group": 4.7,
+            "pctVisitedCombo3plus_group": 1.0,
+            "pctVisitedCombo4plus_group": 0.1,
+            "pctVisitedCombo5plus_group": 0.0,
+            "pctVisitedCascade2plus_wave": 4.7,
+            "pctVisitedCascade3plus_wave": 0.6,
+            "phase": {
+              "early": {
+                "positions": 350,
+                "pctCombo2plus": 13.428571428571429,
+                "pctCombo3plus": 2.857142857142857
+              },
+              "middle": {
+                "positions": 350,
+                "pctCombo2plus": 0.0,
+                "pctCombo3plus": 0.0
+              },
+              "late": {
+                "positions": 300,
+                "pctCombo2plus": 0.0,
+                "pctCombo3plus": 0.0
+              }
+            },
+            "pctGamesWithCombo2plus": 84.0,
+            "pctGamesWithCombo3plus": 20.0,
+            "pctGamesWithCombo4plus": 2.0,
+            "pctGamesWithCombo5plus": 0.0,
+            "score": {
+              "n": 50,
+              "avg": 3510.0,
+              "p50": 3500,
+              "p95": 4200,
+              "p99": 4400,
+              "max": 4400
+            },
+            "gameLengthTurns": {
+              "n": 50,
+              "avg": 20.0,
+              "p50": 20,
+              "p95": 20,
+              "p99": 20,
+              "max": 20
+            },
+            "maxComboPerGame": {
+              "n": 50,
+              "avg": 2.06,
+              "p50": 2,
+              "p95": 3,
+              "p99": 4,
+              "max": 4
+            },
+            "maxComboDroughtTurns": {
+              "n": 50,
+              "avg": 18.84,
+              "p50": 19,
+              "p95": 20,
+              "p99": 20,
+              "max": 20
+            },
+            "turnsBetweenCombo2plus": {
+              "n": 47,
+              "avg": 0.23404255319148937,
+              "p50": 0,
+              "p95": 2,
+              "p99": 3,
+              "max": 3
+            },
+            "realizedComboHistogram": {
+              "2": 37,
+              "1": 401,
+              "0": 552,
+              "3": 9,
+              "4": 1
+            },
+            "replenishLatencyUs": {
+              "n": 950,
+              "p50": 10152,
+              "p95": 11715,
+              "p99": 12203
+            },
+            "replenishFallbackRate": 0.0,
+            "replenishRejectSum": 0
+          },
+          "skilledCombo": {
+            "sampleCount": 50,
+            "played": 50,
+            "generationFailures": 0,
+            "emptyLegalWhileInProgress": 0,
+            "terminalMoveLimit": 50,
+            "terminalBoardFull": 0,
+            "terminalOtherEnded": 0,
+            "visitedPositions": 1000,
+            "pctVisitedWithClear": 44.8,
+            "pctVisitedCombo2plus_group": 4.7,
+            "pctVisitedCombo3plus_group": 1.0,
+            "pctVisitedCombo4plus_group": 0.1,
+            "pctVisitedCombo5plus_group": 0.0,
+            "pctVisitedCascade2plus_wave": 4.7,
+            "pctVisitedCascade3plus_wave": 0.6,
+            "phase": {
+              "early": {
+                "positions": 350,
+                "pctCombo2plus": 13.428571428571429,
+                "pctCombo3plus": 2.857142857142857
+              },
+              "middle": {
+                "positions": 350,
+                "pctCombo2plus": 0.0,
+                "pctCombo3plus": 0.0
+              },
+              "late": {
+                "positions": 300,
+                "pctCombo2plus": 0.0,
+                "pctCombo3plus": 0.0
+              }
+            },
+            "pctGamesWithCombo2plus": 84.0,
+            "pctGamesWithCombo3plus": 20.0,
+            "pctGamesWithCombo4plus": 2.0,
+            "pctGamesWithCombo5plus": 0.0,
+            "score": {
+              "n": 50,
+              "avg": 3510.0,
+              "p50": 3500,
+              "p95": 4200,
+              "p99": 4400,
+              "max": 4400
+            },
+            "gameLengthTurns": {
+              "n": 50,
+              "avg": 20.0,
+              "p50": 20,
+              "p95": 20,
+              "p99": 20,
+              "max": 20
+            },
+            "maxComboPerGame": {
+              "n": 50,
+              "avg": 2.06,
+              "p50": 2,
+              "p95": 3,
+              "p99": 4,
+              "max": 4
+            },
+            "maxComboDroughtTurns": {
+              "n": 50,
+              "avg": 18.84,
+              "p50": 19,
+              "p95": 20,
+              "p99": 20,
+              "max": 20
+            },
+            "turnsBetweenCombo2plus": {
+              "n": 47,
+              "avg": 0.23404255319148937,
+              "p50": 0,
+              "p95": 2,
+              "p99": 3,
+              "max": 3
+            },
+            "realizedComboHistogram": {
+              "2": 37,
+              "1": 401,
+              "0": 552,
+              "3": 9,
+              "4": 1
+            },
+            "replenishLatencyUs": {
+              "n": 950,
+              "p50": 10150,
+              "p95": 11685,
+              "p99": 12358
+            },
+            "replenishFallbackRate": 0.0,
+            "replenishRejectSum": 0
+          },
+          "setupAware": {
+            "sampleCount": 50,
+            "played": 50,
+            "generationFailures": 0,
+            "emptyLegalWhileInProgress": 0,
+            "terminalMoveLimit": 50,
+            "terminalBoardFull": 0,
+            "terminalOtherEnded": 0,
+            "visitedPositions": 1000,
+            "pctVisitedWithClear": 56.1,
+            "pctVisitedCombo2plus_group": 4.5,
+            "pctVisitedCombo3plus_group": 1.0,
+            "pctVisitedCombo4plus_group": 0.1,
+            "pctVisitedCombo5plus_group": 0.0,
+            "pctVisitedCascade2plus_wave": 4.5,
+            "pctVisitedCascade3plus_wave": 0.6,
+            "phase": {
+              "early": {
+                "positions": 350,
+                "pctCombo2plus": 12.857142857142858,
+                "pctCombo3plus": 2.857142857142857
+              },
+              "middle": {
+                "positions": 350,
+                "pctCombo2plus": 0.0,
+                "pctCombo3plus": 0.0
+              },
+              "late": {
+                "positions": 300,
+                "pctCombo2plus": 0.0,
+                "pctCombo3plus": 0.0
+              }
+            },
+            "pctGamesWithCombo2plus": 84.0,
+            "pctGamesWithCombo3plus": 20.0,
+            "pctGamesWithCombo4plus": 2.0,
+            "pctGamesWithCombo5plus": 0.0,
+            "score": {
+              "n": 50,
+              "avg": 4158.0,
+              "p50": 4200,
+              "p95": 4800,
+              "p99": 4800,
+              "max": 4800
+            },
+            "gameLengthTurns": {
+              "n": 50,
+              "avg": 20.0,
+              "p50": 20,
+              "p95": 20,
+              "p99": 20,
+              "max": 20
+            },
+            "maxComboPerGame": {
+              "n": 50,
+              "avg": 2.06,
+              "p50": 2,
+              "p95": 3,
+              "p99": 4,
+              "max": 4
+            },
+            "maxComboDroughtTurns": {
+              "n": 50,
+              "avg": 18.96,
+              "p50": 19,
+              "p95": 20,
+              "p99": 20,
+              "max": 20
+            },
+            "turnsBetweenCombo2plus": {
+              "n": 45,
+              "avg": 0.15555555555555556,
+              "p50": 0,
+              "p95": 1,
+              "p99": 2,
+              "max": 2
+            },
+            "realizedComboHistogram": {
+              "2": 35,
+              "1": 516,
+              "0": 439,
+              "3": 9,
+              "4": 1
+            },
+            "replenishLatencyUs": {
+              "n": 950,
+              "p50": 11028,
+              "p95": 12047,
+              "p99": 12648
+            },
+            "replenishFallbackRate": 0.0,
+            "replenishRejectSum": 0
+          }
+        }
+      }
+    },
+    "D": {
+      "easy": {
+        "initial": {
+          "sampleCount": 120,
+          "generated": 120,
+          "generationFailures": 0,
+          "pctWithLegalMove": 100.0,
+          "avgLegalMoves": 36.0,
+          "pctWithClearMove": 100.0,
+          "pctCombo2plus_group": 35.833333333333336,
+          "pctCombo3plus_group": 3.3333333333333335,
+          "pctCombo4plus_group": 0.0,
+          "pctCombo5plus_group": 0.0,
+          "pctCascade2plus_wave": 35.833333333333336,
+          "pctCascade3plus_wave": 0.8333333333333334,
+          "generationLatencyUs": {
+            "n": 120,
+            "p50": 6637,
+            "p95": 6789,
+            "p99": 6830
+          }
+        },
+        "games": {
+          "randomLegal": {
+            "sampleCount": 50,
+            "played": 50,
+            "generationFailures": 0,
+            "emptyLegalWhileInProgress": 0,
+            "terminalMoveLimit": 50,
+            "terminalBoardFull": 0,
+            "terminalOtherEnded": 0,
+            "visitedPositions": 1250,
+            "pctVisitedWithClear": 94.48,
+            "pctVisitedCombo2plus_group": 16.32,
+            "pctVisitedCombo3plus_group": 1.6,
+            "pctVisitedCombo4plus_group": 0.08,
+            "pctVisitedCombo5plus_group": 0.0,
+            "pctVisitedCascade2plus_wave": 16.32,
+            "pctVisitedCascade3plus_wave": 1.04,
+            "phase": {
+              "early": {
+                "positions": 450,
+                "pctCombo2plus": 22.444444444444443,
+                "pctCombo3plus": 2.0
+              },
+              "middle": {
+                "positions": 400,
+                "pctCombo2plus": 15.0,
+                "pctCombo3plus": 1.0
+              },
+              "late": {
+                "positions": 400,
+                "pctCombo2plus": 10.75,
+                "pctCombo3plus": 1.75
+              }
+            },
+            "pctGamesWithCombo2plus": 54.0,
+            "pctGamesWithCombo3plus": 10.0,
+            "pctGamesWithCombo4plus": 0.0,
+            "pctGamesWithCombo5plus": 0.0,
+            "score": {
+              "n": 50,
+              "avg": 2554.0,
+              "p50": 2500,
+              "p95": 3500,
+              "p99": 4300,
+              "max": 4300
+            },
+            "gameLengthTurns": {
+              "n": 50,
+              "avg": 25.0,
+              "p50": 25,
+              "p95": 25,
+              "p99": 25,
+              "max": 25
+            },
+            "maxComboPerGame": {
+              "n": 50,
+              "avg": 1.64,
+              "p50": 2,
+              "p95": 3,
+              "p99": 3,
+              "max": 3
+            },
+            "maxComboDroughtTurns": {
+              "n": 50,
+              "avg": 20.8,
+              "p50": 23,
+              "p95": 25,
+              "p99": 25,
+              "max": 25
+            },
+            "turnsBetweenCombo2plus": {
+              "n": 35,
+              "avg": 8.2,
+              "p50": 6,
+              "p95": 18,
+              "p99": 23,
+              "max": 23
+            },
+            "realizedComboHistogram": {
+              "0": 944,
+              "1": 271,
+              "2": 29,
+              "3": 6
+            },
+            "replenishLatencyUs": {
+              "n": 1200,
+              "p50": 2412,
+              "p95": 3505,
+              "p99": 3988
+            },
+            "replenishFallbackRate": 0.0,
+            "replenishRejectSum": 0
+          },
+          "greedyScore": {
+            "sampleCount": 50,
+            "played": 50,
+            "generationFailures": 0,
+            "emptyLegalWhileInProgress": 0,
+            "terminalMoveLimit": 50,
+            "terminalBoardFull": 0,
+            "terminalOtherEnded": 0,
+            "visitedPositions": 1250,
+            "pctVisitedWithClear": 40.56,
+            "pctVisitedCombo2plus_group": 1.28,
+            "pctVisitedCombo3plus_group": 0.0,
+            "pctVisitedCombo4plus_group": 0.0,
+            "pctVisitedCombo5plus_group": 0.0,
+            "pctVisitedCascade2plus_wave": 1.28,
+            "pctVisitedCascade3plus_wave": 0.0,
+            "phase": {
+              "early": {
+                "positions": 450,
+                "pctCombo2plus": 3.5555555555555554,
+                "pctCombo3plus": 0.0
+              },
+              "middle": {
+                "positions": 400,
+                "pctCombo2plus": 0.0,
+                "pctCombo3plus": 0.0
+              },
+              "late": {
+                "positions": 400,
+                "pctCombo2plus": 0.0,
+                "pctCombo3plus": 0.0
+              }
+            },
+            "pctGamesWithCombo2plus": 32.0,
+            "pctGamesWithCombo3plus": 0.0,
+            "pctGamesWithCombo4plus": 0.0,
+            "pctGamesWithCombo5plus": 0.0,
+            "score": {
+              "n": 50,
+              "avg": 3300.0,
+              "p50": 3300,
+              "p95": 3800,
+              "p99": 4000,
+              "max": 4000
+            },
+            "gameLengthTurns": {
+              "n": 50,
+              "avg": 25.0,
+              "p50": 25,
+              "p95": 25,
+              "p99": 25,
+              "max": 25
+            },
+            "maxComboPerGame": {
+              "n": 50,
+              "avg": 1.32,
+              "p50": 1,
+              "p95": 2,
+              "p99": 2,
+              "max": 2
+            },
+            "maxComboDroughtTurns": {
+              "n": 50,
+              "avg": 24.68,
+              "p50": 25,
+              "p95": 25,
+              "p99": 25,
+              "max": 25
+            },
+            "turnsBetweenCombo2plus": {
+              "n": 16,
+              "avg": 0.0,
+              "p50": 0,
+              "p95": 0,
+              "p99": 0,
+              "max": 0
+            },
+            "realizedComboHistogram": {
+              "1": 491,
+              "0": 743,
+              "2": 16
+            },
+            "replenishLatencyUs": {
+              "n": 1200,
+              "p50": 3728,
+              "p95": 4637,
+              "p99": 4928
+            },
+            "replenishFallbackRate": 0.0,
+            "replenishRejectSum": 0
+          },
+          "skilledCombo": {
+            "sampleCount": 50,
+            "played": 50,
+            "generationFailures": 0,
+            "emptyLegalWhileInProgress": 0,
+            "terminalMoveLimit": 50,
+            "terminalBoardFull": 0,
+            "terminalOtherEnded": 0,
+            "visitedPositions": 1250,
+            "pctVisitedWithClear": 40.56,
+            "pctVisitedCombo2plus_group": 1.28,
+            "pctVisitedCombo3plus_group": 0.0,
+            "pctVisitedCombo4plus_group": 0.0,
+            "pctVisitedCombo5plus_group": 0.0,
+            "pctVisitedCascade2plus_wave": 1.28,
+            "pctVisitedCascade3plus_wave": 0.0,
+            "phase": {
+              "early": {
+                "positions": 450,
+                "pctCombo2plus": 3.5555555555555554,
+                "pctCombo3plus": 0.0
+              },
+              "middle": {
+                "positions": 400,
+                "pctCombo2plus": 0.0,
+                "pctCombo3plus": 0.0
+              },
+              "late": {
+                "positions": 400,
+                "pctCombo2plus": 0.0,
+                "pctCombo3plus": 0.0
+              }
+            },
+            "pctGamesWithCombo2plus": 32.0,
+            "pctGamesWithCombo3plus": 0.0,
+            "pctGamesWithCombo4plus": 0.0,
+            "pctGamesWithCombo5plus": 0.0,
+            "score": {
+              "n": 50,
+              "avg": 3300.0,
+              "p50": 3300,
+              "p95": 3800,
+              "p99": 4000,
+              "max": 4000
+            },
+            "gameLengthTurns": {
+              "n": 50,
+              "avg": 25.0,
+              "p50": 25,
+              "p95": 25,
+              "p99": 25,
+              "max": 25
+            },
+            "maxComboPerGame": {
+              "n": 50,
+              "avg": 1.32,
+              "p50": 1,
+              "p95": 2,
+              "p99": 2,
+              "max": 2
+            },
+            "maxComboDroughtTurns": {
+              "n": 50,
+              "avg": 24.68,
+              "p50": 25,
+              "p95": 25,
+              "p99": 25,
+              "max": 25
+            },
+            "turnsBetweenCombo2plus": {
+              "n": 16,
+              "avg": 0.0,
+              "p50": 0,
+              "p95": 0,
+              "p99": 0,
+              "max": 0
+            },
+            "realizedComboHistogram": {
+              "1": 491,
+              "0": 743,
+              "2": 16
+            },
+            "replenishLatencyUs": {
+              "n": 1200,
+              "p50": 3728,
+              "p95": 4610,
+              "p99": 4969
+            },
+            "replenishFallbackRate": 0.0,
+            "replenishRejectSum": 0
+          },
+          "setupAware": {
+            "sampleCount": 50,
+            "played": 50,
+            "generationFailures": 0,
+            "emptyLegalWhileInProgress": 0,
+            "terminalMoveLimit": 50,
+            "terminalBoardFull": 0,
+            "terminalOtherEnded": 0,
+            "visitedPositions": 1250,
+            "pctVisitedWithClear": 45.28,
+            "pctVisitedCombo2plus_group": 1.28,
+            "pctVisitedCombo3plus_group": 0.0,
+            "pctVisitedCombo4plus_group": 0.0,
+            "pctVisitedCombo5plus_group": 0.0,
+            "pctVisitedCascade2plus_wave": 1.28,
+            "pctVisitedCascade3plus_wave": 0.0,
+            "phase": {
+              "early": {
+                "positions": 450,
+                "pctCombo2plus": 3.5555555555555554,
+                "pctCombo3plus": 0.0
+              },
+              "middle": {
+                "positions": 400,
+                "pctCombo2plus": 0.0,
+                "pctCombo3plus": 0.0
+              },
+              "late": {
+                "positions": 400,
+                "pctCombo2plus": 0.0,
+                "pctCombo3plus": 0.0
+              }
+            },
+            "pctGamesWithCombo2plus": 32.0,
+            "pctGamesWithCombo3plus": 0.0,
+            "pctGamesWithCombo4plus": 0.0,
+            "pctGamesWithCombo5plus": 0.0,
+            "score": {
+              "n": 50,
+              "avg": 3642.0,
+              "p50": 3600,
+              "p95": 3900,
+              "p99": 4100,
+              "max": 4100
+            },
+            "gameLengthTurns": {
+              "n": 50,
+              "avg": 25.0,
+              "p50": 25,
+              "p95": 25,
+              "p99": 25,
+              "max": 25
+            },
+            "maxComboPerGame": {
+              "n": 50,
+              "avg": 1.32,
+              "p50": 1,
+              "p95": 2,
+              "p99": 2,
+              "max": 2
+            },
+            "maxComboDroughtTurns": {
+              "n": 50,
+              "avg": 24.68,
+              "p50": 25,
+              "p95": 25,
+              "p99": 25,
+              "max": 25
+            },
+            "turnsBetweenCombo2plus": {
+              "n": 16,
+              "avg": 0.0,
+              "p50": 0,
+              "p95": 0,
+              "p99": 0,
+              "max": 0
+            },
+            "realizedComboHistogram": {
+              "1": 550,
+              "0": 684,
+              "2": 16
+            },
+            "replenishLatencyUs": {
+              "n": 1200,
+              "p50": 4241,
+              "p95": 4860,
+              "p99": 5074
+            },
+            "replenishFallbackRate": 0.0,
+            "replenishRejectSum": 0
+          }
+        }
+      },
+      "medium": {
+        "initial": {
+          "sampleCount": 120,
+          "generated": 120,
+          "generationFailures": 0,
+          "pctWithLegalMove": 100.0,
+          "avgLegalMoves": 51.0,
+          "pctWithClearMove": 100.0,
+          "pctCombo2plus_group": 60.833333333333336,
+          "pctCombo3plus_group": 10.0,
+          "pctCombo4plus_group": 0.0,
+          "pctCombo5plus_group": 0.0,
+          "pctCascade2plus_wave": 60.833333333333336,
+          "pctCascade3plus_wave": 5.833333333333333,
+          "generationLatencyUs": {
+            "n": 120,
+            "p50": 10652,
+            "p95": 10887,
+            "p99": 11694
+          }
+        },
+        "games": {
+          "randomLegal": {
+            "sampleCount": 50,
+            "played": 50,
+            "generationFailures": 0,
+            "emptyLegalWhileInProgress": 0,
+            "terminalMoveLimit": 50,
+            "terminalBoardFull": 0,
+            "terminalOtherEnded": 0,
+            "visitedPositions": 1100,
+            "pctVisitedWithClear": 97.45454545454545,
+            "pctVisitedCombo2plus_group": 20.636363636363637,
+            "pctVisitedCombo3plus_group": 4.0,
+            "pctVisitedCombo4plus_group": 0.18181818181818182,
+            "pctVisitedCombo5plus_group": 0.0,
+            "pctVisitedCascade2plus_wave": 20.636363636363637,
+            "pctVisitedCascade3plus_wave": 2.090909090909091,
+            "phase": {
+              "early": {
+                "positions": 400,
+                "pctCombo2plus": 32.25,
+                "pctCombo3plus": 8.75
+              },
+              "middle": {
+                "positions": 350,
+                "pctCombo2plus": 14.571428571428571,
+                "pctCombo3plus": 1.1428571428571428
+              },
+              "late": {
+                "positions": 350,
+                "pctCombo2plus": 13.428571428571429,
+                "pctCombo3plus": 1.4285714285714286
+              }
+            },
+            "pctGamesWithCombo2plus": 68.0,
+            "pctGamesWithCombo3plus": 16.0,
+            "pctGamesWithCombo4plus": 0.0,
+            "pctGamesWithCombo5plus": 0.0,
+            "score": {
+              "n": 50,
+              "avg": 2230.0,
+              "p50": 2100,
+              "p95": 3300,
+              "p99": 4500,
+              "max": 4500
+            },
+            "gameLengthTurns": {
+              "n": 50,
+              "avg": 22.0,
+              "p50": 22,
+              "p95": 22,
+              "p99": 22,
+              "max": 22
+            },
+            "maxComboPerGame": {
+              "n": 50,
+              "avg": 1.84,
+              "p50": 2,
+              "p95": 3,
+              "p99": 3,
+              "max": 3
+            },
+            "maxComboDroughtTurns": {
+              "n": 50,
+              "avg": 17.54,
+              "p50": 18,
+              "p95": 22,
+              "p99": 22,
+              "max": 22
+            },
+            "turnsBetweenCombo2plus": {
+              "n": 43,
+              "avg": 7.162790697674419,
+              "p50": 6,
+              "p95": 19,
+              "p99": 21,
+              "max": 21
+            },
+            "realizedComboHistogram": {
+              "0": 859,
+              "3": 8,
+              "1": 198,
+              "2": 35
+            },
+            "replenishLatencyUs": {
+              "n": 1050,
+              "p50": 4308,
+              "p95": 5840,
+              "p99": 6548
+            },
+            "replenishFallbackRate": 0.0,
+            "replenishRejectSum": 0
+          },
+          "greedyScore": {
+            "sampleCount": 50,
+            "played": 50,
+            "generationFailures": 0,
+            "emptyLegalWhileInProgress": 0,
+            "terminalMoveLimit": 50,
+            "terminalBoardFull": 0,
+            "terminalOtherEnded": 0,
+            "visitedPositions": 1100,
+            "pctVisitedWithClear": 43.0,
+            "pctVisitedCombo2plus_group": 2.4545454545454546,
+            "pctVisitedCombo3plus_group": 0.6363636363636364,
+            "pctVisitedCombo4plus_group": 0.18181818181818182,
+            "pctVisitedCombo5plus_group": 0.0,
+            "pctVisitedCascade2plus_wave": 2.4545454545454546,
+            "pctVisitedCascade3plus_wave": 0.45454545454545453,
+            "phase": {
+              "early": {
+                "positions": 400,
+                "pctCombo2plus": 6.75,
+                "pctCombo3plus": 1.75
+              },
+              "middle": {
+                "positions": 350,
+                "pctCombo2plus": 0.0,
+                "pctCombo3plus": 0.0
+              },
+              "late": {
+                "positions": 350,
+                "pctCombo2plus": 0.0,
+                "pctCombo3plus": 0.0
+              }
+            },
+            "pctGamesWithCombo2plus": 54.0,
+            "pctGamesWithCombo3plus": 14.0,
+            "pctGamesWithCombo4plus": 4.0,
+            "pctGamesWithCombo5plus": 0.0,
+            "score": {
+              "n": 50,
+              "avg": 3418.0,
+              "p50": 3300,
+              "p95": 4500,
+              "p99": 5500,
+              "max": 5500
+            },
+            "gameLengthTurns": {
+              "n": 50,
+              "avg": 22.0,
+              "p50": 22,
+              "p95": 22,
+              "p99": 22,
+              "max": 22
+            },
+            "maxComboPerGame": {
+              "n": 50,
+              "avg": 1.72,
+              "p50": 2,
+              "p95": 3,
+              "p99": 4,
+              "max": 4
+            },
+            "maxComboDroughtTurns": {
+              "n": 50,
+              "avg": 21.46,
+              "p50": 21,
+              "p95": 22,
+              "p99": 22,
+              "max": 22
+            },
+            "turnsBetweenCombo2plus": {
+              "n": 27,
+              "avg": 0.0,
+              "p50": 0,
+              "p95": 0,
+              "p99": 0,
+              "max": 0
+            },
+            "realizedComboHistogram": {
+              "2": 20,
+              "1": 446,
+              "0": 627,
+              "4": 2,
+              "3": 5
+            },
+            "replenishLatencyUs": {
+              "n": 1050,
+              "p50": 6395,
+              "p95": 7708,
+              "p99": 8258
+            },
+            "replenishFallbackRate": 0.0,
+            "replenishRejectSum": 0
+          },
+          "skilledCombo": {
+            "sampleCount": 50,
+            "played": 50,
+            "generationFailures": 0,
+            "emptyLegalWhileInProgress": 0,
+            "terminalMoveLimit": 50,
+            "terminalBoardFull": 0,
+            "terminalOtherEnded": 0,
+            "visitedPositions": 1100,
+            "pctVisitedWithClear": 43.0,
+            "pctVisitedCombo2plus_group": 2.4545454545454546,
+            "pctVisitedCombo3plus_group": 0.6363636363636364,
+            "pctVisitedCombo4plus_group": 0.18181818181818182,
+            "pctVisitedCombo5plus_group": 0.0,
+            "pctVisitedCascade2plus_wave": 2.4545454545454546,
+            "pctVisitedCascade3plus_wave": 0.45454545454545453,
+            "phase": {
+              "early": {
+                "positions": 400,
+                "pctCombo2plus": 6.75,
+                "pctCombo3plus": 1.75
+              },
+              "middle": {
+                "positions": 350,
+                "pctCombo2plus": 0.0,
+                "pctCombo3plus": 0.0
+              },
+              "late": {
+                "positions": 350,
+                "pctCombo2plus": 0.0,
+                "pctCombo3plus": 0.0
+              }
+            },
+            "pctGamesWithCombo2plus": 54.0,
+            "pctGamesWithCombo3plus": 14.0,
+            "pctGamesWithCombo4plus": 4.0,
+            "pctGamesWithCombo5plus": 0.0,
+            "score": {
+              "n": 50,
+              "avg": 3418.0,
+              "p50": 3300,
+              "p95": 4500,
+              "p99": 5500,
+              "max": 5500
+            },
+            "gameLengthTurns": {
+              "n": 50,
+              "avg": 22.0,
+              "p50": 22,
+              "p95": 22,
+              "p99": 22,
+              "max": 22
+            },
+            "maxComboPerGame": {
+              "n": 50,
+              "avg": 1.72,
+              "p50": 2,
+              "p95": 3,
+              "p99": 4,
+              "max": 4
+            },
+            "maxComboDroughtTurns": {
+              "n": 50,
+              "avg": 21.46,
+              "p50": 21,
+              "p95": 22,
+              "p99": 22,
+              "max": 22
+            },
+            "turnsBetweenCombo2plus": {
+              "n": 27,
+              "avg": 0.0,
+              "p50": 0,
+              "p95": 0,
+              "p99": 0,
+              "max": 0
+            },
+            "realizedComboHistogram": {
+              "2": 20,
+              "1": 446,
+              "0": 627,
+              "4": 2,
+              "3": 5
+            },
+            "replenishLatencyUs": {
+              "n": 1050,
+              "p50": 6397,
+              "p95": 7684,
+              "p99": 8347
+            },
+            "replenishFallbackRate": 0.0,
+            "replenishRejectSum": 0
+          },
+          "setupAware": {
+            "sampleCount": 50,
+            "played": 50,
+            "generationFailures": 0,
+            "emptyLegalWhileInProgress": 0,
+            "terminalMoveLimit": 50,
+            "terminalBoardFull": 0,
+            "terminalOtherEnded": 0,
+            "visitedPositions": 1100,
+            "pctVisitedWithClear": 51.45454545454545,
+            "pctVisitedCombo2plus_group": 2.4545454545454546,
+            "pctVisitedCombo3plus_group": 0.6363636363636364,
+            "pctVisitedCombo4plus_group": 0.18181818181818182,
+            "pctVisitedCombo5plus_group": 0.0,
+            "pctVisitedCascade2plus_wave": 2.4545454545454546,
+            "pctVisitedCascade3plus_wave": 0.45454545454545453,
+            "phase": {
+              "early": {
+                "positions": 400,
+                "pctCombo2plus": 6.75,
+                "pctCombo3plus": 1.75
+              },
+              "middle": {
+                "positions": 350,
+                "pctCombo2plus": 0.0,
+                "pctCombo3plus": 0.0
+              },
+              "late": {
+                "positions": 350,
+                "pctCombo2plus": 0.0,
+                "pctCombo3plus": 0.0
+              }
+            },
+            "pctGamesWithCombo2plus": 54.0,
+            "pctGamesWithCombo3plus": 14.0,
+            "pctGamesWithCombo4plus": 4.0,
+            "pctGamesWithCombo5plus": 0.0,
+            "score": {
+              "n": 50,
+              "avg": 3960.0,
+              "p50": 3900,
+              "p95": 4600,
+              "p99": 5700,
+              "max": 5700
+            },
+            "gameLengthTurns": {
+              "n": 50,
+              "avg": 22.0,
+              "p50": 22,
+              "p95": 22,
+              "p99": 22,
+              "max": 22
+            },
+            "maxComboPerGame": {
+              "n": 50,
+              "avg": 1.72,
+              "p50": 2,
+              "p95": 3,
+              "p99": 4,
+              "max": 4
+            },
+            "maxComboDroughtTurns": {
+              "n": 50,
+              "avg": 21.46,
+              "p50": 21,
+              "p95": 22,
+              "p99": 22,
+              "max": 22
+            },
+            "turnsBetweenCombo2plus": {
+              "n": 27,
+              "avg": 0.0,
+              "p50": 0,
+              "p95": 0,
+              "p99": 0,
+              "max": 0
+            },
+            "realizedComboHistogram": {
+              "2": 20,
+              "1": 539,
+              "0": 534,
+              "4": 2,
+              "3": 5
+            },
+            "replenishLatencyUs": {
+              "n": 1050,
+              "p50": 6995,
+              "p95": 7928,
+              "p99": 8346
+            },
+            "replenishFallbackRate": 0.0,
+            "replenishRejectSum": 0
+          }
+        }
+      },
+      "hard": {
+        "initial": {
+          "sampleCount": 120,
+          "generated": 120,
+          "generationFailures": 0,
+          "pctWithLegalMove": 100.0,
+          "avgLegalMoves": 75.0,
+          "pctWithClearMove": 100.0,
+          "pctCombo2plus_group": 64.16666666666667,
+          "pctCombo3plus_group": 19.166666666666668,
+          "pctCombo4plus_group": 1.6666666666666667,
+          "pctCombo5plus_group": 0.0,
+          "pctCascade2plus_wave": 64.16666666666667,
+          "pctCascade3plus_wave": 12.5,
+          "generationLatencyUs": {
+            "n": 120,
+            "p50": 17638,
+            "p95": 18360,
+            "p99": 18923
+          }
+        },
+        "games": {
+          "randomLegal": {
+            "sampleCount": 50,
+            "played": 50,
+            "generationFailures": 0,
+            "emptyLegalWhileInProgress": 0,
+            "terminalMoveLimit": 50,
+            "terminalBoardFull": 0,
+            "terminalOtherEnded": 0,
+            "visitedPositions": 1000,
+            "pctVisitedWithClear": 98.7,
+            "pctVisitedCombo2plus_group": 35.5,
+            "pctVisitedCombo3plus_group": 5.8,
+            "pctVisitedCombo4plus_group": 0.1,
+            "pctVisitedCombo5plus_group": 0.0,
+            "pctVisitedCascade2plus_wave": 35.5,
+            "pctVisitedCascade3plus_wave": 4.3,
+            "phase": {
+              "early": {
+                "positions": 350,
+                "pctCombo2plus": 50.57142857142857,
+                "pctCombo3plus": 9.428571428571429
+              },
+              "middle": {
+                "positions": 350,
+                "pctCombo2plus": 25.714285714285715,
+                "pctCombo3plus": 3.4285714285714284
+              },
+              "late": {
+                "positions": 300,
+                "pctCombo2plus": 29.333333333333332,
+                "pctCombo3plus": 4.333333333333333
+              }
+            },
+            "pctGamesWithCombo2plus": 64.0,
+            "pctGamesWithCombo3plus": 12.0,
+            "pctGamesWithCombo4plus": 0.0,
+            "pctGamesWithCombo5plus": 0.0,
+            "score": {
+              "n": 50,
+              "avg": 1866.0,
+              "p50": 1800,
+              "p95": 2600,
+              "p99": 3400,
+              "max": 3400
+            },
+            "gameLengthTurns": {
+              "n": 50,
+              "avg": 20.0,
+              "p50": 20,
+              "p95": 20,
+              "p99": 20,
+              "max": 20
+            },
+            "maxComboPerGame": {
+              "n": 50,
+              "avg": 1.76,
+              "p50": 2,
+              "p95": 3,
+              "p99": 3,
+              "max": 3
+            },
+            "maxComboDroughtTurns": {
+              "n": 50,
+              "avg": 15.74,
+              "p50": 16,
+              "p95": 20,
+              "p99": 20,
+              "max": 20
+            },
+            "turnsBetweenCombo2plus": {
+              "n": 42,
+              "avg": 7.9523809523809526,
+              "p50": 8,
+              "p95": 16,
+              "p99": 18,
+              "max": 18
+            },
+            "realizedComboHistogram": {
+              "1": 148,
+              "0": 810,
+              "2": 36,
+              "3": 6
+            },
+            "replenishLatencyUs": {
+              "n": 950,
+              "p50": 7484,
+              "p95": 9375,
+              "p99": 9995
+            },
+            "replenishFallbackRate": 0.0,
+            "replenishRejectSum": 0
+          },
+          "greedyScore": {
+            "sampleCount": 50,
+            "played": 50,
+            "generationFailures": 0,
+            "emptyLegalWhileInProgress": 0,
+            "terminalMoveLimit": 50,
+            "terminalBoardFull": 0,
+            "terminalOtherEnded": 0,
+            "visitedPositions": 1000,
+            "pctVisitedWithClear": 44.1,
+            "pctVisitedCombo2plus_group": 3.5,
+            "pctVisitedCombo3plus_group": 0.6,
+            "pctVisitedCombo4plus_group": 0.0,
+            "pctVisitedCombo5plus_group": 0.0,
+            "pctVisitedCascade2plus_wave": 3.5,
+            "pctVisitedCascade3plus_wave": 0.3,
+            "phase": {
+              "early": {
+                "positions": 350,
+                "pctCombo2plus": 10.0,
+                "pctCombo3plus": 1.7142857142857142
+              },
+              "middle": {
+                "positions": 350,
+                "pctCombo2plus": 0.0,
+                "pctCombo3plus": 0.0
+              },
+              "late": {
+                "positions": 300,
+                "pctCombo2plus": 0.0,
+                "pctCombo3plus": 0.0
+              }
+            },
+            "pctGamesWithCombo2plus": 68.0,
+            "pctGamesWithCombo3plus": 12.0,
+            "pctGamesWithCombo4plus": 0.0,
+            "pctGamesWithCombo5plus": 0.0,
+            "score": {
+              "n": 50,
+              "avg": 3272.0,
+              "p50": 3300,
+              "p95": 4000,
+              "p99": 4500,
+              "max": 4500
+            },
+            "gameLengthTurns": {
+              "n": 50,
+              "avg": 20.0,
+              "p50": 20,
+              "p95": 20,
+              "p99": 20,
+              "max": 20
+            },
+            "maxComboPerGame": {
+              "n": 50,
+              "avg": 1.8,
+              "p50": 2,
+              "p95": 3,
+              "p99": 3,
+              "max": 3
+            },
+            "maxComboDroughtTurns": {
+              "n": 50,
+              "avg": 19.24,
+              "p50": 19,
+              "p95": 20,
+              "p99": 20,
+              "max": 20
+            },
+            "turnsBetweenCombo2plus": {
+              "n": 35,
+              "avg": 0.08571428571428572,
+              "p50": 0,
+              "p95": 1,
+              "p99": 1,
+              "max": 1
+            },
+            "realizedComboHistogram": {
+              "1": 406,
+              "0": 559,
+              "3": 6,
+              "2": 29
+            },
+            "replenishLatencyUs": {
+              "n": 950,
+              "p50": 10299,
+              "p95": 11927,
+              "p99": 12621
+            },
+            "replenishFallbackRate": 0.0,
+            "replenishRejectSum": 0
+          },
+          "skilledCombo": {
+            "sampleCount": 50,
+            "played": 50,
+            "generationFailures": 0,
+            "emptyLegalWhileInProgress": 0,
+            "terminalMoveLimit": 50,
+            "terminalBoardFull": 0,
+            "terminalOtherEnded": 0,
+            "visitedPositions": 1000,
+            "pctVisitedWithClear": 44.1,
+            "pctVisitedCombo2plus_group": 3.5,
+            "pctVisitedCombo3plus_group": 0.6,
+            "pctVisitedCombo4plus_group": 0.0,
+            "pctVisitedCombo5plus_group": 0.0,
+            "pctVisitedCascade2plus_wave": 3.5,
+            "pctVisitedCascade3plus_wave": 0.3,
+            "phase": {
+              "early": {
+                "positions": 350,
+                "pctCombo2plus": 10.0,
+                "pctCombo3plus": 1.7142857142857142
+              },
+              "middle": {
+                "positions": 350,
+                "pctCombo2plus": 0.0,
+                "pctCombo3plus": 0.0
+              },
+              "late": {
+                "positions": 300,
+                "pctCombo2plus": 0.0,
+                "pctCombo3plus": 0.0
+              }
+            },
+            "pctGamesWithCombo2plus": 68.0,
+            "pctGamesWithCombo3plus": 12.0,
+            "pctGamesWithCombo4plus": 0.0,
+            "pctGamesWithCombo5plus": 0.0,
+            "score": {
+              "n": 50,
+              "avg": 3272.0,
+              "p50": 3300,
+              "p95": 4000,
+              "p99": 4500,
+              "max": 4500
+            },
+            "gameLengthTurns": {
+              "n": 50,
+              "avg": 20.0,
+              "p50": 20,
+              "p95": 20,
+              "p99": 20,
+              "max": 20
+            },
+            "maxComboPerGame": {
+              "n": 50,
+              "avg": 1.8,
+              "p50": 2,
+              "p95": 3,
+              "p99": 3,
+              "max": 3
+            },
+            "maxComboDroughtTurns": {
+              "n": 50,
+              "avg": 19.24,
+              "p50": 19,
+              "p95": 20,
+              "p99": 20,
+              "max": 20
+            },
+            "turnsBetweenCombo2plus": {
+              "n": 35,
+              "avg": 0.08571428571428572,
+              "p50": 0,
+              "p95": 1,
+              "p99": 1,
+              "max": 1
+            },
+            "realizedComboHistogram": {
+              "1": 406,
+              "0": 559,
+              "3": 6,
+              "2": 29
+            },
+            "replenishLatencyUs": {
+              "n": 950,
+              "p50": 10323,
+              "p95": 11902,
+              "p99": 12535
+            },
+            "replenishFallbackRate": 0.0,
+            "replenishRejectSum": 0
+          },
+          "setupAware": {
+            "sampleCount": 50,
+            "played": 50,
+            "generationFailures": 0,
+            "emptyLegalWhileInProgress": 0,
+            "terminalMoveLimit": 50,
+            "terminalBoardFull": 0,
+            "terminalOtherEnded": 0,
+            "visitedPositions": 1000,
+            "pctVisitedWithClear": 54.0,
+            "pctVisitedCombo2plus_group": 3.6,
+            "pctVisitedCombo3plus_group": 0.6,
+            "pctVisitedCombo4plus_group": 0.0,
+            "pctVisitedCombo5plus_group": 0.0,
+            "pctVisitedCascade2plus_wave": 3.6,
+            "pctVisitedCascade3plus_wave": 0.3,
+            "phase": {
+              "early": {
+                "positions": 350,
+                "pctCombo2plus": 10.285714285714286,
+                "pctCombo3plus": 1.7142857142857142
+              },
+              "middle": {
+                "positions": 350,
+                "pctCombo2plus": 0.0,
+                "pctCombo3plus": 0.0
+              },
+              "late": {
+                "positions": 300,
+                "pctCombo2plus": 0.0,
+                "pctCombo3plus": 0.0
+              }
+            },
+            "pctGamesWithCombo2plus": 70.0,
+            "pctGamesWithCombo3plus": 12.0,
+            "pctGamesWithCombo4plus": 0.0,
+            "pctGamesWithCombo5plus": 0.0,
+            "score": {
+              "n": 50,
+              "avg": 3856.0,
+              "p50": 3900,
+              "p95": 4600,
+              "p99": 4900,
+              "max": 4900
+            },
+            "gameLengthTurns": {
+              "n": 50,
+              "avg": 20.0,
+              "p50": 20,
+              "p95": 20,
+              "p99": 20,
+              "max": 20
+            },
+            "maxComboPerGame": {
+              "n": 50,
+              "avg": 1.82,
+              "p50": 2,
+              "p95": 3,
+              "p99": 3,
+              "max": 3
+            },
+            "maxComboDroughtTurns": {
+              "n": 50,
+              "avg": 19.18,
+              "p50": 19,
+              "p95": 20,
+              "p99": 20,
+              "max": 20
+            },
+            "turnsBetweenCombo2plus": {
+              "n": 36,
+              "avg": 0.1388888888888889,
+              "p50": 0,
+              "p95": 1,
+              "p99": 2,
+              "max": 2
+            },
+            "realizedComboHistogram": {
+              "1": 504,
+              "0": 460,
+              "3": 6,
+              "2": 30
+            },
+            "replenishLatencyUs": {
+              "n": 950,
+              "p50": 11050,
+              "p95": 12226,
+              "p99": 12715
+            },
+            "replenishFallbackRate": 0.0,
+            "replenishRejectSum": 0
+          }
+        }
+      }
+    }
+  },
+  "notes": "A=legacy gen-001.v1; B=fixed practice-combo.v1; C=adaptive.v1; D=adaptive-dense.v1. skilledCombo=immediate; setupAware=bounded 1-ply setup without hidden supply."
+}

@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256"><defs>
+<linearGradient id="glass" x1="0" y1="0" x2="0" y2="1">
+ <stop offset="0" stop-color="#1a2b46"/><stop offset=".3" stop-color="#14233c"/>
+ <stop offset=".72" stop-color="#0d1a30"/><stop offset="1" stop-color="#182943"/>
+</linearGradient>
+<linearGradient id="shine" x1="0" y1="0" x2="0" y2="1">
+ <stop offset="0" stop-color="#d8f0ff" stop-opacity=".12"/><stop offset=".55" stop-color="#8eb4d0" stop-opacity=".025"/><stop offset="1" stop-color="#8eb4d0" stop-opacity="0"/>
+</linearGradient>
+</defs>
+<rect x="10" y="10" width="236" height="236" rx="25" fill="#020814" opacity=".62" transform="translate(0 4)"/>
+<rect x="10" y="10" width="236" height="236" rx="25" fill="url(#glass)" stroke="#38536f" stroke-width="5"/>
+<rect x="17" y="17" width="222" height="222" rx="20" fill="none" stroke="#b8ccdc" stroke-width="1.5" opacity=".25"/>
+<path d="M 35 16 H 221 Q 239 16 239 34 V 88 H 17 V 34 Q 17 16 35 16 Z" fill="url(#shine)"/>
+</svg>

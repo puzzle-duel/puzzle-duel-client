@@ -1,0 +1,164 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:puzzle_duel_mobile/application/game_session.dart';
+import 'package:puzzle_duel_mobile/presentation/game/board/accessible_board.dart';
+import 'package:puzzle_duel_mobile/presentation/gameplay2/gameplay2_practice_feedback.dart';
+import 'package:puzzle_duel_mobile/progression/domain/profile_frame_tier.dart';
+
+/// Practice board ornament. The grid size is decided before this paints.
+///
+/// Source canvas 1024. The reference border centerline is
+/// `[24, 24, 1000, 1000]` (span 976). The overlay is
+/// `boardSide * 1024 / 976`, centered on the existing board rect.
+/// Visible rail ink stays outside the grid padding on the supported
+/// viewports. The PNG is not cropped or stretched.
+abstract final class GameBoardLevelFrameCatalog {
+  static const String assetDirectory = 'assets/game_board_frames';
+
+  static const double sourceCanvas = 1024;
+  static const double referenceOrigin = 24;
+  static const double referenceSpan = 976;
+  static const double safeApertureOrigin = 40;
+
+  /// Inner edge of painted rail ink (alpha > 8) on the 400 px export.
+  static const double paintedRailInnerPx = 13;
+  static const double paintedRailExportPx = 400;
+
+  /// First painted pixel from the canvas edge on the 400 px export.
+  /// Legendary and Immortal reach x=3; every tier's top ink starts at y=2.
+  static const double paintedOuterPx = 2;
+
+  static String assetPath(ProfileFrameTier tier) =>
+      '$assetDirectory/${tier.wire}.png';
+
+  static double overlaySide(double boardSide) =>
+      boardSide * sourceCanvas / referenceSpan;
+
+  /// Distance from the board's outer edge to the manifest-clear hole.
+  static double safeApertureInset(double boardSide) =>
+      boardSide * (safeApertureOrigin - referenceOrigin) / referenceSpan;
+
+  /// Distance from the board's outer edge to visible rail ink.
+  static double paintedRailInset(double boardSide) {
+    final overlay = overlaySide(boardSide);
+    final fromOverlay = paintedRailInnerPx / paintedRailExportPx * overlay;
+    return fromOverlay - (overlay - boardSide) / 2;
+  }
+}
+
+/// Guest, signed-out, unknown and unavailable progression stay on Neutral.
+ProfileFrameTier resolvePracticeBoardFrame({
+  required bool verified,
+  required bool progressionEnabled,
+  required bool cacheMatchesAccount,
+  ProfileFrameTier? tier,
+}) {
+  if (!verified ||
+      !progressionEnabled ||
+      !cacheMatchesAccount ||
+      tier == null) {
+    return ProfileFrameTier.neutral;
+  }
+  return tier;
+}
+
+/// How far painted ink extends past the board edge at the reference scale.
+double gameBoardFrameInkBeyond(double boardSide) {
+  final overlay = GameBoardLevelFrameCatalog.overlaySide(boardSide);
+  final outset = (overlay - boardSide) / 2;
+  final margin =
+      GameBoardLevelFrameCatalog.paintedOuterPx /
+      GameBoardLevelFrameCatalog.paintedRailExportPx *
+      overlay;
+  return outset - margin;
+}
+
+/// Shared Practice and Tournament board. The grid uses the existing padded
+/// square. The frame is the same PNG overlay. Ink that would pass the slot
+/// is clipped at the header and tray boundary; the grid is not resized.
+final class CelestialPlayBoard extends StatelessWidget {
+  const CelestialPlayBoard({
+    super.key,
+    required this.session,
+    required this.tier,
+    this.celestialFeedback,
+    this.comboLocaleTurkish = false,
+    this.cornerLegalPreview = true,
+  });
+
+  final GameSession session;
+  final ProfileFrameTier tier;
+  final Gameplay2PracticeFeedbackController? celestialFeedback;
+  final bool comboLocaleTurkish;
+  final bool cornerLegalPreview;
+
+  @override
+  Widget build(BuildContext context) {
+    return ClipRect(
+      child: Padding(
+        padding: const EdgeInsets.all(8),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final side = constraints.biggest.shortestSide;
+            final overlay = GameBoardLevelFrameCatalog.overlaySide(side);
+            final outset = (overlay - side) / 2;
+            return Center(
+              child: SizedBox(
+                key: const Key('play-board'),
+                width: side,
+                height: side,
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    AccessibleBoard(
+                      session: session,
+                      view: session.view,
+                      showPlacementPreview: true,
+                      hideBlockedMark: true,
+                      cornerLegalPreview: cornerLegalPreview,
+                      decorativeBorder: false,
+                      celestialFeedback: celestialFeedback,
+                      comboLocaleTurkish: comboLocaleTurkish,
+                    ),
+                    Positioned(
+                      left: -outset,
+                      top: -outset,
+                      width: overlay,
+                      height: overlay,
+                      child: GameBoardLevelFrame(
+                        key: const Key('level-board-frame'),
+                        tier: tier,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+/// Decorative level frame. It does not take hits and does not change layout.
+final class GameBoardLevelFrame extends StatelessWidget {
+  const GameBoardLevelFrame({super.key, required this.tier});
+
+  final ProfileFrameTier tier;
+
+  @override
+  Widget build(BuildContext context) {
+    return IgnorePointer(
+      child: RepaintBoundary(
+        child: Image.asset(
+          GameBoardLevelFrameCatalog.assetPath(tier),
+          fit: BoxFit.contain,
+          alignment: Alignment.center,
+          filterQuality: FilterQuality.medium,
+          gaplessPlayback: true,
+          excludeFromSemantics: true,
+        ),
+      ),
+    );
+  }
+}

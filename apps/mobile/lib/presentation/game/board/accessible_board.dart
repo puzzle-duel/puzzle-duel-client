@@ -4,6 +4,10 @@ import 'package:puzzle_duel_mobile/application/animation_script.dart';
 import 'package:puzzle_duel_mobile/application/game_session.dart';
 import 'package:puzzle_duel_mobile/presentation/audio/game_sfx_scope.dart';
 import 'package:puzzle_duel_mobile/presentation/game/board/puzzle_board_game.dart';
+import 'package:puzzle_duel_mobile/presentation/gameplay2/gameplay2_combo_escalation.dart';
+import 'package:puzzle_duel_mobile/presentation/gameplay2/gameplay2_combo_overlay.dart';
+import 'package:puzzle_duel_mobile/presentation/gameplay2/gameplay2_explosion_layer.dart';
+import 'package:puzzle_duel_mobile/presentation/gameplay2/gameplay2_practice_feedback.dart';
 import 'package:puzzle_duel_mobile/presentation/widgets/piece_glyph.dart';
 import 'package:puzzle_duel_mobile/theme/game_tokens.dart';
 import 'package:puzzle_duel_rules/puzzle_duel_rules.dart';
@@ -15,6 +19,11 @@ final class AccessibleBoard extends StatefulWidget {
     required this.session,
     required this.view,
     this.showPlacementPreview = false,
+    this.celestialFeedback,
+    this.comboLocaleTurkish = false,
+    this.hideBlockedMark = false,
+    this.cornerLegalPreview = false,
+    this.decorativeBorder = true,
   });
 
   final GameSession session;
@@ -23,6 +32,24 @@ final class AccessibleBoard extends StatefulWidget {
   /// Highlights empty legal taps for the selected piece. Off unless a caller
   /// opts in, so existing board goldens keep their pixels.
   final bool showPlacementPreview;
+
+  /// When non-null, Celestial Impact V2 owns place/clear audio and overlays.
+  /// Tournament leaves this null so the legacy pipeline is unchanged.
+  final Gameplay2PracticeFeedbackController? celestialFeedback;
+
+  /// Turkish combo headlines when [celestialFeedback] is active.
+  final bool comboLocaleTurkish;
+
+  /// Play screens leave the blocked cell as a dark empty plate.
+  final bool hideBlockedMark;
+
+  /// Play screens draw four thin corner brackets on a legal empty cell.
+  /// The inset outline remains when this is false.
+  final bool cornerLegalPreview;
+
+  /// Play screens hide the hairline border when the level frame replaces it.
+  /// The border width stays so the grid rect does not grow.
+  final bool decorativeBorder;
 
   @override
   State<AccessibleBoard> createState() => _AccessibleBoardState();
@@ -46,7 +73,17 @@ final class _AccessibleBoardState extends State<AccessibleBoard> {
         if (!mounted) return;
         GameSfxScope.maybeOf(context)?.play(event);
       },
+      onAnimationStep: (step, {clearCells = const []}) {
+        widget.celestialFeedback?.handleStep(step, clearCells: clearCells);
+      },
     );
+    _game.suppressLegacySfx = widget.celestialFeedback != null;
+    _game.paintBlockedMark = !widget.hideBlockedMark;
+    widget.celestialFeedback?.addListener(_onCelestialFeedback);
+  }
+
+  void _onCelestialFeedback() {
+    if (mounted) setState(() {});
   }
 
   bool get _reducedMotion {
@@ -70,10 +107,16 @@ final class _AccessibleBoardState extends State<AccessibleBoard> {
   @override
   void didUpdateWidget(covariant AccessibleBoard oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.celestialFeedback != widget.celestialFeedback) {
+      oldWidget.celestialFeedback?.removeListener(_onCelestialFeedback);
+      widget.celestialFeedback?.addListener(_onCelestialFeedback);
+      _game.suppressLegacySfx = widget.celestialFeedback != null;
+    }
     _syncBoard();
   }
 
   void _syncTheme() {
+    _game.paintBlockedMark = !widget.hideBlockedMark;
     _game.configurePalette(
       cell: GameTokens.cellEmpty,
       blocked: GameTokens.cellBlocked,
@@ -102,6 +145,10 @@ final class _AccessibleBoardState extends State<AccessibleBoard> {
           _playing!.resolutionId == script.resolutionId;
       if (!same) {
         _playing = script;
+        final celestial = widget.celestialFeedback;
+        if (celestial != null) {
+          celestial.beginResolution(script, reducedMotion: reducedMotion);
+        }
         _game.playScript(script, reducedMotion: reducedMotion);
         // First visible frame of a prediction-armed script (latency contract).
         widget.session.notePredictionAnimationFirstFrame();
@@ -122,6 +169,7 @@ final class _AccessibleBoardState extends State<AccessibleBoard> {
 
   @override
   void dispose() {
+    widget.celestialFeedback?.removeListener(_onCelestialFeedback);
     _game.disposeGame();
     super.dispose();
   }
@@ -152,33 +200,42 @@ final class _AccessibleBoardState extends State<AccessibleBoard> {
               decoration: BoxDecoration(
                 color: GameTokens.bgDeep.withValues(alpha: 0.55),
                 borderRadius: BorderRadius.circular(GameTokens.radiusMd),
-                border: Border.all(color: GameTokens.borderBright, width: 1.4),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.4),
-                    blurRadius: 20,
-                    offset: const Offset(0, 10),
-                  ),
-                ],
+                border: Border.all(
+                  color: widget.decorativeBorder
+                      ? GameTokens.borderBright
+                      : const Color(0x00000000),
+                  width: 1.4,
+                ),
+                boxShadow: widget.decorativeBorder
+                    ? [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.4),
+                          blurRadius: 20,
+                          offset: const Offset(0, 10),
+                        ),
+                      ]
+                    : null,
               ),
               child: Padding(
                 padding: const EdgeInsets.all(8),
                 child: Semantics(
                   label:
                       'Puzzle board, ${state.boardSize} by ${state.boardSize}',
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      IgnorePointer(child: GameWidget(game: _game)),
-                      _SemanticsGrid(
-                        state: interactionState,
-                        enabled: widget.view.acceptsInput,
-                        previewOfferIndex: widget.showPlacementPreview
-                            ? widget.view.selectedOfferIndex
-                            : null,
-                        onTapCell: (coord) => widget.session.submitTap(coord),
-                      ),
-                    ],
+                  child: _CelestialPracticeBoardStack(
+                    boardSize: state.boardSize,
+                    reducedMotion: _reducedMotion,
+                    comboLocaleTurkish: widget.comboLocaleTurkish,
+                    feedback: widget.celestialFeedback,
+                    board: IgnorePointer(child: GameWidget(game: _game)),
+                    input: _SemanticsGrid(
+                      state: interactionState,
+                      enabled: widget.view.acceptsInput,
+                      previewOfferIndex: widget.showPlacementPreview
+                          ? widget.view.selectedOfferIndex
+                          : null,
+                      cornerMarks: widget.cornerLegalPreview,
+                      onTapCell: (coord) => widget.session.submitTap(coord),
+                    ),
                   ),
                 ),
               ),
@@ -190,17 +247,100 @@ final class _AccessibleBoardState extends State<AccessibleBoard> {
   }
 }
 
+/// Keeps hit-testing on the untransformed semantics grid while Celestial
+/// shake / explosions / typography paint over the Flame board.
+final class _CelestialPracticeBoardStack extends StatelessWidget {
+  const _CelestialPracticeBoardStack({
+    required this.boardSize,
+    required this.reducedMotion,
+    required this.comboLocaleTurkish,
+    required this.feedback,
+    required this.board,
+    required this.input,
+  });
+
+  final int boardSize;
+  final bool reducedMotion;
+  final bool comboLocaleTurkish;
+  final Gameplay2PracticeFeedbackController? feedback;
+  final Widget board;
+  final Widget input;
+
+  @override
+  Widget build(BuildContext context) {
+    final celestial = feedback;
+    if (celestial == null) {
+      return Stack(fit: StackFit.expand, children: [board, input]);
+    }
+    final flash = celestial.explosionFlash;
+    final combo = celestial.comboCue;
+    final wave = flash?.wave ?? combo?.wave ?? 1;
+    final tier = ComboEscalationProfile.of(wave);
+    final shakeDp = reducedMotion ? 0.0 : tier.shakeDp;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final side = constraints.biggest.shortestSide;
+        final cell = side / boardSize;
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            Gameplay2VisualShake(
+              shakeDp: shakeDp,
+              token: flash?.identity,
+              child: board,
+            ),
+            if (flash != null && !reducedMotion)
+              IgnorePointer(
+                child: Gameplay2ExplosionLayer(
+                  key: ValueKey(flash.identity),
+                  boardSize: boardSize,
+                  cellExtent: cell,
+                  gap: 0,
+                  padding: 0,
+                  flashes: flash.cells,
+                  wave: flash.wave,
+                  celestial: true,
+                ),
+              ),
+            input,
+            if (combo != null)
+              Positioned.fill(
+                child: Center(
+                  child: Gameplay2ComboOverlay(
+                    key: ValueKey(
+                      'practice-combo-${combo.generation}-${combo.resolutionId}',
+                    ),
+                    wave: combo.wave,
+                    bonusPoints: 0,
+                    localeTurkish: comboLocaleTurkish,
+                    celestial: true,
+                    reducedMotion: reducedMotion,
+                    boardWidth: side,
+                    generation: combo.generation,
+                    resolutionId: combo.resolutionId,
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
+
 final class _SemanticsGrid extends StatelessWidget {
   const _SemanticsGrid({
     required this.state,
     required this.enabled,
     required this.previewOfferIndex,
+    required this.cornerMarks,
     required this.onTapCell,
   });
 
   final GameState state;
   final bool enabled;
   final int? previewOfferIndex;
+  final bool cornerMarks;
   final ValueChanged<Coordinate> onTapCell;
 
   @override
@@ -208,7 +348,8 @@ final class _SemanticsGrid extends StatelessWidget {
     final n = state.boardSize;
     final blocked = {for (final b in state.blocked) '${b.row}:${b.column}'};
     final selected = previewOfferIndex;
-    final piece = selected == null || selected < 0 || selected >= state.offers.length
+    final piece =
+        selected == null || selected < 0 || selected >= state.offers.length
         ? null
         : state.offers[selected].pieceOrNull;
     return Column(
@@ -225,7 +366,8 @@ final class _SemanticsGrid extends StatelessWidget {
                       column: col,
                       piece: state.cells[row][col],
                       blocked: blocked.contains('$row:$col'),
-                      legalPreview: piece != null &&
+                      legalPreview:
+                          piece != null &&
                           canPlaceAt(
                             boardSize: state.boardSize,
                             cells: state.cells,
@@ -233,6 +375,7 @@ final class _SemanticsGrid extends StatelessWidget {
                             piece: piece,
                             tap: Coordinate(row: row, column: col),
                           ),
+                      cornerMarks: cornerMarks,
                       enabled: enabled,
                       onTap: () => onTapCell(Coordinate(row: row, column: col)),
                     ),
@@ -253,6 +396,7 @@ final class _CellSemantics extends StatelessWidget {
     required this.piece,
     required this.blocked,
     required this.legalPreview,
+    required this.cornerMarks,
     required this.enabled,
     required this.onTap,
   });
@@ -262,6 +406,7 @@ final class _CellSemantics extends StatelessWidget {
   final Piece? piece;
   final bool blocked;
   final bool legalPreview;
+  final bool cornerMarks;
   final bool enabled;
   final VoidCallback onTap;
 
@@ -283,23 +428,126 @@ final class _CellSemantics extends StatelessWidget {
           key: ValueKey('board-ink-$row-$column'),
           onTap: enabled && !blocked ? onTap : null,
           child: legalPreview
-              ? Padding(
-                  padding: const EdgeInsets.all(5),
-                  child: DecoratedBox(
-                    key: ValueKey('board-legal-$row-$column'),
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(4),
-                      border: Border.all(
-                        color: GameTokens.accent.withValues(alpha: 0.85),
-                        width: 1,
-                      ),
-                    ),
-                    child: const SizedBox.expand(),
-                  ),
-                )
+              ? (cornerMarks
+                    ? LegalCornerTarget(
+                        key: ValueKey('board-legal-$row-$column'),
+                      )
+                    : Padding(
+                        padding: const EdgeInsets.all(5),
+                        child: DecoratedBox(
+                          key: ValueKey('board-legal-$row-$column'),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(4),
+                            border: Border.all(
+                              color: GameTokens.accent.withValues(alpha: 0.85),
+                              width: 1,
+                            ),
+                          ),
+                          child: const SizedBox.expand(),
+                        ),
+                      ))
               : const SizedBox.expand(),
         ),
       ),
     );
   }
+}
+
+/// Four thin corner brackets for a legal empty cell.
+///
+/// Geometry matches the archived `target_overlay.svg` (viewBox 256, inset 28,
+/// arm to 78). Stroke is 4.5/256. The center stays clear. Glow is clipped
+/// to the cell.
+final class LegalCornerTarget extends StatelessWidget {
+  const LegalCornerTarget({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return const CustomPaint(
+      painter: LegalCornerTargetPainter(),
+      child: SizedBox.expand(),
+    );
+  }
+}
+
+final class LegalCornerTargetPainter extends CustomPainter {
+  const LegalCornerTargetPainter();
+
+  static const _view = 256.0;
+
+  /// Owner 2026-12-11: half of the archived 9/256 stroke.
+  static const _stroke = 4.5;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final side = size.shortestSide;
+    if (side <= 0) return;
+    final origin = Offset((size.width - side) / 2, (size.height - side) / 2);
+    double map(double value) => value / _view * side;
+    Offset at(double x, double y) => origin + Offset(map(x), map(y));
+
+    final path = Path()
+      ..moveTo(at(28, 78).dx, at(28, 78).dy)
+      ..lineTo(at(28, 40).dx, at(28, 40).dy)
+      ..quadraticBezierTo(
+        at(28, 28).dx,
+        at(28, 28).dy,
+        at(40, 28).dx,
+        at(40, 28).dy,
+      )
+      ..lineTo(at(78, 28).dx, at(78, 28).dy)
+      ..moveTo(at(178, 28).dx, at(178, 28).dy)
+      ..lineTo(at(216, 28).dx, at(216, 28).dy)
+      ..quadraticBezierTo(
+        at(228, 28).dx,
+        at(228, 28).dy,
+        at(228, 40).dx,
+        at(228, 40).dy,
+      )
+      ..lineTo(at(228, 78).dx, at(228, 78).dy)
+      ..moveTo(at(228, 178).dx, at(228, 178).dy)
+      ..lineTo(at(228, 216).dx, at(228, 216).dy)
+      ..quadraticBezierTo(
+        at(228, 228).dx,
+        at(228, 228).dy,
+        at(216, 228).dx,
+        at(216, 228).dy,
+      )
+      ..lineTo(at(178, 228).dx, at(178, 228).dy)
+      ..moveTo(at(78, 228).dx, at(78, 228).dy)
+      ..lineTo(at(40, 228).dx, at(40, 228).dy)
+      ..quadraticBezierTo(
+        at(28, 228).dx,
+        at(28, 228).dy,
+        at(28, 216).dx,
+        at(28, 216).dy,
+      )
+      ..lineTo(at(28, 178).dx, at(28, 178).dy);
+
+    final width = map(_stroke);
+    canvas.save();
+    canvas.clipRect(origin & Size(side, side));
+    canvas.drawPath(
+      path,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = width * 1.8
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round
+        ..color = GameTokens.accent.withValues(alpha: 0.14),
+    );
+    canvas.drawPath(
+      path,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = width
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round
+        ..color = GameTokens.accent.withValues(alpha: 0.92),
+    );
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant LegalCornerTargetPainter oldDelegate) => false;
 }

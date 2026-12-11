@@ -83,7 +83,11 @@ final class _PublicProfileEditorState extends State<PublicProfileEditor> {
 
   Future<void> _load() async {
     final epoch = widget.controller.accountStateEpoch;
-    final result = await PublicProfileApi(widget.controller.api).loadOwn();
+    final result = await OwnPublicSettingsCoordinator.instance.fetch(
+      api: widget.controller.api,
+      epoch: epoch,
+      force: true,
+    );
     if (!_owns(epoch)) return;
     final parsed = result.status == 200
         ? parseOwnPublicSettings(result.json)
@@ -143,16 +147,14 @@ final class _PublicProfileEditorState extends State<PublicProfileEditor> {
     final epoch = widget.controller.accountStateEpoch;
     if (!_owns(epoch)) return;
     setState(() => _saving = true);
-    final result = await PublicProfileApi(widget.controller.api).saveOwn(payload);
+    final result = await PublicProfileApi(widget.controller.api)
+        .saveOwn(payload);
     if (!mounted || !_owns(epoch)) return;
     setState(() => _saving = false);
     if (result.status == 200) {
-      PublicProfileCache.instance.invalidate(epoch);
       final saved = parseOwnPublicSettings(result.json);
       if (saved != null) {
-        PublicProfileCache.instance
-          ..epoch = epoch
-          ..own = saved;
+        PublicProfileCache.instance.publish(epoch, saved);
         _applyServerSettings(saved);
       } else {
         final synced = await _syncAuthoritativeSettings(epoch);
@@ -381,7 +383,11 @@ final class _PublicProfileEditorState extends State<PublicProfileEditor> {
   }
 
   Future<bool> _syncAuthoritativeSettings(int epoch) async {
-    final result = await PublicProfileApi(widget.controller.api).loadOwn();
+    final result = await OwnPublicSettingsCoordinator.instance.fetch(
+      api: widget.controller.api,
+      epoch: epoch,
+      force: true,
+    );
     if (!_owns(epoch)) return false;
     final parsed = result.status == 200
         ? parseOwnPublicSettings(result.json)

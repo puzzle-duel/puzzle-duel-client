@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256"><defs>
+<linearGradient id="steelX" x1="0" y1="0" x2="1" y2="1">
+ <stop offset="0" stop-color="#b4c4d1"/><stop offset=".5" stop-color="#63788e"/><stop offset="1" stop-color="#aab9c7"/>
+</linearGradient>
+</defs>
+<path d="M 79 79 L 177 177 M 177 79 L 79 177" stroke="#020814" stroke-width="18" stroke-linecap="round" opacity=".6" fill="none"/>
+<path d="M 79 79 L 177 177 M 177 79 L 79 177" stroke="url(#steelX)" stroke-width="10" stroke-linecap="round" fill="none"/>
+<path d="M 84 80 L 177 173 M 173 80 L 80 173" stroke="#eff6fb" stroke-width="2" stroke-linecap="round" opacity=".32" fill="none"/>
+</svg>

@@ -74,7 +74,23 @@ PZD-56 ayrı domain: 7 merkez × 6 prestige. Earned frame shared PNG keys bronze
 
 - Tek asset `apps/mobile/assets/branding/celestial_clouds.webp`; cloud-only, deep navy/purple ve kontrollü golden light, light/dark adaptive center scrim. Monument, heykel, ayrı frame'e bake edilmiş cloud, ikinci screen overlay, bağımsız animated cloud yok.
 - `ArcadeBackdrop` default celestial:true: Home (guest/auth), Own/Public/Preview, Settings, Leaderboard, Practice difficulty, Badge/Level Studio. Static opaque base, IgnorePointer, tema uyumu; text/contrast korunur.
-- Mevcut gameplay board shells **celestial:false**. PZD-64 gameplay atmosferi ayrı tasarım alanıdır; non-gameplay cloud layer'ı doğrudan açmak/çoğaltmak zorunlu veya onaylı değildir. Yeni board background gerekiyorsa ayrı mockup + owner UAT; board visibility/contrast/hit-test/ads sınırları korunur.
+- Mevcut gameplay board shells varsayılanı **celestial:false** idi. 2026-12-10 owner kararı: **yalnızca Pratik oyun ekranı** mevcut `ArcadeBackdrop` celestial bulut katmanını kullanır. Turnuva oyun ekranı `celestial:false` ve legacy board/tray kromunda kalır. Taş PNG'leri ve `celestial_clouds.webp` değişmez. Yeni arka plan üretilmez.
+
+### Practice play — original board + celestial backdrop (PZD-64, 2026-12-11)
+
+2026-12-11 akşam owner kararı: metalik / dekoratif asset tabanlı Practice GameBoard reddedildi. Production Practice ekranı redesign öncesi orijinal tahta ve tepsi yerleşimine döner. Korunan tek yeni görsel katman Home ve Profile ile aynı `ArcadeBackdrop` + `celestial_clouds.webp` ve mevcut okunabilirlik scrim'idir. Status bar şeffaftır; arka plan kenardan kenara devam eder.
+
+Orijinal kare tahta `shortestSide` ile ölçülür. Hücreler kare kalır. İnce board border (`width: 1.4`) geri gelir. Taş ölçeği `cell * 0.9` olarak kalır. Alt tepsi yine yükseklik 152 olan üç `Expanded` yuvadır. Practice dış tepsi kabuğu `background` alpha `0.15` ve `border` alpha `0.20` ile başlar; bulutlar kabuğun arkasından görünür. İç yuva seçim göstergesi ve dokunma alanı durur. Turnuva tepsisi opak `0.92` kabuğunda kalır.
+
+Practice engelli hücre orijinal koyu dolgudur (`GameTokens.cellBlocked`) ve X çizilmez. Turnuva X işareti `paintBlockedMark` varsayılanı ile durur.
+
+Seçili taşın yasal hücresi Practice ve Tournament play’de dört ince köşe işaretidir (`target_overlay.svg` geometrisi: inset 28/256, kol 78). Stroke `4.5/256`. Hale opaklığı 0.14. Renk `GameTokens.accent`. Hücre merkezi boş kalır. Aynı `LegalCornerTargetPainter` kullanılır.
+
+Practice ve Tournament play aynı Level Board Frame paketini kullanır (`assets/game_board_frames/`, 400/800/1200, `CelestialPlayBoard`). Tier, mevcut `ProfileFrameTier` kaydıdır. Profil GET tek uçuştur; gameplay her girişte yeni istek açmaz. Guest, level 1, bilinmeyen ve epoch uyuşmazlığı Neutral’dır. Overlay `boardSide * 1024/976` ve tahta merkezine oturur. Slot dışına taşan mürekkep header, süre ve tepsi sınırında kırpılır. Izgara ölçüsü değişmez. Eski 1.4 px border play ekranlarında görünmez kalır; genişliği durur.
+
+Practice ve Tournament play OfferTray ortak dış kabuğu yoktur: border yok, arka plan yok, gölge yok. Üç slotun kendi çerçevesi durur. Engelli hücre koyu boş yüzeydir; X yoktur.
+
+Metal çerçeve, kristal, PRATİK plakası ve merkez motifi runtime'dan çıkarıldı. `apps/mobile/assets/game_board/` bundle'da yoktur. SVG ve önceki önizlemeler `docs/design/game_board/celestial/practice/` altında arşiv olarak durur; production bunları çizmez. `GameBoard` / `GameBoardSkin` runtime tipleri kaldırıldı. Yeni dekorasyon eklenmez.
 
 ## 6. PZD-64 — yeni özel taş ve combo görsel sözleşmesi
 

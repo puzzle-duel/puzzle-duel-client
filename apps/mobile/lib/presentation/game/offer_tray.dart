@@ -12,6 +12,7 @@ final class OfferTray extends StatelessWidget {
     required this.enabled,
     required this.onSelect,
     this.selectionLabel,
+    this.translucentChrome = false,
   });
 
   /// Versioned tray slots (`OfferLive` / `OfferEmpty` / `OfferSpent`).
@@ -25,48 +26,54 @@ final class OfferTray extends StatelessWidget {
   /// When set, a selected slot shows this label under the piece.
   final String? selectionLabel;
 
+  /// Practice and Tournament play pass true and draw no shared outer tray.
+  final bool translucentChrome;
+
   @override
   Widget build(BuildContext context) {
     assert(offers.length == 3);
+    final slots = Padding(
+      padding: const EdgeInsets.fromLTRB(10, 12, 10, 12),
+      child: Row(
+        children: [
+          for (var i = 0; i < 3; i++)
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 5),
+                child: _OfferSlot(
+                  key: ValueKey('offer-slot-$i'),
+                  index: i,
+                  piece: offers[i].pieceOrNull,
+                  selected: selectedIndex == i,
+                  enabled: enabled && offers[i].isSelectable,
+                  onSelect: onSelect,
+                  selectionLabel: selectionLabel,
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
     return Semantics(
       container: true,
       label: 'Offer tray, three pieces',
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: GameTokens.surface.withValues(alpha: 0.92),
-          borderRadius: BorderRadius.circular(GameTokens.radiusLg),
-          border: Border.all(color: GameTokens.border),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.35),
-              blurRadius: 18,
-              offset: const Offset(0, 8),
-            ),
-          ],
-        ),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(10, 12, 10, 12),
-          child: Row(
-            children: [
-              for (var i = 0; i < 3; i++)
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 5),
-                    child: _OfferSlot(
-                      key: ValueKey('offer-slot-$i'),
-                      index: i,
-                      piece: offers[i].pieceOrNull,
-                      selected: selectedIndex == i,
-                      enabled: enabled && offers[i].isSelectable,
-                      onSelect: onSelect,
-                      selectionLabel: selectionLabel,
-                    ),
+      child: translucentChrome
+          ? slots
+          : DecoratedBox(
+              decoration: BoxDecoration(
+                color: GameTokens.surface.withValues(alpha: 0.92),
+                borderRadius: BorderRadius.circular(GameTokens.radiusLg),
+                border: Border.all(color: GameTokens.border),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.35),
+                    blurRadius: 18,
+                    offset: const Offset(0, 8),
                   ),
-                ),
-            ],
-          ),
-        ),
-      ),
+                ],
+              ),
+              child: slots,
+            ),
     );
   }
 }

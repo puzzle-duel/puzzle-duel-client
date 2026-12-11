@@ -39,6 +39,8 @@ final class GameSessionView {
     this.feedbackKind = MoveFeedbackKind.none,
     this.feedbackCode,
     this.generationFailure,
+    this.generatorVersionId = 'gen-001.v1',
+    this.balanceLabel,
   });
 
   final GameScreenPhase phase;
@@ -56,6 +58,8 @@ final class GameSessionView {
   final MoveFeedbackKind feedbackKind;
   final String? feedbackCode;
   final ChallengeGenerationError? generationFailure;
+  final String generatorVersionId;
+  final String? balanceLabel;
 
   bool get isResolving => phase == GameScreenPhase.resolving;
   bool get acceptsInput =>
@@ -92,6 +96,10 @@ final class GameSession extends ChangeNotifier {
   MoveFeedbackKind _feedbackKind = MoveFeedbackKind.none;
   String? _feedbackCode;
   ChallengeGenerationError? _generationFailure;
+  String _generatorVersionId = GeneratorVersion.gen001V1.id;
+  String? _balanceLabel;
+  PracticeAdaptiveVariant? _adaptiveVariant;
+  PracticeDynamicFunSupply? _dynamicFunSupply;
 
   /// Optional hook for tests: count of applyMove invocations.
   @visibleForTesting
@@ -139,6 +147,55 @@ final class GameSession extends ChangeNotifier {
   bool _authoritativeBusy = false;
   bool authoritativeOutcomeUnknown = false;
 
+  /// Active round generator identity (`gen-001.v1` or Practice combo variant).
+  String get generatorVersionId => _generatorVersionId;
+
+  /// Practice balance label when using combo-friendly generation; otherwise null.
+  String? get balanceLabel => _balanceLabel;
+
+  /// Adaptive replenishment variant when the round uses adaptive supply.
+  PracticeAdaptiveVariant? get adaptiveVariant => _adaptiveVariant;
+
+  /// Dynamic Fun supply inventory when the round uses candidate E.
+  PracticeDynamicFunSupply? get dynamicFunSupply => _dynamicFunSupply;
+
+  bool get _usesAdaptiveSupply =>
+      _generatorVersionId == kPracticeAdaptiveGeneratorV1 ||
+      _generatorVersionId == kPracticeAdaptiveDenseGeneratorV1;
+
+  bool get _usesDynamicFunSupply =>
+      _generatorVersionId == kPracticeDynamicFunGeneratorV1;
+
+  MoveResult Function(GameState state, Move move) get _effectiveApplyMove {
+    if (applyMoveOverride != null) return applyMoveOverride!;
+    if (_usesDynamicFunSupply) {
+      return (state, move) {
+        final supply = _dynamicFunSupply;
+        if (supply == null) return applyMove(state, move);
+        final outcome = applyPracticeDynamicFunMove(
+          state,
+          move,
+          supply: supply,
+        );
+        if (outcome.result is MoveApplied) {
+          _dynamicFunSupply = outcome.supply;
+        }
+        return outcome.result;
+      };
+    }
+    if (_usesAdaptiveSupply) {
+      final seed = _seed ?? 0;
+      final variant = _adaptiveVariant ?? PracticeAdaptiveVariant.standard;
+      return (state, move) => applyPracticeAdaptiveMove(
+            state,
+            move,
+            sessionSeed: seed,
+            variant: variant,
+          );
+    }
+    return applyMove;
+  }
+
   GameSessionView get view => GameSessionView(
     phase: _phase,
     generation: _generation,
@@ -152,6 +209,8 @@ final class GameSession extends ChangeNotifier {
     feedbackKind: _feedbackKind,
     feedbackCode: _feedbackCode,
     generationFailure: _generationFailure,
+    generatorVersionId: _generatorVersionId,
+    balanceLabel: _balanceLabel,
   );
 
   void returnToMenu() {
@@ -164,6 +223,10 @@ final class GameSession extends ChangeNotifier {
     _selectedOffer = null;
     _clearFeedback();
     _generationFailure = null;
+    _generatorVersionId = GeneratorVersion.gen001V1.id;
+    _balanceLabel = null;
+    _adaptiveVariant = null;
+    _dynamicFunSupply = null;
     notifyListeners();
   }
 
@@ -223,6 +286,7 @@ final class GameSession extends ChangeNotifier {
     required int offerIndex,
     required Coordinate tap,
     required GameState authoritative,
+    MoveResult Function(GameState state, Move move)? resolve,
   }) {
     _authoritativeBusy = false;
     authoritativeOutcomeUnknown = false;
@@ -238,7 +302,7 @@ final class GameSession extends ChangeNotifier {
 
     final move = Move(offerIndex: offerIndex, tap: tap);
     applyMoveCallCount += 1;
-    final apply = applyMoveOverride ?? applyMove;
+    final apply = applyMoveOverride ?? resolve ?? applyMove;
     final result = apply(preState, move);
     if (result is! MoveApplied || result.finalState != authoritative) {
       // Do not animate a locally invented path that disagrees with the server.
@@ -263,24 +327,122 @@ final class GameSession extends ChangeNotifier {
   }
 
   /// Starts a new in-memory round from the accepted generator.
+  ///
+  /// When [practiceComboFriendly] is true, uses Practice-only Phase 1B supply.
+  /// Prefer [practiceDynamicFun] (candidate E) when enabled; otherwise adaptive
+  /// candidate C/D via [practiceAdaptiveVariant]. The chosen identity is pinned
+  /// for the round (records / replay). Tournament must never pass true.
   bool startRound({
     required DifficultyProfile profile,
     int seed = kUatChallengeSeed,
+    bool practiceComboFriendly = false,
+    bool practiceDynamicFun = false,
+    PracticeAdaptiveVariant practiceAdaptiveVariant =
+        PracticeAdaptiveVariant.standard,
+    DynamicFunAblation practiceDynamicFunAblation = DynamicFunAblation.full,
   }) {
     InteractionPerf.mark('session.startRound.begin');
-    final result = InteractionPerf.spanSync('session.generateChallenge', () {
-      return _factory.generate(profile: profile, seed: seed);
-    });
     _invalidateResolutions();
     _generation += 1;
     _profile = profile;
     _seed = seed;
     _selectedOffer = null;
     _clearFeedback();
+    _dynamicFunSupply = null;
+    _adaptiveVariant = null;
+
+    if (practiceComboFriendly && practiceDynamicFun) {
+      final dynamicFun = InteractionPerf.spanSync(
+        'session.generatePracticeDynamicFun',
+        () {
+          return _factory.generatePracticeDynamicFun(
+            profile: profile,
+            seed: seed,
+            ablation: practiceDynamicFunAblation,
+          );
+        },
+      );
+      switch (dynamicFun) {
+        case PracticeDynamicFunChallenge(
+            :final state,
+            :final supply,
+            :final generatorVersion,
+            :final balanceLabel,
+          ):
+          _canonical = state;
+          _generationFailure = null;
+          _generatorVersionId = generatorVersion;
+          _balanceLabel = balanceLabel;
+          _dynamicFunSupply = supply;
+          _phase = state.status == GameStatus.ended
+              ? GameScreenPhase.ended
+              : GameScreenPhase.playing;
+          notifyListeners();
+          InteractionPerf.mark('session.startRound.ready');
+          return true;
+        case PracticeDynamicFunGenerationFailure(:final code):
+          _canonical = null;
+          _generationFailure = code;
+          _generatorVersionId = GeneratorVersion.gen001V1.id;
+          _balanceLabel = null;
+          _dynamicFunSupply = null;
+          _phase = GameScreenPhase.menu;
+          notifyListeners();
+          return false;
+      }
+    }
+
+    if (practiceComboFriendly) {
+      final adaptive = InteractionPerf.spanSync(
+        'session.generatePracticeAdaptive',
+        () {
+          return _factory.generatePracticeAdaptive(
+            profile: profile,
+            seed: seed,
+            variant: practiceAdaptiveVariant,
+          );
+        },
+      );
+      switch (adaptive) {
+        case PracticeAdaptiveChallenge(
+            :final state,
+            :final generatorVersion,
+            :final balanceLabel,
+            :final variant,
+          ):
+          _canonical = state;
+          _generationFailure = null;
+          _generatorVersionId = generatorVersion;
+          _balanceLabel = balanceLabel;
+          _adaptiveVariant = variant;
+          _phase = state.status == GameStatus.ended
+              ? GameScreenPhase.ended
+              : GameScreenPhase.playing;
+          notifyListeners();
+          InteractionPerf.mark('session.startRound.ready');
+          return true;
+        case PracticeAdaptiveGenerationFailure(:final code):
+          _canonical = null;
+          _generationFailure = code;
+          _generatorVersionId = GeneratorVersion.gen001V1.id;
+          _balanceLabel = null;
+          _adaptiveVariant = null;
+          _phase = GameScreenPhase.menu;
+          notifyListeners();
+          return false;
+      }
+    }
+
+    final result = InteractionPerf.spanSync('session.generateChallenge', () {
+      return _factory.generate(profile: profile, seed: seed);
+    });
     switch (result) {
-      case GeneratedChallenge(:final state):
+      case GeneratedChallenge(:final state, :final generatorVersion):
         _canonical = state;
         _generationFailure = null;
+        _generatorVersionId = generatorVersion.id;
+        _balanceLabel = null;
+        _adaptiveVariant = null;
         _phase = state.status == GameStatus.ended
             ? GameScreenPhase.ended
             : GameScreenPhase.playing;
@@ -290,6 +452,9 @@ final class GameSession extends ChangeNotifier {
       case ChallengeGenerationFailure(:final code):
         _canonical = null;
         _generationFailure = code;
+        _generatorVersionId = GeneratorVersion.gen001V1.id;
+        _balanceLabel = null;
+        _adaptiveVariant = null;
         _phase = GameScreenPhase.menu;
         notifyListeners();
         return false;
@@ -351,7 +516,7 @@ final class GameSession extends ChangeNotifier {
 
     final move = Move(offerIndex: selected, tap: tap);
     applyMoveCallCount += 1;
-    final apply = applyMoveOverride ?? applyMove;
+    final apply = _effectiveApplyMove;
     InteractionPerf.mark('session.submitTap.applyMove.begin');
     final result = InteractionPerf.spanSync('session.applyMove', () {
       return apply(preState, move);
