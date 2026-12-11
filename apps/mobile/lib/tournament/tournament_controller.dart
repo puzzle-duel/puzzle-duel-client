@@ -3045,7 +3045,9 @@ final class TournamentController extends ChangeNotifier {
       _movePhase('move_writer_checked', moveTraceId, moveClock);
     }
     if (!writerReady || originalAccount != accountStateEpoch ||
-        originalScope != identity.activeScope.storageKey || _disposed) return;
+        originalScope != identity.activeScope.storageKey || _disposed) {
+      return;
+    }
     if (!tournamentReady ||
         rankedWriterLocked ||
         seriesId != id ||
