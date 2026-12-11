@@ -60,7 +60,9 @@ const _practiceDisplayIdentities = [
   (kCelestialPracticeRules, kCelestialPracticeGenerator),
   ..._practiceSyncIdentities,
 ];
+// Prefer the newest verified score epoch, never maximize across rulesets.
 const _tournamentDisplayIdentities = [
+  (kCelestialRankedRules, kCelestialRankedGenerator),
   (
     personalRecordsTournamentDynamicFunRules,
     personalRecordsTournamentDynamicFunGenerator,
