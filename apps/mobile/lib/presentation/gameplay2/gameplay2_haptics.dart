@@ -72,7 +72,7 @@ final class Gameplay2HapticEvent {
   };
 }
 
-/// A progressive pattern. [id] is `place`, `w1`..`w5`, `special`, or `bonus`.
+/// A progressive pattern. [id] is `place`, `w1`..`w6`, `special`, or `bonus`.
 ///
 /// [pulses] remains the transient impacts. [events] is the full native score
 /// when the tier uses continuous resonance. An empty [events] list means the
@@ -89,8 +89,9 @@ final class Gameplay2HapticPattern {
     return int.tryParse(id.substring(1)) ?? 0;
   }
 
-  /// W5, W4, W3, W2, W1, then bonus/special, then placement.
+  /// W6, W5, W4, W3, W2, W1, then bonus/special, then placement.
   int get priority => switch (id) {
+    'w6' => 60,
     'w5' => 50,
     'w4' => 40,
     'w3' => 30,
@@ -263,6 +264,46 @@ const gameplay2WaveHaptics = <Gameplay2HapticPattern>[
       ),
     ],
   ),
+  Gameplay2HapticPattern(
+    'w6',
+    [
+      Gameplay2HapticPulse(0, 1.00, 1.00),
+      Gameplay2HapticPulse(120, 1.00, 1.00),
+      Gameplay2HapticPulse(260, 1.00, 0.98),
+      Gameplay2HapticPulse(430, 1.00, 0.90),
+    ],
+    events: [
+      Gameplay2HapticEvent.transient(0, 1.00, 1.00),
+      Gameplay2HapticEvent.continuous(
+        0,
+        430,
+        [
+          Gameplay2HapticEnvelopePoint(0, 0.92, 0.60),
+          Gameplay2HapticEnvelopePoint(80, 1.00, 0.76),
+          Gameplay2HapticEnvelopePoint(200, 1.00, 0.80),
+          Gameplay2HapticEnvelopePoint(330, 1.00, 0.72),
+          Gameplay2HapticEnvelopePoint(430, 0.92, 0.62),
+        ],
+        intensity: 0.92,
+        sharpness: 0.60,
+      ),
+      Gameplay2HapticEvent.transient(120, 1.00, 1.00),
+      Gameplay2HapticEvent.transient(260, 1.00, 0.98),
+      Gameplay2HapticEvent.transient(430, 1.00, 0.90),
+      Gameplay2HapticEvent.continuous(
+        430,
+        320,
+        [
+          Gameplay2HapticEnvelopePoint(0, 0.92, 0.62),
+          Gameplay2HapticEnvelopePoint(120, 0.75, 0.48),
+          Gameplay2HapticEnvelopePoint(240, 0.34, 0.24),
+          Gameplay2HapticEnvelopePoint(320, 0.0, 0.06),
+        ],
+        intensity: 0.92,
+        sharpness: 0.62,
+      ),
+    ],
+  ),
 ];
 
 const gameplay2SpecialHaptic = Gameplay2HapticPattern('special', [
@@ -273,10 +314,10 @@ const gameplay2BonusHaptic = Gameplay2HapticPattern('bonus', [
   Gameplay2HapticPulse(0, 0.36, 0.40),
 ]);
 
-/// Wave 5+ reuses the celestial pattern. Wave numbers below 1 map to wave 1.
+/// Wave 6+ reuses the Unstoppable pattern. Wave numbers below 1 map to wave 1.
 Gameplay2HapticPattern gameplay2WavePattern(int wave) {
   if (wave <= 1) return gameplay2WaveHaptics[0];
-  if (wave >= 5) return gameplay2WaveHaptics[4];
+  if (wave >= 6) return gameplay2WaveHaptics[5];
   return gameplay2WaveHaptics[wave - 1];
 }
 
