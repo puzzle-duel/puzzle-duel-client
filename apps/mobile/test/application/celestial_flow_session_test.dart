@@ -213,7 +213,7 @@ void main() {
       resolutionId: script.resolutionId,
     );
     expect(session.view.activeScript, isNull);
-    expect(session.view.celestialQueue, flow.state.queue);
+    expect(session.view.celestialQueue, (flow as CelestialPracticeMove).state.queue);
     expect(session.view.canonicalState, canonical);
     session.returnToMenu();
     session.showCelestialFlowProgress(
