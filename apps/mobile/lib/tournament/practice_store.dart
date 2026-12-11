@@ -219,7 +219,30 @@ final class PracticeStore {
       if (decoded is! List) return const [];
       final hashes = [
         for (final entry in decoded)
-          if (entry is String && RegExp(r'^[0-9a-f]{64}
+          if (entry is String && RegExp(r'^[0-9a-f]{64}$').hasMatch(entry))
+            entry,
+      ];
+      return List.unmodifiable(hashes.take(celestialStartHistoryLimit));
+    } on FormatException {
+      return const [];
+    }
+  }
+
+  Future<void> rememberCelestialBoardHash(
+    String difficulty,
+    String hash,
+  ) async {
+    final recent = await recentCelestialBoardHashes(difficulty);
+    await _kv.writeAtomic(
+      _celestialHistoryName(difficulty),
+      jsonEncode([
+        hash,
+        ...recent.where((entry) => entry != hash),
+      ].take(celestialStartHistoryLimit).toList()),
+    );
+  }
+
+  Future<int?> bestScore(
     String difficulty, {
     required String rulesVersion,
     required String generatorVersion,
