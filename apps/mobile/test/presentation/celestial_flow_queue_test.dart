@@ -33,6 +33,18 @@ void main() {
       expect(furthest, findsOneWidget);
       expect(tester.getCenter(nearest).dy, greaterThan(tester.getCenter(furthest).dy));
       expect(tester.getSize(nearest).width, greaterThan(tester.getSize(furthest).width));
+      for (var row = 0; row < 4; row++) {
+        final rowSize = tester.getSize(
+          find.byKey(ValueKey('celestial-queue-$row')),
+        );
+        for (var col = 0; col < size; col++) {
+          final cell = tester.getSize(
+            find.byKey(ValueKey('celestial-cell-$row-$col')),
+          );
+          expect(cell.width, closeTo(cell.height, 0.001));
+          expect(rowSize.height, closeTo(cell.height * 0.75, 0.001));
+        }
+      }
       expect(tester.takeException(), isNull);
     }
   });
