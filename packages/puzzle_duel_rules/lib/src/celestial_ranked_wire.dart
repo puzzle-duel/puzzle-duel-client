@@ -113,6 +113,7 @@ CelestialRankedPublicBoard parseCelestialRankedPublicBoard(Object? raw) {
 final class CelestialRankedPresentation implements CelestialFlowPresentation {
   CelestialRankedPresentation._({
     required this.applied,
+    required this.beforeHash,
     required this.beforeFlow,
     required this.snapshot,
     required List<CelestialFlowStep<CelestialCell>> flowSteps,
@@ -121,6 +122,7 @@ final class CelestialRankedPresentation implements CelestialFlowPresentation {
        seamWaves = List.unmodifiable(seamWaves);
 
   final MoveApplied applied;
+  final String beforeHash;
   @override
   GameState get finalBoard => snapshot.board;
   @override
@@ -284,6 +286,7 @@ CelestialRankedPresentation parseCelestialRankedPresentation(
   );
   return CelestialRankedPresentation._(
     applied: applied,
+    beforeHash: pre.stateHash,
     beforeFlow: MoveApplied(
       landing: placed.landing, turnsUsed: post.board.turnsUsed,
       scoreDelta: baseWaves.fold(0, (sum, wave) => sum + wave.scoreDelta),
