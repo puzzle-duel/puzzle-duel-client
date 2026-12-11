@@ -13,6 +13,7 @@ import 'package:puzzle_duel_rules/core001_v4.dart';
 /// single final-tier Dark Titan voice replace them.
 enum Gameplay2SfxId {
   place,
+  selection,
   reject,
   clear,
   clearWave1,
@@ -55,6 +56,7 @@ extension Gameplay2SfxIdKind on Gameplay2SfxId {
 /// Asset paths relative to the Flutter `assets/` directory (audioplayers).
 const gameplay2SfxAssets = <Gameplay2SfxId, String>{
   Gameplay2SfxId.place: 'sfx/celestial_ascension/place.wav',
+  Gameplay2SfxId.selection: 'sfx/celestial_ascension/selection.wav',
   Gameplay2SfxId.reject: 'sfx/celestial_ascension/reject.wav',
   Gameplay2SfxId.clearWave1: 'sfx/celestial_ascension/clear_wave_1.wav',
   Gameplay2SfxId.clearWave2: 'sfx/celestial_ascension/clear_wave_2.wav',
@@ -87,6 +89,10 @@ const gameplay2ExplosionDurationMs = 1430;
 const gameplay2RejectDurationMs = 560;
 const gameplay2FinaleDurationMs = 1950;
 const gameplay2CelestialPlaceDurationMs = 320;
+const gameplay2SelectionDurationMs = 120;
+
+/// Runtime gain for Crystal Awakening. The WAV bytes stay at unity.
+const gameplay2SelectionGain = 0.65;
 const gameplay2LegacyPlaceDurationMs = 55;
 const gameplay2RejectMinIntervalMs = 300;
 const gameplay2FinaleWaitCapMs = 2000;
@@ -105,6 +111,7 @@ int gameplay2ClipDurationMs(Gameplay2SfxId id) => switch (id) {
         )
         ? gameplay2CelestialPlaceDurationMs
         : gameplay2LegacyPlaceDurationMs,
+  Gameplay2SfxId.selection => gameplay2SelectionDurationMs,
   _ => 400,
 };
 
@@ -125,6 +132,7 @@ final class Gameplay2AudioMix {
     this.explosionGain = 1,
     this.voiceGain = 1,
     this.sfxGain = 1,
+    this.selectionGain = gameplay2SelectionGain,
     this.voiceOnset = const Duration(milliseconds: 120),
     this.voiceEnabled = false,
     this.duckingEnabled = false,
@@ -147,6 +155,10 @@ final class Gameplay2AudioMix {
   final double explosionGain;
   final double voiceGain;
   final double sfxGain;
+
+  /// Crystal Awakening relative to unity. Placement and explosions stay on
+  /// [sfxGain] and [explosionGain].
+  final double selectionGain;
   final Duration voiceOnset;
   final bool voiceEnabled;
   final bool duckingEnabled;
@@ -168,6 +180,7 @@ final class Gameplay2AudioMix {
     double? explosionGain,
     double? voiceGain,
     double? sfxGain,
+    double? selectionGain,
     Duration? voiceOnset,
     bool? voiceEnabled,
     bool? duckingEnabled,
@@ -182,6 +195,7 @@ final class Gameplay2AudioMix {
       explosionGain: explosionGain ?? this.explosionGain,
       voiceGain: voiceGain ?? this.voiceGain,
       sfxGain: sfxGain ?? this.sfxGain,
+      selectionGain: selectionGain ?? this.selectionGain,
       voiceOnset: voiceOnset ?? this.voiceOnset,
       voiceEnabled: voiceEnabled ?? this.voiceEnabled,
       duckingEnabled: duckingEnabled ?? this.duckingEnabled,
@@ -195,7 +209,15 @@ final class Gameplay2AudioMix {
   }
 }
 
-enum Gameplay2AudioBus { explosion, voice, sfx, place, reject, finale }
+enum Gameplay2AudioBus {
+  explosion,
+  voice,
+  sfx,
+  place,
+  reject,
+  finale,
+  selection,
+}
 
 final class Gameplay2PlayRequest {
   const Gameplay2PlayRequest({
@@ -277,6 +299,9 @@ final class Gameplay2PlaybackDirector {
 
   double get sfxLinear => _unit(mix.sfxGain) * duck;
 
+  /// Lighter than placement and explosions. Independent of the SFX gain.
+  double get selectionLinear => _unit(mix.selectionGain) * duck;
+
   double get voiceLinear => _unit(mix.voiceGain);
 
   static double _unit(double value) {
@@ -314,6 +339,13 @@ final class Gameplay2PlaybackDirector {
       _enqueue(Gameplay2AudioBus.place, id);
       return;
     }
+    if (id == Gameplay2SfxId.selection) {
+      // Latest selection replaces a not-yet-started one. It does not extend
+      // the Finale wait and does not take a place, reject, or explosion slot.
+      _plays.removeWhere((request) => request.id == Gameplay2SfxId.selection);
+      _enqueue(Gameplay2AudioBus.selection, id);
+      return;
+    }
     auxiliaryEndsMs = math.max(auxiliaryEndsMs, nowMs + _duration(id));
     _enqueue(Gameplay2AudioBus.sfx, id);
   }
@@ -324,6 +356,7 @@ final class Gameplay2PlaybackDirector {
     if (id == Gameplay2SfxId.gameEnd && (finaleArmed || finalePlayed)) return;
     final bus = switch (id) {
       Gameplay2SfxId.place => Gameplay2AudioBus.place,
+      Gameplay2SfxId.selection => Gameplay2AudioBus.selection,
       Gameplay2SfxId.reject => Gameplay2AudioBus.reject,
       Gameplay2SfxId.gameEnd => Gameplay2AudioBus.finale,
       _ => Gameplay2AudioBus.sfx,
@@ -396,6 +429,7 @@ final class Gameplay2PlaybackDirector {
         noteExplosionEnded();
       case Gameplay2AudioBus.voice:
       case Gameplay2AudioBus.finale:
+      case Gameplay2AudioBus.selection:
         break;
     }
   }
@@ -897,7 +931,9 @@ final class _PcmSlot {
   int token = 0;
 }
 
-/// Independent buses. A busy player is never stopped to free a slot.
+/// Independent buses. A busy explosion, place, reject, or Finale player is
+/// never stopped to free a slot. Selection uses one lazy slot, cached WAV
+/// bytes, and serialized native operations with at most one pending choice.
 /// Place, reject, and Finale each have one lazy slot. Explosions keep their pool.
 final class AssetGameplay2Audio implements Gameplay2Audio {
   AssetGameplay2Audio({
@@ -927,6 +963,10 @@ final class AssetGameplay2Audio implements Gameplay2Audio {
   _PcmSlot? _place;
   _PcmSlot? _reject;
   _PcmSlot? _finale;
+  _PcmSlot? _selection;
+  ({Gameplay2PlayRequest request, int epoch})? _pendingSelection;
+  bool _selectionRunning = false;
+  bool _selectionStopPending = false;
   bool _muted = false;
   bool _disposed = false;
   bool _prepared = false;
@@ -1136,12 +1176,86 @@ final class AssetGameplay2Audio implements Gameplay2Audio {
       director.noteExplosionStarted();
     }
     for (final request in batch) {
+      if (request.bus == Gameplay2AudioBus.selection) {
+        _queueSelection(request);
+        continue;
+      }
       unawaited(
         _start(
           request,
           alreadyCounted: request.bus == Gameplay2AudioBus.explosion,
         ),
       );
+    }
+  }
+
+  /// Keep at most the newest pending choice. Native stop/play/dispose on
+  /// this slot never overlap, including across mute/background/epoch changes.
+  void _queueSelection(Gameplay2PlayRequest request) {
+    final epoch = _playbackEpoch;
+    if (!_alive(epoch)) return;
+    _pendingSelection = (request: request, epoch: epoch);
+    _pumpSelection();
+  }
+
+  void _cancelSelection() {
+    _pendingSelection = null;
+    _selectionStopPending = true;
+    _pumpSelection();
+  }
+
+  void _pumpSelection() {
+    if (_selectionRunning) return;
+    _selectionRunning = true;
+    unawaited(_drainSelection());
+  }
+
+  Future<void> _drainSelection() async {
+    try {
+      while (true) {
+        if (_selectionStopPending) {
+          _selectionStopPending = false;
+          final slot = _selection;
+          if (slot != null) {
+            await _quiet(slot.player);
+            if (_disposed) {
+              _selection = null;
+              try {
+                await slot.player.dispose();
+              } catch (_) {}
+            }
+          }
+          continue;
+        }
+        final pending = _pendingSelection;
+        _pendingSelection = null;
+        if (pending == null) break;
+        if (!_alive(pending.epoch)) continue;
+        final previous = _selection;
+        final slot = previous ?? _tryCreate();
+        if (slot == null) continue;
+        _selection = slot;
+        // Always stop before reusing the native player. Completion events
+        // are not used to release this slot: delayed native completions must
+        // not make a newer selection appear idle.
+        if (previous != null) await _quiet(slot.player);
+        if (!_alive(pending.epoch) ||
+            _selectionStopPending ||
+            _pendingSelection != null) {
+          continue;
+        }
+        try {
+          await slot.player.play(
+            pending.request.assetPath,
+            volume: director.selectionLinear,
+          );
+        } catch (_) {}
+      }
+    } finally {
+      _selectionRunning = false;
+      if (_selectionStopPending || _pendingSelection != null) {
+        _pumpSelection();
+      }
     }
   }
 
@@ -1255,6 +1369,7 @@ final class AssetGameplay2Audio implements Gameplay2Audio {
     Gameplay2AudioBus.reject ||
     Gameplay2AudioBus.finale ||
     Gameplay2AudioBus.sfx => director.sfxLinear,
+    Gameplay2AudioBus.selection => director.selectionLinear,
   };
 
   void _applyGains() {
@@ -1311,6 +1426,7 @@ final class AssetGameplay2Audio implements Gameplay2Audio {
   }
 
   Future<void> _stopAll() async {
+    _cancelSelection();
     final slots = <_PcmSlot>[
       ..._explosions,
       ..._sfx,
@@ -1327,6 +1443,7 @@ final class AssetGameplay2Audio implements Gameplay2Audio {
   }
 
   Future<void> _disposeAll() async {
+    _cancelSelection();
     final slots = <_PcmSlot>[
       ..._explosions,
       ..._sfx,

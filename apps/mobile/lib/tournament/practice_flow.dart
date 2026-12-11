@@ -4,6 +4,7 @@ import '../advertising/pzd_ad_configuration.dart';
 import '../advertising/pzd_ad_manager.dart';
 import '../advertising/pzd_ad_slot.dart';
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:puzzle_duel_mobile/badges/domain/badge_milestones.dart';
 import 'package:puzzle_duel_mobile/challenge_share/share_card_data.dart';
@@ -12,8 +13,10 @@ import 'package:puzzle_duel_mobile/application/game_constants.dart';
 import 'package:puzzle_duel_mobile/application/game_session.dart';
 import 'package:puzzle_duel_mobile/presentation/audio/game_sfx.dart';
 import 'package:puzzle_duel_mobile/presentation/audio/game_sfx_scope.dart';
-import 'package:puzzle_duel_mobile/presentation/game/board/accessible_board.dart';
+import 'package:puzzle_duel_mobile/presentation/game/board/game_board_level_frame.dart';
+import 'package:puzzle_duel_mobile/progression/domain/profile_frame_tier.dart';
 import 'package:puzzle_duel_mobile/presentation/game/offer_tray.dart';
+import 'package:puzzle_duel_mobile/tournament/public_profile.dart';
 import 'package:puzzle_duel_mobile/presentation/gameplay2/gameplay2_practice_feedback.dart';
 import 'package:puzzle_duel_mobile/presentation/gameplay2/practice_celestial_feedback_config.dart';
 import 'package:puzzle_duel_mobile/presentation/gameplay2/practice_combo_friendly_config.dart';
@@ -58,6 +61,7 @@ final class _PracticeFlowState extends State<PracticeFlow>
   int _adRound = 0;
   Gameplay2PracticeFeedbackController? _celestialFeedback;
   GameSfx? _boundSfx;
+  int? _frameEpoch;
 
   bool get _celestialEnabled => PracticeCelestialFeedbackConfig.enabled;
 
@@ -66,6 +70,8 @@ final class _PracticeFlowState extends State<PracticeFlow>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _session.addListener(_onSession);
+    widget.controller.addListener(_ensureBoardFrame);
+    _ensureBoardFrame();
     if (_celestialEnabled) {
       _celestialFeedback =
           Gameplay2PracticeFeedbackController.forProductionPractice(
@@ -115,6 +121,32 @@ final class _PracticeFlowState extends State<PracticeFlow>
             .platformDispatcher
             .accessibilityFeatures
             .reduceMotion;
+  }
+
+  void _ensureBoardFrame() {
+    final epoch = widget.controller.accountStateEpoch;
+    if (_frameEpoch == epoch) return;
+    _frameEpoch = epoch;
+    unawaited(
+      OwnPublicSettingsCoordinator.instance.load(
+        api: widget.controller.api,
+        epoch: epoch,
+        verified:
+            widget.controller.sessionAuth?.cachedAccess?.isVerified == true,
+      ),
+    );
+  }
+
+  ProfileFrameTier _practiceFrameTier() {
+    final epoch = widget.controller.accountStateEpoch;
+    final verified =
+        widget.controller.sessionAuth?.cachedAccess?.isVerified == true;
+    return resolvePracticeBoardFrame(
+      verified: verified,
+      progressionEnabled: playerProgressionFeatureEnabled(),
+      cacheMatchesAccount: PublicProfileCache.instance.epoch == epoch,
+      tier: PublicProfileCache.instance.tierForEpoch(epoch),
+    );
   }
 
   void _onSession() {
@@ -173,6 +205,7 @@ final class _PracticeFlowState extends State<PracticeFlow>
     _resultHold?.cancel();
     _celestialFeedback?.dispose();
     _celestialFeedback = null;
+    widget.controller.removeListener(_ensureBoardFrame);
     _session.removeListener(_onSession);
     _session.dispose();
     super.dispose();
@@ -253,19 +286,26 @@ final class _PracticeFlowState extends State<PracticeFlow>
     final appended = await recordStore.append(record);
     final manager = widget.controller.ads;
     if (appended && manager != null) {
-      unawaited(manager.recordCompletion(
-        'practice', '${recordStore.scope.storageKey}:${record.sessionId}',
-      ).then((boundary) {
-        if (mounted && adRound == _adRound && boundary != null) {
-          _adCompletionBoundary = boundary;
-        }
-      }));
+      unawaited(
+        manager
+            .recordCompletion(
+              'practice',
+              '${recordStore.scope.storageKey}:${record.sessionId}',
+            )
+            .then((boundary) {
+              if (mounted && adRound == _adRound && boundary != null) {
+                _adCompletionBoundary = boundary;
+              }
+            }),
+      );
     }
     final improved = priorBest == null || state.score > priorBest;
-    unawaited(widget.controller.personalRecords.notifyLocalPracticeBest(
-      record: record,
-      improved: improved,
-    ));
+    unawaited(
+      widget.controller.personalRecords.notifyLocalPracticeBest(
+        record: record,
+        improved: improved,
+      ),
+    );
     // Guest-compatible badge ledger (loyalty / practice_master / unstoppable).
     // Does not touch gameplay scoring or tournament On-Time awards.
     // New Practice balance identities are excluded until allowlisted to prevent
@@ -410,15 +450,19 @@ final class _PracticeFlowState extends State<PracticeFlow>
   Future<void> _continueResult(FutureOr<void> Function() action) async {
     final manager = widget.controller.ads;
     final round = _adRound;
-    bool current() => mounted && _adRound == round &&
-        _revealResults && (ModalRoute.of(context)?.isCurrent ?? true);
+    bool current() =>
+        mounted &&
+        _adRound == round &&
+        _revealResults &&
+        (ModalRoute.of(context)?.isCurrent ?? true);
     if (manager == null) {
       if (current()) await action();
       return;
     }
     await manager.continueAfterResult(
       boundary: _review ? null : _adCompletionBoundary,
-      stillCurrent: current, action: action,
+      stillCurrent: current,
+      action: action,
     );
   }
 
@@ -426,12 +470,17 @@ final class _PracticeFlowState extends State<PracticeFlow>
     final data = _shareData;
     final epoch = _shareAccountEpoch;
     final controller = widget.controller;
-    if (data == null || epoch == null || epoch != controller.accountStateEpoch ||
+    if (data == null ||
+        epoch == null ||
+        epoch != controller.accountStateEpoch ||
         data.score != _finished?.score) {
       return null;
     }
     return () => openSharePreview(
-      context, controller: controller, expectedEpoch: epoch, copy: copy,
+      context,
+      controller: controller,
+      expectedEpoch: epoch,
+      copy: copy,
       record: data,
     );
   }
@@ -467,9 +516,9 @@ final class _PracticeFlowState extends State<PracticeFlow>
         copy: copy,
         state: resultState,
         profile: _profile!,
-        onReplay: () => unawaited(_continueResult(
-          () => _start(_profile!, seed: _seed, replay: true),
-        )),
+        onReplay: () => unawaited(
+          _continueResult(() => _start(_profile!, seed: _seed, replay: true)),
+        ),
         onNew: () => unawaited(_continueResult(() => _start(_profile!))),
         onDifficulty: () => unawaited(_continueResult(_openDifficultyPicker)),
         onHome: () => unawaited(_continueResult(() => Navigator.pop(context))),
@@ -488,12 +537,17 @@ final class _PracticeFlowState extends State<PracticeFlow>
 
     // Playing + resolving (including the terminal move) stay on the board.
     return ListenableBuilder(
-      listenable: _session,
+      listenable: Listenable.merge([
+        _session,
+        widget.controller,
+        PublicProfileCache.instance,
+      ]),
       builder: (context, _) => _PracticePlay(
         copy: copy,
         session: _session,
         haptics: widget.controller.haptics,
         celestialFeedback: _celestialFeedback,
+        frameTier: _practiceFrameTier(),
         onLeave: _leave,
         onChangeDifficulty: _changeDifficulty,
       ),
@@ -577,31 +631,37 @@ final class _PracticePicker extends StatelessWidget {
                   children: children,
                 )
               : CustomScrollView(
-            slivers: [
-              SliverPadding(
-                padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
-                sliver: SliverList.list(children: children),
-              ),
-              SliverLayoutBuilder(builder: (context, constraints) {
-                final remaining = constraints.viewportMainAxisExtent -
-                    constraints.precedingScrollExtent;
-                if (remaining < 274 || constraints.crossAxisExtent < 340) {
-                  return const SliverToBoxAdapter(child: SizedBox.shrink());
-                }
-                return SliverToBoxAdapter(
-                  child: SizedBox(
-                    height: remaining,
-                    child: const Center(
-                      child: PzdAdSlot(
-                        key: Key('practice-mrec'),
-                        placement: PzdAdPlacement.practiceSelection,
-                      ),
+                  slivers: [
+                    SliverPadding(
+                      padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+                      sliver: SliverList.list(children: children),
                     ),
-                  ),
-                );
-              }),
-            ],
-          ),
+                    SliverLayoutBuilder(
+                      builder: (context, constraints) {
+                        final remaining =
+                            constraints.viewportMainAxisExtent -
+                            constraints.precedingScrollExtent;
+                        if (remaining < 274 ||
+                            constraints.crossAxisExtent < 340) {
+                          return const SliverToBoxAdapter(
+                            child: SizedBox.shrink(),
+                          );
+                        }
+                        return SliverToBoxAdapter(
+                          child: SizedBox(
+                            height: remaining,
+                            child: const Center(
+                              child: PzdAdSlot(
+                                key: Key('practice-mrec'),
+                                placement: PzdAdPlacement.practiceSelection,
+                              ),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ],
+                ),
         ),
       ),
     );
@@ -649,6 +709,7 @@ final class _PracticePlay extends StatelessWidget {
     required this.haptics,
     required this.onLeave,
     required this.onChangeDifficulty,
+    required this.frameTier,
     this.celestialFeedback,
   });
 
@@ -658,6 +719,7 @@ final class _PracticePlay extends StatelessWidget {
   final Gameplay2PracticeFeedbackController? celestialFeedback;
   final Future<void> Function() onLeave;
   final Future<void> Function() onChangeDifficulty;
+  final ProfileFrameTier frameTier;
 
   @override
   Widget build(BuildContext context) {
@@ -665,123 +727,142 @@ final class _PracticePlay extends StatelessWidget {
     final state = view.canonicalState!;
     final scoreDelta = view.activeScript?.applied.scoreDelta;
     final showDelta = view.isResolving && scoreDelta != null && scoreDelta > 0;
-    return Scaffold(
-      backgroundColor: GameTokens.bgDeep,
-      body: ArcadeBackdrop(
-        celestial: false,
-        child: SafeArea(
-          child: Column(
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light.copyWith(
+        statusBarColor: const Color(0x00000000),
+        systemNavigationBarColor: const Color(0xFF070B14),
+        systemNavigationBarIconBrightness: Brightness.light,
+      ),
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        body: ArcadeBackdrop(
+          child: Stack(
             children: [
-              SizedBox(
-                height: 52,
-                child: Row(
-                  children: [
-                    IconButton(
-                      key: const Key('nav-back'),
-                      tooltip: copy.back,
-                      onPressed: () => onLeave(),
-                      icon: const Icon(Icons.arrow_back),
-                    ),
-                    const SizedBox(width: 4),
-                    Expanded(
-                      child: Text(
-                        copy.practiceTitle,
-                        key: const Key('practice-title'),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.headlineSmall
-                            ?.copyWith(fontWeight: FontWeight.w800),
+              const Positioned.fill(
+                child: IgnorePointer(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [
+                          Color(0xC4070B14),
+                          Color(0x66070B14),
+                          Color(0x00070B14),
+                        ],
+                        stops: [0.0, 0.18, 0.42],
                       ),
                     ),
-                    Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        Text(
-                          '${state.score}',
-                          key: const Key('practice-score'),
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w800,
-                            fontSize: 22,
+                  ),
+                ),
+              ),
+              SafeArea(
+                child: Column(
+                  children: [
+                    SizedBox(
+                      height: 52,
+                      child: Row(
+                        children: [
+                          IconButton(
+                            key: const Key('nav-back'),
+                            tooltip: copy.back,
+                            onPressed: () => onLeave(),
+                            icon: const Icon(Icons.arrow_back),
                           ),
-                        ),
-                        if (showDelta)
-                          Text(
-                            '+$scoreDelta',
-                            key: const Key('practice-score-delta'),
-                            style: const TextStyle(
-                              color: GameTokens.success,
-                              fontWeight: FontWeight.w800,
-                              fontSize: 14,
+                          const SizedBox(width: 4),
+                          Expanded(
+                            child: Text(
+                              copy.practiceTitle,
+                              key: const Key('practice-title'),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context).textTheme.headlineSmall
+                                  ?.copyWith(fontWeight: FontWeight.w800),
                             ),
                           ),
-                      ],
-                    ),
-                    const SizedBox(width: 12),
-                  ],
-                ),
-              ),
-              SizedBox(
-                height: 28,
-                child: Text(
-                  '${copy.budgetLine(state.boardSize, state.moveLimit)} · ${copy.movesLeft(session.view.movesRemaining)}',
-                  key: const Key('practice-budget'),
-                ),
-              ),
-              SizedBox(
-                height: 36,
-                child: TextButton(
-                  key: const Key('practice-change'),
-                  onPressed: view.isResolving
-                      ? null
-                      : () => onChangeDifficulty(),
-                  child: Text(copy.changeDifficulty),
-                ),
-              ),
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.all(8),
-                  child: LayoutBuilder(
-                    builder: (context, constraints) {
-                      final side = constraints.biggest.shortestSide;
-                      return Center(
-                        child: SizedBox(
-                          key: const Key('play-board'),
-                          width: side,
-                          height: side,
-                          child: AccessibleBoard(
-                            session: session,
-                            view: session.view,
-                            showPlacementPreview: true,
-                            celestialFeedback: celestialFeedback,
-                            comboLocaleTurkish: copy.isTurkish,
+                          Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              Text(
+                                '${state.score}',
+                                key: const Key('practice-score'),
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 22,
+                                ),
+                              ),
+                              if (showDelta)
+                                Text(
+                                  '+$scoreDelta',
+                                  key: const Key('practice-score-delta'),
+                                  style: const TextStyle(
+                                    color: GameTokens.success,
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 14,
+                                  ),
+                                ),
+                            ],
                           ),
+                          const SizedBox(width: 12),
+                        ],
+                      ),
+                    ),
+                    SizedBox(
+                      height: 28,
+                      child: Text(
+                        '${copy.budgetLine(state.boardSize, state.moveLimit)} · ${copy.movesLeft(session.view.movesRemaining)}',
+                        key: const Key('practice-budget'),
+                      ),
+                    ),
+                    SizedBox(
+                      height: 36,
+                      child: TextButton(
+                        key: const Key('practice-change'),
+                        onPressed: view.isResolving
+                            ? null
+                            : () => onChangeDifficulty(),
+                        child: Text(copy.changeDifficulty),
+                      ),
+                    ),
+                    Expanded(
+                      child: CelestialPlayBoard(
+                        session: session,
+                        tier: frameTier,
+                        celestialFeedback: celestialFeedback,
+                        comboLocaleTurkish: copy.isTurkish,
+                      ),
+                    ),
+                    SizedBox(
+                      key: const Key('offer-tray-frame'),
+                      height: 152,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        child: OfferTray(
+                          offers: state.offers,
+                          selectedIndex: session.view.selectedOfferIndex,
+                          enabled: session.view.acceptsInput,
+                          selectionLabel: copy.selectPiece,
+                          translucentChrome: true,
+                          onSelect: (index) {
+                            applyTraySelection(
+                              select: session.selectOffer,
+                              readSelection: () =>
+                                  session.view.selectedOfferIndex,
+                              feedback: celestialFeedback,
+                              index: index,
+                            );
+                            // Placement WAV stays on an accepted board place.
+                            if (celestialFeedback == null) {
+                              GameSfxScope.maybeOf(context)
+                                  ?.play(GameSfxEvent.place);
+                            }
+                            haptics.selection();
+                          },
                         ),
-                      );
-                    },
-                  ),
-                ),
-              ),
-              SizedBox(
-                key: const Key('offer-tray-frame'),
-                height: 152,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  child: OfferTray(
-                    offers: state.offers,
-                    selectedIndex: session.view.selectedOfferIndex,
-                    enabled: session.view.acceptsInput,
-                    selectionLabel: copy.selectPiece,
-                    onSelect: (index) {
-                      session.selectOffer(index);
-                      // Celestial placement WAV fires on accepted board place,
-                      // not on tray selection — avoid duplicate place audio.
-                      if (celestialFeedback == null) {
-                        GameSfxScope.maybeOf(context)?.play(GameSfxEvent.place);
-                      }
-                      haptics.selection();
-                    },
-                  ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ],

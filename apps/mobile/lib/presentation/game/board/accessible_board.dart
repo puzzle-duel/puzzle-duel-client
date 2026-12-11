@@ -21,6 +21,9 @@ final class AccessibleBoard extends StatefulWidget {
     this.showPlacementPreview = false,
     this.celestialFeedback,
     this.comboLocaleTurkish = false,
+    this.hideBlockedMark = false,
+    this.cornerLegalPreview = false,
+    this.decorativeBorder = true,
   });
 
   final GameSession session;
@@ -36,6 +39,17 @@ final class AccessibleBoard extends StatefulWidget {
 
   /// Turkish combo headlines when [celestialFeedback] is active.
   final bool comboLocaleTurkish;
+
+  /// Play screens leave the blocked cell as a dark empty plate.
+  final bool hideBlockedMark;
+
+  /// Play screens draw four thin corner brackets on a legal empty cell.
+  /// The inset outline remains when this is false.
+  final bool cornerLegalPreview;
+
+  /// Play screens hide the hairline border when the level frame replaces it.
+  /// The border width stays so the grid rect does not grow.
+  final bool decorativeBorder;
 
   @override
   State<AccessibleBoard> createState() => _AccessibleBoardState();
@@ -64,6 +78,7 @@ final class _AccessibleBoardState extends State<AccessibleBoard> {
       },
     );
     _game.suppressLegacySfx = widget.celestialFeedback != null;
+    _game.paintBlockedMark = !widget.hideBlockedMark;
     widget.celestialFeedback?.addListener(_onCelestialFeedback);
   }
 
@@ -101,6 +116,7 @@ final class _AccessibleBoardState extends State<AccessibleBoard> {
   }
 
   void _syncTheme() {
+    _game.paintBlockedMark = !widget.hideBlockedMark;
     _game.configurePalette(
       cell: GameTokens.cellEmpty,
       blocked: GameTokens.cellBlocked,
@@ -184,14 +200,21 @@ final class _AccessibleBoardState extends State<AccessibleBoard> {
               decoration: BoxDecoration(
                 color: GameTokens.bgDeep.withValues(alpha: 0.55),
                 borderRadius: BorderRadius.circular(GameTokens.radiusMd),
-                border: Border.all(color: GameTokens.borderBright, width: 1.4),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.4),
-                    blurRadius: 20,
-                    offset: const Offset(0, 10),
-                  ),
-                ],
+                border: Border.all(
+                  color: widget.decorativeBorder
+                      ? GameTokens.borderBright
+                      : const Color(0x00000000),
+                  width: 1.4,
+                ),
+                boxShadow: widget.decorativeBorder
+                    ? [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.4),
+                          blurRadius: 20,
+                          offset: const Offset(0, 10),
+                        ),
+                      ]
+                    : null,
               ),
               child: Padding(
                 padding: const EdgeInsets.all(8),
@@ -210,6 +233,7 @@ final class _AccessibleBoardState extends State<AccessibleBoard> {
                       previewOfferIndex: widget.showPlacementPreview
                           ? widget.view.selectedOfferIndex
                           : null,
+                      cornerMarks: widget.cornerLegalPreview,
                       onTapCell: (coord) => widget.session.submitTap(coord),
                     ),
                   ),
@@ -246,10 +270,7 @@ final class _CelestialPracticeBoardStack extends StatelessWidget {
   Widget build(BuildContext context) {
     final celestial = feedback;
     if (celestial == null) {
-      return Stack(
-        fit: StackFit.expand,
-        children: [board, input],
-      );
+      return Stack(fit: StackFit.expand, children: [board, input]);
     }
     final flash = celestial.explosionFlash;
     final combo = celestial.comboCue;
@@ -312,12 +333,14 @@ final class _SemanticsGrid extends StatelessWidget {
     required this.state,
     required this.enabled,
     required this.previewOfferIndex,
+    required this.cornerMarks,
     required this.onTapCell,
   });
 
   final GameState state;
   final bool enabled;
   final int? previewOfferIndex;
+  final bool cornerMarks;
   final ValueChanged<Coordinate> onTapCell;
 
   @override
@@ -325,7 +348,8 @@ final class _SemanticsGrid extends StatelessWidget {
     final n = state.boardSize;
     final blocked = {for (final b in state.blocked) '${b.row}:${b.column}'};
     final selected = previewOfferIndex;
-    final piece = selected == null || selected < 0 || selected >= state.offers.length
+    final piece =
+        selected == null || selected < 0 || selected >= state.offers.length
         ? null
         : state.offers[selected].pieceOrNull;
     return Column(
@@ -342,7 +366,8 @@ final class _SemanticsGrid extends StatelessWidget {
                       column: col,
                       piece: state.cells[row][col],
                       blocked: blocked.contains('$row:$col'),
-                      legalPreview: piece != null &&
+                      legalPreview:
+                          piece != null &&
                           canPlaceAt(
                             boardSize: state.boardSize,
                             cells: state.cells,
@@ -350,6 +375,7 @@ final class _SemanticsGrid extends StatelessWidget {
                             piece: piece,
                             tap: Coordinate(row: row, column: col),
                           ),
+                      cornerMarks: cornerMarks,
                       enabled: enabled,
                       onTap: () => onTapCell(Coordinate(row: row, column: col)),
                     ),
@@ -370,6 +396,7 @@ final class _CellSemantics extends StatelessWidget {
     required this.piece,
     required this.blocked,
     required this.legalPreview,
+    required this.cornerMarks,
     required this.enabled,
     required this.onTap,
   });
@@ -379,6 +406,7 @@ final class _CellSemantics extends StatelessWidget {
   final Piece? piece;
   final bool blocked;
   final bool legalPreview;
+  final bool cornerMarks;
   final bool enabled;
   final VoidCallback onTap;
 
@@ -400,23 +428,126 @@ final class _CellSemantics extends StatelessWidget {
           key: ValueKey('board-ink-$row-$column'),
           onTap: enabled && !blocked ? onTap : null,
           child: legalPreview
-              ? Padding(
-                  padding: const EdgeInsets.all(5),
-                  child: DecoratedBox(
-                    key: ValueKey('board-legal-$row-$column'),
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(4),
-                      border: Border.all(
-                        color: GameTokens.accent.withValues(alpha: 0.85),
-                        width: 1,
-                      ),
-                    ),
-                    child: const SizedBox.expand(),
-                  ),
-                )
+              ? (cornerMarks
+                    ? LegalCornerTarget(
+                        key: ValueKey('board-legal-$row-$column'),
+                      )
+                    : Padding(
+                        padding: const EdgeInsets.all(5),
+                        child: DecoratedBox(
+                          key: ValueKey('board-legal-$row-$column'),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(4),
+                            border: Border.all(
+                              color: GameTokens.accent.withValues(alpha: 0.85),
+                              width: 1,
+                            ),
+                          ),
+                          child: const SizedBox.expand(),
+                        ),
+                      ))
               : const SizedBox.expand(),
         ),
       ),
     );
   }
+}
+
+/// Four thin corner brackets for a legal empty cell.
+///
+/// Geometry matches the archived `target_overlay.svg` (viewBox 256, inset 28,
+/// arm to 78). Stroke is 4.5/256. The center stays clear. Glow is clipped
+/// to the cell.
+final class LegalCornerTarget extends StatelessWidget {
+  const LegalCornerTarget({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return const CustomPaint(
+      painter: LegalCornerTargetPainter(),
+      child: SizedBox.expand(),
+    );
+  }
+}
+
+final class LegalCornerTargetPainter extends CustomPainter {
+  const LegalCornerTargetPainter();
+
+  static const _view = 256.0;
+
+  /// Owner 2026-12-11: half of the archived 9/256 stroke.
+  static const _stroke = 4.5;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final side = size.shortestSide;
+    if (side <= 0) return;
+    final origin = Offset((size.width - side) / 2, (size.height - side) / 2);
+    double map(double value) => value / _view * side;
+    Offset at(double x, double y) => origin + Offset(map(x), map(y));
+
+    final path = Path()
+      ..moveTo(at(28, 78).dx, at(28, 78).dy)
+      ..lineTo(at(28, 40).dx, at(28, 40).dy)
+      ..quadraticBezierTo(
+        at(28, 28).dx,
+        at(28, 28).dy,
+        at(40, 28).dx,
+        at(40, 28).dy,
+      )
+      ..lineTo(at(78, 28).dx, at(78, 28).dy)
+      ..moveTo(at(178, 28).dx, at(178, 28).dy)
+      ..lineTo(at(216, 28).dx, at(216, 28).dy)
+      ..quadraticBezierTo(
+        at(228, 28).dx,
+        at(228, 28).dy,
+        at(228, 40).dx,
+        at(228, 40).dy,
+      )
+      ..lineTo(at(228, 78).dx, at(228, 78).dy)
+      ..moveTo(at(228, 178).dx, at(228, 178).dy)
+      ..lineTo(at(228, 216).dx, at(228, 216).dy)
+      ..quadraticBezierTo(
+        at(228, 228).dx,
+        at(228, 228).dy,
+        at(216, 228).dx,
+        at(216, 228).dy,
+      )
+      ..lineTo(at(178, 228).dx, at(178, 228).dy)
+      ..moveTo(at(78, 228).dx, at(78, 228).dy)
+      ..lineTo(at(40, 228).dx, at(40, 228).dy)
+      ..quadraticBezierTo(
+        at(28, 228).dx,
+        at(28, 228).dy,
+        at(28, 216).dx,
+        at(28, 216).dy,
+      )
+      ..lineTo(at(28, 178).dx, at(28, 178).dy);
+
+    final width = map(_stroke);
+    canvas.save();
+    canvas.clipRect(origin & Size(side, side));
+    canvas.drawPath(
+      path,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = width * 1.8
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round
+        ..color = GameTokens.accent.withValues(alpha: 0.14),
+    );
+    canvas.drawPath(
+      path,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = width
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round
+        ..color = GameTokens.accent.withValues(alpha: 0.92),
+    );
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant LegalCornerTargetPainter oldDelegate) => false;
 }

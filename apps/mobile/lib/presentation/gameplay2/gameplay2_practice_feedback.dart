@@ -80,6 +80,16 @@ final class Gameplay2PracticeFeedbackController extends ChangeNotifier {
     _audio.muted = muted;
   }
 
+  /// Crystal Awakening when a user selection index actually changes.
+  ///
+  /// A repeat tap, a cleared selection, a rebuild, and a disposed controller
+  /// stay silent. This does not play placement audio and does not haptic.
+  void noteOfferSelection({required int? before, required int? after}) {
+    if (!_alive) return;
+    if (!gameplay2OfferSelectionAudible(before: before, after: after)) return;
+    _audio.play(Gameplay2SfxId.selection);
+  }
+
   void setHapticsEnabled(bool enabled) {
     _haptics.setGlobalEnabled(enabled);
   }
@@ -340,6 +350,23 @@ final class Gameplay2PracticeFeedbackController extends ChangeNotifier {
       },
     );
   }
+}
+
+/// True only for a new selected offer index. Deselect and repeat taps are false.
+bool gameplay2OfferSelectionAudible({required int? before, required int? after}) {
+  return after != null && before != after;
+}
+
+/// User tray tap. Plays selection audio only after [select] changes the index.
+void applyTraySelection({
+  required void Function(int index) select,
+  required int? Function() readSelection,
+  required Gameplay2PracticeFeedbackController? feedback,
+  required int index,
+}) {
+  final before = readSelection();
+  select(index);
+  feedback?.noteOfferSelection(before: before, after: readSelection());
 }
 
 V4Shape? _v4Shape(Shape? shape) => switch (shape) {

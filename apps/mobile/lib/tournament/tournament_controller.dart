@@ -17,6 +17,7 @@ import 'package:puzzle_duel_mobile/presentation/feedback/app_feedback.dart';
 import 'package:puzzle_duel_mobile/presentation/gameplay2/gameplay2_practice_feedback.dart';
 import 'package:puzzle_duel_mobile/presentation/gameplay2/practice_celestial_feedback_config.dart';
 import 'package:puzzle_duel_mobile/progression/domain/progression_award_notify_store.dart';
+import 'package:puzzle_duel_mobile/progression/domain/progression_math.dart';
 import 'package:puzzle_duel_mobile/progression/domain/progression_award_receipt.dart';
 import 'package:puzzle_duel_mobile/badges/local/badge_sync_repository.dart';
 import 'package:puzzle_duel_mobile/badges/local/local_badge_ledger.dart';
@@ -382,7 +383,8 @@ final class TournamentController extends ChangeNotifier {
   @visibleForTesting
   static Gameplay2PracticeFeedbackController Function({
     required bool hapticsEnabled,
-  })? debugCelestialFactory;
+  })?
+  debugCelestialFactory;
 
   /// The exact Practice Celestial pipeline, driven by the authoritative
   /// ranked trace. Only Dynamic Fun series use it; legacy keeps its cues.
@@ -431,6 +433,7 @@ final class TournamentController extends ChangeNotifier {
       sfx.play(GameSfxEvent.reject);
     }
   }
+
   int? _pendingOfferIndex;
   Coordinate? _pendingTap;
   int _tournamentEpoch = 0;
@@ -510,6 +513,8 @@ final class TournamentController extends ChangeNotifier {
 
   void markAccountStateUpdated() {
     accountStateEpoch++;
+    PublicProfileCache.instance.invalidate(accountStateEpoch);
+    OwnPublicSettingsCoordinator.instance.reset();
     _progressionAwardPresentGeneration++;
     // Drop feedback tied to the previous account scope.
     final pendingFeedback = appFeedback;
@@ -547,8 +552,23 @@ final class TournamentController extends ChangeNotifier {
   }) {
     if (_disposed) return;
     if (!(progressionEnabled ?? playerProgressionFeatureEnabled())) return;
-    final receipt = ProgressionAwardReceipt.tryParse(results['progressionAward']);
+    final receipt = ProgressionAwardReceipt.tryParse(
+      results['progressionAward'],
+    );
     if (receipt == null) return;
+    final snap = ProgressionMath.snapshotForXp(receipt.awardedTotalXP);
+    PublicProfileCache.instance.replaceProgression(
+      accountStateEpoch,
+      PrivateProgression(
+        level: snap.level,
+        frameTier: snap.frameTier,
+        totalXP: snap.totalXp,
+        xpIntoLevel: snap.xpIntoLevel,
+        xpRequiredForNextLevel: snap.levelCost,
+        ruleVersion: receipt.ruleVersion,
+        revision: receipt.revision,
+      ),
+    );
     final seriesId = results['seriesId']?.toString().toLowerCase() ?? '';
     if (seriesId.isEmpty || seriesId != receipt.sourceId) return;
     final scope = identity.activeScope.storageKey;
@@ -1856,9 +1876,14 @@ final class TournamentController extends ChangeNotifier {
     notifyListeners();
   }
 
-  void noteSelection() {
-    // Celestial plays placement audio on accepted board place, not selection.
-    if (rankedCelestial == null) sfx.play(GameSfxEvent.place);
+  void noteSelection({int? before, int? after}) {
+    final celestial = rankedCelestial;
+    if (celestial != null) {
+      celestial.noteOfferSelection(before: before, after: after);
+    } else {
+      // Legacy series still use the old place cue. Dynamic Fun uses selection.
+      sfx.play(GameSfxEvent.place);
+    }
     _haptic((feel) => feel.selection());
   }
 
@@ -3811,7 +3836,10 @@ final class TournamentController extends ChangeNotifier {
       notifyListeners();
       return;
     }
-    leaderboard = fenceLeaderboardPayload(response.map, locallyBlockedPublicIds);
+    leaderboard = fenceLeaderboardPayload(
+      response.map,
+      locallyBlockedPublicIds,
+    );
     nextCursor = _cursor(response.map['nextCursor']);
     weeklyFinal = response.map['state'] == 'FINAL';
     tournamentNoticeCode = null;

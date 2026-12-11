@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter_test/flutter_test.dart';
@@ -7,6 +8,9 @@ final class _FakePcm implements Gameplay2PcmPlayer {
   final List<String> plays = [];
   final List<double> volumes = [];
   int stops = 0;
+  Completer<void>? stopGate;
+  Completer<void>? playGate;
+  int disposals = 0;
   void Function()? _onComplete;
 
   @override
@@ -16,6 +20,7 @@ final class _FakePcm implements Gameplay2PcmPlayer {
   Future<void> play(String assetPath, {required double volume}) async {
     plays.add(assetPath);
     volumes.add(volume);
+    await playGate?.future;
   }
 
   @override
@@ -26,10 +31,13 @@ final class _FakePcm implements Gameplay2PcmPlayer {
   @override
   Future<void> stop() async {
     stops += 1;
+    await stopGate?.future;
   }
 
   @override
-  Future<void> dispose() async {}
+  Future<void> dispose() async {
+    disposals++;
+  }
 
   void complete() {
     _onComplete?.call();
@@ -51,6 +59,98 @@ void main() {
       },
     );
   }
+
+  test('selection uses 0.65 gain and its own player', () async {
+    final created = <_FakePcm>[];
+    final audio = build(created, mix: const Gameplay2AudioMix());
+    addTearDown(audio.dispose);
+    await audio.prepare();
+    audio.play(Gameplay2SfxId.place);
+    audio.playClearWave(wave: 1, totalWaves: 1, isFinal: true);
+    audio.play(Gameplay2SfxId.selection);
+    await pumpEventQueue();
+    final selection = created.singleWhere(
+      (p) => p.plays.contains(gameplay2SfxAssets[Gameplay2SfxId.selection]),
+    );
+    expect(selection.volumes.last, closeTo(0.65, 0.0001));
+    final otherPlaying = created.where(
+      (p) => p != selection && p.plays.isNotEmpty,
+    );
+    expect(otherPlaying, hasLength(2));
+    audio.play(Gameplay2SfxId.selection);
+    await pumpEventQueue();
+    expect(selection.plays, hasLength(2));
+    expect(otherPlaying.every((p) => p.stops == 0), isTrue);
+  });
+
+  test('rapid selection serializes stop and keeps only latest', () async {
+    final created = <_FakePcm>[];
+    final audio = build(created);
+    addTearDown(audio.dispose);
+    await audio.prepare();
+    audio.play(Gameplay2SfxId.selection);
+    await pumpEventQueue();
+    final slot = created.singleWhere((p) => p.plays.isNotEmpty);
+    final gate = Completer<void>();
+    slot.stopGate = gate;
+    audio.play(Gameplay2SfxId.selection);
+    audio.play(Gameplay2SfxId.selection);
+    audio.play(Gameplay2SfxId.selection);
+    expect(slot.stops, 1);
+    expect(slot.plays, hasLength(1));
+    gate.complete();
+    await pumpEventQueue();
+    expect(slot.plays, hasLength(2));
+    expect(created.where((p) => p.plays.isNotEmpty), hasLength(1));
+  });
+
+  test(
+    'mute during native play drops pending selection before resume',
+    () async {
+      final created = <_FakePcm>[];
+      final audio = build(created);
+      addTearDown(audio.dispose);
+      await audio.prepare();
+      audio.play(Gameplay2SfxId.selection);
+      await pumpEventQueue();
+      final slot = created.singleWhere((p) => p.plays.isNotEmpty);
+      final gate = Completer<void>();
+      slot.playGate = gate;
+      audio.play(Gameplay2SfxId.selection);
+      await pumpEventQueue();
+      expect(slot.plays, hasLength(2));
+      audio.play(Gameplay2SfxId.selection);
+      audio.muted = true;
+      audio.play(Gameplay2SfxId.selection);
+      audio.muted = false;
+      gate.complete();
+      await pumpEventQueue();
+      expect(slot.plays, hasLength(2));
+      audio.play(Gameplay2SfxId.selection);
+      await pumpEventQueue();
+      expect(slot.plays, hasLength(3));
+    },
+  );
+
+  test('background and dispose fence pending selection', () async {
+    final created = <_FakePcm>[];
+    final audio = build(created);
+    await audio.prepare();
+    audio.play(Gameplay2SfxId.selection);
+    await pumpEventQueue();
+    final slot = created.singleWhere((p) => p.plays.isNotEmpty);
+    final gate = Completer<void>();
+    slot.stopGate = gate;
+    audio.play(Gameplay2SfxId.selection);
+    audio.background();
+    audio.play(Gameplay2SfxId.selection);
+    audio.resume();
+    audio.dispose();
+    gate.complete();
+    await pumpEventQueue();
+    expect(slot.plays, hasLength(1));
+    expect(slot.disposals, 1);
+  });
 
   test('default mix plays the explosion and never the voice', () async {
     final created = <_FakePcm>[];

@@ -53,6 +53,7 @@ flutter:
     - assets/sfx/celestial_ascension/clear_wave_4.wav
     - assets/sfx/celestial_ascension/clear_wave_5.wav
     - assets/sfx/celestial_ascension/place.wav
+    - assets/sfx/celestial_ascension/selection.wav
     - assets/sfx/celestial_ascension/reject.wav
     - assets/sfx/celestial_ascension/game_end.wav
     - assets/sfx/dark_titan/voice_bravo.wav
@@ -63,4 +64,5 @@ flutter:
     - assets/branding/share_logo_transparent.png
     - assets/branding/celestial_clouds.webp
     - assets/level_frames/
+    - assets/game_board_frames/
 

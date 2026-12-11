@@ -311,6 +311,28 @@ void main() {
       },
     );
 
+    test('user selection routes once to shared Celestial audio', () async {
+      final pre = _dfd(17);
+      final h = await _boot(pre.toJson());
+      final session = h.controller.session;
+      final turns = session.view.canonicalState!.turnsUsed;
+      final index = _firstLegal(pre).offerIndex;
+      final before = session.view.selectedOfferIndex;
+      session.selectOffer(index);
+      final after = session.view.selectedOfferIndex;
+      expect(after, index);
+      h.controller.noteSelection(before: before, after: after);
+      h.controller.noteSelection(before: after, after: after);
+      h.controller.noteSelection(before: after, after: null);
+      h.controller.notifyListeners();
+      expect(h.audio.events, [Gameplay2SfxId.selection]);
+      expect(h.sfx.events, isEmpty);
+      expect(session.view.canonicalState!.turnsUsed, turns);
+      h.controller.setSound(false);
+      h.controller.noteSelection(before: null, after: index);
+      expect(h.audio.events, [Gameplay2SfxId.selection]);
+    });
+
     test('legacy series keeps legacy cues and no Celestial', () async {
       final h = await _boot(_legacy().toJson());
       expect(h.controller.rankedDynamicFunActive, isFalse);

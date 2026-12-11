@@ -6,7 +6,9 @@ Machine-readable checksums: [`PZD-64-AUDIO-ASSET-MANIFEST.json`](PZD-64-AUDIO-AS
 
 ## Asset contract
 
-Twelve bundled PCM files. The five explosions and four Dark Titan voices are unchanged. Placement, Reject, and Finale were copied byte-for-byte. Playback may change runtime gain. The files are not resampled, trimmed, normalized, compressed, pitch-shifted, equalized, or given extra reverb.
+Thirteen bundled PCM files. The five explosions and four Dark Titan voices are unchanged. Placement, Reject, Finale, and Selection were copied byte-for-byte. Playback may change runtime gain. The files are not resampled, trimmed, normalized, compressed, pitch-shifted, equalized, or given extra reverb.
+
+Selection is `assets/sfx/celestial_ascension/selection.wav` (source `PZD_Celestial_Selection_Crystal_Awakening.wav`, SHA-256 `c8c9b8d6424c578980f5be267de9e11bc35e319f95123ed1e0d3e7ba2b3d6a0a`, 23084 bytes, 5760 frames, 120 ms, PCM16, 48 kHz stereo). Practice and Dynamic Fun Tournament play it once when a user tray selection index changes. Repeat taps, deselect, rebuilds, timers, offer refresh, recovery, and frame updates do not play it. Runtime gain is `gameplay2SelectionGain` 0.65 on the selection slot. That slot serializes native stop/play/dispose, keeps at most the newest pending choice, and does not stop an explosion, placement, reject, or Finale player. The WAV is cached with the other Celestial assets; the dedicated player is lazy. Gain is sampled when a selection starts. Mute, background, invalidate, and dispose clear pending choices and serialize selection cleanup. No new haptic and no new `LogCode`.
 
 | Cascade wave | Note | Repository asset |
 | --- | --- | --- |
@@ -47,6 +49,7 @@ Production Practice and Tournament keep `GameSfx` `sfx/place.wav`, `sfx/reject.w
 2. Terminal Finale, only after the relevant tails and the gap.
 3. Accepted placement.
 4. Reject and auxiliary feedback.
+5. Tray selection, on its own slot, under the others.
 
 Haptics stay on their own director and are dispatched at `clearImpact` before audio waits. See [`PZD-64-PROGRESSIVE-HAPTICS.md`](PZD-64-PROGRESSIVE-HAPTICS.md).
 

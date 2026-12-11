@@ -57,6 +57,10 @@ final class PuzzleBoardGame extends FlameGame {
   /// owns place/clear/chain audio without double playback.
   bool suppressLegacySfx = false;
 
+  /// Tournament draws the blocked-cell X. Practice turns this off and keeps
+  /// the dark empty plate.
+  bool paintBlockedMark = true;
+
   PresentationBoard? _board;
   List<Coordinate> _highlight = const [];
   List<_FlyingPiece> _flying = const [];
@@ -391,19 +395,21 @@ final class PuzzleBoardGame extends FlameGame {
           canvas.drawCircle(c.translate(0, cell * 0.2), r * 0.85, spark);
         }
         if (blocked) {
-          final p = Paint()
-            ..color = strokeColor.withValues(alpha: 0.55)
-            ..strokeWidth = 2;
-          canvas.drawLine(
-            Offset(rect.left + 8, rect.top + 8),
-            Offset(rect.right - 8, rect.bottom - 8),
-            p,
-          );
-          canvas.drawLine(
-            Offset(rect.right - 8, rect.top + 8),
-            Offset(rect.left + 8, rect.bottom - 8),
-            p,
-          );
+          if (paintBlockedMark) {
+            final p = Paint()
+              ..color = strokeColor.withValues(alpha: 0.55)
+              ..strokeWidth = 2;
+            canvas.drawLine(
+              Offset(rect.left + 8, rect.top + 8),
+              Offset(rect.right - 8, rect.bottom - 8),
+              p,
+            );
+            canvas.drawLine(
+              Offset(rect.right - 8, rect.top + 8),
+              Offset(rect.left + 8, rect.bottom - 8),
+              p,
+            );
+          }
           continue;
         }
         final piece = board.pieceAt(row, col);

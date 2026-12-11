@@ -10,12 +10,10 @@ import 'package:puzzle_duel_rules/puzzle_duel_rules.dart';
 ({AnimationScript script, MoveApplied applied}) _scriptWithCascade({
   int minWaves = 1,
 }) {
-  final generated =
-      generateChallenge(
-            ChallengeGenerationConfig.profile(DifficultyProfile.easy),
-            kUatChallengeSeed,
-          )
-          as GeneratedChallenge;
+  final generated = generateChallenge(
+    ChallengeGenerationConfig.profile(DifficultyProfile.easy),
+    kUatChallengeSeed,
+  ) as GeneratedChallenge;
 
   MoveApplied? best;
   Piece? placed;
@@ -71,6 +69,44 @@ void main() {
     expect(PracticeCelestialFeedbackConfig.enabled, isFalse);
   });
 
+  test('tray selection emits only on user-selected index changes', () {
+    final audio = RecordingGameplay2Audio();
+    final haptics = RecordingHapticTransport();
+    final feedback = Gameplay2PracticeFeedbackController(
+      audio: audio,
+      haptics: Gameplay2HapticDirector(transport: haptics),
+    );
+    int? selected;
+    void tap(int index, {bool accepted = true}) {
+      applyTraySelection(
+        select: (i) {
+          if (accepted) selected = selected == i ? null : i;
+        },
+        readSelection: () => selected,
+        feedback: feedback,
+        index: index,
+      );
+    }
+
+    tap(0);
+    tap(1);
+    tap(2);
+    tap(2); // deselect
+    tap(0, accepted: false);
+    selected = 1; // automatic refresh: no user callback
+    expect(audio.events, List.filled(3, Gameplay2SfxId.selection));
+    feedback.syncAudioMuted(true);
+    tap(2);
+    feedback.syncAudioMuted(false);
+    feedback.enterBackground();
+    tap(0);
+    feedback.leaveBackground();
+    feedback.dispose();
+    tap(1);
+    expect(audio.events, List.filled(3, Gameplay2SfxId.selection));
+    expect(haptics.plays, isEmpty);
+  });
+
   test('accepted placement produces exactly one celestial place cue', () {
     final audio = RecordingGameplay2Audio();
     final transport = RecordingHapticTransport();
@@ -88,10 +124,9 @@ void main() {
       AnimationStep.place(packed.script.landing, packed.script.placedPiece),
     );
 
-    expect(
-      audio.events.where((e) => e == Gameplay2SfxId.place),
-      [Gameplay2SfxId.place],
-    );
+    expect(audio.events.where((e) => e == Gameplay2SfxId.place), [
+      Gameplay2SfxId.place,
+    ]);
     expect(haptics.patterns.where((p) => p.id == 'place').length, 1);
     feedback.dispose();
   });
@@ -128,25 +163,18 @@ void main() {
     );
     for (var wave = 1; wave <= 5; wave++) {
       feedback.handleStep(
-        AnimationStep.clear(wave, [
-          Coordinate(row: 0, column: 0),
-        ]),
-        clearCells: [
-          (row: 0, col: 0, shape: Shape.circle),
-        ],
+        AnimationStep.clear(wave, [Coordinate(row: 0, column: 0)]),
+        clearCells: [(row: 0, col: 0, shape: Shape.circle)],
       );
     }
 
-    expect(
-      audio.events.where((e) => e.isCelestialExplosion).toList(),
-      [
-        Gameplay2SfxId.clearWave1,
-        Gameplay2SfxId.clearWave2,
-        Gameplay2SfxId.clearWave3,
-        Gameplay2SfxId.clearWave4,
-        Gameplay2SfxId.clearWave5,
-      ],
-    );
+    expect(audio.events.where((e) => e.isCelestialExplosion).toList(), [
+      Gameplay2SfxId.clearWave1,
+      Gameplay2SfxId.clearWave2,
+      Gameplay2SfxId.clearWave3,
+      Gameplay2SfxId.clearWave4,
+      Gameplay2SfxId.clearWave5,
+    ]);
     expect(haptics.patterns.map((p) => p.id).toList(), [
       'w1',
       'w2',
@@ -210,10 +238,9 @@ void main() {
       AnimationStep.clear(1, [Coordinate(row: 0, column: 0)]),
       clearCells: [(row: 0, col: 0, shape: Shape.circle)],
     );
-    expect(
-      audio.events.where((e) => e.isCelestialExplosion),
-      [Gameplay2SfxId.clearWave1],
-    );
+    expect(audio.events.where((e) => e.isCelestialExplosion), [
+      Gameplay2SfxId.clearWave1,
+    ]);
     expect(haptics.patterns.map((p) => p.id), ['place']);
     feedback.dispose();
   });
@@ -279,10 +306,9 @@ void main() {
     feedback.handleGameEnded(identity: 'practice-finale-once');
     feedback.handleGameEnded(identity: 'practice-finale-once');
     audio.elapse(5000);
-    expect(
-      audio.events.where((e) => e == Gameplay2SfxId.gameEnd),
-      [Gameplay2SfxId.gameEnd],
-    );
+    expect(audio.events.where((e) => e == Gameplay2SfxId.gameEnd), [
+      Gameplay2SfxId.gameEnd,
+    ]);
     feedback.dispose();
   });
 
@@ -319,14 +345,8 @@ void main() {
       haptics.patterns.where((p) => p.id.startsWith('w')).length,
       packed.script.waves.length,
     );
-    expect(
-      audio.events.where((e) => e == Gameplay2SfxId.bonus),
-      isEmpty,
-    );
-    expect(
-      audio.events.where((e) => e == Gameplay2SfxId.wild),
-      isEmpty,
-    );
+    expect(audio.events.where((e) => e == Gameplay2SfxId.bonus), isEmpty);
+    expect(audio.events.where((e) => e == Gameplay2SfxId.wild), isEmpty);
     feedback.dispose();
   });
 }

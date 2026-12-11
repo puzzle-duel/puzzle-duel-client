@@ -151,7 +151,11 @@ final class _OwnPublicIdentityCardState extends State<OwnPublicIdentityCard>
         _stale = false;
       });
     }
-    final result = await PublicProfileApi(owner.api).loadOwn();
+    final result = await OwnPublicSettingsCoordinator.instance.fetch(
+      api: owner.api,
+      epoch: epoch,
+      force: true,
+    );
     if (!_ownsLoad(owner, epoch, generation)) return;
     final parsed = result.status == 200
         ? parseOwnPublicSettings(result.json)
@@ -163,6 +167,9 @@ final class _OwnPublicIdentityCardState extends State<OwnPublicIdentityCard>
       category: result.category,
     );
     if (applied) {
+      PublicProfileCache.instance
+        ..epoch = epoch
+        ..own = parsed;
       setState(() {
         _settings = parsed;
         _loading = false;

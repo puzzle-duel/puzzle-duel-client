@@ -7,7 +7,8 @@ import 'package:puzzle_duel_mobile/theme/game_tokens.dart';
 /// cloud-only WebP over deep navy / purple with subtle golden light and an
 /// adaptive center scrim. Decorative wash circles are not used.
 ///
-/// Set [celestial] to `false` for gameplay board shells (PZD-64 reserved).
+/// Practice and Tournament play use the default celestial layer. Other
+/// tournament routes can pass [celestial] false.
 /// Static layers only — no animation, blur, or saveLayer.
 final class ArcadeBackdrop extends StatelessWidget {
   const ArcadeBackdrop({

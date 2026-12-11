@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:puzzle_duel_mobile/presentation/game/board/accessible_board.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_uat_app.dart';
 import 'package:puzzle_duel_mobile/tournament/uat_api.dart';
 import 'package:puzzle_duel_rules/puzzle_duel_rules.dart';
@@ -117,14 +118,11 @@ void main() {
       final marker = find.byKey(ValueKey('board-legal-${legal.row}-${legal.column}'));
       final outer = tester.getRect(cell);
       final inner = tester.getRect(marker);
-      expect(inner.left - outer.left, closeTo(5, 0.01));
-      expect(outer.right - inner.right, closeTo(5, 0.01));
-      expect(inner.top - outer.top, closeTo(5, 0.01));
-      expect(outer.bottom - inner.bottom, closeTo(5, 0.01));
-      final decoration = tester.widget<DecoratedBox>(marker).decoration as BoxDecoration;
-      expect((decoration.border! as Border).top.width, 1);
-      expect(decoration.borderRadius, BorderRadius.circular(4));
-      expect(find.descendant(of: marker, matching: find.byType(DecoratedBox)), findsNothing);
+      expect(tester.widget(marker), isA<LegalCornerTarget>());
+      expect(inner.left, closeTo(outer.left, 0.01));
+      expect(inner.top, closeTo(outer.top, 0.01));
+      expect(inner.width, closeTo(outer.width, 0.01));
+      expect(inner.height, closeTo(outer.height, 0.01));
 
       await tester.tap(cell);
       await tester.pump();

@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="600" viewBox="0 0 1800 600"><defs>
+<linearGradient id="steel" x1="0" y1="0" x2="0.15" y2="1">
+ <stop offset="0" stop-color="#f4f7fa"/><stop offset=".13" stop-color="#7d92a7"/>
+ <stop offset=".27" stop-color="#e7edf2"/><stop offset=".48" stop-color="#596f85"/>
+ <stop offset=".66" stop-color="#dce5ec"/><stop offset=".84" stop-color="#71869a"/>
+ <stop offset="1" stop-color="#e9eff4"/>
+</linearGradient>
+<linearGradient id="navy" x1="0" y1="0" x2="0" y2="1">
+ <stop offset="0" stop-color="#1b2c46"/><stop offset=".5" stop-color="#0a172b"/><stop offset="1" stop-color="#172942"/>
+</linearGradient>
+</defs>
+<path d="M 116,35 H 1684 Q 1772,35 1772,123 V 491 Q 1772,579 1684,579 H 116 Q 28,579 28,491 V 123 Q 28,35 116,35 Z M 116,84 H 1684 Q 1716,84 1716,116 V 484 Q 1716,516 1684,516 H 116 Q 84,516 84,484 V 116 Q 84,84 116,84 Z" fill="#020814" opacity=".84" fill-rule="evenodd"/>
+<path d="M 116,28 H 1684 Q 1772,28 1772,116 V 484 Q 1772,572 1684,572 H 116 Q 28,572 28,484 V 116 Q 28,28 116,28 Z M 116,84 H 1684 Q 1716,84 1716,116 V 484 Q 1716,516 1684,516 H 116 Q 84,516 84,484 V 116 Q 84,84 116,84 Z" fill="url(#steel)" fill-rule="evenodd" stroke="#263b52" stroke-width="7"/>
+<path d="M 116 98 H 1684 Q 1702 98 1702 116 V 484 Q 1702 502 1684 502 H 116 Q 98 502 98 484 V 116 Q 98 98 116 98 Z" fill="none" stroke="#253b53" stroke-width="10"/>
+<path d="M 116 44 H 1684 Q 1756 44 1756 116 V 484 Q 1756 556 1684 556 H 116 Q 44 556 44 484 V 116 Q 44 44 116 44 Z" fill="none" stroke="#ffffff" stroke-width="2.5" opacity=".56"/>
+</svg>

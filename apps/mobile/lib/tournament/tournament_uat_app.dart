@@ -16,7 +16,8 @@ import 'package:puzzle_duel_mobile/presentation/audio/game_sfx.dart';
 import 'package:puzzle_duel_mobile/presentation/audio/game_sfx_scope.dart';
 import 'package:puzzle_duel_mobile/presentation/feedback/app_feedback.dart';
 import 'package:puzzle_duel_mobile/presentation/feedback/app_top_banner.dart';
-import 'package:puzzle_duel_mobile/presentation/game/board/accessible_board.dart';
+import 'package:flutter/services.dart';
+import 'package:puzzle_duel_mobile/presentation/game/board/game_board_level_frame.dart';
 import 'package:puzzle_duel_mobile/presentation/game/offer_tray.dart';
 import 'package:puzzle_duel_mobile/presentation/widgets/arcade_backdrop.dart';
 import 'package:puzzle_duel_mobile/theme/app_theme.dart';
@@ -1762,14 +1763,37 @@ final class _PlayScreen extends StatelessWidget {
     final size = view.canonicalState?.boardSize ?? day?.boardSize ?? 0;
     final moves = view.movesRemaining;
     final tone = _tone(day?.label);
-    return Scaffold(
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light.copyWith(
+        statusBarColor: const Color(0x00000000),
+        systemNavigationBarColor: const Color(0xFF070B14),
+        systemNavigationBarIconBrightness: Brightness.light,
+      ),
+      child: Scaffold(
+      backgroundColor: Colors.transparent,
       body: ArcadeBackdrop(
-        celestial: false,
-        child: SafeArea(
-          child: Stack(
-            clipBehavior: Clip.none,
-            children: [
-              Column(
+        child: Stack(
+          children: [
+            const Positioned.fill(
+              child: IgnorePointer(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        Color(0xC4070B14),
+                        Color(0x66070B14),
+                        Color(0x00070B14),
+                      ],
+                      stops: [0.0, 0.18, 0.42],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            SafeArea(
+          child: Column(
                 children: [
                   SizedBox(
                     height: 52,
@@ -1851,30 +1875,9 @@ final class _PlayScreen extends StatelessWidget {
                     ),
                   ),
                   Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.all(8),
-                      child: LayoutBuilder(
-                        builder: (context, constraints) {
-                          final side = constraints.biggest.shortestSide;
-                          return Center(
-                            child: SizedBox(
-                              key: const Key('play-board'),
-                              width: side,
-                              height: side,
-                              child: ListenableBuilder(
-                                listenable: controller.session,
-                                builder: (context, _) => AccessibleBoard(
-                                  session: controller.session,
-                                  view: controller.session.view,
-                                  showPlacementPreview: true,
-                                  celestialFeedback: controller.rankedCelestial,
-                                  comboLocaleTurkish: copy.isTurkish,
-                                ),
-                              ),
-                            ),
-                          );
-                        },
-                      ),
+                    child: _RankedBoardSlot(
+                      controller: controller,
+                      turkish: copy.isTurkish,
                     ),
                   ),
                   SizedBox(
@@ -1907,9 +1910,15 @@ final class _PlayScreen extends StatelessWidget {
                             selectedIndex: live.selectedOfferIndex,
                             enabled: !locked,
                             selectionLabel: copy.selectPiece,
+                            translucentChrome: true,
                             onSelect: (index) {
+                              final before =
+                                  controller.session.view.selectedOfferIndex;
                               controller.session.selectOffer(index);
-                              controller.noteSelection();
+                              controller.noteSelection(
+                                before: before,
+                                after: controller.session.view.selectedOfferIndex,
+                              );
                             },
                           );
                         },
@@ -1918,9 +1927,88 @@ final class _PlayScreen extends StatelessWidget {
                   ),
                 ],
               ),
-            ],
-          ),
+            ),
+          ],
         ),
+      ),
+    ),
+    );
+  }
+}
+
+final class _RankedBoardSlot extends StatefulWidget {
+  const _RankedBoardSlot({required this.controller, required this.turkish});
+
+  final TournamentController controller;
+  final bool turkish;
+
+  @override
+  State<_RankedBoardSlot> createState() => _RankedBoardSlotState();
+}
+
+final class _RankedBoardSlotState extends State<_RankedBoardSlot> {
+  int? _frameEpoch;
+
+  @override
+  void initState() {
+    super.initState();
+    PublicProfileCache.instance.addListener(_onFrame);
+    widget.controller.addListener(_ensureFrame);
+    _ensureFrame();
+  }
+
+  @override
+  void didUpdateWidget(covariant _RankedBoardSlot oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.controller, widget.controller)) {
+      oldWidget.controller.removeListener(_ensureFrame);
+      widget.controller.addListener(_ensureFrame);
+      _frameEpoch = null;
+      _ensureFrame();
+    }
+  }
+
+  @override
+  void dispose() {
+    PublicProfileCache.instance.removeListener(_onFrame);
+    widget.controller.removeListener(_ensureFrame);
+    super.dispose();
+  }
+
+  void _onFrame() {
+    if (mounted) setState(() {});
+  }
+
+  void _ensureFrame() {
+    final epoch = widget.controller.accountStateEpoch;
+    if (_frameEpoch == epoch) return;
+    _frameEpoch = epoch;
+    unawaited(
+      OwnPublicSettingsCoordinator.instance.load(
+        api: widget.controller.api,
+        epoch: epoch,
+        verified:
+            widget.controller.sessionAuth?.cachedAccess?.isVerified == true,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final epoch = widget.controller.accountStateEpoch;
+    final tier = resolvePracticeBoardFrame(
+      verified: widget.controller.sessionAuth?.cachedAccess?.isVerified == true,
+      progressionEnabled: playerProgressionFeatureEnabled(),
+      cacheMatchesAccount: PublicProfileCache.instance.epoch == epoch,
+      tier: PublicProfileCache.instance.tierForEpoch(epoch),
+    );
+    return ListenableBuilder(
+      listenable: widget.controller.session,
+      builder: (context, _) => CelestialPlayBoard(
+        session: widget.controller.session,
+        tier: tier,
+        celestialFeedback: widget.controller.rankedCelestial,
+        comboLocaleTurkish: widget.turkish,
       ),
     );
   }
