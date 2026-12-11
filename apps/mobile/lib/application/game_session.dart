@@ -103,6 +103,7 @@ final class GameSession extends ChangeNotifier {
   PracticeAdaptiveVariant? _adaptiveVariant;
   PracticeDynamicFunSupply? _dynamicFunSupply;
   CelestialPracticeState? _celestialPractice;
+  CelestialRankedPublicBoard? _rankedCelestialBoard;
   int _visibleFlowSteps = 0;
 
   /// Optional hook for tests: count of applyMove invocations.
@@ -227,7 +228,7 @@ final class GameSession extends ChangeNotifier {
           List<Piece?>.unmodifiable(row.map((cell) => cell.piece)),
       ]);
     }
-    return _celestialPractice?.queue;
+    return _rankedCelestialBoard?.preview ?? _celestialPractice?.queue;
   }
 
   /// Presentation-only queue progress; the full engine state is already committed.
@@ -263,13 +264,15 @@ final class GameSession extends ChangeNotifier {
     _adaptiveVariant = null;
     _dynamicFunSupply = null;
     _celestialPractice = null;
+    _rankedCelestialBoard = null;
     notifyListeners();
   }
 
   /// Shows a server-owned board. This does not apply a local move.
-  void showAuthoritative(GameState state) {
+  void showAuthoritative(GameState state, {CelestialRankedPublicBoard? celestial}) {
     _invalidateResolutions();
     _celestialPractice = null;
+    _rankedCelestialBoard = celestial;
     _authoritativeBusy = false;
     _generation += 1;
     _canonical = state;
@@ -280,6 +283,40 @@ final class GameSession extends ChangeNotifier {
         ? GameScreenPhase.ended
         : GameScreenPhase.playing;
     notifyListeners();
+  }
+
+  /// Authoritative ranked Celestial presentation. Never calls local move/RNG.
+  /// The caller must fence account/series/revision and transport receipt.
+  MoveApplied? applyRankedCelestialPresentation(CelestialRankedPresentation presentation) {
+    final pre = _rankedCelestialBoard;
+    if (pre == null || pre.stateHash != presentation.beforeHash ||
+        _canonical != pre.board || pre.planDigest != presentation.snapshot.planDigest) {
+      return null;
+    }
+    final result = presentation.applied;
+    final placedPiece = presentation.placedPiece;
+    _authoritativeBusy = false;
+    authoritativeOutcomeUnknown = false;
+    _selectedOffer = null;
+    _clearFeedback();
+    _generationFailure = null;
+    _resolutionSeq += 1;
+    _activeResolutionId = _resolutionSeq;
+    _visibleFlowSteps = 0;
+    _canonical = presentation.snapshot.board;
+    _rankedCelestialBoard = presentation.snapshot;
+    _script = AnimationScript(
+      generation: _generation,
+      resolutionId: _activeResolutionId,
+      preState: pre.board,
+      applied: result,
+      placedPiece: placedPiece,
+      celestialFlow: presentation,
+      preFlowQueue: pre.preview,
+    );
+    _phase = GameScreenPhase.resolving;
+    notifyListeners();
+    return result;
   }
 
   void markAuthoritativeUnknown() {
@@ -388,6 +425,7 @@ final class GameSession extends ChangeNotifier {
     _clearFeedback();
     _dynamicFunSupply = null;
     _celestialPractice = null;
+    _rankedCelestialBoard = null;
     _adaptiveVariant = null;
 
     if (practiceComboFriendly && practiceDynamicFun) {
@@ -522,7 +560,8 @@ final class GameSession extends ChangeNotifier {
   /// Single serialized move path. Returns false when the tap is ignored.
   bool submitTap(Coordinate tap) {
     if (!view.acceptsInput) return false;
-    if (predictionEnabled && onPredictedMove != null) {
+    if (_rankedCelestialBoard != null && onAuthoritativeTap == null) return false;
+    if (_rankedCelestialBoard == null && predictionEnabled && onPredictedMove != null) {
       return _submitPredictedTap(tap);
     }
     if (onAuthoritativeTap != null) {
