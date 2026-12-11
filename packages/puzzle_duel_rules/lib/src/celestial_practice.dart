@@ -49,6 +49,12 @@ final class CelestialPracticeState {
 
 /// Start an isolated candidate from an already generated Practice E challenge.
 CelestialPracticeState startCelestialPractice(PracticeDynamicFunChallenge c) {
+  if (c.state.rulesVersion != RulesVersion.core001V2 ||
+      c.generatorVersion != kPracticeDynamicFunGeneratorV1 ||
+      c.seed != c.supply.sessionSeed) {
+    throw ArgumentError('expected a pinned Practice E challenge');
+  }
+  _requireResolvedFinal(c.state);
   return CelestialPracticeState._(
     board: c.state,
     supply: c.supply,
