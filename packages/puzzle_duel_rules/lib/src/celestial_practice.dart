@@ -1,8 +1,27 @@
 part of '../puzzle_duel_rules.dart';
 
-const kCelestialPracticeRules = 'core-001.v2.celestial-flow.candidate.v2';
-const kCelestialPracticeGenerator = 'gen-001.practice.celestial-flow.candidate.v2';
+const kCelestialPracticeRules = 'core-001.v2.celestial-flow.candidate.v3';
+const kCelestialPracticeGenerator = 'gen-001.practice.celestial-flow.candidate.v3';
 const kCelestialQueueDepth = 4;
+
+/// Legacy profiles identify board geometry, not the candidate display label.
+DifficultyProfile celestialPracticeDisplayDifficulty(DifficultyProfile profile) =>
+    switch (profile) {
+      DifficultyProfile.easy => DifficultyProfile.hard,
+      DifficultyProfile.medium => DifficultyProfile.medium,
+      DifficultyProfile.hard => DifficultyProfile.easy,
+    };
+
+/// The mapping is an involution: display difficulty -> legacy board profile.
+DifficultyProfile celestialPracticeBoardProfile(DifficultyProfile difficulty) =>
+    celestialPracticeDisplayDifficulty(difficulty);
+
+int celestialPracticeMoveLimit(DifficultyProfile boardProfile) =>
+    switch (boardProfile) {
+      DifficultyProfile.easy => 15,
+      DifficultyProfile.medium => 18,
+      DifficultyProfile.hard => 21,
+    };
 
 /// Initial obstacles move with the row and expire when they exit.
 final class CelestialCell {
@@ -54,9 +73,34 @@ CelestialPracticeState startCelestialPractice(PracticeDynamicFunChallenge c) {
       c.seed != c.supply.sessionSeed) {
     throw ArgumentError('expected a pinned Practice E challenge');
   }
-  _requireResolvedFinal(c.state);
+  final initial = c.state;
+  if (initial.boardSize != c.profile.boardSize ||
+      initial.turnsUsed != 0 ||
+      initial.status != GameStatus.inProgress) {
+    throw ArgumentError('expected a fresh board matching its profile');
+  }
+  final limit = celestialPracticeMoveLimit(c.profile);
+  // Preserve generated cells/offers/inventory; only the placeholder budget
+  // changes. Adaptive fills still come from the existing supply director.
+  final board = GameState._(
+    rulesVersion: initial.rulesVersion,
+    boardSize: initial.boardSize,
+    moveLimit: limit,
+    blocked: initial.blocked,
+    cells: initial.cells,
+    offers: initial.offers,
+    futurePieces: [
+      for (var i = 0; i < limit - 1; i++)
+        Piece(shape: _shapes[i % 3], direction: _directions[i % 4]),
+    ],
+    turnsUsed: 0,
+    score: initial.score,
+    status: initial.status,
+    terminalReason: null,
+  );
+  _requireResolvedFinal(board);
   return CelestialPracticeState._(
-    board: c.state,
+    board: board,
     supply: c.supply,
     queueSeed: c.seed,
     queue: [
