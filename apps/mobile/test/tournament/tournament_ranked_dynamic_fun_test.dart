@@ -420,7 +420,7 @@ void main() {
         'boardSize': 7,
         'moveLimit': 21,
         'blocked': <Object?>[],
-        'cells': List.generate(7, (r) => List.generate<Object?>(7, (c) =>
+        'cells': List.generate(7, (r) => List<Object?>.generate(7, (c) =>
           after && r == 0 && c == 1 ? stone : null)),
         'offers': List.generate(3, (_) => {'kind': 'piece', ...stone}),
         'turnsUsed': after ? 1 : 0,
