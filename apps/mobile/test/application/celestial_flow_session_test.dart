@@ -120,4 +120,85 @@ void main() {
     );
     expect(session.view.celestialQueue, isNull);
   });
+  test('recursive row matches are real combo rewards in a session', () {
+    // Use the same explicit three-group geometry as the engine fixture.
+    const circle = Piece(shape: Shape.circle, direction: Direction.right);
+    Piece p(Shape shape, Direction direction) =>
+        Piece(shape: shape, direction: direction);
+    final cells = List.generate(7, (_) => List<Piece?>.filled(7, null));
+    cells[1][1] = circle;
+    cells[1][2] = circle;
+    cells[3][0] = p(Shape.diamond, Direction.right);
+    cells[3][2] = p(Shape.diamond, Direction.up);
+    cells[3][4] = p(Shape.diamond, Direction.left);
+    cells[5][0] = p(Shape.triangle, Direction.right);
+    cells[5][2] = p(Shape.triangle, Direction.up);
+    cells[5][4] = p(Shape.triangle, Direction.left);
+    final board = parseInitialGameState({
+      'rulesVersion': 'core-001.v2',
+      'boardSize': 7,
+      'moveLimit': 20,
+      'blocked': [[2, 2], [4, 2]],
+      'cells': [
+        for (final row in cells) [for (final piece in row) piece?.toJson()],
+      ],
+      'offers': [circle.toJson(), circle.toJson(), circle.toJson()],
+      'futurePieces': [for (var i = 0; i < 19; i++) circle.toJson()],
+      'turnsUsed': 0,
+      'score': 0,
+      'status': 'in_progress',
+    });
+    final move = Move(offerIndex: 0, tap: Coordinate(row: 1, column: 0));
+    final initial = applyMove(board, move) as MoveApplied;
+    expect(initial.comboCount, 3);
+    CelestialPracticeMove? recursive;
+    for (var seed = 0; seed < 64; seed++) {
+      final state = startCelestialPractice(
+        PracticeDynamicFunChallenge(
+          seed: seed,
+          profile: DifficultyProfile.hard,
+          balance: PracticeComboBalanceProfile.of(DifficultyProfile.hard),
+          state: board,
+          supply: PracticeDynamicFunSupply(
+            sessionSeed: seed,
+            cycleIndex: 0,
+            remainingPool: buildDynamicFunPermutationPool(
+              sessionSeed: seed,
+              cycleIndex: 0,
+            ),
+            recentShapes: const [],
+            generatedCount: 0,
+          ),
+          generatorVersion: kPracticeDynamicFunGeneratorV1,
+          balanceLabel: kPracticeDynamicFunBalanceV1,
+          candidateAttempts: 1,
+          selectedScore: 0,
+          candidateIndex: 0,
+        ),
+      );
+      final outcome = applyCelestialPracticeMove(state, move);
+      if (outcome.result is MoveApplied && outcome.seamWaves.isNotEmpty) {
+        recursive = outcome;
+        break;
+      }
+    }
+    expect(recursive, isNotNull);
+    final outcome = recursive!;
+    final applied = outcome.result as MoveApplied;
+    expect(applied.comboCount, greaterThan(3));
+    expect(outcome.flowSteps, hasLength(applied.comboCount));
+    expect(applied.scoreDelta, greaterThan(initial.scoreDelta));
+    expect(applied.turnsUsed, 1);
+    var pending = initial.comboCount;
+    for (var row = 1; row <= outcome.flowSteps.length; row++) {
+      expect(pending, greaterThan(0));
+      pending--;
+      for (final seam in outcome.seamWaves.where((w) => w.rowNumber == row)) {
+        pending += seam.reward.matchGroupCount;
+      }
+    }
+    expect(pending, 0);
+    expect(applied.finalState.hasOrthogonalRun, isFalse);
+  });
+
 }
