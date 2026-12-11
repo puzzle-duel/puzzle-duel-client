@@ -133,3 +133,79 @@ List<Piece?> generateCelestialFlowRow({
   }
   return List<Piece?>.unmodifiable(row);
 }
+
+/// Shared candidate safety bound; this is not a cap on an accepted reward.
+const kCelestialMaxRowsPerTurn = 64;
+const kCelestialMaxWavesPerTurn = 128;
+
+/// Ranked row-plan identity. This is a pure preflight primitive, not a live
+/// ranked contract or a replacement for server-owned manifest provenance.
+const kCelestialRankedRowPlanVersion = 'celestial-flow.row-plan.v1';
+
+int celestialRankedRowCapacity(int moveLimit) {
+  if (moveLimit < 1 || moveLimit > 25) {
+    throw ArgumentError.value(moveLimit, 'moveLimit');
+  }
+  return moveLimit * kCelestialMaxRowsPerTurn + kCelestialQueueDepth;
+}
+
+final class CelestialRankedRowPlan {
+  CelestialRankedRowPlan._({
+    required this.seed,
+    required this.boardSize,
+    required this.moveLimit,
+    required List<List<Piece?>> rows,
+  }) : rows = _freezeCells(rows);
+
+  factory CelestialRankedRowPlan.generate({
+    required int seed,
+    required int boardSize,
+    required int moveLimit,
+  }) {
+    if (seed < 0 || seed > 0xffffffff || boardSize < 5 || boardSize > 7) {
+      throw ArgumentError('invalid row-plan seed or size');
+    }
+    return CelestialRankedRowPlan._(
+      seed: seed,
+      boardSize: boardSize,
+      moveLimit: moveLimit,
+      rows: [
+        for (var i = 0; i < celestialRankedRowCapacity(moveLimit); i++)
+          generateCelestialFlowRow(
+            seed: seed,
+            boardSize: boardSize,
+            rowIndex: i,
+          ),
+      ],
+    );
+  }
+
+  final int seed;
+  final int boardSize;
+  final int moveLimit;
+  final List<List<Piece?>> rows;
+
+  Map<String, Object?> toJson() => {
+    'version': kCelestialRankedRowPlanVersion,
+    'seed': seed,
+    'boardSize': boardSize,
+    'moveLimit': moveLimit,
+    'rows': [
+      for (final row in rows) [for (final piece in row) piece?.toJson()],
+    ],
+  };
+
+  String get digest => sha256HexOfUtf8(canonicalJsonV3(toJson()));
+
+  /// Cursor is consumed rows, not the generated/replenished row index.
+  List<List<Piece?>> previewAt(int cursor) {
+    if (cursor < 0 || cursor > rows.length - kCelestialQueueDepth) {
+      throw RangeError.value(cursor, 'cursor');
+    }
+    return List.unmodifiable(
+      rows.sublist(cursor, cursor + kCelestialQueueDepth),
+    );
+  }
+
+  List<Piece?> rowAt(int index) => rows[index];
+}
