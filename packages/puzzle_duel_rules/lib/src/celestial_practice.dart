@@ -1,7 +1,7 @@
 part of '../puzzle_duel_rules.dart';
 
-const kCelestialPracticeRules = 'core-001.v2.celestial-flow.candidate.v1';
-const kCelestialPracticeGenerator = 'gen-001.practice.celestial-flow.candidate.v1';
+const kCelestialPracticeRules = 'core-001.v2.celestial-flow.candidate.v2';
+const kCelestialPracticeGenerator = 'gen-001.practice.celestial-flow.candidate.v2';
 const kCelestialQueueDepth = 4;
 
 /// Initial obstacles move with the row and expire when they exit.
@@ -71,11 +71,13 @@ CelestialPracticeState startCelestialPractice(PracticeDynamicFunChallenge c) {
   );
 }
 
-/// Unscored environmental clear, distinct from the player's scored waves.
+/// Scored recursive wave after a specific FIFO row entry.
 final class CelestialSeamWave {
-  const CelestialSeamWave(this.match, this.shift);
+  const CelestialSeamWave(this.match, this.shift, this.reward, this.rowNumber);
   final MatchClearResult match;
   final ShiftResult shift;
+  final WaveResult reward;
+  final int rowNumber;
 }
 
 final class CelestialPracticeMove {
@@ -108,72 +110,108 @@ CelestialPracticeMove applyCelestialPracticeMove(
     return CelestialPracticeMove(result: base, state: state);
   }
 
-  CelestialPracticeMove unsafe() => CelestialPracticeMove(
-    result: MoveUnsafe(reason: MoveSafety.invalidFinalState, state: original),
+  CelestialPracticeMove unsafe([MoveSafety reason = MoveSafety.invalidFinalState]) => CelestialPracticeMove(
+    result: MoveUnsafe(reason: reason, state: original),
     state: state,
   );
 
   try {
     final after = base.finalState;
     final size = after.boardSize;
-    final blockedKeys = {
-      for (final cell in after.blocked) (cell.row, cell.column),
-    };
+    var blocked = after.blocked;
+    var cells = after.cells;
+    var queue = state.queue;
+    var nextRowIndex = state.nextRowIndex;
+    var pending = base.comboCount;
+    var scoreDelta = base.scoreDelta;
+    final waves = [...base.waves];
+    final flowSteps = <CelestialFlowStep<CelestialCell>>[];
+    final seamWaves = <CelestialSeamWave>[];
     List<CelestialCell> wrapRow(List<Piece?> row) => [
       for (final piece in row) CelestialCell(piece: piece),
     ];
-    final transported = advanceCelestialFlow(
-      state: CelestialFlowState<CelestialCell>(
-        board: [
-          for (var r = 0; r < size; r++)
-            [
-              for (var c = 0; c < size; c++)
-                CelestialCell(
-                  piece: after.cells[r][c],
-                  blocked: blockedKeys.contains((r, c)),
-                ),
-            ],
-        ],
-        queue: state.queue.map(wrapRow).toList(),
-        nextRowIndex: state.nextRowIndex,
-      ),
-      comboCount: base.comboCount,
-      rowSource: (index) => wrapRow(
-        generateCelestialFlowRow(
-          seed: state.queueSeed,
-          rowIndex: index,
-          boardSize: size,
+    while (pending > 0) {
+      if (flowSteps.length >= 64 || flowSteps.length + pending > 64) {
+        return unsafe(MoveSafety.cascadeBoundExceeded);
+      }
+      pending--;
+      final blockedKeys = {
+        for (final cell in blocked) (cell.row, cell.column),
+      };
+      final transported = advanceCelestialFlow(
+        state: CelestialFlowState<CelestialCell>(
+          board: [
+            for (var r = 0; r < size; r++)
+              [
+                for (var c = 0; c < size; c++)
+                  CelestialCell(
+                    piece: cells[r][c],
+                    blocked: blockedKeys.contains((r, c)),
+                  ),
+              ],
+          ],
+          queue: queue.map(wrapRow).toList(),
+          nextRowIndex: nextRowIndex,
         ),
-      ),
-    );
-
-    final transportedBoard = transported.state.board;
-    final blocked = [
-      for (var r = 0; r < size; r++)
-        for (var c = 0; c < size; c++)
-          if (transportedBoard[r][c].blocked)
-            Coordinate(row: r, column: c),
-    ];
-    var cells = [
-      for (final row in transportedBoard) [for (final cell in row) cell.piece],
-    ];
-    final seamWaves = <CelestialSeamWave>[];
-    final maxSeamWaves = _occupiedCount(cells) ~/ 3;
-    while (true) {
-      final match = clearMatches(cells);
-      if (!match.foundMatch) break;
-      if (seamWaves.length >= maxSeamWaves ||
-          match.uniqueClearedCount < 3) {
-        return unsafe();
+        comboCount: 1,
+        rowSource: (index) => wrapRow(
+          generateCelestialFlowRow(
+            seed: state.queueSeed,
+            rowIndex: index,
+            boardSize: size,
+          ),
+        ),
+      );
+      flowSteps.add(transported.steps.single);
+      final transportedBoard = transported.state.board;
+      blocked = [
+        for (var r = 0; r < size; r++)
+          for (var c = 0; c < size; c++)
+            if (transportedBoard[r][c].blocked)
+              Coordinate(row: r, column: c),
+      ];
+      cells = [
+        for (final row in transportedBoard)
+          [for (final cell in row) cell.piece],
+      ];
+      queue = [
+        for (final row in transported.state.queue)
+          [for (final cell in row) cell.piece],
+      ];
+      nextRowIndex = transported.state.nextRowIndex;
+      final maxSeamWaves = _occupiedCount(cells) ~/ 3;
+      var localWaves = 0;
+      while (true) {
+        final match = clearMatches(cells);
+        if (!match.foundMatch) break;
+        if (waves.length >= 128 ||
+            localWaves >= maxSeamWaves ||
+            match.uniqueClearedCount < 3 ||
+            match.matchGroupCount < 1) {
+          return unsafe(MoveSafety.cascadeBoundExceeded);
+        }
+        final beforeCount = _occupiedCount(cells);
+        final shift = applyShift(match.cells, blocked: blocked);
+        if (_occupiedCount(shift.cells) !=
+            beforeCount - match.uniqueClearedCount) {
+          return unsafe();
+        }
+        final waveNumber = waves.length + 1;
+        final delta = match.uniqueClearedCount * 100 * waveNumber;
+        final reward = WaveResult(
+          wave: waveNumber,
+          cleared: match.cleared,
+          scoreDelta: delta,
+          moved: shift.moved,
+          matchGroupCount: match.matchGroupCount,
+        );
+        waves.add(reward);
+        seamWaves.add(CelestialSeamWave(match, shift, reward, flowSteps.length));
+        scoreDelta += delta;
+        pending += match.matchGroupCount;
+        localWaves++;
+        cells = shift.cells;
       }
-      final beforeCount = _occupiedCount(cells);
-      final shift = applyShift(match.cells, blocked: blocked);
-      if (_occupiedCount(shift.cells) !=
-          beforeCount - match.uniqueClearedCount) {
-        return unsafe();
-      }
-      seamWaves.add(CelestialSeamWave(match, shift));
-      cells = shift.cells;
     }
 
     // Practice E uses v2: exhausted move budget or no playable cells.
@@ -190,7 +228,7 @@ CelestialPracticeMove applyCelestialPracticeMove(
       offers: offers,
       futurePieces: after.futurePieces,
       turnsUsed: after.turnsUsed,
-      score: after.score,
+      score: original.score + scoreDelta,
       status: status,
       terminalReason: null,
     );
@@ -213,23 +251,20 @@ CelestialPracticeMove applyCelestialPracticeMove(
       board: finalBoard,
       supply: supply,
       queueSeed: state.queueSeed,
-      queue: [
-        for (final row in transported.state.queue)
-          [for (final cell in row) cell.piece],
-      ],
-      nextRowIndex: transported.state.nextRowIndex,
+      queue: queue,
+      nextRowIndex: nextRowIndex,
     );
     return CelestialPracticeMove(
       result: MoveApplied(
         landing: base.landing,
         turnsUsed: base.turnsUsed,
-        scoreDelta: base.scoreDelta,
-        waves: base.waves,
+        scoreDelta: scoreDelta,
+        waves: waves,
         finalState: finalBoard,
       ),
       state: next,
       beforeFlow: base,
-      flowSteps: transported.steps,
+      flowSteps: flowSteps,
       seamWaves: seamWaves,
     );
   } on ValidationFailure {
