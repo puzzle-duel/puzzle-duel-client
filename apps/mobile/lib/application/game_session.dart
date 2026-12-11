@@ -268,6 +268,13 @@ final class GameSession extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Drop account-owned ranked board and active animation without touching Practice.
+  void clearRankedCelestialPresentation() {
+    if (_rankedCelestialBoard != null) {
+      returnToMenu();
+    }
+  }
+
   /// Shows a server-owned board. This does not apply a local move.
   void showAuthoritative(GameState state, {CelestialRankedPublicBoard? celestial}) {
     if (celestial != null && state != celestial.board) {
