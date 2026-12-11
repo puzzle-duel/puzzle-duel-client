@@ -366,6 +366,7 @@ final class TournamentController extends ChangeNotifier {
 
   bool _appForeground = true;
   bool _disposed = false;
+  Object? _activeAuthoritativeCommand;
 
   /// Captured with [_pending] so unknown-outcome retry can animate the accepted move.
   GameState? _pendingPreState;
@@ -726,6 +727,7 @@ final class TournamentController extends ChangeNotifier {
     _pendingTap = null;
     _rankedEnvelope = null;
     _rankedPublicBoard = null;
+    _activeAuthoritativeCommand = null;
     _rankedCelestial?.cancelActive();
     // Flag OFF must not read/write/clear the prediction journal (RC parity).
     if (TournamentPredictionConfig.enabled) {
@@ -2294,7 +2296,7 @@ final class TournamentController extends ChangeNotifier {
   }
 
   Future<void> _pumpCommandQueue() async {
-    if (!TournamentPredictionConfig.enabled) return;
+    if (!TournamentPredictionConfig.enabled || _serverTraceOnly) return;
     if (_commandQueue.isDispatching || moveInFlight) return;
     final started = _commandQueue.beginDispatch();
     if (started == null) return;
@@ -3336,9 +3338,12 @@ final class TournamentController extends ChangeNotifier {
     final accountEpoch = accountStateEpoch;
     final tournamentEpoch = _tournamentEpoch;
     final scopeKey = identity.activeScope.storageKey;
-    bool stillOwns() => !_disposed && id == seriesId && _ownsAccountPresentation(
-      tournamentEpoch: tournamentEpoch, accountEpoch: accountEpoch, scopeKey: scopeKey,
-    );
+    final commandToken = Object();
+    _activeAuthoritativeCommand = commandToken;
+    bool stillOwns() => !_disposed && identical(_activeAuthoritativeCommand, commandToken) &&
+      id == seriesId && _ownsAccountPresentation(
+        tournamentEpoch: tournamentEpoch, accountEpoch: accountEpoch, scopeKey: scopeKey,
+      );
     moveInFlight = true;
     _writerFence++;
     scoreDelta = null;
@@ -3511,9 +3516,12 @@ final class TournamentController extends ChangeNotifier {
         _movePhase('move_pipeline_returned', moveTraceId, moveClock);
       }
       _writerFence--;
-      if (stillOwns()) {
-        moveInFlight = false;
-        notifyListeners();
+      if (identical(_activeAuthoritativeCommand, commandToken)) {
+        _activeAuthoritativeCommand = null;
+        if (!_disposed) {
+          moveInFlight = false;
+          notifyListeners();
+        }
       }
     }
   }
