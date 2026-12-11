@@ -55,7 +55,7 @@ final class PuzzleBoardGame extends FlameGame {
   final AnimationStepHook? onAnimationStep;
   final void Function(int generation, int resolutionId, int completed)?
       onFlowProgress;
-  CelestialPracticeMove? _flowOutcome;
+  CelestialFlowPresentation? _flowOutcome;
   int _flowIndex = 0;
   double _flowElapsed = 0;
   static const double _flowDuration = 0.22;
@@ -397,7 +397,7 @@ final class PuzzleBoardGame extends FlameGame {
       _flowElapsed = 0;
       return;
     }
-    _board = PresentationBoard.fromGameState(outcome.state.board);
+    _board = PresentationBoard.fromGameState(outcome.finalBoard);
     _resetFlow();
     _steps = [const AnimationStep.settle()];
     _stepIndex = 0;
