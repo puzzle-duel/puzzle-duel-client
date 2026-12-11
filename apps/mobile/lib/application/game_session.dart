@@ -415,6 +415,7 @@ final class GameSession extends ChangeNotifier {
           if (practiceCelestialFlow &&
               onAuthoritativeTap == null && !predictionEnabled) {
             _celestialPractice = startCelestialPractice(challenge);
+            _canonical = _celestialPractice!.board;
             _generatorVersionId = kCelestialPracticeGenerator;
             _balanceLabel = kCelestialPracticeRules;
           }
