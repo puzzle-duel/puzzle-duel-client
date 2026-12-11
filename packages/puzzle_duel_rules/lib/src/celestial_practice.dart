@@ -175,7 +175,8 @@ CelestialPracticeMove applyCelestialPracticeMove(
       for (final piece in row) CelestialCell(piece: piece),
     ];
     while (pending > 0) {
-      if (flowSteps.length >= 64 || flowSteps.length + pending > 64) {
+      if (flowSteps.length >= kCelestialMaxRowsPerTurn ||
+          flowSteps.length + pending > kCelestialMaxRowsPerTurn) {
         return unsafe(MoveSafety.cascadeBoundExceeded);
       }
       pending--;
@@ -228,7 +229,7 @@ CelestialPracticeMove applyCelestialPracticeMove(
       while (true) {
         final match = clearMatches(cells);
         if (!match.foundMatch) break;
-        if (waves.length >= 128 ||
+        if (waves.length >= kCelestialMaxWavesPerTurn ||
             localWaves >= maxSeamWaves ||
             match.uniqueClearedCount < 3 ||
             match.matchGroupCount < 1) {
