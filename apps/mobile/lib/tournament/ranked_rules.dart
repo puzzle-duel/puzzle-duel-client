@@ -1,4 +1,5 @@
 import 'package:puzzle_duel_rules/puzzle_duel_rules.dart';
+import 'package:puzzle_duel_mobile/diagnostics/diagnostic_policy.dart';
 
 /// Ranked rules this client can render, sent as `x-pzd-ranked-rules`.
 ///
@@ -7,6 +8,24 @@ import 'package:puzzle_duel_rules/puzzle_duel_rules.dart';
 /// It never selects or alters a ruleset.
 const String kClientRankedRulesHeader =
     'core-001.v3,$kTournamentDynamicFunRulesV1';
+
+/// Default-off staging capability. A header never enables server authority.
+final class TournamentCelestialConfig {
+  const TournamentCelestialConfig._();
+
+  static const _compileTimeEnabled = bool.fromEnvironment(
+    'PZD_TOURNAMENT_CELESTIAL_FLOW_ENABLED',
+    defaultValue: false,
+  );
+  static bool? debugOverride;
+  static bool get enabled => debugOverride ??
+      (_compileTimeEnabled &&
+          DiagnosticPolicy.fromBuild() == DiagnosticEnvironment.staging);
+}
+
+String get clientRankedRulesHeader => TournamentCelestialConfig.enabled
+    ? '$kClientRankedRulesHeader,$kCelestialRankedRules'
+    : kClientRankedRulesHeader;
 
 /// Authoritative board snapshot: CORE-001.v3 board plus, for the ranked
 /// Dynamic Fun contract, the full adaptive-supply envelope.
