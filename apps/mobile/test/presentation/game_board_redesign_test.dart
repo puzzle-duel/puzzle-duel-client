@@ -10,6 +10,7 @@ import 'package:puzzle_duel_mobile/progression/domain/profile_frame_tier.dart';
 import 'package:puzzle_duel_mobile/presentation/game/offer_tray.dart';
 import 'package:puzzle_duel_mobile/presentation/widgets/arcade_backdrop.dart';
 import 'package:puzzle_duel_mobile/theme/app_theme.dart';
+import 'package:puzzle_duel_mobile/theme/game_tokens.dart';
 import 'package:puzzle_duel_rules/puzzle_duel_rules.dart';
 
 /// Practice returns to the original square board and three-slot tray.
@@ -193,40 +194,44 @@ void main() {
       ),
       isTrue,
     );
-    session.selectOffer(0);
-    await tester.pumpWidget(_stage(session));
-    await tester.pump();
     final state = session.view.canonicalState!;
-    final piece = state.offers[0].pieceOrNull!;
-    var legalCount = 0;
-    for (var r = 0; r < state.boardSize; r++) {
-      for (var c = 0; c < state.boardSize; c++) {
-        final target = find.byKey(ValueKey('board-legal-$r-$c'));
-        final legal = canPlaceAt(
-          boardSize: state.boardSize,
-          cells: state.cells,
-          blocked: state.blocked,
-          piece: piece,
-          tap: Coordinate(row: r, column: c),
-        );
-        if (legal) {
-          legalCount++;
-          expect(tester.widget<LegalCornerTarget>(target).softGlow, isTrue);
-        } else {
-          expect(target, findsNothing);
+    for (var offer = 0; offer < state.offers.length; offer++) {
+      session.selectOffer(offer);
+      await tester.pumpWidget(_stage(session));
+      await tester.pump();
+      final piece = state.offers[offer].pieceOrNull!;
+      var legalCount = 0;
+      for (var r = 0; r < state.boardSize; r++) {
+        for (var c = 0; c < state.boardSize; c++) {
+          final target = find.byKey(ValueKey('board-legal-$r-$c'));
+          final legal = canPlaceAt(
+            boardSize: state.boardSize,
+            cells: state.cells,
+            blocked: state.blocked,
+            piece: piece,
+            tap: Coordinate(row: r, column: c),
+          );
+          if (legal) {
+            legalCount++;
+            final marker = tester.widget<LegalCornerTarget>(target);
+            expect(marker.softGlow, isTrue);
+            expect(marker.glowColor, GameTokens.pieceFill(piece.shape));
+          } else {
+            expect(target, findsNothing);
+          }
         }
       }
+      expect(legalCount, greaterThan(0));
     }
-    expect(legalCount, greaterThan(0));
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('soft light lowers corner peak and leaves center clear', (
+  testWidgets('soft square light lowers peak, closes edges and leaves center clear', (
     tester,
   ) async {
     const side = 96;
-    Future<({int peak, int center})> measure(bool glow) async {
+    Future<({int peak, int center, List<int> edges})> measure(bool glow) async {
       final recorder = ui.PictureRecorder();
       LegalCornerTargetPainter(softGlow: glow).paint(
         Canvas(recorder),
@@ -246,6 +251,10 @@ void main() {
       return (
         peak: peak,
         center: pixels.getUint8((48 * side + 48) * 4 + 3),
+        edges: [
+          for (final (x, y) in [(48, 11), (85, 48), (48, 85), (11, 48)])
+            pixels.getUint8((y * side + x) * 4 + 3),
+        ],
       );
     }
     final legacy = await measure(false);
@@ -253,6 +262,26 @@ void main() {
     expect(light.peak, greaterThan(0));
     expect(light.peak, lessThan(legacy.peak));
     expect(light.center, 0);
+    expect(light.edges, everyElement(greaterThan(0)));
+    expect(legacy.edges, everyElement(0));
+  });
+
+  test('selected stone tint changes repaint even with unchanged geometry', () {
+    for (final shape in Shape.values) {
+      final painter = LegalCornerTargetPainter(
+        softGlow: true,
+        glowColor: GameTokens.pieceFill(shape),
+      );
+      for (final previous in Shape.values) {
+        expect(
+          painter.shouldRepaint(LegalCornerTargetPainter(
+            softGlow: true,
+            glowColor: GameTokens.pieceFill(previous),
+          )),
+          shape != previous,
+        );
+      }
+    }
   });
 
   testWidgets('corner target leaves the cell center empty', (tester) async {
