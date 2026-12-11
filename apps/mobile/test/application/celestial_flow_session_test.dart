@@ -1,4 +1,8 @@
+import 'package:flame/game.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:puzzle_duel_mobile/application/animation_script.dart';
+import 'package:puzzle_duel_mobile/presentation/game/board/puzzle_board_game.dart';
 import 'package:puzzle_duel_mobile/application/game_session.dart';
 import 'package:puzzle_duel_rules/puzzle_duel_rules.dart';
 
@@ -120,7 +124,9 @@ void main() {
     );
     expect(session.view.celestialQueue, isNull);
   });
-  test('recursive row matches are real combo rewards in a session', () {
+  testWidgets('recursive row matches play in FIFO order with scored clear cues', (
+    tester,
+  ) async {
     // Use the same explicit three-group geometry as the engine fixture.
     const circle = Piece(shape: Shape.circle, direction: Direction.right);
     Piece p(Shape shape, Direction direction) =>
@@ -199,6 +205,59 @@ void main() {
     }
     expect(pending, 0);
     expect(applied.finalState.hasOrthogonalRun, isFalse);
+
+    final events = <String>[];
+    var finished = false;
+    final game = PuzzleBoardGame(
+      onResolutionComplete: ({required generation, required resolutionId}) {
+        finished = true;
+      },
+      onFlowProgress: (_, _, row) => events.add('row:$row'),
+      onAnimationStep: (step, {clearCells = const []}) {
+        if (step.kind == AnimationStepKind.clearWave) {
+          events.add('clear:${step.wave}');
+        } else if (step.kind == AnimationStepKind.settle) {
+          events.add('settle');
+        }
+      },
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Center(
+          child: SizedBox.square(
+            dimension: 280,
+            child: GameWidget(game: game),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    game.playScript(
+      AnimationScript(
+        generation: 1,
+        resolutionId: 1,
+        preState: board,
+        applied: applied,
+        placedPiece: circle,
+        celestialFlow: outcome,
+      ),
+      reducedMotion: false,
+    );
+    for (var frame = 0; frame < 2000 && !finished; frame++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(finished, isTrue);
+    expect(events, [
+      for (final wave in initial.waves) 'clear:${wave.wave}',
+      for (var row = 1; row <= outcome.flowSteps.length; row++) ...[
+        'row:$row',
+        for (final seam in outcome.seamWaves.where((w) => w.rowNumber == row))
+          'clear:${seam.reward.wave}',
+      ],
+      'settle',
+    ]);
+    game.disposeGame();
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 
 }
