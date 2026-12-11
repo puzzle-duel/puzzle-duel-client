@@ -156,8 +156,11 @@ final class CelestialPracticeMove implements CelestialFlowPresentation {
   @override
   GameState get finalBoard => state.board;
   /// Original player cascade result for the existing presentation pipeline.
+  @override
   final MoveApplied? beforeFlow;
+  @override
   final List<CelestialFlowStep<CelestialCell>> flowSteps;
+  @override
   final List<CelestialSeamWave> seamWaves;
 }
 
