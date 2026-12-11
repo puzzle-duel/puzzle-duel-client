@@ -102,6 +102,31 @@ void main() {
     );
   });
 
+  test('W6 headline fits narrow boards after glyph-width quantization', () {
+    for (final width in [240.0, 264.0, 280.0, 320.0, 390.0]) {
+      for (final scale in [1.0, 1.3, 2.0]) {
+        for (final text in [comboCopyTr(6), comboCopyEn(6)]) {
+          final font = comboHeadlineFontSize(
+            boardWidth: width,
+            wave: 6,
+            text: text,
+            textScale: scale,
+          );
+          expect(font, greaterThan(0));
+          expect(
+            comboMeasuredPeakWidth(
+              boardWidth: width,
+              wave: 6,
+              text: text,
+              textScale: scale,
+            ),
+            lessThanOrEqualTo(width - 16),
+          );
+        }
+      }
+    }
+  });
+
   test('motion keyframes and retarget keep one headline', () {
     final enter = sampleComboMotion(
       progress: 0,
