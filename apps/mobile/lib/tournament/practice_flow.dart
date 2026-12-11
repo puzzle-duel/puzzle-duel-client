@@ -255,11 +255,7 @@ final class _PracticeFlowState extends State<PracticeFlow>
       if (!started) continue;
       if (!freshCelestial) break;
       final state = _session.view.canonicalState!;
-      final hash = sha256HexOfUtf8(canonicalJsonV3({
-        'cells': state.cells.map((row) =>
-            row.map((piece) => piece?.toJson()).toList()).toList(),
-        'blocked': state.blocked.map((cell) => cell.toJson()).toList(),
-      }));
+      final hash = celestialPracticeInitialBoardFingerprint(state);
       if (!recent.contains(hash)) {
         acceptedHash = hash;
         break;
