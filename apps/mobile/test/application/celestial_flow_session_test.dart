@@ -7,6 +7,60 @@ import 'package:puzzle_duel_mobile/application/game_session.dart';
 import 'package:puzzle_duel_rules/puzzle_duel_rules.dart';
 
 void main() {
+  test('ranked row plan preflight covers full budgets and shared parity digests', () {
+    const fixtures = [
+      (5, 15, 964, 'e09124859cec17b1ea3bc848e81033728554a8ea5e4c704ebfb52e57a82cda2d'),
+      (6, 18, 1156, '74a9d55bdf04d9447f71592ab56abf2d1ab38d3203c60ae649ce21e8f08bb909'),
+      (7, 21, 1348, 'af64cca4eea890b7b2409b1fd8c709535829d78684f8e21d025c7b9af42086c0'),
+    ];
+    for (final (size, moves, capacity, digest) in fixtures) {
+      final plan = CelestialRankedRowPlan.generate(
+        seed: 42,
+        boardSize: size,
+        moveLimit: moves,
+      );
+      expect(plan.rows, hasLength(capacity));
+      expect(plan.digest, digest);
+      expect(plan.previewAt(0), plan.rows.take(4).toList());
+      expect(plan.previewAt(64), plan.rows.skip(64).take(4).toList());
+      expect(plan.previewAt(capacity - 4), plan.rows.skip(capacity - 4).toList());
+      expect(() => plan.previewAt(capacity - 3), throwsRangeError);
+      expect(() => plan.rows[0][0] = null, throwsUnsupportedError);
+      expect(() => plan.rowAt(capacity), throwsRangeError);
+    }
+  });
+
+  test('fresh seeds vary actual starting layouts and exact replay stays stable', () {
+    final session = GameSession();
+    addTearDown(session.dispose);
+    for (final profile in DifficultyProfile.values) {
+      final fingerprints = <String>{};
+      for (final seed in [42, 8392741, 2875649821]) {
+        expect(session.startRound(
+          profile: profile,
+          seed: seed,
+          practiceComboFriendly: true,
+          practiceDynamicFun: true,
+          practiceCelestialFlow: true,
+        ), isTrue);
+        final board = session.view.canonicalState!;
+        final queue = session.view.celestialQueue!;
+        final fingerprint = celestialPracticeInitialBoardFingerprint(board);
+        expect(fingerprints.add(fingerprint), isTrue);
+        expect(session.startRound(
+          profile: profile,
+          seed: seed,
+          practiceComboFriendly: true,
+          practiceDynamicFun: true,
+          practiceCelestialFlow: true,
+        ), isTrue);
+        expect(session.view.canonicalState, board);
+        expect(session.view.celestialQueue, queue);
+      }
+    }
+  });
+
+
   test('candidate difficulty labels and real move budgets match all sizes', () {
     final session = GameSession();
     addTearDown(session.dispose);
