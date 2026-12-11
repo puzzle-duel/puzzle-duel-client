@@ -518,6 +518,7 @@ final class _PracticeFlowState extends State<PracticeFlow>
         copy: copy,
         state: _finished!,
         profile: _profile!,
+        celestialFlow: view.generatorVersionId == kCelestialPracticeGenerator,
         onReplay: () => _start(_profile!, seed: _seed, replay: true),
         onNew: () => _start(_profile!),
         onDifficulty: _openDifficultyPicker,
@@ -538,6 +539,7 @@ final class _PracticeFlowState extends State<PracticeFlow>
         copy: copy,
         state: resultState,
         profile: _profile!,
+        celestialFlow: view.generatorVersionId == kCelestialPracticeGenerator,
         onReplay: () => unawaited(
           _continueResult(() => _start(_profile!, seed: _seed, replay: true)),
         ),
@@ -577,6 +579,29 @@ final class _PracticeFlowState extends State<PracticeFlow>
   }
 }
 
+String _practiceDifficultyLabel(
+  TournamentCopy copy,
+  DifficultyProfile difficulty,
+) => switch (difficulty) {
+  DifficultyProfile.easy => copy.easy,
+  DifficultyProfile.medium => copy.medium,
+  DifficultyProfile.hard => copy.hard,
+};
+
+String _practiceDifficultyBudget(
+  TournamentCopy copy,
+  DifficultyProfile difficulty,
+  bool celestial,
+) {
+  final profile = celestial
+      ? celestialPracticeBoardProfile(difficulty)
+      : difficulty;
+  return copy.budgetLine(
+    profile.boardSize,
+    celestial ? celestialPracticeMoveLimit(profile) : profile.moveLimit,
+  );
+}
+
 final class _PracticePicker extends StatelessWidget {
   const _PracticePicker({
     required this.copy,
@@ -590,6 +615,7 @@ final class _PracticePicker extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final celestial = PracticeCelestialFlowConfig.enabled;
     final children = <Widget>[
       SizedBox(
         height: 52,
@@ -623,24 +649,17 @@ final class _PracticePicker extends StatelessWidget {
         style: const TextStyle(fontWeight: FontWeight.w800),
       ),
       const SizedBox(height: 12),
-      _DifficultyButton(
-        keyName: 'practice-easy',
-        label: copy.easy,
-        detail: copy.budgetLine(5, 15),
-        onPressed: () => onPick(DifficultyProfile.easy),
-      ),
-      _DifficultyButton(
-        keyName: 'practice-medium',
-        label: copy.medium,
-        detail: copy.budgetLine(6, 12),
-        onPressed: () => onPick(DifficultyProfile.medium),
-      ),
-      _DifficultyButton(
-        keyName: 'practice-hard',
-        label: copy.hard,
-        detail: copy.budgetLine(7, 10),
-        onPressed: () => onPick(DifficultyProfile.hard),
-      ),
+      for (final difficulty in DifficultyProfile.values)
+        _DifficultyButton(
+          keyName: 'practice-${difficulty.wire}',
+          label: _practiceDifficultyLabel(copy, difficulty),
+          detail: _practiceDifficultyBudget(copy, difficulty, celestial),
+          onPressed: () => onPick(
+            celestial
+                ? celestialPracticeBoardProfile(difficulty)
+                : difficulty,
+          ),
+        ),
     ];
     final ads = PzdAdScope.of(context);
     return Scaffold(
@@ -907,6 +926,7 @@ final class PracticeResultView extends StatelessWidget {
     required this.onHome,
     this.deviceBest,
     this.onShare,
+    this.celestialFlow = false,
   });
 
   final TournamentCopy copy;
@@ -918,10 +938,14 @@ final class PracticeResultView extends StatelessWidget {
   final VoidCallback onHome;
   final int? deviceBest;
   final VoidCallback? onShare;
+  final bool celestialFlow;
 
   @override
   Widget build(BuildContext context) {
-    final tone = GameTokens.difficultyAccent(profile);
+    final difficulty = celestialFlow
+        ? celestialPracticeDisplayDifficulty(profile)
+        : profile;
+    final tone = GameTokens.difficultyAccent(difficulty);
     final best = deviceBest;
     return Scaffold(
       backgroundColor: GameTokens.bgDeep,
@@ -936,11 +960,7 @@ final class PracticeResultView extends StatelessWidget {
               ),
               const SizedBox(height: 6),
               Text(
-                '${copy.difficultyOf(profile == DifficultyProfile.easy
-                    ? 'E1'
-                    : profile == DifficultyProfile.medium
-                    ? 'M1'
-                    : 'H1')} · ${copy.budgetLine(state.boardSize, state.moveLimit)}',
+                '${_practiceDifficultyLabel(copy, difficulty)} · ${copy.budgetLine(state.boardSize, state.moveLimit)}',
                 style: TextStyle(color: tone, fontWeight: FontWeight.w700),
               ),
               const SizedBox(height: 12),
