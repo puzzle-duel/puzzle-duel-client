@@ -1152,6 +1152,42 @@ void main() {
     },
   );
 
+  test('Celestial tournament records prefer exact new epoch, retain legacy fallback and reload', () async {
+    final session = verifiedSession(playerA);
+    Map<String, Object?> record(String difficulty, String rules, String generator, int score) => {
+      'difficulty': difficulty, 'source': 'tournament', 'score': score,
+      'rulesVersion': rules, 'generatorVersion': generator,
+      'achievedAt': '2026-12-12T00:00:00.000Z',
+    };
+    final api = _OriginScriptedApi((method, path, body) async {
+      expect(method, 'GET');
+      return UatHttpResult(200, {
+        'schemaReady': true,
+        'records': [
+          record('easy', personalRecordsTournamentRules, personalRecordsTournamentGenerator, 99999),
+          record('easy', personalRecordsTournamentDynamicFunRules, personalRecordsTournamentDynamicFunGenerator, 50000),
+          record('easy', kCelestialRankedRules, kCelestialRankedGenerator, 800),
+          record('easy', kCelestialRankedRules, kCelestialRankedGenerator, 900),
+          record('easy', kCelestialRankedRules, 'invalid-generator', 999999),
+          record('medium', personalRecordsTournamentRules, personalRecordsTournamentGenerator, 1000),
+          record('medium', personalRecordsTournamentDynamicFunRules, personalRecordsTournamentDynamicFunGenerator, 500),
+          record('hard', personalRecordsTournamentRules, personalRecordsTournamentGenerator, 200),
+        ],
+      });
+    });
+    final repository = repo(session: session, api: api);
+    await repository.refreshRemote(expectedGeneration: repository.accountSyncGeneration);
+    final reloaded = repo(session: session, api: api);
+    final view = await reloaded.loadViewModel();
+    expect(view.tournament['easy']?.score, 900);
+    expect(view.tournament['easy']?.rulesVersion, kCelestialRankedRules);
+    expect(view.tournament['easy']?.generatorVersion, kCelestialRankedGenerator);
+    expect(view.tournament['medium']?.score, 500);
+    expect(view.tournament['hard']?.score, 200);
+    expect(view.practice.values.every((card) => card == null), isTrue);
+    expect(isSyncablePracticeIdentity(kCelestialRankedRules, kCelestialRankedGenerator), isFalse);
+  });
+
   test(
     'HTTP 404 GET is non-retryable and does not chain Practice sync',
     () async {
