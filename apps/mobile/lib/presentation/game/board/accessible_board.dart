@@ -69,6 +69,14 @@ final class _AccessibleBoardState extends State<AccessibleBoard> {
           resolutionId: resolutionId,
         );
       },
+      onFlowProgress: (generation, resolutionId, completed) {
+        if (!mounted) return;
+        widget.session.showCelestialFlowProgress(
+          generation: generation,
+          resolutionId: resolutionId,
+          completed: completed,
+        );
+      },
       onSfx: (event) {
         if (!mounted) return;
         GameSfxScope.maybeOf(context)?.play(event);
