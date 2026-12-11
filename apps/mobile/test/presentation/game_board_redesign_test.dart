@@ -176,6 +176,85 @@ void main() {
     );
   });
 
+  testWidgets('Celestial legal targets use quiet light without changing legal cells', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final session = GameSession();
+    addTearDown(session.dispose);
+    expect(
+      session.startRound(
+        profile: DifficultyProfile.easy,
+        seed: 42,
+        practiceComboFriendly: true,
+        practiceDynamicFun: true,
+        practiceCelestialFlow: true,
+      ),
+      isTrue,
+    );
+    session.selectOffer(0);
+    await tester.pumpWidget(_stage(session));
+    await tester.pump();
+    final state = session.view.canonicalState!;
+    final piece = state.offers[0].pieceOrNull!;
+    var legalCount = 0;
+    for (var r = 0; r < state.boardSize; r++) {
+      for (var c = 0; c < state.boardSize; c++) {
+        final target = find.byKey(ValueKey('board-legal-$r-$c'));
+        final legal = canPlaceAt(
+          boardSize: state.boardSize,
+          cells: state.cells,
+          blocked: state.blocked,
+          piece: piece,
+          tap: Coordinate(row: r, column: c),
+        );
+        if (legal) {
+          legalCount++;
+          expect(tester.widget<LegalCornerTarget>(target).softGlow, isTrue);
+        } else {
+          expect(target, findsNothing);
+        }
+      }
+    }
+    expect(legalCount, greaterThan(0));
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('soft light lowers corner peak and leaves center clear', (
+    tester,
+  ) async {
+    const side = 96;
+    Future<({int peak, int center})> measure(bool glow) async {
+      final recorder = ui.PictureRecorder();
+      LegalCornerTargetPainter(softGlow: glow).paint(
+        Canvas(recorder),
+        const Size.square(96),
+      );
+      final pixels = (await tester.runAsync(() async {
+        final image = await recorder.endRecording().toImage(side, side);
+        final data = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
+        image.dispose();
+        return data;
+      }))!;
+      var peak = 0;
+      for (var i = 3; i < pixels.lengthInBytes; i += 4) {
+        final alpha = pixels.getUint8(i);
+        if (alpha > peak) peak = alpha;
+      }
+      return (
+        peak: peak,
+        center: pixels.getUint8((48 * side + 48) * 4 + 3),
+      );
+    }
+    final legacy = await measure(false);
+    final light = await measure(true);
+    expect(light.peak, greaterThan(0));
+    expect(light.peak, lessThan(legacy.peak));
+    expect(light.center, 0);
+  });
+
   testWidgets('corner target leaves the cell center empty', (tester) async {
     const side = 96.0;
     final recorder = ui.PictureRecorder();
