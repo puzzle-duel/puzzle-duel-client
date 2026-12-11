@@ -66,8 +66,18 @@ PracticeDynamicFunChallenge fixture(int seed) {
 
 void main() {
   test('three earned groups in two waves transport exactly three rows', () {
-    final state = startCelestialPractice(fixture(17));
     final move = Move(offerIndex: 0, tap: Coordinate(row: 1, column: 0));
+    CelestialPracticeState? selected;
+    for (var seed = 0; seed < 256; seed++) {
+      final trial = startCelestialPractice(fixture(seed));
+      final outcome = applyCelestialPracticeMove(trial, move);
+      if (outcome.result is MoveApplied && outcome.seamWaves.isEmpty) {
+        selected = trial;
+        break;
+      }
+    }
+    expect(selected, isNotNull);
+    final state = selected!;
     final legacy = applyMove(state.board, move) as MoveApplied;
     expect(legacy.cascadeDepth, 2);
     expect(legacy.comboCount, 3);
@@ -94,7 +104,7 @@ void main() {
     expect(state.toJson(), snapshot);
   });
 
-  test('queued vertical seam clears without extra earned score or flow', () {
+  test('queued vertical seam earns extra score, combo and FIFO rows', () {
     CelestialPracticeState? candidate;
     for (var seed = 0; seed < 256; seed++) {
       final state = startCelestialPractice(fixture(seed));
@@ -104,7 +114,11 @@ void main() {
             state.queue[1][c]?.shape == shape &&
             state.queue[2][c]?.shape == shape;
       });
-      if (hasSeam) {
+      final outcome = applyCelestialPracticeMove(
+        state,
+        Move(offerIndex: 0, tap: Coordinate(row: 1, column: 0)),
+      );
+      if (hasSeam && outcome.result is MoveApplied && outcome.seamWaves.isNotEmpty) {
         candidate = state;
         break;
       }
@@ -116,9 +130,31 @@ void main() {
     final result = applyCelestialPracticeMove(state, move);
     expect(result.result, isA<MoveApplied>());
     expect(result.seamWaves, isNotEmpty);
-    expect(result.flowSteps, hasLength(3));
-    expect((result.result as MoveApplied).comboCount, 3);
-    expect(result.state.board.score, legacy.finalState.score);
+    final applied = result.result as MoveApplied;
+    final extra = result.seamWaves.fold<int>(
+      0, (total, seam) => total + seam.reward.matchGroupCount,
+    );
+    expect(extra, greaterThan(0));
+    expect(applied.comboCount, 3 + extra);
+    expect(result.flowSteps, hasLength(applied.comboCount));
+    expect(result.state.nextRowIndex, kCelestialQueueDepth + applied.comboCount);
+    expect(applied.scoreDelta, greaterThan(legacy.scoreDelta));
+    expect(applied.scoreDelta, applied.waves.fold<int>(0, (sum, w) => sum + w.scoreDelta));
+    expect(applied.waves.map((w) => w.wave).toList(),
+        List.generate(applied.waves.length, (i) => i + 1));
+    var pending = legacy.comboCount;
+    for (var row = 1; row <= result.flowSteps.length; row++) {
+      expect(pending, greaterThan(0));
+      pending--;
+      for (final seam in result.seamWaves.where((s) => s.rowNumber == row)) {
+        expect(seam.reward.scoreDelta, seam.match.uniqueClearedCount * 100 * seam.reward.wave);
+        pending += seam.reward.matchGroupCount;
+      }
+    }
+    expect(pending, 0);
+    expect(applied.turnsUsed, 1);
+    expect(result.state.board.score, legacy.finalState.score + applied.scoreDelta - legacy.scoreDelta);
+    expect(result.state.toJson(), applyCelestialPracticeMove(state, move).state.toJson());
     expect(result.state.board.hasOrthogonalRun, isFalse);
   });
 
