@@ -94,6 +94,34 @@ void main() {
     expect(state.toJson(), snapshot);
   });
 
+  test('queued vertical seam clears without extra earned score or flow', () {
+    CelestialPracticeState? candidate;
+    for (var seed = 0; seed < 256; seed++) {
+      final state = startCelestialPractice(fixture(seed));
+      final hasSeam = List.generate(7, (c) => c).any((c) {
+        final shape = state.queue[0][c]?.shape;
+        return shape != null &&
+            state.queue[1][c]?.shape == shape &&
+            state.queue[2][c]?.shape == shape;
+      });
+      if (hasSeam) {
+        candidate = state;
+        break;
+      }
+    }
+    expect(candidate, isNotNull);
+    final state = candidate!;
+    final move = Move(offerIndex: 0, tap: Coordinate(row: 1, column: 0));
+    final legacy = applyMove(state.board, move) as MoveApplied;
+    final result = applyCelestialPracticeMove(state, move);
+    expect(result.result, isA<MoveApplied>());
+    expect(result.seamWaves, isNotEmpty);
+    expect(result.flowSteps, hasLength(3));
+    expect((result.result as MoveApplied).comboCount, 3);
+    expect(result.state.board.score, legacy.finalState.score);
+    expect(result.state.board.hasOrthogonalRun, isFalse);
+  });
+
   test('reject is transactional and does not consume queue or offers', () {
     final state = startCelestialPractice(fixture(17));
     final result = applyCelestialPracticeMove(
