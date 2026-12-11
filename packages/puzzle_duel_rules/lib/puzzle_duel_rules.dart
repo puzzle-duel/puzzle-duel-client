@@ -16,6 +16,7 @@ import 'package:crypto/crypto.dart';
 part 'src/canonical.dart';
 part 'src/celestial_flow_transport.dart';
 part 'src/celestial_practice.dart';
+part 'src/celestial_ranked_wire.dart';
 part 'src/challenge_generator.dart';
 part 'src/checked_int.dart';
 part 'src/deterministic_rng.dart';
