@@ -23,6 +23,15 @@ int celestialPracticeMoveLimit(DifficultyProfile boardProfile) =>
       DifficultyProfile.hard => 21,
     };
 
+/// Starting layout identity deliberately excludes the seed, offers and score.
+String celestialPracticeInitialBoardFingerprint(GameState state) =>
+    sha256HexOfUtf8(canonicalJsonV3({
+      'cells': [
+        for (final row in state.cells) [for (final piece in row) piece?.toJson()],
+      ],
+      'blocked': [for (final cell in state.blocked) cell.toJson()],
+    }));
+
 /// Initial obstacles move with the row and expire when they exit.
 final class CelestialCell {
   const CelestialCell({this.piece, this.blocked = false})
