@@ -102,13 +102,17 @@ final class CelestialPlayBoard extends StatelessWidget {
         child: LayoutBuilder(
           builder: (context, constraints) {
             final queue = session.view.celestialQueue;
-            final queueHeight = queue == null
+            final ratio = queue == null
                 ? 0.0
-                : math.min(112.0, constraints.maxHeight * 0.23);
+                : CelestialFlowQueue.heightRatio(
+                    queue.first.length,
+                    queue.length,
+                  );
             final side = math.min(
               constraints.maxWidth,
-              math.max(0.0, constraints.maxHeight - queueHeight),
+              math.max(0.0, constraints.maxHeight / (1 + ratio)),
             );
+            final queueHeight = side * ratio;
             final overlay = GameBoardLevelFrameCatalog.overlaySide(side);
             final outset = (overlay - side) / 2;
             final board = SizedBox(
