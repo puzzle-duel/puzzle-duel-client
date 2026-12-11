@@ -552,8 +552,9 @@ final class _PracticeFlowState extends State<PracticeFlow>
     }
 
     if (_profile == null || view.phase == GameScreenPhase.menu) {
-      return _PracticePicker(
+      return PracticeDifficultyPicker(
         copy: copy,
+        celestialFlow: PracticeCelestialFlowConfig.enabled,
         onPick: _start,
         onClose: () => Navigator.pop(context),
       );
@@ -602,8 +603,10 @@ String _practiceDifficultyBudget(
   );
 }
 
-final class _PracticePicker extends StatelessWidget {
-  const _PracticePicker({
+final class PracticeDifficultyPicker extends StatelessWidget {
+  const PracticeDifficultyPicker({
+    super.key,
+    this.celestialFlow = false,
     required this.copy,
     required this.onPick,
     required this.onClose,
@@ -612,10 +615,11 @@ final class _PracticePicker extends StatelessWidget {
   final TournamentCopy copy;
   final void Function(DifficultyProfile profile) onPick;
   final VoidCallback onClose;
+  final bool celestialFlow;
 
   @override
   Widget build(BuildContext context) {
-    final celestial = PracticeCelestialFlowConfig.enabled;
+    final celestial = celestialFlow;
     final children = <Widget>[
       SizedBox(
         height: 52,
