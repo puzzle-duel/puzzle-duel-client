@@ -110,7 +110,7 @@ CelestialRankedPublicBoard parseCelestialRankedPublicBoard(Object? raw) {
 }
 
 /// Validated animation data, never a private ranked engine state.
-final class CelestialRankedPresentation {
+final class CelestialRankedPresentation implements CelestialFlowPresentation {
   CelestialRankedPresentation._({
     required this.applied,
     required this.beforeFlow,
@@ -121,9 +121,14 @@ final class CelestialRankedPresentation {
        seamWaves = List.unmodifiable(seamWaves);
 
   final MoveApplied applied;
+  @override
+  GameState get finalBoard => snapshot.board;
+  @override
   final MoveApplied beforeFlow;
   final CelestialRankedPublicBoard snapshot;
+  @override
   final List<CelestialFlowStep<CelestialCell>> flowSteps;
+  @override
   final List<CelestialSeamWave> seamWaves;
 }
 
