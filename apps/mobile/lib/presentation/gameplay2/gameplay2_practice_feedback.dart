@@ -187,7 +187,7 @@ final class Gameplay2PracticeFeedbackController extends ChangeNotifier {
           ],
           generation: _generation,
           identity: 'practice-r$_resolutionId-clear-$physicalWave',
-          wave: rewardCombo.clamp(1, 5),
+          wave: rewardCombo.clamp(1, 6),
         );
         if (rewardCombo >= 2) {
           _raiseCombo(rewardCombo);
@@ -287,7 +287,7 @@ final class Gameplay2PracticeFeedbackController extends ChangeNotifier {
   }) {
     final key = 'h|$_resolutionId|clearImpact|$physicalWave';
     if (!_playedHapticKeys.add(key)) return;
-    _haptics.emit(gameplay2WavePattern(rewardCombo.clamp(1, 5)));
+    _haptics.emit(gameplay2WavePattern(rewardCombo.clamp(1, 6)));
   }
 
   void _playAudio(Gameplay2SfxId id, {required String suffix}) {
@@ -303,7 +303,7 @@ final class Gameplay2PracticeFeedbackController extends ChangeNotifier {
     final key = 'a|$_resolutionId|clear|$physicalWave';
     if (!_playedAudioKeys.add(key)) return;
     _audio.playClearWave(
-      wave: rewardCombo.clamp(1, 5),
+      wave: rewardCombo.clamp(1, 6),
       totalWaves: _peakRewardCombo > 0 ? _peakRewardCombo : _waveCount,
       isFinal: _waveCount > 0 && physicalWave == _waveCount,
     );
