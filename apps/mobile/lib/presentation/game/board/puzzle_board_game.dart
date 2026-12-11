@@ -57,7 +57,6 @@ final class PuzzleBoardGame extends FlameGame {
       onFlowProgress;
   CelestialPracticeMove? _flowOutcome;
   int _flowIndex = 0;
-  int _seamIndex = 0;
   double _flowElapsed = 0;
   static const double _flowDuration = 0.22;
   CelestialFlowStep<CelestialCell>? _flowStep;
@@ -120,7 +119,6 @@ final class PuzzleBoardGame extends FlameGame {
     _flowOutcome = null;
     _flowStep = null;
     _flowIndex = 0;
-    _seamIndex = 0;
     _flowElapsed = 0;
   }
 
@@ -177,7 +175,17 @@ final class PuzzleBoardGame extends FlameGame {
       );
       return;
     }
-    _steps = buildAnimationSteps(script);
+    final initial = script.celestialFlow?.beforeFlow;
+    _steps = initial == null
+        ? buildAnimationSteps(script)
+        : [
+            AnimationStep.place(script.landing, script.placedPiece),
+            for (final wave in initial.waves) ...[
+              AnimationStep.clear(wave.wave, wave.cleared),
+              if (wave.moved.isNotEmpty)
+                AnimationStep.shift(wave.wave, wave.moved),
+            ],
+          ];
     _stepIndex = 0;
     _runNextStep();
     InteractionPerf.mark('board.playScript.first_step_scheduled');
@@ -274,7 +282,16 @@ final class PuzzleBoardGame extends FlameGame {
         _flowStep = null;
         _flowIndex++;
         onFlowProgress?.call(_generation, _resolutionId, _flowIndex);
-        _runNextFlow();
+        _steps = [
+          for (final seam in _flowOutcome!.seamWaves)
+            if (seam.rowNumber == _flowIndex) ...[
+              AnimationStep.clear(seam.reward.wave, seam.reward.cleared),
+              if (seam.reward.moved.isNotEmpty)
+                AnimationStep.shift(seam.reward.wave, seam.reward.moved),
+            ],
+        ];
+        _stepIndex = 0;
+        _runNextStep();
       }
       return;
     }
@@ -306,7 +323,11 @@ final class PuzzleBoardGame extends FlameGame {
   void _runNextStep() {
     if (_disposed) return;
     if (_stepIndex >= _steps.length) {
-      _finish(generation: _generation, resolutionId: _resolutionId);
+      if (_flowOutcome != null) {
+        _runNextFlow();
+      } else {
+        _finish(generation: _generation, resolutionId: _resolutionId);
+      }
       return;
     }
     final step = _steps[_stepIndex++];
@@ -362,11 +383,7 @@ final class PuzzleBoardGame extends FlameGame {
         }
         // Mark complete so skip/rebuild cannot duplicate the sequence.
         _sfxEmittedForResolution = true;
-        if (_flowOutcome != null) {
-          _runNextFlow();
-        } else {
-          _finish(generation: _generation, resolutionId: _resolutionId);
-        }
+        _finish(generation: _generation, resolutionId: _resolutionId);
     }
   }
 
@@ -380,27 +397,11 @@ final class PuzzleBoardGame extends FlameGame {
       _flowElapsed = 0;
       return;
     }
-    if (_seamIndex < outcome.seamWaves.length) {
-      final seam = outcome.seamWaves[_seamIndex++];
-      _highlight = seam.match.cleared;
-      final g = _generation;
-      final id = _resolutionId;
-      _stepTimer = async.Timer(const Duration(milliseconds: 180), () {
-        if (_disposed || g != _generation || id != _resolutionId) return;
-        final board = _board!;
-        for (var r = 0; r < board.boardSize; r++) {
-          for (var c = 0; c < board.boardSize; c++) {
-            board.cells[r][c] = seam.shift.cells[r][c];
-          }
-        }
-        _highlight = const [];
-        _runNextFlow();
-      });
-      return;
-    }
     _board = PresentationBoard.fromGameState(outcome.state.board);
     _resetFlow();
-    _finish(generation: _generation, resolutionId: _resolutionId);
+    _steps = [const AnimationStep.settle()];
+    _stepIndex = 0;
+    _runNextStep();
   }
 
   void _schedule(Duration delay, {void Function()? after}) {
