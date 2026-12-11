@@ -270,6 +270,9 @@ final class GameSession extends ChangeNotifier {
 
   /// Shows a server-owned board. This does not apply a local move.
   void showAuthoritative(GameState state, {CelestialRankedPublicBoard? celestial}) {
+    if (celestial != null && state != celestial.board) {
+      throw ArgumentError('ranked public board mismatch');
+    }
     _invalidateResolutions();
     _celestialPractice = null;
     _rankedCelestialBoard = celestial;
@@ -362,6 +365,9 @@ final class GameSession extends ChangeNotifier {
     required GameState authoritative,
     MoveResult Function(GameState state, Move move)? resolve,
   }) {
+    // Ranked Celestial must use a validated server receipt, never CORE-001
+    // resolution with structural placeholder offers.
+    if (_rankedCelestialBoard != null) return null;
     _authoritativeBusy = false;
     authoritativeOutcomeUnknown = false;
     _selectedOffer = null;
