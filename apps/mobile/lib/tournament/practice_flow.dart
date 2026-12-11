@@ -221,17 +221,59 @@ final class _PracticeFlowState extends State<PracticeFlow>
     _celestialFeedback?.cancelActive();
     _adCompletionBoundary = null;
     _adRound++;
-    _store = widget.controller.practiceStore();
-    _roundAccountEpoch = widget.controller.accountStateEpoch;
-    final issued = seed ?? await _store.nextSeed();
-    final started = _session.startRound(
-      profile: profile,
-      seed: issued,
-      practiceComboFriendly: PracticeComboFriendlyConfig.enabled,
-      practiceDynamicFun: PracticeDynamicFunConfig.enabled,
-      practiceCelestialFlow: PracticeCelestialFlowConfig.enabled,
-    );
-    if (!started || !mounted) return;
+    final round = _adRound;
+    final store = widget.controller.practiceStore();
+    final accountEpoch = widget.controller.accountStateEpoch;
+    bool current() =>
+        mounted &&
+        round == _adRound &&
+        accountEpoch == widget.controller.accountStateEpoch;
+    final celestial = PracticeCelestialFlowConfig.enabled &&
+        PracticeComboFriendlyConfig.enabled &&
+        PracticeDynamicFunConfig.enabled;
+    final freshCelestial = celestial && seed == null && !replay;
+    final difficulty = celestialPracticeDisplayDifficulty(profile).wire;
+    final recent = freshCelestial
+        ? await store.recentCelestialBoardHashes(difficulty)
+        : const <String>[];
+    if (!current()) return;
+
+    var issued = seed ??
+        (freshCelestial ? store.freshCelestialSeed() : await store.nextSeed());
+    if (!current()) return;
+    var started = false;
+    String? acceptedHash;
+    for (var attempt = 0; attempt < (freshCelestial ? 8 : 1); attempt++) {
+      if (attempt > 0) issued = store.freshCelestialSeed();
+      started = _session.startRound(
+        profile: profile,
+        seed: issued,
+        practiceComboFriendly: PracticeComboFriendlyConfig.enabled,
+        practiceDynamicFun: PracticeDynamicFunConfig.enabled,
+        practiceCelestialFlow: celestial,
+      );
+      if (!started) continue;
+      if (!freshCelestial) break;
+      final state = _session.view.canonicalState!;
+      final hash = sha256HexOfUtf8(canonicalJsonV3({
+        'cells': state.cells.map((row) =>
+            row.map((piece) => piece?.toJson()).toList()).toList(),
+        'blocked': state.blocked.map((cell) => cell.toJson()).toList(),
+      }));
+      if (!recent.contains(hash)) {
+        acceptedHash = hash;
+        break;
+      }
+      started = false;
+    }
+    if (!current()) return;
+    if (!started) {
+      if (freshCelestial) _openDifficultyPicker();
+      return;
+    }
+    // Publish the actual accepted seed; Same Puzzle uses it without rerolling.
+    _store = store;
+    _roundAccountEpoch = accountEpoch;
     setState(() {
       _profile = profile;
       _seed = issued;
@@ -252,6 +294,9 @@ final class _PracticeFlowState extends State<PracticeFlow>
         _shareAccountEpoch = null;
       }
     });
+    if (acceptedHash != null) {
+      await store.rememberCelestialBoardHash(difficulty, acceptedHash);
+    }
   }
 
   Future<void> _maybeRecord() async {
