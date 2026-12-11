@@ -275,8 +275,33 @@ final class _PracticeFlowState extends State<PracticeFlow>
     final when = DateTime.now().toUtc().toIso8601String();
     final generatorVersion = _session.generatorVersionId;
     if (generatorVersion == kCelestialPracticeGenerator) {
-      // Experimental scores must not enter historical records, badge progress,
-      // account sync, sharing or ad completion accounting before acceptance.
+      // V3 is locally recordable, but not yet a supported server/badge epoch.
+      // Persist into the round's pinned account store, never the active account
+      // selected after an asynchronous logout or login.
+      final record = PracticeRecord(
+        sessionId: 'practice-$seed-$when',
+        difficulty: celestialPracticeDisplayDifficulty(profile).wire,
+        rulesVersion: kCelestialPracticeRules,
+        generatorVersion: kCelestialPracticeGenerator,
+        seed: seed,
+        score: state.score,
+        terminalReason: state.terminalReason?.wire ?? 'ended',
+        completedAt: when,
+        moveCount: state.turnsUsed,
+      );
+      await recordStore.append(record);
+      final best = await recordStore.bestScore(
+        record.difficulty,
+        rulesVersion: record.rulesVersion,
+        generatorVersion: record.generatorVersion,
+      );
+      if (!mounted ||
+          adRound != _adRound ||
+          accountEpoch != widget.controller.accountStateEpoch ||
+          accountEpoch != _roundAccountEpoch ||
+          !identical(_finished, state)) {
+        return;
+      }
       final celestial = _celestialFeedback;
       if (celestial != null) {
         celestial.handleGameEnded(
@@ -286,7 +311,7 @@ final class _PracticeFlowState extends State<PracticeFlow>
         GameSfxScope.maybeOf(context)?.play(GameSfxEvent.roundEnd);
         widget.controller.haptics.completed();
       }
-      setState(() => _deviceBest = null);
+      setState(() => _deviceBest = best);
       return;
     }
     final priorBest = await recordStore.bestScore(
