@@ -19,6 +19,7 @@ import 'package:puzzle_duel_mobile/presentation/game/offer_tray.dart';
 import 'package:puzzle_duel_mobile/tournament/public_profile.dart';
 import 'package:puzzle_duel_mobile/presentation/gameplay2/gameplay2_practice_feedback.dart';
 import 'package:puzzle_duel_mobile/presentation/gameplay2/practice_celestial_feedback_config.dart';
+import 'package:puzzle_duel_mobile/presentation/gameplay2/practice_celestial_flow_config.dart';
 import 'package:puzzle_duel_mobile/presentation/gameplay2/practice_combo_friendly_config.dart';
 import 'package:puzzle_duel_mobile/presentation/gameplay2/practice_dynamic_fun_config.dart';
 import 'package:puzzle_duel_mobile/presentation/widgets/arcade_backdrop.dart';
@@ -228,12 +229,18 @@ final class _PracticeFlowState extends State<PracticeFlow>
       seed: issued,
       practiceComboFriendly: PracticeComboFriendlyConfig.enabled,
       practiceDynamicFun: PracticeDynamicFunConfig.enabled,
+      practiceCelestialFlow: PracticeCelestialFlowConfig.enabled,
     );
     if (!started || !mounted) return;
     setState(() {
       _profile = profile;
       _seed = issued;
       _recorded = false;
+      if (_session.generatorVersionId == kCelestialPracticeGenerator) {
+        _deviceBest = null;
+        _shareData = null;
+        _shareAccountEpoch = null;
+      }
       _review = false;
       _replayed = replay;
       _revealResults = false;
@@ -267,6 +274,21 @@ final class _PracticeFlowState extends State<PracticeFlow>
     final recordStore = _store;
     final when = DateTime.now().toUtc().toIso8601String();
     final generatorVersion = _session.generatorVersionId;
+    if (generatorVersion == kCelestialPracticeGenerator) {
+      // Experimental scores must not enter historical records, badge progress,
+      // account sync, sharing or ad completion accounting before acceptance.
+      final celestial = _celestialFeedback;
+      if (celestial != null) {
+        celestial.handleGameEnded(
+          identity: 'celestial-flow-candidate-$seed-$adRound',
+        );
+      } else {
+        GameSfxScope.maybeOf(context)?.play(GameSfxEvent.roundEnd);
+        widget.controller.haptics.completed();
+      }
+      setState(() => _deviceBest = null);
+      return;
+    }
     final priorBest = await recordStore.bestScore(
       profile.wire,
       rulesVersion: state.rulesVersion.id,
