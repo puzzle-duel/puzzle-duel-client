@@ -133,7 +133,15 @@ final class CelestialSeamWave {
   final int rowNumber;
 }
 
-final class CelestialPracticeMove {
+/// Shared renderer contract. Contains no generator/supply authority.
+abstract interface class CelestialFlowPresentation {
+  MoveApplied? get beforeFlow;
+  List<CelestialFlowStep<CelestialCell>> get flowSteps;
+  List<CelestialSeamWave> get seamWaves;
+  GameState get finalBoard;
+}
+
+final class CelestialPracticeMove implements CelestialFlowPresentation {
   CelestialPracticeMove({
     required this.result,
     required this.state,
@@ -145,6 +153,8 @@ final class CelestialPracticeMove {
 
   final MoveResult result;
   final CelestialPracticeState state;
+  @override
+  GameState get finalBoard => state.board;
   /// Original player cascade result for the existing presentation pipeline.
   final MoveApplied? beforeFlow;
   final List<CelestialFlowStep<CelestialCell>> flowSteps;
