@@ -390,6 +390,9 @@ final class _SemanticsGrid extends StatelessWidget {
                           ),
                       cornerMarks: cornerMarks,
                       softGlow: softGlow,
+                      selectedColor: piece == null
+                          ? GameTokens.accent
+                          : GameTokens.pieceFill(piece.shape),
                       enabled: enabled,
                       onTap: () => onTapCell(Coordinate(row: row, column: col)),
                     ),
@@ -412,6 +415,7 @@ final class _CellSemantics extends StatelessWidget {
     required this.legalPreview,
     required this.cornerMarks,
     required this.softGlow,
+    required this.selectedColor,
     required this.enabled,
     required this.onTap,
   });
@@ -423,6 +427,7 @@ final class _CellSemantics extends StatelessWidget {
   final bool legalPreview;
   final bool cornerMarks;
   final bool softGlow;
+  final Color selectedColor;
   final bool enabled;
   final VoidCallback onTap;
 
@@ -448,6 +453,7 @@ final class _CellSemantics extends StatelessWidget {
                     ? LegalCornerTarget(
                         key: ValueKey('board-legal-$row-$column'),
                         softGlow: softGlow,
+                        glowColor: selectedColor,
                       )
                     : Padding(
                         padding: const EdgeInsets.all(5),
@@ -470,29 +476,41 @@ final class _CellSemantics extends StatelessWidget {
   }
 }
 
-/// Four thin corner brackets for a legal empty cell.
+/// Legacy corner brackets or an inset square light for Celestial Practice.
 ///
 /// Geometry matches the archived `target_overlay.svg` (viewBox 256, inset 28,
 /// arm to 78). Stroke is 4.5/256. The center stays clear. Glow is clipped
 /// to the cell.
 final class LegalCornerTarget extends StatelessWidget {
-  const LegalCornerTarget({super.key, this.softGlow = false});
+  const LegalCornerTarget({
+    super.key,
+    this.softGlow = false,
+    this.glowColor = GameTokens.accent,
+  });
 
   final bool softGlow;
+  final Color glowColor;
 
   @override
   Widget build(BuildContext context) {
     return CustomPaint(
-      painter: LegalCornerTargetPainter(softGlow: softGlow),
+      painter: LegalCornerTargetPainter(
+        softGlow: softGlow,
+        glowColor: glowColor,
+      ),
       child: const SizedBox.expand(),
     );
   }
 }
 
 final class LegalCornerTargetPainter extends CustomPainter {
-  const LegalCornerTargetPainter({this.softGlow = false});
+  const LegalCornerTargetPainter({
+    this.softGlow = false,
+    this.glowColor = GameTokens.accent,
+  });
 
   final bool softGlow;
+  final Color glowColor;
 
   static const _view = 256.0;
 
@@ -549,27 +567,28 @@ final class LegalCornerTargetPainter extends CustomPainter {
     canvas.save();
     canvas.clipRect(origin & Size(side, side));
     if (softGlow) {
-      // A quiet diffuse light, not a high-contrast outline. Keep all corners
-      // and the clear center; no motion or change to legal placement.
+      // Continuous inset square light in the selected offer's material hue.
+      // Keep the center empty and the halo inside the cell.
+      final square = Path()..addRect(Rect.fromPoints(at(28, 28), at(228, 228)));
       canvas.drawPath(
-        path,
+        square,
         Paint()
           ..style = PaintingStyle.stroke
           ..strokeWidth = width * 3.0
           ..strokeCap = StrokeCap.round
           ..strokeJoin = StrokeJoin.round
           ..maskFilter = ui.MaskFilter.blur(ui.BlurStyle.normal, map(7))
-          ..color = GameTokens.accent.withValues(alpha: 0.32),
+          ..color = glowColor.withValues(alpha: 0.27),
       );
       canvas.drawPath(
-        path,
+        square,
         Paint()
           ..style = PaintingStyle.stroke
           ..strokeWidth = width * 0.85
           ..strokeCap = StrokeCap.round
           ..strokeJoin = StrokeJoin.round
           ..maskFilter = ui.MaskFilter.blur(ui.BlurStyle.normal, map(2))
-          ..color = GameTokens.accent.withValues(alpha: 0.36),
+          ..color = glowColor.withValues(alpha: 0.30),
       );
       canvas.restore();
       return;
@@ -597,5 +616,5 @@ final class LegalCornerTargetPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant LegalCornerTargetPainter oldDelegate) =>
-      oldDelegate.softGlow != softGlow;
+      oldDelegate.softGlow != softGlow || oldDelegate.glowColor != glowColor;
 }
