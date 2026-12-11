@@ -3036,11 +3036,14 @@ final class TournamentController extends ChangeNotifier {
     // Renewal happens BEFORE constructing the command and does not replay it.
     final originalRevision = board['boardRevision'];
     final originalOrdinal = board['ordinal'];
+    final originalAccount = accountStateEpoch;
+    final originalScope = identity.activeScope.storageKey;
     final writerReady = await _ensureLiveWriterSession();
     if (moveTraceId != null && moveClock != null) {
       _movePhase('move_writer_checked', moveTraceId, moveClock);
     }
-    if (!writerReady) return;
+    if (!writerReady || originalAccount != accountStateEpoch ||
+        originalScope != identity.activeScope.storageKey || _disposed) return;
     if (!tournamentReady ||
         rankedWriterLocked ||
         seriesId != id ||
@@ -3329,6 +3332,7 @@ final class TournamentController extends ChangeNotifier {
     final id = seriesId;
     if (id == null) return;
     final commandNavEpoch = _resolutionNavEpoch;
+    final commandOrdinal = board['ordinal'];
     final accountEpoch = accountStateEpoch;
     final tournamentEpoch = _tournamentEpoch;
     final scopeKey = identity.activeScope.storageKey;
@@ -3386,7 +3390,7 @@ final class TournamentController extends ChangeNotifier {
                   candidate['writerGeneration'] != null) {
                 final parsed = parseRankedBoardState(candidate['state'], allowCelestial: TournamentCelestialConfig.enabled);
                 if (parsed.celestial != null && (parsed.celestial!.stateHash != candidate['stateHash'] ||
-                    candidate['ordinal'] != board['ordinal'])) {
+                    candidate['ordinal'] != commandOrdinal)) {
                   throw const FormatException('celestial_board_binding');
                 }
                 attachedBoard = candidate;
@@ -3540,7 +3544,13 @@ final class TournamentController extends ChangeNotifier {
     late final RankedBoardSnapshot authoritative;
     try {
       authoritative = parseRankedBoardState(raw, allowCelestial: TournamentCelestialConfig.enabled);
+      if (authoritative.celestial != null && authoritative.celestial!.stateHash != board['stateHash']) {
+        throw const FormatException('celestial_board_hash');
+      }
     } catch (_) {
+      if (preCelestial != null || raw['contract'] == kCelestialRankedRules) {
+        session.returnToMenu();
+      }
       noticeCode = 'BOARD_UNREADABLE';
       session.showServerRejection('BOARD_UNREADABLE');
       notifyListeners();
@@ -3567,6 +3577,9 @@ final class TournamentController extends ChangeNotifier {
         final receipt = commandResponse?['admissionResult'];
         if (preCelestial == null || receipt is! Map ||
             receipt['seriesKey'] != currentSeries ||
+            receipt['playerId'] != _verifiedSessionPlayerId ||
+            receipt['decision'] != 'apply' ||
+            receipt['stateHash'] != post.stateHash ||
             receipt['subgameOrdinal'] != board['ordinal'] ||
             receipt['boardRevision'] != board['boardRevision'] ||
             commandResponse?['boardRevision'] != board['boardRevision'] ||
