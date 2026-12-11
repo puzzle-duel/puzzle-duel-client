@@ -6,7 +6,7 @@ import 'package:material_ui/material_ui.dart';
 /// callout and burst. Celestial Impact V2 is the physical-UAT candidate.
 enum Gameplay2ImpactStyle { legacy, celestial }
 
-/// One immutable cascade tier. Waves above five reuse tier 5.
+/// One immutable cascade tier. Waves six and above reuse tier 6.
 final class ComboEscalationTier {
   const ComboEscalationTier({
     required this.tier,
@@ -125,10 +125,26 @@ abstract final class ComboEscalationProfile {
       core: Color(0xFFFFF2D0),
       glow: Color(0xFFCF9AFF),
     ),
+    ComboEscalationTier(
+      tier: 6,
+      fontSize: 64,
+      fontWeight: 900,
+      overshoot: 1.42,
+      glowDp: 28,
+      typographyMs: 1950,
+      radiusScale: 3.15,
+      particleBudget: 80,
+      light: 1,
+      shockwaves: 4,
+      shakeDp: 7,
+      effectMs: 1000,
+      core: Color(0xFFFFF7E6),
+      glow: Color(0xFFFFD166),
+    ),
   ];
 
   static ComboEscalationTier of(int wave) {
-    final tier = wave <= 1 ? 1 : (wave >= 5 ? 5 : wave);
+    final tier = wave <= 1 ? 1 : (wave >= 6 ? 6 : wave);
     return tiers[tier - 1];
   }
 }
