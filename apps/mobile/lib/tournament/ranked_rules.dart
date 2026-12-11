@@ -11,10 +11,11 @@ const String kClientRankedRulesHeader =
 /// Authoritative board snapshot: CORE-001.v3 board plus, for the ranked
 /// Dynamic Fun contract, the full adaptive-supply envelope.
 final class RankedBoardSnapshot {
-  const RankedBoardSnapshot(this.board, this.dynamicFun);
+  const RankedBoardSnapshot(this.board, this.dynamicFun, {this.celestial});
 
   final GameState board;
   final TournamentDynamicFunState? dynamicFun;
+  final CelestialRankedPublicBoard? celestial;
 
   bool get isDynamicFun => dynamicFun != null;
 }
@@ -24,6 +25,10 @@ final class RankedBoardSnapshot {
 RankedBoardSnapshot parseRankedBoardState(Object? raw) {
   if (raw is! Map) throw const FormatException('ranked_state_not_object');
   if (raw.containsKey('contract')) {
+    if (raw['contract'] == kCelestialRankedRules) {
+      final snapshot = parseCelestialRankedPublicBoard(raw);
+      return RankedBoardSnapshot(snapshot.board, null, celestial: snapshot);
+    }
     if (raw['contract'] != kTournamentDynamicFunRulesV1) {
       throw const FormatException('unsupported_ranked_contract');
     }
