@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:puzzle_duel_mobile/presentation/gameplay2/celestial_flow_queue.dart';
 import 'package:puzzle_duel_rules/puzzle_duel_rules.dart';
