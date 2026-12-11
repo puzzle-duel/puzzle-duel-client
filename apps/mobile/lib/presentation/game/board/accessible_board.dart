@@ -1,4 +1,4 @@
-import 'dart:ui' show BlurStyle, MaskFilter;
+import 'dart:ui' as ui;
 
 import 'package:flame/game.dart';
 import 'package:material_ui/material_ui.dart';
@@ -558,7 +558,7 @@ final class LegalCornerTargetPainter extends CustomPainter {
           ..strokeWidth = width * 3.0
           ..strokeCap = StrokeCap.round
           ..strokeJoin = StrokeJoin.round
-          ..maskFilter = MaskFilter.blur(BlurStyle.normal, map(7))
+          ..maskFilter = ui.MaskFilter.blur(ui.BlurStyle.normal, map(7))
           ..color = GameTokens.accent.withValues(alpha: 0.32),
       );
       canvas.drawPath(
@@ -568,7 +568,7 @@ final class LegalCornerTargetPainter extends CustomPainter {
           ..strokeWidth = width * 0.85
           ..strokeCap = StrokeCap.round
           ..strokeJoin = StrokeJoin.round
-          ..maskFilter = MaskFilter.blur(BlurStyle.normal, map(2))
+          ..maskFilter = ui.MaskFilter.blur(ui.BlurStyle.normal, map(2))
           ..color = GameTokens.accent.withValues(alpha: 0.36),
       );
       canvas.restore();
