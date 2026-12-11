@@ -253,23 +253,37 @@ double comboHeadlineFontSize({
   );
   final peakWidth = measured * peakScale;
   if (peakWidth <= limit) return tier.fontSize;
-  var font = tier.fontSize * (limit / peakWidth);
+  // Keep a small subpixel reserve for platform font quantization.
+  // Every accepted candidate is measured, including the final fallback.
+  final target = math.max(0.0, limit - 0.1);
+  double fittedWidth(double font) =>
+      measureComboTextWidth(
+        text: text,
+        fontSize: font,
+        fontWeight: tier.fontWeight,
+        textScale: textScale,
+      ) *
+      peakScale;
+  var font = tier.fontSize * (target / peakWidth);
   for (var guard = 0; guard < 8; guard++) {
-    final fittedPeak =
-        measureComboTextWidth(
-          text: text,
-          fontSize: font,
-          fontWeight: tier.fontWeight,
-          textScale: textScale,
-        ) *
-        peakScale;
-    if (fittedPeak <= limit || fittedPeak <= 0) return font;
-    final next = font * (limit / fittedPeak);
-    // Text measurement is not linear, so a ratio that no longer moves
-    // still steps down until the painted peak is inside the board.
-    font = next < font - 0.001 ? next : font - 0.05;
+    final fittedPeak = fittedWidth(font);
+    if (fittedPeak <= target || fittedPeak <= 0) return font;
+    final next = font * (target / fittedPeak);
+    font = math.max(0.0, next < font - 0.001 ? next : font - 0.05);
   }
-  return font;
+  // The ratio loop can stall on glyph-width plateaus. Keep only a
+  // measured fitting lower bound instead of returning an unchecked size.
+  var low = 0.0;
+  var high = font;
+  for (var guard = 0; guard < 20; guard++) {
+    final mid = (low + high) / 2;
+    if (fittedWidth(mid) <= target) {
+      low = mid;
+    } else {
+      high = mid;
+    }
+  }
+  return low;
 }
 
 double measureComboTextWidth({
