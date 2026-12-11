@@ -7,6 +7,51 @@ import 'package:puzzle_duel_mobile/application/game_session.dart';
 import 'package:puzzle_duel_rules/puzzle_duel_rules.dart';
 
 void main() {
+  test('candidate difficulty labels and real move budgets match all sizes', () {
+    final session = GameSession();
+    addTearDown(session.dispose);
+    const expected = [
+      (DifficultyProfile.easy, DifficultyProfile.hard, 7, 21),
+      (DifficultyProfile.medium, DifficultyProfile.medium, 6, 18),
+      (DifficultyProfile.hard, DifficultyProfile.easy, 5, 15),
+    ];
+    for (final (display, profile, size, limit) in expected) {
+      expect(celestialPracticeBoardProfile(display), profile);
+      expect(celestialPracticeDisplayDifficulty(profile), display);
+      expect(celestialPracticeMoveLimit(profile), limit);
+      expect(
+        session.startRound(
+          profile: profile,
+          seed: 42,
+          practiceComboFriendly: true,
+          practiceDynamicFun: true,
+          practiceCelestialFlow: true,
+        ),
+        isTrue,
+      );
+      final board = session.view.canonicalState!;
+      expect(board.boardSize, size);
+      expect(board.moveLimit, limit);
+      expect(session.view.movesRemaining, limit);
+      expect(board.futurePieces, hasLength(limit - 1));
+      expect(board.offers, hasLength(3));
+      expect(session.generatorVersionId, kCelestialPracticeGenerator);
+      expect(
+        session.startRound(
+          profile: profile,
+          seed: 42,
+          practiceComboFriendly: true,
+          practiceDynamicFun: true,
+        ),
+        isTrue,
+      );
+      final legacy = session.view.canonicalState!;
+      expect(legacy.moveLimit, PracticeComboBalanceProfile.of(profile).moveLimit);
+      expect(legacy.cells, board.cells);
+      expect(legacy.offers, board.offers);
+    }
+  });
+
   test('candidate opt-in is isolated from normal and authoritative rounds', () {
     final session = GameSession();
     addTearDown(session.dispose);
