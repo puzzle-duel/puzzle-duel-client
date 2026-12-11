@@ -740,6 +740,7 @@ final class TournamentController extends ChangeNotifier {
     }
     busy = false;
     moveInFlight = false;
+    session.clearRankedCelestialPresentation();
   }
 
   WeeklyTournamentDay? get selectedWeeklyDay {
