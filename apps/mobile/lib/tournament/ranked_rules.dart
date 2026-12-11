@@ -22,10 +22,11 @@ final class RankedBoardSnapshot {
 
 /// Parses a server `state` payload. Unknown contracts and forged envelopes
 /// throw (fail closed); a legacy board parses exactly as before.
-RankedBoardSnapshot parseRankedBoardState(Object? raw) {
+RankedBoardSnapshot parseRankedBoardState(Object? raw, {bool allowCelestial = false}) {
   if (raw is! Map) throw const FormatException('ranked_state_not_object');
   if (raw.containsKey('contract')) {
     if (raw['contract'] == kCelestialRankedRules) {
+      if (!allowCelestial) throw const FormatException('celestial_capability_disabled');
       final snapshot = parseCelestialRankedPublicBoard(raw);
       return RankedBoardSnapshot(snapshot.board, null, celestial: snapshot);
     }
