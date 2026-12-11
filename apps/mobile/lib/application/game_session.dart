@@ -402,12 +402,11 @@ final class GameSession extends ChangeNotifier {
         },
       );
       switch (dynamicFun) {
-        case PracticeDynamicFunChallenge(
-            :final state,
-            :final supply,
-            :final generatorVersion,
-            :final balanceLabel,
-          ):
+        case final PracticeDynamicFunChallenge challenge:
+          final state = challenge.state;
+          final supply = challenge.supply;
+          final generatorVersion = challenge.generatorVersion;
+          final balanceLabel = challenge.balanceLabel;
           _canonical = state;
           _generationFailure = null;
           _generatorVersionId = generatorVersion;
@@ -415,9 +414,7 @@ final class GameSession extends ChangeNotifier {
           _dynamicFunSupply = supply;
           if (practiceCelestialFlow &&
               onAuthoritativeTap == null && !predictionEnabled) {
-            _celestialPractice = startCelestialPractice(
-              dynamicFun as PracticeDynamicFunChallenge,
-            );
+            _celestialPractice = startCelestialPractice(challenge);
             _generatorVersionId = kCelestialPracticeGenerator;
             _balanceLabel = kCelestialPracticeRules;
           }
@@ -433,7 +430,7 @@ final class GameSession extends ChangeNotifier {
           _generatorVersionId = GeneratorVersion.gen001V1.id;
           _balanceLabel = null;
           _dynamicFunSupply = null;
-    _celestialPractice = null;
+          _celestialPractice = null;
           _phase = GameScreenPhase.menu;
           notifyListeners();
           return false;
