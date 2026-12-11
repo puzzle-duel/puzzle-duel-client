@@ -21,7 +21,7 @@ final class AnimationScript {
   final GameState preState;
   final MoveApplied applied;
   final Piece placedPiece;
-  final CelestialPracticeMove? celestialFlow;
+  final CelestialFlowPresentation? celestialFlow;
   final List<List<Piece?>>? preFlowQueue;
 
   Coordinate get landing => applied.landing;
