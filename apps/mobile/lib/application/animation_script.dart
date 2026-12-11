@@ -8,6 +8,8 @@ final class AnimationScript {
     required this.preState,
     required this.applied,
     required this.placedPiece,
+    this.celestialFlow,
+    this.preFlowQueue,
   });
 
   /// Round / session generation. Invalidates work after restart or menu.
@@ -19,6 +21,8 @@ final class AnimationScript {
   final GameState preState;
   final MoveApplied applied;
   final Piece placedPiece;
+  final CelestialPracticeMove? celestialFlow;
+  final List<List<Piece?>>? preFlowQueue;
 
   Coordinate get landing => applied.landing;
   List<WaveResult> get waves => applied.waves;
