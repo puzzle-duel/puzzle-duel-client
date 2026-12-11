@@ -146,7 +146,7 @@ void main() {
     feedback.dispose();
   });
 
-  test('W1–W5 clear waves map to shared explosion + haptic profiles', () {
+  test('W1–W6+ clear waves map to shared explosion + haptic profiles', () {
     final audio = RecordingGameplay2Audio();
     final transport = RecordingHapticTransport();
     final haptics = Gameplay2HapticDirector(transport: transport);
@@ -155,13 +155,13 @@ void main() {
       haptics: haptics,
     );
     final packed = _scriptWithCascade();
-    // Force a 5-wave identity for profile mapping without inventing engine waves.
+    // Force a 7-wave identity for profile mapping without inventing engine waves.
     feedback.beginResolution(
       packed.script,
       reducedMotion: false,
-      waveCountOverride: 5,
+      waveCountOverride: 7,
     );
-    for (var wave = 1; wave <= 5; wave++) {
+    for (var wave = 1; wave <= 7; wave++) {
       feedback.handleStep(
         AnimationStep.clear(wave, [Coordinate(row: 0, column: 0)]),
         clearCells: [(row: 0, col: 0, shape: Shape.circle)],
@@ -174,6 +174,8 @@ void main() {
       Gameplay2SfxId.clearWave3,
       Gameplay2SfxId.clearWave4,
       Gameplay2SfxId.clearWave5,
+      Gameplay2SfxId.clearWave6,
+      Gameplay2SfxId.clearWave6,
     ]);
     expect(haptics.patterns.map((p) => p.id).toList(), [
       'w1',
@@ -181,10 +183,12 @@ void main() {
       'w3',
       'w4',
       'w5',
+      'w6',
+      'w6',
     ]);
-    expect(feedback.comboCue?.wave, 5);
+    expect(feedback.comboCue?.wave, 7);
     expect(feedback.comboCue?.bonusPoints, 0);
-    expect(feedback.explosionFlash?.wave, 5);
+    expect(feedback.explosionFlash?.wave, 6);
     feedback.dispose();
   });
 
