@@ -220,7 +220,7 @@ final class PuzzleBoardGame extends FlameGame {
       _stepIndex = 1;
       _emitStepHook(AnimationStep.place(script.landing, script.placedPiece));
       _emitStepSfx(GameSfxEvent.place);
-      final remaining = (260 - elapsed).clamp(0, 260);
+      final remaining = (260 - elapsed).clamp(0, 260).toInt();
       _schedule(Duration(milliseconds: remaining));
     } else {
       _runNextStep();
