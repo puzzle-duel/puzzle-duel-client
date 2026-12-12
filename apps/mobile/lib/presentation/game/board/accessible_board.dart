@@ -166,6 +166,13 @@ final class _AccessibleBoardState extends State<AccessibleBoard> {
       return;
     }
 
+    final pending = view.pendingRankedPlacement;
+    if (pending != null) {
+      _game.showPendingPlacement(state, pending, reducedMotion: reducedMotion);
+      widget.celestialFeedback?.notePendingRankedPlacement(pending);
+      return;
+    }
+
     if (!view.isResolving) {
       // Skip path: settle visuals to canonical final before clearing script id.
       if (_playing != null) {
