@@ -149,7 +149,7 @@ void main() {
     feedback.notePendingRankedPlacement(pending);
     feedback.notePendingRankedPlacement(pending);
     expect(audio.events, [Gameplay2SfxId.place]);
-    expect(transport.patterns.where((p) => p.id == 'place').length, 1);
+    expect(feedback.haptics.patterns.where((p) => p.id == 'place').length, 1);
     expect(feedback.comboCue, isNull);
     final confirmed = AnimationScript(
       generation: original.generation,
@@ -161,7 +161,7 @@ void main() {
     );
     feedback.beginResolution(confirmed, reducedMotion: true);
     expect(audio.events.where((e) => e == Gameplay2SfxId.place).length, 1);
-    expect(transport.patterns.where((p) => p.id == 'place').length, 1);
+    expect(feedback.haptics.patterns.where((p) => p.id == 'place').length, 1);
     expect(audio.events.any((e) => e.isCelestialExplosion), isTrue);
   });
 
