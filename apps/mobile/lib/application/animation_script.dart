@@ -1,5 +1,21 @@
 import 'package:puzzle_duel_rules/puzzle_duel_rules.dart';
 
+/// One unconfirmed, presentation-only landing on a pinned public board.
+/// Object identity fences visual/audio handoff; this never advances the engine.
+final class PendingRankedPlacement {
+  const PendingRankedPlacement({
+    required this.generation,
+    required this.beforeHash,
+    required this.landing,
+    required this.piece,
+  });
+
+  final int generation;
+  final String beforeHash;
+  final Coordinate landing;
+  final Piece piece;
+}
+
 /// Presentation-only script derived from a successful [MoveApplied].
 final class AnimationScript {
   const AnimationScript({
@@ -10,6 +26,7 @@ final class AnimationScript {
     required this.placedPiece,
     this.celestialFlow,
     this.preFlowQueue,
+    this.pendingRankedPlacement,
   });
 
   /// Round / session generation. Invalidates work after restart or menu.
@@ -23,6 +40,7 @@ final class AnimationScript {
   final Piece placedPiece;
   final CelestialFlowPresentation? celestialFlow;
   final List<List<Piece?>>? preFlowQueue;
+  final PendingRankedPlacement? pendingRankedPlacement;
 
   Coordinate get landing => applied.landing;
   List<WaveResult> get waves => applied.waves;
