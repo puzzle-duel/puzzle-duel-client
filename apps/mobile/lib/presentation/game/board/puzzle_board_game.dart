@@ -85,6 +85,8 @@ final class PuzzleBoardGame extends FlameGame {
   static const _shiftDuration = 0.28;
   double _placePulse = 1;
   Coordinate? _placeAt;
+  PendingRankedPlacement? _pendingVisual;
+  Stopwatch? _pendingVisualClock;
 
   Color cellColor = GameTokens.cellEmpty;
   Color blockedColor = GameTokens.cellBlocked;
@@ -132,12 +134,27 @@ final class PuzzleBoardGame extends FlameGame {
     _generation = generation;
     _resolutionId = resolutionId;
     _board = PresentationBoard.fromGameState(state);
+    _pendingVisual = null;
+    _pendingVisualClock = null;
     _highlight = const [];
     _flying = const [];
     _placeAt = null;
     _placePulse = 1;
     _steps = const [];
     _stepIndex = 0;
+  }
+
+  /// Display the known landing only. No move, score, offers or queue mutation.
+  void showPendingPlacement(GameState state, PendingRankedPlacement pending,
+      {required bool reducedMotion}) {
+    if (_disposed || identical(_pendingVisual, pending)) return;
+    showSettled(state, generation: pending.generation, resolutionId: 0);
+    _pendingVisual = pending;
+    _pendingVisualClock = Stopwatch()..start();
+    _board?.place(pending.landing, pending.piece);
+    _placeAt = pending.landing;
+    _placePulse = reducedMotion ? 1.0 : 0.55;
+    InteractionPerf.mark('board.pendingRankedPlacement.armed');
   }
 
   void setReducedMotion(bool value) {
@@ -148,6 +165,14 @@ final class PuzzleBoardGame extends FlameGame {
     if (_disposed) return;
     _cancelTimer();
     _resetFlow();
+    final preplaced = _pendingVisual != null &&
+        identical(_pendingVisual, script.pendingRankedPlacement);
+    final elapsed = _pendingVisualClock?.elapsedMilliseconds ?? 0;
+    final pulse = _placePulse;
+    _pendingVisual = null;
+    _pendingVisualClock = null;
+    _placeAt = null;
+    _placePulse = 1;
     _flowOutcome = script.celestialFlow;
     _clearedAnyWave = false;
     _sfxEmittedForResolution = false;
@@ -187,7 +212,19 @@ final class PuzzleBoardGame extends FlameGame {
             ],
           ];
     _stepIndex = 0;
-    _runNextStep();
+    if (preplaced) {
+      // The provisional landing is now confirmed. Do not pulse it twice.
+      _board?.place(script.landing, script.placedPiece);
+      _placeAt = script.landing;
+      _placePulse = pulse;
+      _stepIndex = 1;
+      _emitStepHook(AnimationStep.place(script.landing, script.placedPiece));
+      _emitStepSfx(GameSfxEvent.place);
+      final remaining = (260 - elapsed).clamp(0, 260);
+      _schedule(Duration(milliseconds: remaining));
+    } else {
+      _runNextStep();
+    }
     InteractionPerf.mark('board.playScript.first_step_scheduled');
   }
 
