@@ -599,6 +599,7 @@ final class GameSession extends ChangeNotifier {
       }
       final ranked = _rankedCelestialBoard;
       if (ranked != null) {
+        _pendingRankedPlacement = null;
         final piece = ranked.board.offers[selected].pieceOrNull;
         if (piece != null && ranked.board.status == GameStatus.inProgress &&
             ranked.board.turnsUsed < ranked.board.moveLimit &&
