@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:puzzle_duel_mobile/application/game_session.dart';
 import 'package:puzzle_duel_mobile/tournament/ranked_rules.dart';
@@ -8,7 +10,7 @@ Map<String, String> stone(String shape, String direction) =>
 Map<String, Object?> coord(int r, int c) => {'row': r, 'column': c};
 
 void main() {
-  test('public recursive trace reuses renderer with no local prediction or future supply', () {
+  test('public recursive trace reuses renderer with no local prediction or future supply', () async {
     final circle = stone('circle', 'down');
     final diamond = stone('diamond', 'right');
     final upDiamond = stone('diamond', 'up');
@@ -111,7 +113,26 @@ void main() {
     expect(session.submitTap(move.tap),isFalse);
     expect(session.applyMoveCallCount,0);
     expect(session.view.celestialQueue,pre.preview);
+    // Hold the network response: presentation only, no gameplay changes.
+    final response = Completer<void>();
+    session.onAuthoritativeTap = (_, _) => response.future;
+    expect(session.submitTap(move.tap), isTrue);
+    final pending = session.view.pendingRankedPlacement!;
+    expect(pending.landing, presentation.applied.landing);
+    expect(session.view.canonicalState, pre.board);
+    expect(session.view.score, 0);
+    expect(session.view.movesRemaining, 15);
+    expect(session.view.celestialQueue, pre.preview);
+    expect(session.submitTap(move.tap), isFalse);
+    expect(session.applyMoveCallCount, 0);
+    // Unknown outcome hides the preview and blocks another tap.
+    session.markAuthoritativeUnknown();
+    expect(session.view.pendingRankedPlacement, isNull);
+    expect(session.submitTap(move.tap), isFalse);
+    response.complete();
+    await Future<void>.delayed(Duration.zero);
     expect(session.applyRankedCelestialPresentation(presentation),presentation.applied);
+    expect(session.view.activeScript?.pendingRankedPlacement, same(pending));
     expect(session.view.activeScript?.celestialFlow,presentation);
     expect(session.view.score,900);
     expect(session.view.celestialQueue,pre.preview);
@@ -122,7 +143,25 @@ void main() {
     session.completeResolution(generation:generation,resolutionId:resolutionId);
     expect(session.applyRankedCelestialPresentation(presentation),isNull);
     expect(session.applyMoveCallCount,0);
+    session.showAuthoritative(pre.board, celestial: pre);
+    final rejected = Completer<void>();
+    session.onAuthoritativeTap = (_, _) => rejected.future;
+    session.selectOffer(0);
+    expect(session.submitTap(move.tap), isTrue);
+    expect(session.view.pendingRankedPlacement, isNotNull);
+    session.showServerRejection('STATE_CONFLICT');
+    expect(session.view.pendingRankedPlacement, isNull);
+    expect(session.view.canonicalState, pre.board);
+    rejected.complete();
+    await Future<void>.delayed(Duration.zero);
+    session.selectOffer(0);
+    final late = Completer<void>();
+    session.onAuthoritativeTap = (_, _) => late.future;
+    expect(session.submitTap(move.tap), isTrue);
     session.returnToMenu();
+    late.complete();
+    await Future<void>.delayed(Duration.zero);
+    expect(session.view.pendingRankedPlacement, isNull);
     expect(session.view.celestialQueue,isNull);
   });
 }
