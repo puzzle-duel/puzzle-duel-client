@@ -3034,6 +3034,9 @@ final class TournamentController extends ChangeNotifier {
     final moveClock = tracing ? (Stopwatch()..start()) : null;
     if (moveTraceId != null && moveClock != null) {
       _movePhase('move_tap_accepted', moveTraceId, moveClock);
+      if (session.view.pendingRankedPlacement != null) {
+        _movePhase('move_placement_preview_armed', moveTraceId, moveClock);
+      }
     }
     // Do not submit a move with an expired session or stale writer generation.
     // Renewal happens BEFORE constructing the command and does not replay it.
