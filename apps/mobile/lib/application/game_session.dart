@@ -42,6 +42,7 @@ final class GameSessionView {
     this.generatorVersionId = 'gen-001.v1',
     this.balanceLabel,
     this.celestialQueue,
+    this.pendingRankedPlacement,
   });
 
   final GameScreenPhase phase;
@@ -62,6 +63,7 @@ final class GameSessionView {
   final String generatorVersionId;
   final String? balanceLabel;
   final List<List<Piece?>>? celestialQueue;
+  final PendingRankedPlacement? pendingRankedPlacement;
 
   bool get isResolving => phase == GameScreenPhase.resolving;
   bool get acceptsInput =>
@@ -105,6 +107,7 @@ final class GameSession extends ChangeNotifier {
   CelestialPracticeState? _celestialPractice;
   CelestialRankedPublicBoard? _rankedCelestialBoard;
   int _visibleFlowSteps = 0;
+  PendingRankedPlacement? _pendingRankedPlacement;
 
   /// Optional hook for tests: count of applyMove invocations.
   @visibleForTesting
@@ -217,6 +220,8 @@ final class GameSession extends ChangeNotifier {
     generatorVersionId: _generatorVersionId,
     balanceLabel: _balanceLabel,
     celestialQueue: _visibleCelestialQueue,
+    pendingRankedPlacement: _phase == GameScreenPhase.resolving && _script == null
+        ? _pendingRankedPlacement : null,
   );
 
   List<List<Piece?>>? get _visibleCelestialQueue {
@@ -305,6 +310,11 @@ final class GameSession extends ChangeNotifier {
     }
     final result = presentation.applied;
     final placedPiece = presentation.placedPiece;
+    final pending = _pendingRankedPlacement;
+    _pendingRankedPlacement = null;
+    final matchingPending = pending != null && pending.generation == _generation &&
+        pending.beforeHash == pre.stateHash && pending.landing == result.landing &&
+        pending.piece == placedPiece ? pending : null;
     _authoritativeBusy = false;
     authoritativeOutcomeUnknown = false;
     _selectedOffer = null;
@@ -323,6 +333,7 @@ final class GameSession extends ChangeNotifier {
       placedPiece: placedPiece,
       celestialFlow: presentation,
       preFlowQueue: pre.preview,
+      pendingRankedPlacement: matchingPending,
     );
     _phase = GameScreenPhase.resolving;
     notifyListeners();
@@ -586,11 +597,37 @@ final class GameSession extends ChangeNotifier {
         notifyListeners();
         return false;
       }
+      final ranked = _rankedCelestialBoard;
+      if (ranked != null) {
+        final piece = ranked.board.offers[selected].pieceOrNull;
+        if (piece != null && ranked.board.status == GameStatus.inProgress &&
+            ranked.board.turnsUsed < ranked.board.moveLimit &&
+            canPlaceAt(boardSize: ranked.board.boardSize, cells: ranked.board.cells,
+                blocked: ranked.board.blocked, piece: piece, tap: tap)) {
+          _pendingRankedPlacement = PendingRankedPlacement(
+            generation: _generation,
+            beforeHash: ranked.stateHash,
+            landing: landingCoordinate(state: ranked.board, piece: piece, tap: tap),
+            piece: piece,
+          );
+        }
+      }
+      final generation = _generation;
+      final pending = _pendingRankedPlacement;
       _authoritativeBusy = true;
       _phase = GameScreenPhase.resolving;
       notifyListeners();
       onAuthoritativeTap!(selected, tap).whenComplete(() {
+        if (generation != _generation) return;
+        if (ranked != null && !identical(pending, _pendingRankedPlacement)) return;
         _authoritativeBusy = false;
+        // A preflight abort can return without an accepted/rejected receipt.
+        // Unknown outcomes retain the token for same-command retry but hide it.
+        if (ranked != null && _phase == GameScreenPhase.resolving && _script == null) {
+          _pendingRankedPlacement = null;
+          _phase = GameScreenPhase.playing;
+          notifyListeners();
+        }
       });
       return true;
     }
@@ -843,6 +880,8 @@ final class GameSession extends ChangeNotifier {
   }
 
   void _invalidateResolutions() {
+    if (_pendingRankedPlacement != null) _authoritativeBusy = false;
+    _pendingRankedPlacement = null;
     _visibleFlowSteps = 0;
     _script = null;
     _activeResolutionId = 0;
