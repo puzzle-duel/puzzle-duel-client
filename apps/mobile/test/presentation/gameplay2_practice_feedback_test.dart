@@ -131,6 +131,40 @@ void main() {
     feedback.dispose();
   });
 
+  test('ranked pending placement cues once, including reduced-motion ACK', () {
+    final audio = RecordingGameplay2Audio();
+    final transport = RecordingHapticTransport();
+    final feedback = Gameplay2PracticeFeedbackController(
+      audio: audio,
+      haptics: Gameplay2HapticDirector(transport: transport),
+    );
+    addTearDown(feedback.dispose);
+    final original = _scriptWithCascade().script;
+    final pending = PendingRankedPlacement(
+      generation: original.generation,
+      beforeHash: 'pinned',
+      landing: original.landing,
+      piece: original.placedPiece,
+    );
+    feedback.notePendingRankedPlacement(pending);
+    feedback.notePendingRankedPlacement(pending);
+    expect(audio.events, [Gameplay2SfxId.place]);
+    expect(transport.patterns.where((p) => p.id == 'place').length, 1);
+    expect(feedback.comboCue, isNull);
+    final confirmed = AnimationScript(
+      generation: original.generation,
+      resolutionId: original.resolutionId,
+      preState: original.preState,
+      applied: original.applied,
+      placedPiece: original.placedPiece,
+      pendingRankedPlacement: pending,
+    );
+    feedback.beginResolution(confirmed, reducedMotion: true);
+    expect(audio.events.where((e) => e == Gameplay2SfxId.place).length, 1);
+    expect(transport.patterns.where((p) => p.id == 'place').length, 1);
+    expect(audio.events.any((e) => e.isCelestialExplosion), isTrue);
+  });
+
   test('rejected placement routes to celestial reject without haptic', () {
     final audio = RecordingGameplay2Audio();
     final transport = RecordingHapticTransport();
