@@ -9,6 +9,7 @@ import 'package:puzzle_duel_mobile/tournament/personal_records_repository.dart';
 import 'package:puzzle_duel_mobile/tournament/practice_identity.dart';
 import 'package:puzzle_duel_mobile/tournament/practice_store.dart';
 import 'package:puzzle_duel_mobile/tournament/uat_api.dart';
+import 'package:puzzle_duel_rules/puzzle_duel_rules.dart';
 
 final class _MemStore implements GuestCredentialStore {
   @override
@@ -162,6 +163,81 @@ void main() {
       completedAt: '2026-11-20T00:00:00.000Z',
     );
   }
+
+  test('Celestial best survives reload and stays local to the owning account', () async {
+    final session = verifiedSession(playerA);
+    var posts = 0;
+    final api = _OriginScriptedApi((method, path, body) async {
+      if (method == 'POST') posts++;
+      return const UatHttpResult(200, {
+        'records': <Object>[],
+        'schemaReady': true,
+      });
+    });
+    final repository = repo(session: session, api: api);
+    final store = practiceStore();
+    PracticeRecord celestial(String id, int score, DifficultyProfile board) =>
+        PracticeRecord(
+          sessionId: id,
+          difficulty: celestialPracticeDisplayDifficulty(board).wire,
+          rulesVersion: kCelestialPracticeRules,
+          generatorVersion: kCelestialPracticeGenerator,
+          seed: 42,
+          score: score,
+          terminalReason: 'ended',
+          completedAt: '2026-12-12T00:00:00.000Z',
+          moveCount: celestialPracticeMoveLimit(board),
+        );
+    final best = celestial('cf-best', 7000, DifficultyProfile.hard);
+    expect(best.difficulty, 'easy');
+    expect(best.moveCount, 21);
+    expect(await store.append(best), isTrue);
+    expect(await store.append(best), isFalse);
+    expect(await store.append(celestial('cf-low', 3000, DifficultyProfile.hard)), isTrue);
+    expect(await store.append(celestial('cf-mid', 4500, DifficultyProfile.medium)), isTrue);
+    expect(await store.append(celestial('cf-hard', 2500, DifficultyProfile.easy)), isTrue);
+    await store.append(practiceRecord(sessionId: 'legacy', score: 99999));
+    final reloaded = repo(session: session, api: api);
+    final view = await reloaded.loadViewModel();
+    expect(view.practice['easy']?.score, 7000);
+    expect(view.practice['easy']?.moveCount, 21);
+    expect(view.practice['easy']?.localOnly, isTrue);
+    expect(view.practice['easy']?.rulesVersion, kCelestialPracticeRules);
+    expect(view.practice['medium']?.score, 4500);
+    expect(view.practice['hard']?.score, 2500);
+    expect(view.combined['easy']?.score, 7000);
+    expect(view.tournament.values.every((card) => card == null), isTrue);
+    expect(await store.bestScore('easy',
+      rulesVersion: personalRecordsPracticeRules,
+      generatorVersion: personalRecordsPracticeGenerator), 99999);
+    expect(isSyncablePracticeIdentity(best.rulesVersion, best.generatorVersion), isFalse);
+    final scopeKey = PersonalRecordsRepository.accountScopeKey(
+      apiOrigin: origin,
+      sessionAuth: session,
+    )!;
+    await repository.notifyLocalPracticeBest(record: best, improved: true);
+    expect(await repository.debugPendingScores(scopeKey), isEmpty);
+    await repository.seedPendingFromLocalBests(
+      scopeKey: scopeKey,
+      expectedGeneration: repository.accountSyncGeneration,
+    );
+    // The legacy record is still recoverable for sync, but the candidate is not.
+    expect(await repository.debugPendingScores(scopeKey), {'easy': 99999});
+    expect(posts, 0);
+
+    repository.fenceSync();
+    await identity.bindAuthenticatedPlayer(playerB);
+    session.debugSeedAccess(
+      GuestAccess.parse(accessToken: verifiedJwt(playerB), expiresAt: DateTime.utc(2030)),
+    );
+    expect((await repository.loadViewModel()).practice['easy'], isNull);
+    repository.fenceSync();
+    await identity.bindAuthenticatedPlayer(playerA);
+    session.debugSeedAccess(
+      GuestAccess.parse(accessToken: verifiedJwt(playerA), expiresAt: DateTime.utc(2030)),
+    );
+    expect((await repository.loadViewModel()).practice['easy']?.score, 7000);
+  });
 
   test('deriveAllSegment picks max practice vs tournament with source', () {
     final practice = {
@@ -1075,6 +1151,42 @@ void main() {
       );
     },
   );
+
+  test('Celestial tournament records prefer exact new epoch, retain legacy fallback and reload', () async {
+    final session = verifiedSession(playerA);
+    Map<String, Object?> record(String difficulty, String rules, String generator, int score) => {
+      'difficulty': difficulty, 'source': 'tournament', 'score': score,
+      'rulesVersion': rules, 'generatorVersion': generator,
+      'achievedAt': '2026-12-12T00:00:00.000Z',
+    };
+    final api = _OriginScriptedApi((method, path, body) async {
+      expect(method, 'GET');
+      return UatHttpResult(200, {
+        'schemaReady': true,
+        'records': [
+          record('easy', personalRecordsTournamentRules, personalRecordsTournamentGenerator, 99999),
+          record('easy', personalRecordsTournamentDynamicFunRules, personalRecordsTournamentDynamicFunGenerator, 50000),
+          record('easy', kCelestialRankedRules, kCelestialRankedGenerator, 800),
+          record('easy', kCelestialRankedRules, kCelestialRankedGenerator, 900),
+          record('easy', kCelestialRankedRules, 'invalid-generator', 999999),
+          record('medium', personalRecordsTournamentRules, personalRecordsTournamentGenerator, 1000),
+          record('medium', personalRecordsTournamentDynamicFunRules, personalRecordsTournamentDynamicFunGenerator, 500),
+          record('hard', personalRecordsTournamentRules, personalRecordsTournamentGenerator, 200),
+        ],
+      });
+    });
+    final repository = repo(session: session, api: api);
+    await repository.refreshRemote(expectedGeneration: repository.accountSyncGeneration);
+    final reloaded = repo(session: session, api: api);
+    final view = await reloaded.loadViewModel();
+    expect(view.tournament['easy']?.score, 900);
+    expect(view.tournament['easy']?.rulesVersion, kCelestialRankedRules);
+    expect(view.tournament['easy']?.generatorVersion, kCelestialRankedGenerator);
+    expect(view.tournament['medium']?.score, 500);
+    expect(view.tournament['hard']?.score, 200);
+    expect(view.practice.values.every((card) => card == null), isTrue);
+    expect(isSyncablePracticeIdentity(kCelestialRankedRules, kCelestialRankedGenerator), isFalse);
+  });
 
   test(
     'HTTP 404 GET is non-retryable and does not chain Practice sync',

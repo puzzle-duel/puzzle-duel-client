@@ -366,16 +366,21 @@ final class TournamentController extends ChangeNotifier {
 
   bool _appForeground = true;
   bool _disposed = false;
+  Object? _activeAuthoritativeCommand;
 
   /// Captured with [_pending] so unknown-outcome retry can animate the accepted move.
   GameState? _pendingPreState;
   TournamentDynamicFunState? _pendingPreEnvelope;
+  CelestialRankedPublicBoard? _pendingPreCelestial;
+  CelestialRankedPublicBoard? _rankedPublicBoard;
 
   /// Authoritative Dynamic Fun envelope of [board]; null for legacy boards.
   TournamentDynamicFunState? _rankedEnvelope;
 
   /// True while the adopted series uses the ranked Dynamic Fun contract.
   bool get rankedDynamicFunActive => _rankedEnvelope != null;
+  bool get rankedCelestialFlowActive => _rankedPublicBoard != null;
+  bool get _serverTraceOnly => rankedDynamicFunActive || rankedCelestialFlowActive;
 
   Gameplay2PracticeFeedbackController? _rankedCelestial;
 
@@ -389,10 +394,10 @@ final class TournamentController extends ChangeNotifier {
   /// The exact Practice Celestial pipeline, driven by the authoritative
   /// ranked trace. Only Dynamic Fun series use it; legacy keeps its cues.
   Gameplay2PracticeFeedbackController? get rankedCelestial =>
-      rankedDynamicFunActive ? _rankedCelestial : null;
+      _serverTraceOnly ? _rankedCelestial : null;
 
   void _syncRankedCelestial() {
-    if (!rankedDynamicFunActive ||
+    if (!_serverTraceOnly ||
         !PracticeCelestialFeedbackConfig.enabled ||
         _rankedCelestial != null ||
         _disposed) {
@@ -717,9 +722,12 @@ final class TournamentController extends ChangeNotifier {
     _pendingKey = null;
     _pendingPreState = null;
     _pendingPreEnvelope = null;
+    _pendingPreCelestial = null;
     _pendingOfferIndex = null;
     _pendingTap = null;
     _rankedEnvelope = null;
+    _rankedPublicBoard = null;
+    _activeAuthoritativeCommand = null;
     _rankedCelestial?.cancelActive();
     // Flag OFF must not read/write/clear the prediction journal (RC parity).
     if (TournamentPredictionConfig.enabled) {
@@ -732,6 +740,7 @@ final class TournamentController extends ChangeNotifier {
     }
     busy = false;
     moveInFlight = false;
+    session.clearRankedCelestialPresentation();
   }
 
   WeeklyTournamentDay? get selectedWeeklyDay {
@@ -861,8 +870,8 @@ final class TournamentController extends ChangeNotifier {
   void _wireMoveSubmissionPath() {
     // Prediction is optional; Dynamic Fun series always use the server-wins
     // path. Rules are pinned per series, so the mode never flips mid-series.
-    if (session.predictionEnabled && !_commandQueue.isEmpty) return;
-    if (TournamentPredictionConfig.enabled && !rankedDynamicFunActive) {
+    if (!_serverTraceOnly && session.predictionEnabled && !_commandQueue.isEmpty) return;
+    if (TournamentPredictionConfig.enabled && !_serverTraceOnly) {
       session.predictionEnabled = true;
       session.predictionQueueDepth = () => _commandQueue.depth;
       session.predictionQueueCapacity = () =>
@@ -1972,7 +1981,7 @@ final class TournamentController extends ChangeNotifier {
   }
 
   Future<void> retryUnknown() async {
-    if (TournamentPredictionConfig.enabled) {
+    if (TournamentPredictionConfig.enabled && !_serverTraceOnly) {
       if (moveInFlight) return;
       final head = _commandQueue.head;
       if (head != null && head.status == TournamentCommandStatus.unknown) {
@@ -1990,6 +1999,7 @@ final class TournamentController extends ChangeNotifier {
       fromPlay: route.place == TournamentPlace.playing,
       preState: _pendingPreState,
       preEnvelope: _pendingPreEnvelope,
+      preCelestial: _pendingPreCelestial,
       offerIndex: _pendingOfferIndex,
       tap: _pendingTap,
     );
@@ -2000,6 +2010,7 @@ final class TournamentController extends ChangeNotifier {
     _pendingKey = null;
     _pendingPreState = null;
     _pendingPreEnvelope = null;
+    _pendingPreCelestial = null;
     _pendingOfferIndex = null;
     _pendingTap = null;
   }
@@ -2073,7 +2084,7 @@ final class TournamentController extends ChangeNotifier {
   /// Bind journal only when the active series/ordinal matches the journal.
   /// Unrelated selection must NOT discard an unresolved journal entry.
   Future<void> _tryBindCommandJournal() async {
-    if (!TournamentPredictionConfig.enabled) return;
+    if (!TournamentPredictionConfig.enabled || _serverTraceOnly) return;
     final accountEpoch = accountStateEpoch;
     final tournamentEpoch = _tournamentEpoch;
     final scope = identity.activeScope.storageKey;
@@ -2286,7 +2297,7 @@ final class TournamentController extends ChangeNotifier {
   }
 
   Future<void> _pumpCommandQueue() async {
-    if (!TournamentPredictionConfig.enabled) return;
+    if (!TournamentPredictionConfig.enabled || _serverTraceOnly) return;
     if (_commandQueue.isDispatching || moveInFlight) return;
     final started = _commandQueue.beginDispatch();
     if (started == null) return;
@@ -3023,16 +3034,24 @@ final class TournamentController extends ChangeNotifier {
     final moveClock = tracing ? (Stopwatch()..start()) : null;
     if (moveTraceId != null && moveClock != null) {
       _movePhase('move_tap_accepted', moveTraceId, moveClock);
+      if (session.view.pendingRankedPlacement != null) {
+        _movePhase('move_placement_preview_armed', moveTraceId, moveClock);
+      }
     }
     // Do not submit a move with an expired session or stale writer generation.
     // Renewal happens BEFORE constructing the command and does not replay it.
     final originalRevision = board['boardRevision'];
     final originalOrdinal = board['ordinal'];
+    final originalAccount = accountStateEpoch;
+    final originalScope = identity.activeScope.storageKey;
     final writerReady = await _ensureLiveWriterSession();
     if (moveTraceId != null && moveClock != null) {
       _movePhase('move_writer_checked', moveTraceId, moveClock);
     }
-    if (!writerReady) return;
+    if (!writerReady || originalAccount != accountStateEpoch ||
+        originalScope != identity.activeScope.storageKey || _disposed) {
+      return;
+    }
     if (!tournamentReady ||
         rankedWriterLocked ||
         seriesId != id ||
@@ -3045,6 +3064,12 @@ final class TournamentController extends ChangeNotifier {
     // Canonical is still the pre-move board while the authoritative request runs.
     final preState = session.view.canonicalState;
     final preEnvelope = _rankedEnvelope;
+    final preCelestial = _rankedPublicBoard;
+    if (preCelestial != null && (preCelestial.board != preState ||
+        preCelestial.stateHash != board['stateHash'])) {
+      session.showServerRejection('STATE_CONFLICT');
+      return;
+    }
     final revision = board['boardRevision'];
     final writer = board['writerGeneration'];
     final key =
@@ -3066,6 +3091,7 @@ final class TournamentController extends ChangeNotifier {
       fromPlay: true,
       preState: preState,
       preEnvelope: preEnvelope,
+      preCelestial: preCelestial,
       offerIndex: offerIndex,
       tap: tap,
       moveTraceId: moveTraceId,
@@ -3305,6 +3331,7 @@ final class TournamentController extends ChangeNotifier {
     required bool fromPlay,
     GameState? preState,
     TournamentDynamicFunState? preEnvelope,
+    CelestialRankedPublicBoard? preCelestial,
     int? offerIndex,
     Coordinate? tap,
     String? moveTraceId,
@@ -3313,6 +3340,16 @@ final class TournamentController extends ChangeNotifier {
     final id = seriesId;
     if (id == null) return;
     final commandNavEpoch = _resolutionNavEpoch;
+    final commandOrdinal = board['ordinal'];
+    final accountEpoch = accountStateEpoch;
+    final tournamentEpoch = _tournamentEpoch;
+    final scopeKey = identity.activeScope.storageKey;
+    final commandToken = Object();
+    _activeAuthoritativeCommand = commandToken;
+    bool stillOwns() => !_disposed && identical(_activeAuthoritativeCommand, commandToken) &&
+      id == seriesId && _ownsAccountPresentation(
+        tournamentEpoch: tournamentEpoch, accountEpoch: accountEpoch, scopeKey: scopeKey,
+      );
     moveInFlight = true;
     _writerFence++;
     scoreDelta = null;
@@ -3330,11 +3367,13 @@ final class TournamentController extends ChangeNotifier {
       if (moveTraceId != null && moveClock != null) {
         _movePhase('move_command_returned', moveTraceId, moveClock);
       }
+      if (!stillOwns()) return;
       if (response.status == 0) {
         _pending = body;
         _pendingKey = key;
         _pendingPreState = preState;
         _pendingPreEnvelope = preEnvelope;
+        _pendingPreCelestial = preCelestial;
         _pendingOfferIndex = offerIndex;
         _pendingTap = tap;
         noticeCode = 'outcome_unknown';
@@ -3360,7 +3399,11 @@ final class TournamentController extends ChangeNotifier {
                   candidate['stateHash'] == response.map['stateHash'] &&
                   candidate['state'] is Map &&
                   candidate['writerGeneration'] != null) {
-                parseRankedBoardState(candidate['state']);
+                final parsed = parseRankedBoardState(candidate['state'], allowCelestial: TournamentCelestialConfig.enabled);
+                if (parsed.celestial != null && (parsed.celestial!.stateHash != candidate['stateHash'] ||
+                    candidate['ordinal'] != commandOrdinal)) {
+                  throw const FormatException('celestial_board_binding');
+                }
                 attachedBoard = candidate;
               }
             } catch (_) {
@@ -3385,7 +3428,7 @@ final class TournamentController extends ChangeNotifier {
             _movePhase('move_board_reloaded', moveTraceId, moveClock);
           }
           if (!ok ||
-              commandNavEpoch != _resolutionNavEpoch ||
+              !stillOwns() || commandNavEpoch != _resolutionNavEpoch ||
               route.place != TournamentPlace.playing ||
               id != seriesId) {
             return;
@@ -3393,6 +3436,8 @@ final class TournamentController extends ChangeNotifier {
           await _presentAuthoritativeMove(
             preState: preState,
             preEnvelope: preEnvelope,
+            preCelestial: preCelestial,
+            commandResponse: response.map,
             offerIndex: offerIndex,
             tap: tap,
             moveTraceId: moveTraceId,
@@ -3477,8 +3522,13 @@ final class TournamentController extends ChangeNotifier {
         _movePhase('move_pipeline_returned', moveTraceId, moveClock);
       }
       _writerFence--;
-      moveInFlight = false;
-      notifyListeners();
+      if (identical(_activeAuthoritativeCommand, commandToken)) {
+        _activeAuthoritativeCommand = null;
+        if (!_disposed) {
+          moveInFlight = false;
+          notifyListeners();
+        }
+      }
     }
   }
 
@@ -3487,6 +3537,8 @@ final class TournamentController extends ChangeNotifier {
   Future<void> _presentAuthoritativeMove({
     required GameState preState,
     TournamentDynamicFunState? preEnvelope,
+    CelestialRankedPublicBoard? preCelestial,
+    Map<String, Object?>? commandResponse,
     required int offerIndex,
     required Coordinate tap,
     String? moveTraceId,
@@ -3505,8 +3557,14 @@ final class TournamentController extends ChangeNotifier {
     }
     late final RankedBoardSnapshot authoritative;
     try {
-      authoritative = parseRankedBoardState(raw);
+      authoritative = parseRankedBoardState(raw, allowCelestial: TournamentCelestialConfig.enabled);
+      if (authoritative.celestial != null && authoritative.celestial!.stateHash != board['stateHash']) {
+        throw const FormatException('celestial_board_hash');
+      }
     } catch (_) {
+      if (preCelestial != null || raw['contract'] == kCelestialRankedRules) {
+        session.returnToMenu();
+      }
       noticeCode = 'BOARD_UNREADABLE';
       session.showServerRejection('BOARD_UNREADABLE');
       notifyListeners();
@@ -3520,16 +3578,62 @@ final class TournamentController extends ChangeNotifier {
     if (moveTraceId != null && moveClock != null) {
       _movePhase('move_animation_arming', moveTraceId, moveClock);
     }
-    final applied = session.applyAuthoritativeResolution(
-      preState: preState,
-      offerIndex: offerIndex,
-      tap: tap,
-      authoritative: authoritative.board,
-      resolve: rankedPresentationResolver(
-        preEnvelope: preEnvelope,
-        authoritativeEnvelope: authoritative.dynamicFun,
-      ),
-    );
+    MoveApplied? applied;
+    if (preCelestial != null || authoritative.celestial != null) {
+      final post = authoritative.celestial;
+      if (post == null) {
+        session.returnToMenu();
+        noticeCode = 'BOARD_UNREADABLE';
+        notifyListeners();
+        return;
+      }
+      try {
+        final receipt = commandResponse?['admissionResult'];
+        if (preCelestial == null || receipt is! Map ||
+            receipt['seriesKey'] != currentSeries ||
+            receipt['playerId'] != _verifiedSessionPlayerId ||
+            receipt['decision'] != 'apply' ||
+            receipt['stateHash'] != post.stateHash ||
+            receipt['subgameOrdinal'] != board['ordinal'] ||
+            receipt['boardRevision'] != board['boardRevision'] ||
+            commandResponse?['boardRevision'] != board['boardRevision'] ||
+            commandResponse?['stateHash'] != post.stateHash ||
+            board['stateHash'] != post.stateHash) {
+          throw const FormatException('celestial_receipt_binding');
+        }
+        final presentation = parseCelestialRankedPresentation(
+          receipt['celestialPresentation'],
+          pre: preCelestial,
+          move: Move(offerIndex: offerIndex, tap: tap),
+          expectedAfterHash: post.stateHash,
+        );
+        if (presentation.snapshot.board != post.board ||
+            presentation.snapshot.cursor != post.cursor ||
+            canonicalJsonV3(presentation.snapshot.preview.map((r) =>
+                r.map((p) => p?.toJson()).toList()).toList()) !=
+            canonicalJsonV3(post.preview.map((r) =>
+                r.map((p) => p?.toJson()).toList()).toList())) {
+          throw const FormatException('celestial_receipt_snapshot');
+        }
+        applied = session.applyRankedCelestialPresentation(presentation);
+      } catch (_) {
+        // Verified current board wins; never invent animation or award.
+      }
+      if (applied == null) {
+        session.showAuthoritative(post.board, celestial: post);
+      }
+    } else {
+      applied = session.applyAuthoritativeResolution(
+        preState: preState,
+        offerIndex: offerIndex,
+        tap: tap,
+        authoritative: authoritative.board,
+        resolve: rankedPresentationResolver(
+          preEnvelope: preEnvelope,
+          authoritativeEnvelope: authoritative.dynamicFun,
+        ),
+      );
+    }
     if (moveTraceId != null && moveClock != null) {
       _movePhase('move_resolution_applied', moveTraceId, moveClock);
     }
@@ -3578,7 +3682,7 @@ final class TournamentController extends ChangeNotifier {
     final raw = board['state'];
     if (ads != null && id != null && ordinal != null && raw is Map) {
       try {
-        if (parseRankedBoardState(raw).board.status == GameStatus.ended) {
+        if (parseRankedBoardState(raw, allowCelestial: TournamentCelestialConfig.enabled).board.status == GameStatus.ended) {
           final manager = ads!;
           final epoch = _adCompletionEpoch;
           unawaited(
@@ -3710,7 +3814,7 @@ final class TournamentController extends ChangeNotifier {
     if (!_ownsAccountPresentation(
       tournamentEpoch: tournamentEpoch,
       accountEpoch: accountEpoch,
-    )) {
+    ) || id != seriesId) {
       return false;
     }
     if (!_accepted(view, const {200}, degradedOnFailure: localReady)) {
@@ -3936,10 +4040,21 @@ final class TournamentController extends ChangeNotifier {
     final state = view['state'];
     if (state is Map) {
       try {
-        snapshot = parseRankedBoardState(state);
+        snapshot = parseRankedBoardState(state, allowCelestial: TournamentCelestialConfig.enabled);
+        if (snapshot.celestial != null && snapshot.celestial!.stateHash != view['stateHash']) {
+          snapshot = null;
+        }
       } catch (_) {}
     }
+    if (state is Map && state['contract'] == kCelestialRankedRules && snapshot == null) {
+      _rankedEnvelope = null;
+      _rankedPublicBoard = null;
+      session.returnToMenu();
+      noticeCode = 'BOARD_UNREADABLE';
+      return;
+    }
     _rankedEnvelope = snapshot?.dynamicFun;
+    _rankedPublicBoard = snapshot?.celestial;
     _wireMoveSubmissionPath();
     _syncRankedCelestial();
     if (!reveal) return;
@@ -3947,7 +4062,7 @@ final class TournamentController extends ChangeNotifier {
       noticeCode = 'BOARD_UNREADABLE';
       return;
     }
-    session.showAuthoritative(snapshot.board);
+    session.showAuthoritative(snapshot.board, celestial: snapshot.celestial);
   }
 
   bool _accepted(

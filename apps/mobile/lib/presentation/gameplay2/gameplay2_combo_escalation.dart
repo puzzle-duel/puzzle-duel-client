@@ -6,7 +6,7 @@ import 'package:material_ui/material_ui.dart';
 /// callout and burst. Celestial Impact V2 is the physical-UAT candidate.
 enum Gameplay2ImpactStyle { legacy, celestial }
 
-/// One immutable cascade tier. Waves above five reuse tier 5.
+/// One immutable cascade tier. Waves six and above reuse tier 6.
 final class ComboEscalationTier {
   const ComboEscalationTier({
     required this.tier,
@@ -125,10 +125,26 @@ abstract final class ComboEscalationProfile {
       core: Color(0xFFFFF2D0),
       glow: Color(0xFFCF9AFF),
     ),
+    ComboEscalationTier(
+      tier: 6,
+      fontSize: 64,
+      fontWeight: 900,
+      overshoot: 1.42,
+      glowDp: 28,
+      typographyMs: 1950,
+      radiusScale: 3.15,
+      particleBudget: 80,
+      light: 1,
+      shockwaves: 4,
+      shakeDp: 7,
+      effectMs: 1000,
+      core: Color(0xFFFFF7E6),
+      glow: Color(0xFFFFD166),
+    ),
   ];
 
   static ComboEscalationTier of(int wave) {
-    final tier = wave <= 1 ? 1 : (wave >= 5 ? 5 : wave);
+    final tier = wave <= 1 ? 1 : (wave >= 6 ? 6 : wave);
     return tiers[tier - 1];
   }
 }
@@ -237,23 +253,37 @@ double comboHeadlineFontSize({
   );
   final peakWidth = measured * peakScale;
   if (peakWidth <= limit) return tier.fontSize;
-  var font = tier.fontSize * (limit / peakWidth);
+  // Keep a small subpixel reserve for platform font quantization.
+  // Every accepted candidate is measured, including the final fallback.
+  final target = math.max(0.0, limit - 0.1);
+  double fittedWidth(double font) =>
+      measureComboTextWidth(
+        text: text,
+        fontSize: font,
+        fontWeight: tier.fontWeight,
+        textScale: textScale,
+      ) *
+      peakScale;
+  var font = tier.fontSize * (target / peakWidth);
   for (var guard = 0; guard < 8; guard++) {
-    final fittedPeak =
-        measureComboTextWidth(
-          text: text,
-          fontSize: font,
-          fontWeight: tier.fontWeight,
-          textScale: textScale,
-        ) *
-        peakScale;
-    if (fittedPeak <= limit || fittedPeak <= 0) return font;
-    final next = font * (limit / fittedPeak);
-    // Text measurement is not linear, so a ratio that no longer moves
-    // still steps down until the painted peak is inside the board.
-    font = next < font - 0.001 ? next : font - 0.05;
+    final fittedPeak = fittedWidth(font);
+    if (fittedPeak <= target || fittedPeak <= 0) return font;
+    final next = font * (target / fittedPeak);
+    font = math.max(0.0, next < font - 0.001 ? next : font - 0.05);
   }
-  return font;
+  // The ratio loop can stall on glyph-width plateaus. Keep only a
+  // measured fitting lower bound instead of returning an unchecked size.
+  var low = 0.0;
+  var high = font;
+  for (var guard = 0; guard < 20; guard++) {
+    final mid = (low + high) / 2;
+    if (fittedWidth(mid) <= target) {
+      low = mid;
+    } else {
+      high = mid;
+    }
+  }
+  return low;
 }
 
 double measureComboTextWidth({

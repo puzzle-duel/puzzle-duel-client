@@ -7,6 +7,7 @@ import 'package:puzzle_duel_mobile/tournament/guest_auth.dart';
 import 'package:puzzle_duel_mobile/tournament/local_kv_store.dart';
 import 'package:puzzle_duel_mobile/tournament/practice_store.dart';
 import 'package:puzzle_duel_mobile/tournament/uat_api.dart';
+import 'package:puzzle_duel_rules/puzzle_duel_rules.dart';
 
 /// Practice ruleset wired in ranked-free play (CORE-001 v2 on device).
 const personalRecordsPracticeRules = 'core-001.v2';
@@ -46,14 +47,22 @@ String practiceRecordKey(
 
 /// Display preference: the Dynamic Fun epoch when it has a record, else legacy.
 /// Scores are never compared across identities.
-const _practiceDisplayIdentities = [
+const _practiceSyncIdentities = [
   (
     personalRecordsPracticeDynamicFunRules,
     personalRecordsPracticeDynamicFunGenerator,
   ),
   (personalRecordsPracticeRules, personalRecordsPracticeGenerator),
 ];
+// Prefer the current local-only Celestial epoch, without ever seeding it
+// into the backend's closed sync allowlist.
+const _practiceDisplayIdentities = [
+  (kCelestialPracticeRules, kCelestialPracticeGenerator),
+  ..._practiceSyncIdentities,
+];
+// Prefer the newest verified score epoch, never maximize across rulesets.
 const _tournamentDisplayIdentities = [
+  (kCelestialRankedRules, kCelestialRankedGenerator),
   (
     personalRecordsTournamentDynamicFunRules,
     personalRecordsTournamentDynamicFunGenerator,
@@ -585,7 +594,7 @@ final class PersonalRecordsRepository {
       final nowMs = _clock().toUtc().millisecondsSinceEpoch;
       var changed = false;
       for (final difficulty in personalRecordDifficulties) {
-        for (final (rules, generator) in _practiceDisplayIdentities) {
+        for (final (rules, generator) in _practiceSyncIdentities) {
           final local = await store.personalBest(
             difficulty,
             rulesVersion: rules,
@@ -1555,7 +1564,8 @@ final class PersonalRecordsRepository {
           completionId: local.sessionId,
           moveCount: local.moveCount,
           displaySource: PersonalRecordDisplaySource.practice,
-          localOnly: !_isVerified,
+          localOnly: !_isVerified ||
+              !isSyncablePracticeIdentity(local.rulesVersion, local.generatorVersion),
         ),
       );
     }

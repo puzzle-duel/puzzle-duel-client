@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:puzzle_duel_mobile/tournament/local_kv_store.dart';
 import 'package:puzzle_duel_mobile/tournament/practice_identity.dart';
@@ -195,6 +196,50 @@ final class PracticeStore {
     final issued = current;
     await _kv.writeAtomic(_seedName, '${issued + 1}');
     return issued;
+  }
+
+  // Candidate-only start history, separate from historical seed/record files.
+  // Never includes player identifiers in the seed or generator inputs.
+  String _celestialHistoryName(String difficulty) =>
+      'practice-celestial-starts-${scope.storageKey}-$difficulty.json';
+
+  static const celestialStartHistoryLimit = 8;
+
+  int freshCelestialSeed({Random? random}) {
+    final rng = random ?? Random.secure();
+    // Two 16-bit draws work on all supported Dart targets.
+    return (rng.nextInt(65536) << 16) | rng.nextInt(65536);
+  }
+
+  Future<List<String>> recentCelestialBoardHashes(String difficulty) async {
+    final raw = await _kv.read(_celestialHistoryName(difficulty));
+    if (raw == null) return const [];
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return const [];
+      final hashes = [
+        for (final entry in decoded)
+          if (entry is String && RegExp(r'^[0-9a-f]{64}$').hasMatch(entry))
+            entry,
+      ];
+      return List.unmodifiable(hashes.take(celestialStartHistoryLimit));
+    } on FormatException {
+      return const [];
+    }
+  }
+
+  Future<void> rememberCelestialBoardHash(
+    String difficulty,
+    String hash,
+  ) async {
+    final recent = await recentCelestialBoardHashes(difficulty);
+    await _kv.writeAtomic(
+      _celestialHistoryName(difficulty),
+      jsonEncode([
+        hash,
+        ...recent.where((entry) => entry != hash),
+      ].take(celestialStartHistoryLimit).toList()),
+    );
   }
 
   Future<int?> bestScore(

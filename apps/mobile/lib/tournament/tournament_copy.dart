@@ -474,7 +474,7 @@ final class TournamentCopy {
   );
   String gameplay2StudioImpactPreview(int wave) =>
       pick('W$wave preview', 'W$wave önizleme');
-  String get gameplay2StudioImpactSequence => pick('W1 to W5', 'W1 → W5');
+  String get gameplay2StudioImpactSequence => pick('W1 to W6', 'W1 → W6');
   String get gameplay2StudioFinaleGapQuiet =>
       pick('Finale gap, no cascade', 'Final boşluğu, kaskadsız');
   String get gameplay2StudioFinaleGapCascade =>

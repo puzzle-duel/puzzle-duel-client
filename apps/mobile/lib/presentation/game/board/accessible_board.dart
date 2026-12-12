@@ -1,3 +1,5 @@
+import 'dart:ui' as ui;
+
 import 'package:flame/game.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:puzzle_duel_mobile/application/animation_script.dart';
@@ -67,6 +69,14 @@ final class _AccessibleBoardState extends State<AccessibleBoard> {
         widget.session.completeResolution(
           generation: generation,
           resolutionId: resolutionId,
+        );
+      },
+      onFlowProgress: (generation, resolutionId, completed) {
+        if (!mounted) return;
+        widget.session.showCelestialFlowProgress(
+          generation: generation,
+          resolutionId: resolutionId,
+          completed: completed,
         );
       },
       onSfx: (event) {
@@ -156,6 +166,13 @@ final class _AccessibleBoardState extends State<AccessibleBoard> {
       return;
     }
 
+    final pending = view.pendingRankedPlacement;
+    if (pending != null) {
+      _game.showPendingPlacement(state, pending, reducedMotion: reducedMotion);
+      widget.celestialFeedback?.notePendingRankedPlacement(pending);
+      return;
+    }
+
     if (!view.isResolving) {
       // Skip path: settle visuals to canonical final before clearing script id.
       if (_playing != null) {
@@ -234,6 +251,7 @@ final class _AccessibleBoardState extends State<AccessibleBoard> {
                           ? widget.view.selectedOfferIndex
                           : null,
                       cornerMarks: widget.cornerLegalPreview,
+                      softGlow: widget.view.celestialQueue != null,
                       onTapCell: (coord) => widget.session.submitTap(coord),
                     ),
                   ),
@@ -334,6 +352,7 @@ final class _SemanticsGrid extends StatelessWidget {
     required this.enabled,
     required this.previewOfferIndex,
     required this.cornerMarks,
+    required this.softGlow,
     required this.onTapCell,
   });
 
@@ -341,6 +360,7 @@ final class _SemanticsGrid extends StatelessWidget {
   final bool enabled;
   final int? previewOfferIndex;
   final bool cornerMarks;
+  final bool softGlow;
   final ValueChanged<Coordinate> onTapCell;
 
   @override
@@ -376,6 +396,10 @@ final class _SemanticsGrid extends StatelessWidget {
                             tap: Coordinate(row: row, column: col),
                           ),
                       cornerMarks: cornerMarks,
+                      softGlow: softGlow,
+                      selectedColor: piece == null
+                          ? GameTokens.accent
+                          : GameTokens.pieceFill(piece.shape),
                       enabled: enabled,
                       onTap: () => onTapCell(Coordinate(row: row, column: col)),
                     ),
@@ -397,6 +421,8 @@ final class _CellSemantics extends StatelessWidget {
     required this.blocked,
     required this.legalPreview,
     required this.cornerMarks,
+    required this.softGlow,
+    required this.selectedColor,
     required this.enabled,
     required this.onTap,
   });
@@ -407,6 +433,8 @@ final class _CellSemantics extends StatelessWidget {
   final bool blocked;
   final bool legalPreview;
   final bool cornerMarks;
+  final bool softGlow;
+  final Color selectedColor;
   final bool enabled;
   final VoidCallback onTap;
 
@@ -431,6 +459,8 @@ final class _CellSemantics extends StatelessWidget {
               ? (cornerMarks
                     ? LegalCornerTarget(
                         key: ValueKey('board-legal-$row-$column'),
+                        softGlow: softGlow,
+                        glowColor: selectedColor,
                       )
                     : Padding(
                         padding: const EdgeInsets.all(5),
@@ -453,25 +483,41 @@ final class _CellSemantics extends StatelessWidget {
   }
 }
 
-/// Four thin corner brackets for a legal empty cell.
+/// Legacy corner brackets or an inset square light for Celestial Practice.
 ///
 /// Geometry matches the archived `target_overlay.svg` (viewBox 256, inset 28,
 /// arm to 78). Stroke is 4.5/256. The center stays clear. Glow is clipped
 /// to the cell.
 final class LegalCornerTarget extends StatelessWidget {
-  const LegalCornerTarget({super.key});
+  const LegalCornerTarget({
+    super.key,
+    this.softGlow = false,
+    this.glowColor = GameTokens.accent,
+  });
+
+  final bool softGlow;
+  final Color glowColor;
 
   @override
   Widget build(BuildContext context) {
-    return const CustomPaint(
-      painter: LegalCornerTargetPainter(),
-      child: SizedBox.expand(),
+    return CustomPaint(
+      painter: LegalCornerTargetPainter(
+        softGlow: softGlow,
+        glowColor: glowColor,
+      ),
+      child: const SizedBox.expand(),
     );
   }
 }
 
 final class LegalCornerTargetPainter extends CustomPainter {
-  const LegalCornerTargetPainter();
+  const LegalCornerTargetPainter({
+    this.softGlow = false,
+    this.glowColor = GameTokens.accent,
+  });
+
+  final bool softGlow;
+  final Color glowColor;
 
   static const _view = 256.0;
 
@@ -527,6 +573,33 @@ final class LegalCornerTargetPainter extends CustomPainter {
     final width = map(_stroke);
     canvas.save();
     canvas.clipRect(origin & Size(side, side));
+    if (softGlow) {
+      // Continuous inset square light in the selected offer's material hue.
+      // Keep the center empty and the halo inside the cell.
+      final square = Path()..addRect(Rect.fromPoints(at(28, 28), at(228, 228)));
+      canvas.drawPath(
+        square,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = width * 3.0
+          ..strokeCap = StrokeCap.round
+          ..strokeJoin = StrokeJoin.round
+          ..maskFilter = ui.MaskFilter.blur(ui.BlurStyle.normal, map(7))
+          ..color = glowColor.withValues(alpha: 0.27),
+      );
+      canvas.drawPath(
+        square,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = width * 0.85
+          ..strokeCap = StrokeCap.round
+          ..strokeJoin = StrokeJoin.round
+          ..maskFilter = ui.MaskFilter.blur(ui.BlurStyle.normal, map(2))
+          ..color = glowColor.withValues(alpha: 0.30),
+      );
+      canvas.restore();
+      return;
+    }
     canvas.drawPath(
       path,
       Paint()
@@ -549,5 +622,6 @@ final class LegalCornerTargetPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant LegalCornerTargetPainter oldDelegate) => false;
+  bool shouldRepaint(covariant LegalCornerTargetPainter oldDelegate) =>
+      oldDelegate.softGlow != softGlow || oldDelegate.glowColor != glowColor;
 }

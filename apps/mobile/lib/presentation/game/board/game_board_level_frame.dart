@@ -1,4 +1,7 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
+import 'package:puzzle_duel_mobile/presentation/gameplay2/celestial_flow_queue.dart';
 import 'package:puzzle_duel_mobile/application/game_session.dart';
 import 'package:puzzle_duel_mobile/presentation/game/board/accessible_board.dart';
 import 'package:puzzle_duel_mobile/presentation/gameplay2/gameplay2_practice_feedback.dart';
@@ -98,11 +101,21 @@ final class CelestialPlayBoard extends StatelessWidget {
         padding: const EdgeInsets.all(8),
         child: LayoutBuilder(
           builder: (context, constraints) {
-            final side = constraints.biggest.shortestSide;
+            final queue = session.view.celestialQueue;
+            final ratio = queue == null
+                ? 0.0
+                : CelestialFlowQueue.heightRatio(
+                    queue.first.length,
+                    queue.length,
+                  );
+            final side = math.min(
+              constraints.maxWidth,
+              math.max(0.0, constraints.maxHeight / (1 + ratio)),
+            );
+            final queueHeight = side * ratio;
             final overlay = GameBoardLevelFrameCatalog.overlaySide(side);
             final outset = (overlay - side) / 2;
-            return Center(
-              child: SizedBox(
+            final board = SizedBox(
                 key: const Key('play-board'),
                 width: side,
                 height: side,
@@ -131,6 +144,22 @@ final class CelestialPlayBoard extends StatelessWidget {
                     ),
                   ],
                 ),
+            );
+            if (queue == null) return Center(child: board);
+            return Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SizedBox(
+                    height: queueHeight,
+                    child: CelestialFlowQueue(
+                      rows: queue,
+                      boardSide: side,
+                      turkish: comboLocaleTurkish,
+                    ),
+                  ),
+                  board,
+                ],
               ),
             );
           },

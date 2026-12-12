@@ -69,6 +69,8 @@ final class Gameplay2PracticeFeedbackController extends ChangeNotifier {
   List<int> _cumulativeComboByWave = const [];
   var _visualReducedMotion = false;
   var _finaleArmedIdentity = '';
+  PendingRankedPlacement? _lastPendingPlacement;
+  bool _skipConfirmedPlacementCue = false;
   Timer? _comboClearTimer;
   final Set<String> _playedAudioKeys = {};
   final Set<String> _playedHapticKeys = {};
@@ -117,8 +119,23 @@ final class Gameplay2PracticeFeedbackController extends ChangeNotifier {
     _peakRewardCombo = 0;
     _cumulativeComboByWave = const [];
     _finaleArmedIdentity = '';
+    _lastPendingPlacement = null;
+    _skipConfirmedPlacementCue = false;
     if (bumpGeneration) _generation++;
     if (_alive) notifyListeners();
+  }
+
+  /// Immediate feedback for the public landing only; no combo/score reward.
+  void notePendingRankedPlacement(PendingRankedPlacement pending) {
+    if (!_alive || identical(_lastPendingPlacement, pending)) return;
+    _lastPendingPlacement = pending;
+    _audio.beginResolution();
+    _haptics.cancel();
+    _haptics.handle(const Gameplay2Event(
+      kind: Gameplay2EventKind.placementAccepted,
+      atMs: 0,
+    ));
+    _audio.play(Gameplay2SfxId.place);
   }
 
   /// Starts a new Practice resolution. Call before the Flame script steps.
@@ -142,7 +159,9 @@ final class Gameplay2PracticeFeedbackController extends ChangeNotifier {
     _playedAudioKeys.clear();
     _playedHapticKeys.clear();
     _finaleArmedIdentity = '';
-    _audio.beginResolution();
+    _skipConfirmedPlacementCue = script.pendingRankedPlacement != null &&
+        identical(_lastPendingPlacement, script.pendingRankedPlacement);
+    if (!_skipConfirmedPlacementCue) _audio.beginResolution();
     if (reducedMotion) {
       _emitReducedMotion(script);
     }
@@ -158,6 +177,7 @@ final class Gameplay2PracticeFeedbackController extends ChangeNotifier {
     if (!_alive) return;
     switch (step.kind) {
       case AnimationStepKind.place:
+        if (_skipConfirmedPlacementCue) return;
         _dispatch(
           const Gameplay2Event(
             kind: Gameplay2EventKind.placementAccepted,
@@ -187,7 +207,7 @@ final class Gameplay2PracticeFeedbackController extends ChangeNotifier {
           ],
           generation: _generation,
           identity: 'practice-r$_resolutionId-clear-$physicalWave',
-          wave: rewardCombo.clamp(1, 5),
+          wave: rewardCombo.clamp(1, 6),
         );
         if (rewardCombo >= 2) {
           _raiseCombo(rewardCombo);
@@ -287,7 +307,7 @@ final class Gameplay2PracticeFeedbackController extends ChangeNotifier {
   }) {
     final key = 'h|$_resolutionId|clearImpact|$physicalWave';
     if (!_playedHapticKeys.add(key)) return;
-    _haptics.emit(gameplay2WavePattern(rewardCombo.clamp(1, 5)));
+    _haptics.emit(gameplay2WavePattern(rewardCombo.clamp(1, 6)));
   }
 
   void _playAudio(Gameplay2SfxId id, {required String suffix}) {
@@ -303,7 +323,7 @@ final class Gameplay2PracticeFeedbackController extends ChangeNotifier {
     final key = 'a|$_resolutionId|clear|$physicalWave';
     if (!_playedAudioKeys.add(key)) return;
     _audio.playClearWave(
-      wave: rewardCombo.clamp(1, 5),
+      wave: rewardCombo.clamp(1, 6),
       totalWaves: _peakRewardCombo > 0 ? _peakRewardCombo : _waveCount,
       isFinal: _waveCount > 0 && physicalWave == _waveCount,
     );

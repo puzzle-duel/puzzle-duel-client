@@ -41,6 +41,8 @@ final class GameSessionView {
     this.generationFailure,
     this.generatorVersionId = 'gen-001.v1',
     this.balanceLabel,
+    this.celestialQueue,
+    this.pendingRankedPlacement,
   });
 
   final GameScreenPhase phase;
@@ -60,6 +62,8 @@ final class GameSessionView {
   final ChallengeGenerationError? generationFailure;
   final String generatorVersionId;
   final String? balanceLabel;
+  final List<List<Piece?>>? celestialQueue;
+  final PendingRankedPlacement? pendingRankedPlacement;
 
   bool get isResolving => phase == GameScreenPhase.resolving;
   bool get acceptsInput =>
@@ -100,6 +104,10 @@ final class GameSession extends ChangeNotifier {
   String? _balanceLabel;
   PracticeAdaptiveVariant? _adaptiveVariant;
   PracticeDynamicFunSupply? _dynamicFunSupply;
+  CelestialPracticeState? _celestialPractice;
+  CelestialRankedPublicBoard? _rankedCelestialBoard;
+  int _visibleFlowSteps = 0;
+  PendingRankedPlacement? _pendingRankedPlacement;
 
   /// Optional hook for tests: count of applyMove invocations.
   @visibleForTesting
@@ -211,7 +219,40 @@ final class GameSession extends ChangeNotifier {
     generationFailure: _generationFailure,
     generatorVersionId: _generatorVersionId,
     balanceLabel: _balanceLabel,
+    celestialQueue: _visibleCelestialQueue,
+    pendingRankedPlacement: _phase == GameScreenPhase.resolving && _script == null
+        ? _pendingRankedPlacement : null,
   );
+
+  List<List<Piece?>>? get _visibleCelestialQueue {
+    final flow = _script?.celestialFlow;
+    if (flow != null) {
+      if (_visibleFlowSteps == 0) return _script?.preFlowQueue;
+      return List<List<Piece?>>.unmodifiable([
+        for (final row in flow.flowSteps[_visibleFlowSteps - 1].after.queue)
+          List<Piece?>.unmodifiable(row.map((cell) => cell.piece)),
+      ]);
+    }
+    return _rankedCelestialBoard?.preview ?? _celestialPractice?.queue;
+  }
+
+  /// Presentation-only queue progress; the full engine state is already committed.
+  void showCelestialFlowProgress({
+    required int generation,
+    required int resolutionId,
+    required int completed,
+  }) {
+    final script = _script;
+    final flow = script?.celestialFlow;
+    if (script == null || flow == null ||
+        generation != _generation || resolutionId != _activeResolutionId ||
+        _phase != GameScreenPhase.resolving ||
+        completed <= _visibleFlowSteps || completed > flow.flowSteps.length) {
+      return;
+    }
+    _visibleFlowSteps = completed;
+    notifyListeners();
+  }
 
   void returnToMenu() {
     _invalidateResolutions();
@@ -227,12 +268,26 @@ final class GameSession extends ChangeNotifier {
     _balanceLabel = null;
     _adaptiveVariant = null;
     _dynamicFunSupply = null;
+    _celestialPractice = null;
+    _rankedCelestialBoard = null;
     notifyListeners();
   }
 
+  /// Drop account-owned ranked board and active animation without touching Practice.
+  void clearRankedCelestialPresentation() {
+    if (_rankedCelestialBoard != null) {
+      returnToMenu();
+    }
+  }
+
   /// Shows a server-owned board. This does not apply a local move.
-  void showAuthoritative(GameState state) {
+  void showAuthoritative(GameState state, {CelestialRankedPublicBoard? celestial}) {
+    if (celestial != null && state != celestial.board) {
+      throw ArgumentError('ranked public board mismatch');
+    }
     _invalidateResolutions();
+    _celestialPractice = null;
+    _rankedCelestialBoard = celestial;
     _authoritativeBusy = false;
     _generation += 1;
     _canonical = state;
@@ -243,6 +298,46 @@ final class GameSession extends ChangeNotifier {
         ? GameScreenPhase.ended
         : GameScreenPhase.playing;
     notifyListeners();
+  }
+
+  /// Authoritative ranked Celestial presentation. Never calls local move/RNG.
+  /// The caller must fence account/series/revision and transport receipt.
+  MoveApplied? applyRankedCelestialPresentation(CelestialRankedPresentation presentation) {
+    final pre = _rankedCelestialBoard;
+    if (pre == null || pre.stateHash != presentation.beforeHash ||
+        _canonical != pre.board || pre.planDigest != presentation.snapshot.planDigest) {
+      return null;
+    }
+    final result = presentation.applied;
+    final placedPiece = presentation.placedPiece;
+    final pending = _pendingRankedPlacement;
+    _pendingRankedPlacement = null;
+    final matchingPending = pending != null && pending.generation == _generation &&
+        pending.beforeHash == pre.stateHash && pending.landing == result.landing &&
+        pending.piece == placedPiece ? pending : null;
+    _authoritativeBusy = false;
+    authoritativeOutcomeUnknown = false;
+    _selectedOffer = null;
+    _clearFeedback();
+    _generationFailure = null;
+    _resolutionSeq += 1;
+    _activeResolutionId = _resolutionSeq;
+    _visibleFlowSteps = 0;
+    _canonical = presentation.snapshot.board;
+    _rankedCelestialBoard = presentation.snapshot;
+    _script = AnimationScript(
+      generation: _generation,
+      resolutionId: _activeResolutionId,
+      preState: pre.board,
+      applied: result,
+      placedPiece: placedPiece,
+      celestialFlow: presentation,
+      preFlowQueue: pre.preview,
+      pendingRankedPlacement: matchingPending,
+    );
+    _phase = GameScreenPhase.resolving;
+    notifyListeners();
+    return result;
   }
 
   void markAuthoritativeUnknown() {
@@ -288,6 +383,9 @@ final class GameSession extends ChangeNotifier {
     required GameState authoritative,
     MoveResult Function(GameState state, Move move)? resolve,
   }) {
+    // Ranked Celestial must use a validated server receipt, never CORE-001
+    // resolution with structural placeholder offers.
+    if (_rankedCelestialBoard != null) return null;
     _authoritativeBusy = false;
     authoritativeOutcomeUnknown = false;
     _selectedOffer = null;
@@ -337,6 +435,7 @@ final class GameSession extends ChangeNotifier {
     int seed = kUatChallengeSeed,
     bool practiceComboFriendly = false,
     bool practiceDynamicFun = false,
+    bool practiceCelestialFlow = false,
     PracticeAdaptiveVariant practiceAdaptiveVariant =
         PracticeAdaptiveVariant.standard,
     DynamicFunAblation practiceDynamicFunAblation = DynamicFunAblation.full,
@@ -349,6 +448,8 @@ final class GameSession extends ChangeNotifier {
     _selectedOffer = null;
     _clearFeedback();
     _dynamicFunSupply = null;
+    _celestialPractice = null;
+    _rankedCelestialBoard = null;
     _adaptiveVariant = null;
 
     if (practiceComboFriendly && practiceDynamicFun) {
@@ -363,17 +464,23 @@ final class GameSession extends ChangeNotifier {
         },
       );
       switch (dynamicFun) {
-        case PracticeDynamicFunChallenge(
-            :final state,
-            :final supply,
-            :final generatorVersion,
-            :final balanceLabel,
-          ):
+        case final PracticeDynamicFunChallenge challenge:
+          final state = challenge.state;
+          final supply = challenge.supply;
+          final generatorVersion = challenge.generatorVersion;
+          final balanceLabel = challenge.balanceLabel;
           _canonical = state;
           _generationFailure = null;
           _generatorVersionId = generatorVersion;
           _balanceLabel = balanceLabel;
           _dynamicFunSupply = supply;
+          if (practiceCelestialFlow &&
+              onAuthoritativeTap == null && !predictionEnabled) {
+            _celestialPractice = startCelestialPractice(challenge);
+            _canonical = _celestialPractice!.board;
+            _generatorVersionId = kCelestialPracticeGenerator;
+            _balanceLabel = kCelestialPracticeRules;
+          }
           _phase = state.status == GameStatus.ended
               ? GameScreenPhase.ended
               : GameScreenPhase.playing;
@@ -386,6 +493,7 @@ final class GameSession extends ChangeNotifier {
           _generatorVersionId = GeneratorVersion.gen001V1.id;
           _balanceLabel = null;
           _dynamicFunSupply = null;
+          _celestialPractice = null;
           _phase = GameScreenPhase.menu;
           notifyListeners();
           return false;
@@ -476,7 +584,8 @@ final class GameSession extends ChangeNotifier {
   /// Single serialized move path. Returns false when the tap is ignored.
   bool submitTap(Coordinate tap) {
     if (!view.acceptsInput) return false;
-    if (predictionEnabled && onPredictedMove != null) {
+    if (_rankedCelestialBoard != null && onAuthoritativeTap == null) return false;
+    if (_rankedCelestialBoard == null && predictionEnabled && onPredictedMove != null) {
       return _submitPredictedTap(tap);
     }
     if (onAuthoritativeTap != null) {
@@ -488,11 +597,38 @@ final class GameSession extends ChangeNotifier {
         notifyListeners();
         return false;
       }
+      final ranked = _rankedCelestialBoard;
+      if (ranked != null) {
+        _pendingRankedPlacement = null;
+        final piece = ranked.board.offers[selected].pieceOrNull;
+        if (piece != null && ranked.board.status == GameStatus.inProgress &&
+            ranked.board.turnsUsed < ranked.board.moveLimit &&
+            canPlaceAt(boardSize: ranked.board.boardSize, cells: ranked.board.cells,
+                blocked: ranked.board.blocked, piece: piece, tap: tap)) {
+          _pendingRankedPlacement = PendingRankedPlacement(
+            generation: _generation,
+            beforeHash: ranked.stateHash,
+            landing: landingCoordinate(state: ranked.board, piece: piece, tap: tap),
+            piece: piece,
+          );
+        }
+      }
+      final generation = _generation;
+      final pending = _pendingRankedPlacement;
       _authoritativeBusy = true;
       _phase = GameScreenPhase.resolving;
       notifyListeners();
       onAuthoritativeTap!(selected, tap).whenComplete(() {
+        if (generation != _generation) return;
+        if (ranked != null && !identical(pending, _pendingRankedPlacement)) return;
         _authoritativeBusy = false;
+        // A preflight abort can return without an accepted/rejected receipt.
+        // Unknown outcomes retain the token for same-command retry but hide it.
+        if (ranked != null && _phase == GameScreenPhase.resolving && _script == null) {
+          _pendingRankedPlacement = null;
+          _phase = GameScreenPhase.playing;
+          notifyListeners();
+        }
       });
       return true;
     }
@@ -517,8 +653,15 @@ final class GameSession extends ChangeNotifier {
     final move = Move(offerIndex: selected, tap: tap);
     applyMoveCallCount += 1;
     final apply = _effectiveApplyMove;
+    final celestialBefore = _celestialPractice;
+    CelestialPracticeMove? celestialMove;
     InteractionPerf.mark('session.submitTap.applyMove.begin');
     final result = InteractionPerf.spanSync('session.applyMove', () {
+      if (celestialBefore != null && applyMoveOverride == null) {
+        final candidate = applyCelestialPracticeMove(celestialBefore, move);
+        celestialMove = candidate;
+        return candidate.result;
+      }
       return apply(preState, move);
     });
     InteractionPerf.mark('session.submitTap.applyMove.end');
@@ -528,6 +671,11 @@ final class GameSession extends ChangeNotifier {
         _resolutionSeq += 1;
         _activeResolutionId = _resolutionSeq;
         _canonical = result.finalState;
+        if (celestialMove != null) {
+          _celestialPractice = celestialMove!.state;
+          _dynamicFunSupply = celestialMove!.state.supply;
+        }
+        _visibleFlowSteps = 0;
         _selectedOffer = null;
         _clearFeedback();
         _script = AnimationScript(
@@ -536,6 +684,8 @@ final class GameSession extends ChangeNotifier {
           preState: preState,
           applied: result,
           placedPiece: placedPiece,
+          celestialFlow: celestialMove,
+          preFlowQueue: celestialBefore?.queue,
         );
         _phase = GameScreenPhase.resolving;
         notifyListeners();
@@ -731,6 +881,9 @@ final class GameSession extends ChangeNotifier {
   }
 
   void _invalidateResolutions() {
+    if (_pendingRankedPlacement != null) _authoritativeBusy = false;
+    _pendingRankedPlacement = null;
+    _visibleFlowSteps = 0;
     _script = null;
     _activeResolutionId = 0;
   }

@@ -381,7 +381,7 @@ class UatApi {
       request.headers.set(HttpHeaders.authorizationHeader, token);
       request.headers.set('x-request-id', requestId);
       if (tournamentPathname(path).startsWith('/v1/tournament/')) {
-        request.headers.set('x-pzd-ranked-rules', kClientRankedRulesHeader);
+        request.headers.set('x-pzd-ranked-rules', clientRankedRulesHeader);
       }
       final secret = sessionSecretOverride ?? sessionSecret;
       if (secret != null && secret.isNotEmpty) {

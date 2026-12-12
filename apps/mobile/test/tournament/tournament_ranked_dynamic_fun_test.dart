@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -55,7 +56,8 @@ Map<String, Object?> _boardPayload(Object? state, int revision, int score) => {
   'resultsPublished': false,
   'boardRevision': revision,
   'writerGeneration': 1,
-  'stateHash': 'h$revision',
+  'stateHash': state is Map && state['contract'] == kCelestialRankedRules
+      ? state['stateHash'] : 'h$revision',
   'idleDeadlineAtMs': 5000,
   'serverNowMs': 1000,
   'writerSessionMatches': true,
@@ -153,7 +155,12 @@ final class _Harness {
 
 /// Boots onto a board whose `state` is [initial]; the first command answers
 /// with [afterMove] (an authoritative board state).
-Future<_Harness> _boot(Object? initial, {Object? Function()? afterMove}) async {
+Future<_Harness> _boot(
+  Object? initial, {
+  Object? Function()? afterMove,
+  Object? Function()? receipt,
+  Future<void>? commandGate,
+}) async {
   final directory = Directory.systemTemp.createTempSync('pzd64-1c');
   final identity = PracticeIdentityStore(directory);
   await identity.load();
@@ -174,12 +181,14 @@ Future<_Harness> _boot(Object? initial, {Object? Function()? afterMove}) async {
       return UatHttpResult(200, _boardPayload(boardState, revision, 0));
     }
     if (path.endsWith('/commands') && afterMove != null) {
+      if (commandGate != null) await commandGate;
       boardState = afterMove();
       revision += 1;
       return UatHttpResult(200, {
         'ok': true,
         'boardRevision': revision,
-        'stateHash': 'h$revision',
+        'stateHash': _boardPayload(boardState, revision, 0)['stateHash'],
+        if (receipt != null) 'admissionResult': receipt(),
         'authoritativeBoard': _boardPayload(boardState, revision, 0),
       });
     }
@@ -219,6 +228,7 @@ void main() {
   tearDown(() {
     PracticeCelestialFeedbackConfig.debugOverride = null;
     TournamentPredictionConfig.debugOverride = null;
+    TournamentCelestialConfig.debugOverride = null;
     TournamentController.debugCelestialFactory = null;
   });
 
@@ -387,6 +397,114 @@ void main() {
       h.controller.invalidateAccountScopedPresentation(reason: 'test');
       expect(h.controller.rankedDynamicFunActive, isFalse);
       expect(h.controller.rankedCelestial, isNull);
+    });
+  });
+
+  group('ranked Celestial controller', () {
+    // A no-clear accepted move uses the same server receipt path as a recursive
+    // move. Recursive row/wave geometry is independently covered in wire tests.
+    final stone = {'shape': 'circle', 'direction': 'right'};
+    final hashA = List.filled(64, 'a').join();
+    final hashB = List.filled(64, 'b').join();
+    final digest = List.filled(64, 'c').join();
+    Map<String, Object?> snapshot({required bool after}) => {
+      'contract': kCelestialRankedRules,
+      'generatorVersion': kCelestialRankedGenerator,
+      'balanceVersion': kCelestialRankedBalance,
+      'rowPlanDigest': digest,
+      'cursor': 0,
+      'preview': List.generate(4, (_) => List<Object?>.filled(7, null)),
+      'stateHash': after ? hashB : hashA,
+      'board': {
+        'rulesVersion': 'core-001.v3',
+        'boardSize': 7,
+        'moveLimit': 21,
+        'blocked': <Object?>[],
+        'cells': List.generate(7, (r) => List<Object?>.generate(7, (c) =>
+          after && r == 0 && c == 1 ? stone : null)),
+        'offers': List.generate(3, (_) => {'kind': 'piece', ...stone}),
+        'turnsUsed': after ? 1 : 0,
+        'score': 0,
+        'status': 'in_progress',
+        'terminalReason': null,
+      },
+    };
+    Map<String, Object?> receipt({bool tamper = false}) => {
+      'seriesKey': _seriesId,
+      'playerId': 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      'decision': 'apply',
+      'subgameOrdinal': 1,
+      'boardRevision': 2,
+      'stateHash': hashB,
+      'celestialPresentation': {
+        'version': kCelestialRankedPresentation,
+        'beforeHash': tamper ? hashB : hashA,
+        'afterHash': hashB,
+        'placement': {'offerIndex': 0, 'tap': [0, 0], 'landing': [0, 1]},
+        'comboCount': 0,
+        'scoreDelta': 0,
+        'events': <Object?>[],
+        'snapshot': snapshot(after: true),
+      },
+    };
+
+    setUp(() {
+      TournamentCelestialConfig.debugOverride = true;
+      TournamentPredictionConfig.debugOverride = true;
+    });
+
+    test('capability is opt-in and accepted receipt arms shared animation', () async {
+      expect(clientRankedRulesHeader.split(','), contains(kCelestialRankedRules));
+      final h = await _boot(snapshot(after: false),
+          afterMove: () => snapshot(after: true), receipt: () => receipt());
+      addTearDown(h.controller.dispose);
+      final c = h.controller;
+      final session = c.session;
+      expect(c.rankedCelestialFlowActive, isTrue);
+      expect(c.rankedCelestial, isNotNull);
+      expect(session.predictionEnabled, isFalse);
+      expect(session.view.celestialQueue, hasLength(4));
+      session.selectOffer(0);
+      expect(session.submitTap(Coordinate(row: 0, column: 0)), isTrue);
+      await pumpEventQueue();
+      expect(session.view.canonicalState?.turnsUsed, 1);
+      expect(session.view.activeScript?.celestialFlow, isA<CelestialRankedPresentation>());
+      expect(session.applyMoveCallCount, 0);
+      c.invalidateAccountScopedPresentation(reason: 'test');
+      expect(c.rankedCelestialFlowActive, isFalse);
+      expect(c.rankedCelestial, isNull);
+    });
+
+    test('tampered receipt settles verified board without success animation', () async {
+      final h = await _boot(snapshot(after: false),
+          afterMove: () => snapshot(after: true),
+          receipt: () => receipt(tamper: true));
+      addTearDown(h.controller.dispose);
+      final session = h.controller.session;
+      session.selectOffer(0);
+      expect(session.submitTap(Coordinate(row: 0, column: 0)), isTrue);
+      await pumpEventQueue();
+      expect(session.view.canonicalState?.turnsUsed, 1);
+      expect(session.view.activeScript, isNull);
+      expect(session.applyMoveCallCount, 0);
+    });
+
+    test('late receipt after account invalidation cannot republish old board', () async {
+      final gate = Completer<void>();
+      final h = await _boot(snapshot(after: false),
+          afterMove: () => snapshot(after: true),
+          receipt: () => receipt(), commandGate: gate.future);
+      addTearDown(h.controller.dispose);
+      final c = h.controller;
+      c.session.selectOffer(0);
+      expect(c.session.submitTap(Coordinate(row: 0, column: 0)), isTrue);
+      await pumpEventQueue();
+      c.invalidateAccountScopedPresentation(reason: 'test');
+      gate.complete();
+      await pumpEventQueue();
+      expect(c.rankedCelestialFlowActive, isFalse);
+      expect(c.session.view.activeScript, isNull);
+      expect(c.session.view.celestialQueue, isNull);
     });
   });
 
