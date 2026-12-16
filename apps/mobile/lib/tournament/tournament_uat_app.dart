@@ -1796,17 +1796,9 @@ final class _PlayScreenState extends State<_PlayScreen> {
                 ),
               ),
             ),
-            if (controller.rankedCelestial != null)
-              Positioned.fill(
-                child: CelestialComboAtmosphereOverlay(
-                  source: controller.rankedCelestial!,
-                  readCue: () => controller.rankedCelestial!.atmosphereCue,
-                ),
-              ),
             SafeArea(
-          child: Column(
-                children: [
-                  SizedBox(
+              child: GameplayAtmosphereScaffold(
+                navigationBar: SizedBox(
                     height: 52,
                     child: Padding(
                       padding: const EdgeInsets.fromLTRB(4, 4, 12, 0),
@@ -1853,6 +1845,15 @@ final class _PlayScreenState extends State<_PlayScreen> {
                       ),
                     ),
                   ),
+                atmosphere: controller.rankedCelestial == null
+                    ? null
+                    : CelestialComboAtmosphereOverlay(
+                        source: controller.rankedCelestial!,
+                        readCue: () =>
+                            controller.rankedCelestial!.atmosphereCue,
+                      ),
+                child: Column(
+                children: [
                   SizedBox(
                     height: 40,
                     child: Padding(
@@ -1952,6 +1953,7 @@ final class _PlayScreenState extends State<_PlayScreen> {
                     ),
                   ),
                 ],
+                ),
               ),
             ),
             Positioned.fill(

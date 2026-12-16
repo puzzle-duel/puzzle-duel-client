@@ -65,13 +65,17 @@ final class _CelestialAtmosphereStudioPanelState
           ),
         ),
         SizedBox(
-          height: 168,
+          height: 220,
           child: ClipRect(
             child: ColoredBox(
               color: const Color(0xFF070B14),
-              child: CelestialComboAtmosphereOverlay(
-                source: _preview,
-                readCue: () => _preview.cue,
+              child: GameplayAtmosphereScaffold(
+                navigationBar: _StudioNavigationChrome(copy: copy),
+                atmosphere: CelestialComboAtmosphereOverlay(
+                  source: _preview,
+                  readCue: () => _preview.cue,
+                ),
+                child: const SizedBox.expand(),
               ),
             ),
           ),
@@ -174,6 +178,40 @@ final class _CelestialAtmosphereStudioPanelState
         ),
         const SizedBox(height: 8),
       ],
+    );
+  }
+}
+
+/// Same anchor slot as the gameplay bar: back, title, score. No live score.
+final class _StudioNavigationChrome extends StatelessWidget {
+  const _StudioNavigationChrome({required this.copy});
+
+  final TournamentCopy copy;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 4, 12, 0),
+      child: Row(
+        children: [
+          const Icon(Icons.arrow_back),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              copy.practiceTitle,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.titleMedium
+                  ?.copyWith(fontWeight: FontWeight.w800),
+            ),
+          ),
+          Text(
+            '—',
+            style: Theme.of(context).textTheme.titleLarge
+                ?.copyWith(fontWeight: FontWeight.w800),
+          ),
+        ],
+      ),
     );
   }
 }

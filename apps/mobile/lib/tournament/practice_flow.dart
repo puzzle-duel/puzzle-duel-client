@@ -876,111 +876,112 @@ final class _PracticePlay extends StatelessWidget {
                   ),
                 ),
               ),
-              if (celestialFeedback != null)
-                Positioned.fill(
-                  child: CelestialComboAtmosphereOverlay(
-                    source: celestialFeedback!,
-                    readCue: () => celestialFeedback!.atmosphereCue,
-                  ),
-                ),
               SafeArea(
-                child: Column(
-                  children: [
-                    SizedBox(
-                      height: 52,
-                      child: Row(
-                        children: [
-                          IconButton(
-                            key: const Key('nav-back'),
-                            tooltip: copy.back,
-                            onPressed: () => onLeave(),
-                            icon: const Icon(Icons.arrow_back),
+                child: GameplayAtmosphereScaffold(
+                  navigationBar: SizedBox(
+                    height: 52,
+                    child: Row(
+                      children: [
+                        IconButton(
+                          key: const Key('nav-back'),
+                          tooltip: copy.back,
+                          onPressed: () => onLeave(),
+                          icon: const Icon(Icons.arrow_back),
+                        ),
+                        const SizedBox(width: 4),
+                        Expanded(
+                          child: Text(
+                            copy.practiceTitle,
+                            key: const Key('practice-title'),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context).textTheme.headlineSmall
+                                ?.copyWith(fontWeight: FontWeight.w800),
                           ),
-                          const SizedBox(width: 4),
-                          Expanded(
-                            child: Text(
-                              copy.practiceTitle,
-                              key: const Key('practice-title'),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: Theme.of(context).textTheme.headlineSmall
-                                  ?.copyWith(fontWeight: FontWeight.w800),
-                            ),
+                        ),
+                        HudScoreReadout(
+                          key: scoreKey,
+                          score: liveHudScore(
+                            seriesScore: null,
+                            canonical: view.score,
+                            presented: view.presentationScore,
                           ),
-                          HudScoreReadout(
-                            key: scoreKey,
-                            score: liveHudScore(
-                              seriesScore: null,
-                              canonical: view.score,
-                              presented: view.presentationScore,
-                            ),
-                            pulse: view.scorePulse,
-                            textKey: const Key('practice-score'),
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w800,
-                              fontSize: 22,
-                            ),
+                          pulse: view.scorePulse,
+                          textKey: const Key('practice-score'),
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 22,
                           ),
-                          const SizedBox(width: 12),
-                        ],
-                      ),
+                        ),
+                        const SizedBox(width: 12),
+                      ],
                     ),
-                    SizedBox(
-                      height: 28,
-                      child: Text(
-                        '${copy.budgetLine(state.boardSize, state.moveLimit)} · ${copy.movesLeft(session.view.movesRemaining)}',
-                        key: const Key('practice-budget'),
-                      ),
-                    ),
-                    SizedBox(
-                      height: 36,
-                      child: TextButton(
-                        key: const Key('practice-change'),
-                        onPressed: view.isResolving
-                            ? null
-                            : () => onChangeDifficulty(),
-                        child: Text(copy.changeDifficulty),
-                      ),
-                    ),
-                    Expanded(
-                      child: CelestialPlayBoard(
-                        session: session,
-                        tier: frameTier,
-                        celestialFeedback: celestialFeedback,
-                        comboLocaleTurkish: copy.isTurkish,
-                        boardKey: boardKey,
-                      ),
-                    ),
-                    SizedBox(
-                      key: const Key('offer-tray-frame'),
-                      height: 152,
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 12),
-                        child: OfferTray(
-                          offers: state.offers,
-                          selectedIndex: session.view.selectedOfferIndex,
-                          enabled: session.view.acceptsInput,
-                          selectionLabel: copy.selectPiece,
-                          translucentChrome: true,
-                          onSelect: (index) {
-                            applyTraySelection(
-                              select: session.selectOffer,
-                              readSelection: () =>
-                                  session.view.selectedOfferIndex,
-                              feedback: celestialFeedback,
-                              index: index,
-                            );
-                            // Placement WAV stays on an accepted board place.
-                            if (celestialFeedback == null) {
-                              GameSfxScope.maybeOf(context)
-                                  ?.play(GameSfxEvent.place);
-                            }
-                            haptics.selection();
-                          },
+                  ),
+                  atmosphere: celestialFeedback == null
+                      ? null
+                      : CelestialComboAtmosphereOverlay(
+                          source: celestialFeedback!,
+                          readCue: () => celestialFeedback!.atmosphereCue,
+                        ),
+                  child: Column(
+                    children: [
+                      SizedBox(
+                        height: 28,
+                        child: Text(
+                          '${copy.budgetLine(state.boardSize, state.moveLimit)} · ${copy.movesLeft(session.view.movesRemaining)}',
+                          key: const Key('practice-budget'),
                         ),
                       ),
-                    ),
-                  ],
+                      SizedBox(
+                        height: 36,
+                        child: TextButton(
+                          key: const Key('practice-change'),
+                          onPressed: view.isResolving
+                              ? null
+                              : () => onChangeDifficulty(),
+                          child: Text(copy.changeDifficulty),
+                        ),
+                      ),
+                      Expanded(
+                        child: CelestialPlayBoard(
+                          session: session,
+                          tier: frameTier,
+                          celestialFeedback: celestialFeedback,
+                          comboLocaleTurkish: copy.isTurkish,
+                          boardKey: boardKey,
+                        ),
+                      ),
+                      SizedBox(
+                        key: const Key('offer-tray-frame'),
+                        height: 152,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          child: OfferTray(
+                            offers: state.offers,
+                            selectedIndex: session.view.selectedOfferIndex,
+                            enabled: session.view.acceptsInput,
+                            selectionLabel: copy.selectPiece,
+                            translucentChrome: true,
+                            onSelect: (index) {
+                              applyTraySelection(
+                                select: session.selectOffer,
+                                readSelection: () =>
+                                    session.view.selectedOfferIndex,
+                                feedback: celestialFeedback,
+                                index: index,
+                              );
+                              // Placement WAV stays on an accepted board place.
+                              if (celestialFeedback == null) {
+                                GameSfxScope.maybeOf(context)
+                                    ?.play(GameSfxEvent.place);
+                              }
+                              haptics.selection();
+                            },
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
               Positioned.fill(

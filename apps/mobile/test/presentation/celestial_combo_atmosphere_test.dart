@@ -214,28 +214,50 @@ void main() {
     expect(atmosphereGhostOpacity(1), 0);
   });
 
-  test('5×5 6×6 and 7×7 share a top band above the combo anchor', () {
+  test('5×5 6×6 and 7×7 start under the navigation bar', () {
     const screen = Size(390, 844);
-    const safeTop = 59.0;
-    const hud = 116.0;
-    const board = 360.0;
+    const statusBar = 59.0;
+    const homeIndicator = 34.0;
+    const navigationBarBottom = 111.0;
+    final field = Size(
+      screen.width,
+      screen.height -
+          statusBar -
+          homeIndicator -
+          (navigationBarBottom - statusBar),
+    );
+    const comboAnchor = statusBar + 116 + 360 / 2;
+    expect(
+      atmosphereAnchoredBelowNavigation(
+        fieldTop: navigationBarBottom,
+        navigationBarBottom: navigationBarBottom,
+        statusBarBottom: statusBar,
+      ),
+      isTrue,
+    );
+    expect(navigationBarBottom, greaterThan(statusBar));
     final bands = [
       for (final size in [5, 6, 7])
-        atmosphereBandHeight(screen, boardSize: size),
+        atmosphereBandHeight(field, boardSize: size),
     ];
     expect(bands.toSet(), hasLength(1));
     for (final size in [5, 6, 7]) {
       expect(
         atmosphereBandClearsComboAnchor(
-          screen: screen,
-          safeTop: safeTop,
-          hudHeight: hud,
-          boardExtent: board,
+          field: field,
+          fieldTop: navigationBarBottom,
+          comboAnchor: comboAnchor,
           boardSize: size,
         ),
         isTrue,
       );
     }
+    final channelBottom = _deepest(celestialLightningChannel());
+    final forkBottom = _deepest([
+      for (final branch in celestialLightningBranches()) ...branch,
+    ]);
+    expect(channelBottom, greaterThan(0));
+    expect(forkBottom, greaterThan(channelBottom));
   });
 
   test('atmosphere clocks do not extend row entry or score flight', () {
@@ -419,6 +441,55 @@ void main() {
       find.byKey(const Key('celestial-atmosphere-reduced')),
       findsOneWidget,
     );
+    final navigation = tester.getRect(
+      find.byKey(GameplayAtmosphereScaffold.navigationKey),
+    );
+    final field = tester.getRect(
+      find.byKey(GameplayAtmosphereScaffold.fieldKey),
+    );
+    expect(field.top, navigation.bottom);
+    expect(field.top, greaterThan(navigation.top));
+  });
+
+  testWidgets('atmosphere field tracks the navigation bar on every height', (
+    tester,
+  ) async {
+    Future<void> pump(double barHeight) {
+      return tester.pumpWidget(
+        MaterialApp(
+          home: MediaQuery(
+            data: const MediaQueryData(padding: EdgeInsets.only(top: 59)),
+            child: Scaffold(
+              body: SafeArea(
+                child: GameplayAtmosphereScaffold(
+                  navigationBar: SizedBox(height: barHeight),
+                  atmosphere: const SizedBox.expand(),
+                  child: const SizedBox.expand(),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    for (final barHeight in [48.0, 64.0]) {
+      await pump(barHeight);
+      final navigation = tester.getRect(
+        find.byKey(GameplayAtmosphereScaffold.navigationKey),
+      );
+      final field = tester.getRect(
+        find.byKey(GameplayAtmosphereScaffold.fieldKey),
+      );
+      final statusBar = MediaQuery.paddingOf(
+        tester.element(find.byType(SafeArea)),
+      ).top;
+      expect(statusBar, 59);
+      expect(navigation.top, greaterThanOrEqualTo(statusBar));
+      expect(navigation.height, barHeight);
+      expect(field.top, navigation.bottom);
+      expect(field.overlaps(navigation), isFalse);
+    }
   });
 }
 
@@ -434,6 +505,14 @@ void _expectUnimodal(double Function(double t) sample) {
   for (var i = peak + 1; i < values.length; i++) {
     expect(values[i], lessThanOrEqualTo(values[i - 1] + 1e-9));
   }
+}
+
+double _deepest(List<Offset> points) {
+  var maxY = 0.0;
+  for (final point in points) {
+    if (point.dy > maxY) maxY = point.dy;
+  }
+  return maxY;
 }
 
 bool _strictlyAlternating(List<Offset> points) {

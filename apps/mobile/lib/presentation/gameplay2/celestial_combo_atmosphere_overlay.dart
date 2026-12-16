@@ -4,10 +4,12 @@ import 'package:material_ui/material_ui.dart';
 import 'package:puzzle_duel_mobile/presentation/gameplay2/celestial_combo_atmosphere.dart';
 import 'package:puzzle_duel_mobile/presentation/gameplay2/celestial_motion.dart';
 
-/// Full-screen atmosphere painted from one ticker.
+/// Atmosphere painted from one ticker inside [GameplayAtmosphereScaffold].
 ///
-/// The layer ignores pointers and repaints on its own boundary. It does not
-/// wrap the board, the score flight, or the input lock.
+/// The layer ignores pointers and repaints on its own boundary. Its canvas
+/// top is the navigation bar's bottom, so the status bar and Dynamic Island
+/// stay outside the effect. It does not wrap the board, the score flight, or
+/// the input lock.
 final class CelestialComboAtmosphereOverlay extends StatefulWidget {
   const CelestialComboAtmosphereOverlay({
     super.key,
@@ -150,7 +152,6 @@ final class _CelestialComboAtmosphereOverlayState
             animation: _clock,
             builder: (context, _) {
               if (cue == null) return const SizedBox.expand();
-              final top = MediaQuery.paddingOf(context).top;
               final ghost =
                   cue.action == AtmosphereAction.takeover && !_dismissing
                   ? atmosphereGhostOpacity(_clock.value)
@@ -168,7 +169,6 @@ final class _CelestialComboAtmosphereOverlayState
                   fade: fade,
                   ghost: ghost,
                   reducedMotion: reduced,
-                  topInset: top,
                   particles: _pool,
                 ),
                 child: const SizedBox.expand(),
@@ -188,7 +188,6 @@ final class _AtmospherePainter extends CustomPainter {
     required this.fade,
     required this.ghost,
     required this.reducedMotion,
-    required this.topInset,
     required this.particles,
   });
 
@@ -197,7 +196,6 @@ final class _AtmospherePainter extends CustomPainter {
   final double fade;
   final double ghost;
   final bool reducedMotion;
-  final double topInset;
   final List<AtmosphereParticleSeed> particles;
 
   @override
@@ -262,7 +260,8 @@ final class _AtmospherePainter extends CustomPainter {
     }
   }
 
-  double get _coreY => math.max(10.0, topInset * 0.42);
+  /// Canvas Y is local to the field under the navigation bar.
+  double get _coreY => 0;
 
   void _pulse(
     Canvas canvas,
@@ -464,7 +463,7 @@ final class _AtmospherePainter extends CustomPainter {
       opacity * 0.85,
     );
     final ribbon = RRect.fromRectAndRadius(
-      Rect.fromLTWH(8, 4, size.width - 16, 8),
+      Rect.fromLTWH(8, _coreY, size.width - 16, 8),
       const Radius.circular(4),
     );
     final shift = reducedMotion ? 0.0 : progress;
@@ -574,8 +573,7 @@ final class _AtmospherePainter extends CustomPainter {
         oldDelegate.progress != progress ||
         oldDelegate.fade != fade ||
         oldDelegate.ghost != ghost ||
-        oldDelegate.reducedMotion != reducedMotion ||
-        oldDelegate.topInset != topInset;
+        oldDelegate.reducedMotion != reducedMotion;
   }
 }
 
@@ -583,4 +581,48 @@ abstract final class _Lightning {
   static const violet = Color(0xFF7B4DFF);
   static const lavender = Color(0xFFC9B6FF);
   static const white = Color(0xFFF4F1FF);
+}
+
+/// Places [atmosphere] directly under [navigationBar].
+///
+/// The bar's height comes from layout, so Practice, Tournament, and Studio
+/// share one anchor without a screen-pixel offset. Content paints above the
+/// effect. A null atmosphere leaves the column unchanged.
+final class GameplayAtmosphereScaffold extends StatelessWidget {
+  const GameplayAtmosphereScaffold({
+    super.key,
+    required this.navigationBar,
+    required this.child,
+    this.atmosphere,
+  });
+
+  final Widget navigationBar;
+  final Widget? atmosphere;
+  final Widget child;
+
+  static const navigationKey = Key('gameplay-atmosphere-navigation');
+  static const fieldKey = Key('gameplay-atmosphere-field');
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        KeyedSubtree(key: navigationKey, child: navigationBar),
+        Expanded(
+          child: atmosphere == null
+              ? child
+              : Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    Positioned.fill(
+                      child: KeyedSubtree(key: fieldKey, child: atmosphere!),
+                    ),
+                    Positioned.fill(child: child),
+                  ],
+                ),
+        ),
+      ],
+    );
+  }
 }

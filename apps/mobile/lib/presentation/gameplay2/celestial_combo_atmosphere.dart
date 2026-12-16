@@ -395,15 +395,24 @@ abstract final class CelestialSirenPalette {
   ];
 }
 
+/// The field top is the navigation bar bottom, below the status bar.
+bool atmosphereAnchoredBelowNavigation({
+  required double fieldTop,
+  required double navigationBarBottom,
+  required double statusBarBottom,
+}) {
+  return fieldTop == navigationBarBottom && fieldTop >= statusBarBottom;
+}
+
+/// Band stays above the combo anchor. [field] is the area under the bar.
 bool atmosphereBandClearsComboAnchor({
-  required Size screen,
-  required double safeTop,
-  required double hudHeight,
-  required double boardExtent,
+  required Size field,
+  required double fieldTop,
+  required double comboAnchor,
   int boardSize = 5,
 }) {
-  final anchor = safeTop + hudHeight + boardExtent / 2;
-  return atmosphereBandHeight(screen, boardSize: boardSize) < anchor;
+  return fieldTop + atmosphereBandHeight(field, boardSize: boardSize) <
+      comboAnchor;
 }
 
 final class AtmosphereParticleSeed {
