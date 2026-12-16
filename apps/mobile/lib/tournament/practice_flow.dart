@@ -14,6 +14,7 @@ import 'package:puzzle_duel_mobile/application/game_session.dart';
 import 'package:puzzle_duel_mobile/presentation/audio/game_sfx.dart';
 import 'package:puzzle_duel_mobile/presentation/audio/game_sfx_scope.dart';
 import 'package:puzzle_duel_mobile/presentation/game/board/game_board_level_frame.dart';
+import 'package:puzzle_duel_mobile/presentation/gameplay2/celestial_combo_atmosphere_overlay.dart';
 import 'package:puzzle_duel_mobile/presentation/gameplay2/celestial_motion.dart';
 import 'package:puzzle_duel_mobile/presentation/gameplay2/score_flight_overlay.dart';
 import 'package:puzzle_duel_mobile/progression/domain/profile_frame_tier.dart';
@@ -232,7 +233,8 @@ final class _PracticeFlowState extends State<PracticeFlow>
         mounted &&
         round == _adRound &&
         accountEpoch == widget.controller.accountStateEpoch;
-    final celestial = PracticeCelestialFlowConfig.enabled &&
+    final celestial =
+        PracticeCelestialFlowConfig.enabled &&
         PracticeComboFriendlyConfig.enabled &&
         PracticeDynamicFunConfig.enabled;
     final freshCelestial = celestial && seed == null && !replay;
@@ -242,7 +244,8 @@ final class _PracticeFlowState extends State<PracticeFlow>
         : const <String>[];
     if (!current()) return;
 
-    var issued = seed ??
+    var issued =
+        seed ??
         (freshCelestial ? store.freshCelestialSeed() : await store.nextSeed());
     if (!current()) return;
     var started = false;
@@ -731,9 +734,7 @@ final class PracticeDifficultyPicker extends StatelessWidget {
           label: _practiceDifficultyLabel(copy, difficulty),
           detail: _practiceDifficultyBudget(copy, difficulty, celestial),
           onPressed: () => onPick(
-            celestial
-                ? celestialPracticeBoardProfile(difficulty)
-                : difficulty,
+            celestial ? celestialPracticeBoardProfile(difficulty) : difficulty,
           ),
         ),
     ];
@@ -876,103 +877,111 @@ final class _PracticePlay extends StatelessWidget {
                 ),
               ),
               SafeArea(
-                child: Column(
-                  children: [
-                    SizedBox(
-                      height: 52,
-                      child: Row(
-                        children: [
-                          IconButton(
-                            key: const Key('nav-back'),
-                            tooltip: copy.back,
-                            onPressed: () => onLeave(),
-                            icon: const Icon(Icons.arrow_back),
+                child: GameplayAtmosphereScaffold(
+                  navigationBar: SizedBox(
+                    height: 52,
+                    child: Row(
+                      children: [
+                        IconButton(
+                          key: const Key('nav-back'),
+                          tooltip: copy.back,
+                          onPressed: () => onLeave(),
+                          icon: const Icon(Icons.arrow_back),
+                        ),
+                        const SizedBox(width: 4),
+                        Expanded(
+                          child: Text(
+                            copy.practiceTitle,
+                            key: const Key('practice-title'),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context).textTheme.headlineSmall
+                                ?.copyWith(fontWeight: FontWeight.w800),
                           ),
-                          const SizedBox(width: 4),
-                          Expanded(
-                            child: Text(
-                              copy.practiceTitle,
-                              key: const Key('practice-title'),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: Theme.of(context).textTheme.headlineSmall
-                                  ?.copyWith(fontWeight: FontWeight.w800),
-                            ),
+                        ),
+                        HudScoreReadout(
+                          key: scoreKey,
+                          score: liveHudScore(
+                            seriesScore: null,
+                            canonical: view.score,
+                            presented: view.presentationScore,
                           ),
-                          HudScoreReadout(
-                            key: scoreKey,
-                            score: liveHudScore(
-                              seriesScore: null,
-                              canonical: view.score,
-                              presented: view.presentationScore,
-                            ),
-                            pulse: view.scorePulse,
-                            textKey: const Key('practice-score'),
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w800,
-                              fontSize: 22,
-                            ),
+                          pulse: view.scorePulse,
+                          textKey: const Key('practice-score'),
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 22,
                           ),
-                          const SizedBox(width: 12),
-                        ],
-                      ),
+                        ),
+                        const SizedBox(width: 12),
+                      ],
                     ),
-                    SizedBox(
-                      height: 28,
-                      child: Text(
-                        '${copy.budgetLine(state.boardSize, state.moveLimit)} · ${copy.movesLeft(session.view.movesRemaining)}',
-                        key: const Key('practice-budget'),
-                      ),
-                    ),
-                    SizedBox(
-                      height: 36,
-                      child: TextButton(
-                        key: const Key('practice-change'),
-                        onPressed: view.isResolving
-                            ? null
-                            : () => onChangeDifficulty(),
-                        child: Text(copy.changeDifficulty),
-                      ),
-                    ),
-                    Expanded(
-                      child: CelestialPlayBoard(
-                        session: session,
-                        tier: frameTier,
-                        celestialFeedback: celestialFeedback,
-                        comboLocaleTurkish: copy.isTurkish,
-                        boardKey: boardKey,
-                      ),
-                    ),
-                    SizedBox(
-                      key: const Key('offer-tray-frame'),
-                      height: 152,
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 12),
-                        child: OfferTray(
-                          offers: state.offers,
-                          selectedIndex: session.view.selectedOfferIndex,
-                          enabled: session.view.acceptsInput,
-                          selectionLabel: copy.selectPiece,
-                          translucentChrome: true,
-                          onSelect: (index) {
-                            applyTraySelection(
-                              select: session.selectOffer,
-                              readSelection: () =>
-                                  session.view.selectedOfferIndex,
-                              feedback: celestialFeedback,
-                              index: index,
-                            );
-                            // Placement WAV stays on an accepted board place.
-                            if (celestialFeedback == null) {
-                              GameSfxScope.maybeOf(context)
-                                  ?.play(GameSfxEvent.place);
-                            }
-                            haptics.selection();
-                          },
+                  ),
+                  atmosphere: celestialFeedback == null
+                      ? null
+                      : CelestialComboAtmosphereOverlay(
+                          source: celestialFeedback!,
+                          readCue: () => celestialFeedback!.atmosphereCue,
+                        ),
+                  child: Column(
+                    children: [
+                      SizedBox(
+                        height: 28,
+                        child: Text(
+                          '${copy.budgetLine(state.boardSize, state.moveLimit)} · ${copy.movesLeft(session.view.movesRemaining)}',
+                          key: const Key('practice-budget'),
                         ),
                       ),
-                    ),
-                  ],
+                      SizedBox(
+                        height: 36,
+                        child: TextButton(
+                          key: const Key('practice-change'),
+                          onPressed: view.isResolving
+                              ? null
+                              : () => onChangeDifficulty(),
+                          child: Text(copy.changeDifficulty),
+                        ),
+                      ),
+                      Expanded(
+                        child: CelestialPlayBoard(
+                          session: session,
+                          tier: frameTier,
+                          celestialFeedback: celestialFeedback,
+                          comboLocaleTurkish: copy.isTurkish,
+                          boardKey: boardKey,
+                        ),
+                      ),
+                      SizedBox(
+                        key: const Key('offer-tray-frame'),
+                        height: 152,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          child: OfferTray(
+                            offers: state.offers,
+                            selectedIndex: session.view.selectedOfferIndex,
+                            enabled: session.view.acceptsInput,
+                            selectionLabel: copy.selectPiece,
+                            translucentChrome: true,
+                            onSelect: (index) {
+                              applyTraySelection(
+                                select: session.selectOffer,
+                                readSelection: () =>
+                                    session.view.selectedOfferIndex,
+                                feedback: celestialFeedback,
+                                index: index,
+                              );
+                              // Placement WAV stays on an accepted board place.
+                              if (celestialFeedback == null) {
+                                GameSfxScope.maybeOf(context)
+                                    ?.play(GameSfxEvent.place);
+                              }
+                              haptics.selection();
+                            },
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
               Positioned.fill(

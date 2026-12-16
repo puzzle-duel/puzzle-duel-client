@@ -30,6 +30,18 @@ abstract final class CelestialMotion {
   static const ledBreathMs = 1800;
   static const ledColorMs = 180;
 
+  /// Screen atmosphere for a realized 4× / 5× / 6×+ cascade.
+  ///
+  /// These clocks do not extend row entry, score flight, LED timing, or the
+  /// resolution lock. Input stays on the existing unlock path.
+  static const divinePulseMs = 1450;
+  static const celestialLightningMs = 1700;
+  static const divineSirenMs = 2200;
+  static const reducedAtmosphereMs = 420;
+  static const sirenReinforceMs = 380;
+  static const sirenDurationCapMs = 3200;
+  static const atmosphereFadeOutMs = 180;
+
   /// Matches the play-board padding around the Flame grid.
   static const gridPadding = 8.0;
 
