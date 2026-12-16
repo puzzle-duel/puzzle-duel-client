@@ -137,8 +137,8 @@ final class _CelestialPlayBoardState extends State<CelestialPlayBoard> {
             final queueHeight = side * ratio;
             final overlay = GameBoardLevelFrameCatalog.overlaySide(side);
             final outset = (overlay - side) / 2;
-            final board = SizedBox(
-              key: widget.boardKey ?? const Key('play-board'),
+            final sizedBoard = SizedBox(
+              key: const Key('play-board'),
               width: side,
               height: side,
               child: Stack(
@@ -169,6 +169,9 @@ final class _CelestialPlayBoardState extends State<CelestialPlayBoard> {
                 ],
               ),
             );
+            final board = widget.boardKey == null
+                ? sizedBoard
+                : KeyedSubtree(key: widget.boardKey, child: sizedBoard);
             if (queue == null) return Center(child: board);
             return Center(
               child: Column(

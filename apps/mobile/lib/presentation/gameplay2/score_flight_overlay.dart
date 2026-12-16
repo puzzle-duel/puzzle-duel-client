@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:puzzle_duel_mobile/application/game_session.dart';
 import 'package:puzzle_duel_mobile/presentation/gameplay2/celestial_motion.dart';
@@ -89,6 +90,7 @@ final class _ScoreFlightLayerState extends State<ScoreFlightLayer>
   final List<_Flight> _flights = [];
   final Set<String> _seen = {};
   var _lastMs = 0;
+  var _rebuildQueued = false;
 
   @override
   void initState() {
@@ -140,7 +142,28 @@ final class _ScoreFlightLayerState extends State<ScoreFlightLayer>
       }
       _flights.add(_Flight(launch));
     }
-    if (mounted) setState(() {});
+    _rebuildAfterSession();
+  }
+
+  /// Session notifies from board `didUpdateWidget`. Rebuilding this sibling
+  /// during that build is illegal; the flight list is already updated, so
+  /// the paint waits until the frame ends. Score values are unchanged.
+  void _rebuildAfterSession() {
+    if (!mounted) return;
+    final phase = WidgetsBinding.instance.schedulerPhase;
+    final duringBuild =
+        phase == SchedulerPhase.persistentCallbacks ||
+        phase == SchedulerPhase.midFrameMicrotasks;
+    if (!duringBuild) {
+      setState(() {});
+      return;
+    }
+    if (_rebuildQueued) return;
+    _rebuildQueued = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _rebuildQueued = false;
+      if (mounted) setState(() {});
+    });
   }
 
   void _onTick() {

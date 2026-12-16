@@ -751,7 +751,9 @@ final class GameSession extends ChangeNotifier {
   /// Single serialized move path. Returns false when the tap is ignored.
   bool submitTap(Coordinate tap) {
     if (!view.acceptsInput) return false;
-    if (_rankedCelestialBoard != null && onAuthoritativeTap == null) return false;
+    if (_rankedCelestialBoard != null && onAuthoritativeTap == null) {
+      return false;
+    }
     if (_rankedCelestialBoard == null &&
         predictionEnabled &&
         onPredictedMove != null) {
@@ -799,8 +801,9 @@ final class GameSession extends ChangeNotifier {
       notifyListeners();
       onAuthoritativeTap!(selected, tap).whenComplete(() {
         if (generation != _generation) return;
-        if (ranked != null && !identical(pending, _pendingRankedPlacement))
+        if (ranked != null && !identical(pending, _pendingRankedPlacement)) {
           return;
+        }
         _authoritativeBusy = false;
         // A preflight abort can return without an accepted/rejected receipt.
         // Unknown outcomes retain the token for same-command retry but hide it.

@@ -177,7 +177,11 @@ final class _AccessibleBoardState extends State<AccessibleBoard> {
         }
         _game.playScript(script, reducedMotion: reducedMotion);
         if (reducedMotion) {
-          widget.session.releaseAllScoreFlights(reducedMotion: true);
+          final epoch = widget.session.view.scoreEpoch;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted || widget.session.view.scoreEpoch != epoch) return;
+            widget.session.releaseAllScoreFlights(reducedMotion: true);
+          });
         }
         // First visible frame of a prediction-armed script (latency contract).
         widget.session.notePredictionAnimationFirstFrame();
@@ -356,12 +360,7 @@ final class _CelestialPracticeBoardStack extends StatelessWidget {
       return Stack(
         fit: StackFit.expand,
         clipBehavior: Clip.none,
-        children: [
-          board,
-          ?led,
-          ?entering,
-          input,
-        ],
+        children: [board, ?led, ?entering, input],
       );
     }
     final flash = celestial.explosionFlash;
