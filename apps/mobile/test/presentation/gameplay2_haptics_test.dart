@@ -6,7 +6,7 @@ import 'package:puzzle_duel_rules/core001_v4.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test('W1 through W5+ use the initial progressive tables', () {
+  test('W1 through W6+ use bounded progressive tables', () {
     expect(gameplay2PlacementHaptic.pulses.single.onsetMs, 0);
     expect(gameplay2PlacementHaptic.pulses.single.intensity, 0.22);
     expect(
@@ -26,7 +26,9 @@ void main() {
       gameplay2WavePattern(5).pulses,
       isNot(gameplay2FormerInanilmazPulses),
     );
-    expect(gameplay2WavePattern(9).id, 'w5');
+    expect(gameplay2WavePattern(9).id, 'w6');
+    expect(gameplay2WavePattern(6).durationMs, 750);
+    expect(gameplay2WavePattern(5).durationMs, 680);
     final scaled = scaleGameplay2Haptic(gameplay2WavePattern(1), 0.5);
     expect(scaled.pulses.single.intensity, closeTo(0.24, 0.0001));
     expect(scaled.pulses.single.sharpness, 0.40);

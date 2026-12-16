@@ -52,6 +52,7 @@ flutter:
     - assets/sfx/celestial_ascension/clear_wave_3.wav
     - assets/sfx/celestial_ascension/clear_wave_4.wav
     - assets/sfx/celestial_ascension/clear_wave_5.wav
+    - assets/sfx/celestial_ascension/clear_wave_6.wav
     - assets/sfx/celestial_ascension/place.wav
     - assets/sfx/celestial_ascension/selection.wav
     - assets/sfx/celestial_ascension/reject.wav

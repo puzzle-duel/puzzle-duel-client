@@ -3,6 +3,7 @@ import 'package:puzzle_duel_mobile/diagnostics/diagnostic_runtime.dart';
 import 'package:puzzle_duel_mobile/diagnostics/puzzle_duel_logger.dart';
 import 'package:puzzle_duel_mobile/presentation/audio/game_sfx.dart';
 import 'package:puzzle_duel_mobile/presentation/audio/game_sfx_scope.dart';
+import 'package:puzzle_duel_mobile/presentation/gameplay2/celestial_atmosphere_studio.dart';
 import 'package:puzzle_duel_mobile/presentation/gameplay2/gameplay2_feedback.dart';
 import 'package:puzzle_duel_mobile/presentation/gameplay2/gameplay2_piece_adapter.dart';
 import 'package:puzzle_duel_mobile/presentation/gameplay2/gameplay2_studio_session.dart';
@@ -639,7 +640,7 @@ final class _Gameplay2StudioScreenState extends State<Gameplay2StudioScreen>
                                 spacing: 8,
                                 runSpacing: 8,
                                 children: [
-                                  for (final wave in const [1, 2, 3, 4, 5])
+                                  for (final wave in const [1, 2, 3, 4, 5, 6])
                                     OutlinedButton(
                                       key: Key(
                                         'gameplay2-haptic-preview-$wave',
@@ -648,9 +649,9 @@ final class _Gameplay2StudioScreenState extends State<Gameplay2StudioScreen>
                                           ? () => _session.previewHaptic(wave)
                                           : null,
                                       child: Text(
-                                        wave == 5
+                                        wave == 6
                                             ? copy.gameplay2StudioHapticPreview(
-                                                'W5+',
+                                                'W6+',
                                               )
                                             : copy.gameplay2StudioHapticPreview(
                                                 'W$wave',
@@ -724,7 +725,7 @@ final class _Gameplay2StudioScreenState extends State<Gameplay2StudioScreen>
                                 spacing: 8,
                                 runSpacing: 8,
                                 children: [
-                                  for (final wave in const [1, 2, 3, 4, 5])
+                                  for (final wave in const [1, 2, 3, 4, 5, 6])
                                     OutlinedButton(
                                       key: Key(
                                         'gameplay2-impact-preview-$wave',
@@ -756,6 +757,10 @@ final class _Gameplay2StudioScreenState extends State<Gameplay2StudioScreen>
                               ),
                             ),
                           ],
+                        ),
+                        CelestialAtmosphereStudioPanel(
+                          copy: copy,
+                          reducedMotion: _reducedMotion,
                         ),
                         ExpansionTile(
                           key: const Key('gameplay2-metrics-tile'),

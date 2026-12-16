@@ -151,3 +151,7 @@ Celestial Ascension WAV, crystal explosions, combo typography, BRAVO/HARİKA/EFS
 ## Explicit non-goals
 
 Specials, bonus moves, Tournament generator, ranked score, production ON, merge, Done, board injection, guaranteed combo milestones.
+
+## Phase 1D — Celestial Flow (2026-12-11)
+
+Owner approved a new opt-in rules identity that transports exactly `MoveApplied.comboCount` FIFO rows after the player's cascades. This explicitly supersedes the no-board-injection constraint only for the new identity; candidate E remains immutable. See [PZD-64-CELESTIAL-FLOW.md](PZD-64-CELESTIAL-FLOW.md) for the binding rule, engineering decisions and integration gates. Isolated transport prototype, not live gameplay.

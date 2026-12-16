@@ -1,4 +1,5 @@
 import 'package:puzzle_duel_rules/puzzle_duel_rules.dart';
+import 'package:puzzle_duel_mobile/diagnostics/diagnostic_policy.dart';
 
 /// Ranked rules this client can render, sent as `x-pzd-ranked-rules`.
 ///
@@ -8,22 +9,46 @@ import 'package:puzzle_duel_rules/puzzle_duel_rules.dart';
 const String kClientRankedRulesHeader =
     'core-001.v3,$kTournamentDynamicFunRulesV1';
 
+/// Default-off staging capability. A header never enables server authority.
+final class TournamentCelestialConfig {
+  const TournamentCelestialConfig._();
+
+  static const _compileTimeEnabled = bool.fromEnvironment(
+    'PZD_TOURNAMENT_CELESTIAL_FLOW_ENABLED',
+    defaultValue: false,
+  );
+  static bool? debugOverride;
+  static bool get enabled => debugOverride ??
+      (_compileTimeEnabled &&
+          DiagnosticPolicy.fromBuild() == DiagnosticEnvironment.staging);
+}
+
+String get clientRankedRulesHeader => TournamentCelestialConfig.enabled
+    ? '$kClientRankedRulesHeader,$kCelestialRankedRules'
+    : kClientRankedRulesHeader;
+
 /// Authoritative board snapshot: CORE-001.v3 board plus, for the ranked
 /// Dynamic Fun contract, the full adaptive-supply envelope.
 final class RankedBoardSnapshot {
-  const RankedBoardSnapshot(this.board, this.dynamicFun);
+  const RankedBoardSnapshot(this.board, this.dynamicFun, {this.celestial});
 
   final GameState board;
   final TournamentDynamicFunState? dynamicFun;
+  final CelestialRankedPublicBoard? celestial;
 
   bool get isDynamicFun => dynamicFun != null;
 }
 
 /// Parses a server `state` payload. Unknown contracts and forged envelopes
 /// throw (fail closed); a legacy board parses exactly as before.
-RankedBoardSnapshot parseRankedBoardState(Object? raw) {
+RankedBoardSnapshot parseRankedBoardState(Object? raw, {bool allowCelestial = false}) {
   if (raw is! Map) throw const FormatException('ranked_state_not_object');
   if (raw.containsKey('contract')) {
+    if (raw['contract'] == kCelestialRankedRules) {
+      if (!allowCelestial) throw const FormatException('celestial_capability_disabled');
+      final snapshot = parseCelestialRankedPublicBoard(raw);
+      return RankedBoardSnapshot(snapshot.board, null, celestial: snapshot);
+    }
     if (raw['contract'] != kTournamentDynamicFunRulesV1) {
       throw const FormatException('unsupported_ranked_contract');
     }

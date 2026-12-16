@@ -111,7 +111,7 @@ void main() {
     tester,
   ) async {
     final view = tester.view;
-    view.physicalSize = const Size(800, 3600);
+    view.physicalSize = const Size(800, 4200);
     view.devicePixelRatio = 1;
     addTearDown(view.resetPhysicalSize);
     addTearDown(view.resetDevicePixelRatio);

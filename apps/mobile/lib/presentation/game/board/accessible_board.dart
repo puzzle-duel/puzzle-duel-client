@@ -1,9 +1,14 @@
+import 'dart:ui' as ui;
+
 import 'package:flame/game.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:puzzle_duel_mobile/application/animation_script.dart';
 import 'package:puzzle_duel_mobile/application/game_session.dart';
 import 'package:puzzle_duel_mobile/presentation/audio/game_sfx_scope.dart';
 import 'package:puzzle_duel_mobile/presentation/game/board/puzzle_board_game.dart';
+import 'package:puzzle_duel_mobile/presentation/game/board/dual_line_led.dart';
+import 'package:puzzle_duel_mobile/presentation/gameplay2/celestial_motion.dart';
+import 'package:puzzle_duel_mobile/presentation/gameplay2/celestial_row_entry.dart';
 import 'package:puzzle_duel_mobile/presentation/gameplay2/gameplay2_combo_escalation.dart';
 import 'package:puzzle_duel_mobile/presentation/gameplay2/gameplay2_combo_overlay.dart';
 import 'package:puzzle_duel_mobile/presentation/gameplay2/gameplay2_explosion_layer.dart';
@@ -24,6 +29,8 @@ final class AccessibleBoard extends StatefulWidget {
     this.hideBlockedMark = false,
     this.cornerLegalPreview = false,
     this.decorativeBorder = true,
+    this.rowEntryBus,
+    this.boardSide = 0,
   });
 
   final GameSession session;
@@ -51,6 +58,12 @@ final class AccessibleBoard extends StatefulWidget {
   /// The border width stays so the grid rect does not grow.
   final bool decorativeBorder;
 
+  /// Shared with the queue so the entering row is not drawn twice.
+  final CelestialRowEntryBus? rowEntryBus;
+
+  /// Outer board edge. Zero falls back to the grid plus [CelestialMotion.gridPadding].
+  final double boardSide;
+
   @override
   State<AccessibleBoard> createState() => _AccessibleBoardState();
 }
@@ -69,14 +82,26 @@ final class _AccessibleBoardState extends State<AccessibleBoard> {
           resolutionId: resolutionId,
         );
       },
+      onFlowProgress: (generation, resolutionId, completed) {
+        if (!mounted) return;
+        widget.session.showCelestialFlowProgress(
+          generation: generation,
+          resolutionId: resolutionId,
+          completed: completed,
+        );
+      },
       onSfx: (event) {
         if (!mounted) return;
         GameSfxScope.maybeOf(context)?.play(event);
       },
       onAnimationStep: (step, {clearCells = const []}) {
         widget.celestialFeedback?.handleStep(step, clearCells: clearCells);
+        if (step.kind == AnimationStepKind.clearWave) {
+          widget.session.releaseScoreWave(step.wave ?? 1);
+        }
       },
     );
+    _game.rowEntryBus = widget.rowEntryBus;
     _game.suppressLegacySfx = widget.celestialFeedback != null;
     _game.paintBlockedMark = !widget.hideBlockedMark;
     widget.celestialFeedback?.addListener(_onCelestialFeedback);
@@ -112,6 +137,7 @@ final class _AccessibleBoardState extends State<AccessibleBoard> {
       widget.celestialFeedback?.addListener(_onCelestialFeedback);
       _game.suppressLegacySfx = widget.celestialFeedback != null;
     }
+    _game.rowEntryBus = widget.rowEntryBus;
     _syncBoard();
   }
 
@@ -150,9 +176,23 @@ final class _AccessibleBoardState extends State<AccessibleBoard> {
           celestial.beginResolution(script, reducedMotion: reducedMotion);
         }
         _game.playScript(script, reducedMotion: reducedMotion);
+        if (reducedMotion) {
+          final epoch = widget.session.view.scoreEpoch;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted || widget.session.view.scoreEpoch != epoch) return;
+            widget.session.releaseAllScoreFlights(reducedMotion: true);
+          });
+        }
         // First visible frame of a prediction-armed script (latency contract).
         widget.session.notePredictionAnimationFirstFrame();
       }
+      return;
+    }
+
+    final pending = view.pendingRankedPlacement;
+    if (pending != null) {
+      _game.showPendingPlacement(state, pending, reducedMotion: reducedMotion);
+      widget.celestialFeedback?.notePendingRankedPlacement(pending);
       return;
     }
 
@@ -188,6 +228,47 @@ final class _AccessibleBoardState extends State<AccessibleBoard> {
         widget.view.isResolving && widget.view.activeScript != null
         ? widget.view.activeScript!.preState
         : state;
+    final selectedIndex = widget.showPlacementPreview
+        ? widget.view.selectedOfferIndex
+        : null;
+    final selectedPiece =
+        selectedIndex == null ||
+            selectedIndex < 0 ||
+            selectedIndex >= interactionState.offers.length
+        ? null
+        : interactionState.offers[selectedIndex].pieceOrNull;
+    final legalCells = <Coordinate>[];
+    if (widget.cornerLegalPreview && selectedPiece != null) {
+      for (var row = 0; row < interactionState.boardSize; row++) {
+        for (var column = 0; column < interactionState.boardSize; column++) {
+          if (canPlaceAt(
+            boardSize: interactionState.boardSize,
+            cells: interactionState.cells,
+            blocked: interactionState.blocked,
+            piece: selectedPiece,
+            tap: Coordinate(row: row, column: column),
+          )) {
+            legalCells.add(Coordinate(row: row, column: column));
+          }
+        }
+      }
+    }
+    final led = widget.cornerLegalPreview
+        ? DualLineLedLayer(
+            boardSize: interactionState.boardSize,
+            cells: legalCells,
+            color: selectedPiece == null
+                ? GameTokens.accent
+                : GameTokens.pieceFill(selectedPiece.shape),
+            reducedMotion: _reducedMotion,
+          )
+        : null;
+    final entering = widget.rowEntryBus == null
+        ? null
+        : CelestialEnteringRow(
+            bus: widget.rowEntryBus!,
+            boardSide: widget.boardSide,
+          );
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -217,7 +298,7 @@ final class _AccessibleBoardState extends State<AccessibleBoard> {
                     : null,
               ),
               child: Padding(
-                padding: const EdgeInsets.all(8),
+                padding: const EdgeInsets.all(CelestialMotion.gridPadding),
                 child: Semantics(
                   label:
                       'Puzzle board, ${state.boardSize} by ${state.boardSize}',
@@ -227,6 +308,8 @@ final class _AccessibleBoardState extends State<AccessibleBoard> {
                     comboLocaleTurkish: widget.comboLocaleTurkish,
                     feedback: widget.celestialFeedback,
                     board: IgnorePointer(child: GameWidget(game: _game)),
+                    led: led,
+                    entering: entering,
                     input: _SemanticsGrid(
                       state: interactionState,
                       enabled: widget.view.acceptsInput,
@@ -257,6 +340,8 @@ final class _CelestialPracticeBoardStack extends StatelessWidget {
     required this.feedback,
     required this.board,
     required this.input,
+    this.led,
+    this.entering,
   });
 
   final int boardSize;
@@ -265,12 +350,18 @@ final class _CelestialPracticeBoardStack extends StatelessWidget {
   final Gameplay2PracticeFeedbackController? feedback;
   final Widget board;
   final Widget input;
+  final Widget? led;
+  final Widget? entering;
 
   @override
   Widget build(BuildContext context) {
     final celestial = feedback;
     if (celestial == null) {
-      return Stack(fit: StackFit.expand, children: [board, input]);
+      return Stack(
+        fit: StackFit.expand,
+        clipBehavior: Clip.none,
+        children: [board, ?led, ?entering, input],
+      );
     }
     final flash = celestial.explosionFlash;
     final combo = celestial.comboCue;
@@ -283,12 +374,15 @@ final class _CelestialPracticeBoardStack extends StatelessWidget {
         final cell = side / boardSize;
         return Stack(
           fit: StackFit.expand,
+          clipBehavior: Clip.none,
           children: [
             Gameplay2VisualShake(
               shakeDp: shakeDp,
               token: flash?.identity,
               child: board,
             ),
+            ?led,
+            ?entering,
             if (flash != null && !reducedMotion)
               IgnorePointer(
                 child: Gameplay2ExplosionLayer(
@@ -429,9 +523,7 @@ final class _CellSemantics extends StatelessWidget {
           onTap: enabled && !blocked ? onTap : null,
           child: legalPreview
               ? (cornerMarks
-                    ? LegalCornerTarget(
-                        key: ValueKey('board-legal-$row-$column'),
-                      )
+                    ? DualLineLedSlot(key: ValueKey('board-legal-$row-$column'))
                     : Padding(
                         padding: const EdgeInsets.all(5),
                         child: DecoratedBox(
@@ -453,25 +545,41 @@ final class _CellSemantics extends StatelessWidget {
   }
 }
 
-/// Four thin corner brackets for a legal empty cell.
+/// Legacy corner brackets or an inset square light for Celestial Practice.
 ///
 /// Geometry matches the archived `target_overlay.svg` (viewBox 256, inset 28,
 /// arm to 78). Stroke is 4.5/256. The center stays clear. Glow is clipped
 /// to the cell.
 final class LegalCornerTarget extends StatelessWidget {
-  const LegalCornerTarget({super.key});
+  const LegalCornerTarget({
+    super.key,
+    this.softGlow = false,
+    this.glowColor = GameTokens.accent,
+  });
+
+  final bool softGlow;
+  final Color glowColor;
 
   @override
   Widget build(BuildContext context) {
-    return const CustomPaint(
-      painter: LegalCornerTargetPainter(),
-      child: SizedBox.expand(),
+    return CustomPaint(
+      painter: LegalCornerTargetPainter(
+        softGlow: softGlow,
+        glowColor: glowColor,
+      ),
+      child: const SizedBox.expand(),
     );
   }
 }
 
 final class LegalCornerTargetPainter extends CustomPainter {
-  const LegalCornerTargetPainter();
+  const LegalCornerTargetPainter({
+    this.softGlow = false,
+    this.glowColor = GameTokens.accent,
+  });
+
+  final bool softGlow;
+  final Color glowColor;
 
   static const _view = 256.0;
 
@@ -527,6 +635,33 @@ final class LegalCornerTargetPainter extends CustomPainter {
     final width = map(_stroke);
     canvas.save();
     canvas.clipRect(origin & Size(side, side));
+    if (softGlow) {
+      // Continuous inset square light in the selected offer's material hue.
+      // Keep the center empty and the halo inside the cell.
+      final square = Path()..addRect(Rect.fromPoints(at(28, 28), at(228, 228)));
+      canvas.drawPath(
+        square,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = width * 3.0
+          ..strokeCap = StrokeCap.round
+          ..strokeJoin = StrokeJoin.round
+          ..maskFilter = ui.MaskFilter.blur(ui.BlurStyle.normal, map(7))
+          ..color = glowColor.withValues(alpha: 0.27),
+      );
+      canvas.drawPath(
+        square,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = width * 0.85
+          ..strokeCap = StrokeCap.round
+          ..strokeJoin = StrokeJoin.round
+          ..maskFilter = ui.MaskFilter.blur(ui.BlurStyle.normal, map(2))
+          ..color = glowColor.withValues(alpha: 0.30),
+      );
+      canvas.restore();
+      return;
+    }
     canvas.drawPath(
       path,
       Paint()
@@ -549,5 +684,6 @@ final class LegalCornerTargetPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant LegalCornerTargetPainter oldDelegate) => false;
+  bool shouldRepaint(covariant LegalCornerTargetPainter oldDelegate) =>
+      oldDelegate.softGlow != softGlow || oldDelegate.glowColor != glowColor;
 }

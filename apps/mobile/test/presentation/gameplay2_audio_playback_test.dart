@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:puzzle_duel_mobile/presentation/gameplay2/gameplay2_audio.dart';
@@ -59,6 +61,47 @@ void main() {
       },
     );
   }
+
+  test('Unstoppable uses a distinct bundled semitone PCM and correct duration', () {
+    final w5 = gameplay2SfxAssets[Gameplay2SfxId.clearWave5]!;
+    final w6 = gameplay2SfxAssets[Gameplay2SfxId.clearWave6]!;
+    expect(explosionForWave(5), Gameplay2SfxId.clearWave5);
+    expect(explosionForWave(6), Gameplay2SfxId.clearWave6);
+    expect(explosionForWave(99), Gameplay2SfxId.clearWave6);
+    expect(w6, isNot(w5));
+    final original = ByteData.sublistView(File('assets/$w5').readAsBytesSync());
+    final sharp = ByteData.sublistView(File('assets/$w6').readAsBytesSync());
+    for (final wav in [original, sharp]) {
+      expect(wav.getUint16(20, Endian.little), 1);
+      expect(wav.getUint16(22, Endian.little), 2);
+      expect(wav.getUint32(24, Endian.little), 48000);
+      expect(wav.getUint16(34, Endian.little), 16);
+    }
+    final frames5 = original.getUint32(40, Endian.little) ~/ 4;
+    final frames6 = sharp.getUint32(40, Endian.little) ~/ 4;
+    expect(frames6, (frames5 / math.pow(2, 1 / 12)).floor());
+    expect(gameplay2ClipDurationMs(Gameplay2SfxId.clearWave6),
+      (frames6 * 1000 / 48000).ceil());
+    expect(gameplay2ClipDurationMs(Gameplay2SfxId.clearWave5), 1430);
+  });
+
+  test('W5 and W6 play independent assets on the explosion bus', () async {
+    final created = <_FakePcm>[];
+    final audio = build(created, mix: const Gameplay2AudioMix());
+    addTearDown(audio.dispose);
+    await audio.prepare();
+    audio.beginResolution();
+    audio.playClearWave(wave: 5, totalWaves: 6, isFinal: false);
+    audio.playClearWave(wave: 6, totalWaves: 6, isFinal: true);
+    await pumpEventQueue();
+    final w5 = created.singleWhere((p) =>
+        p.plays.contains(gameplay2SfxAssets[Gameplay2SfxId.clearWave5]));
+    final w6 = created.singleWhere((p) =>
+        p.plays.contains(gameplay2SfxAssets[Gameplay2SfxId.clearWave6]));
+    expect(w5, isNot(same(w6)));
+    expect(w5.stops, 0);
+    expect(w6.stops, 0);
+  });
 
   test('selection uses 0.65 gain and its own player', () async {
     final created = <_FakePcm>[];

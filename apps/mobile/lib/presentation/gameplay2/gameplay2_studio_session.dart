@@ -256,7 +256,7 @@ final class Gameplay2StudioSession extends ChangeNotifier {
     _schedulePreviewCleanup(_impactPreviewEpoch, wave);
   }
 
-  /// W1 through W5 on the real overlay, explosion layer and haptic director.
+  /// W1 through W6 on the real overlay, explosion layer and haptic director.
   ///
   /// The sequence shares one preview identity so each higher tier retargets.
   void previewEscalationSequence({bool sound = true}) {
@@ -270,7 +270,7 @@ final class Gameplay2StudioSession extends ChangeNotifier {
       if (_gameplayPresentationActive) return;
       _presentEscalationPreview(wave, sound: sound, previewIdentity: epoch);
       _schedulePreviewCleanup(epoch, wave);
-      if (wave >= 5) return;
+      if (wave >= 6) return;
       wave += 1;
       _impactPreviewTimer = Timer(const Duration(milliseconds: 420), step);
     }
@@ -946,7 +946,7 @@ final class Gameplay2StudioSession extends ChangeNotifier {
     required bool sound,
     required int previewIdentity,
   }) {
-    final tier = wave.clamp(1, 5);
+    final tier = wave.clamp(1, 6);
     explosionFlash = Gameplay2ExplosionFlash(
       cells: _previewFlashCells(),
       generation: _generation,

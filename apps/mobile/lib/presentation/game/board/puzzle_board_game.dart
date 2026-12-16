@@ -1,4 +1,5 @@
 import 'dart:async' as async;
+import 'dart:math' as math;
 import 'dart:ui';
 
 import 'package:flame/game.dart';
@@ -8,6 +9,7 @@ import 'package:puzzle_duel_mobile/application/presentation_board.dart';
 import 'package:puzzle_duel_mobile/presentation/audio/game_sfx.dart';
 import 'package:puzzle_duel_mobile/presentation/debug/interaction_perf.dart';
 import 'package:puzzle_duel_mobile/presentation/game/board/board_paint_utils.dart';
+import 'package:puzzle_duel_mobile/presentation/gameplay2/celestial_motion.dart';
 import 'package:puzzle_duel_mobile/theme/game_tokens.dart';
 import 'package:puzzle_duel_rules/puzzle_duel_rules.dart';
 
@@ -21,11 +23,10 @@ typedef AnimationSfx = void Function(GameSfxEvent event);
 /// Fired at the same moment as legacy step SFX (place / clear / settle).
 ///
 /// [clearCells] carries pre-clear shape color keys for explosion overlays.
-typedef AnimationStepHook =
-    void Function(
-      AnimationStep step, {
-      List<({int row, int col, Shape? shape})> clearCells,
-    });
+typedef AnimationStepHook = void Function(
+  AnimationStep step, {
+  List<({int row, int col, Shape? shape})> clearCells,
+});
 
 final class _FlyingPiece {
   _FlyingPiece({
@@ -47,11 +48,27 @@ final class PuzzleBoardGame extends FlameGame {
     required this.onResolutionComplete,
     this.onSfx,
     this.onAnimationStep,
+    this.onFlowProgress,
   });
 
   final ResolutionComplete onResolutionComplete;
   final AnimationSfx? onSfx;
   final AnimationStepHook? onAnimationStep;
+  final void Function(int generation, int resolutionId, int completed)?
+  onFlowProgress;
+
+  /// When set, the Flutter overlay owns the entering row and the queue flight.
+  CelestialRowEntryBus? rowEntryBus;
+  CelestialFlowPresentation? _flowOutcome;
+  int _flowIndex = 0;
+  double _flowElapsed = 0;
+  bool _reducedFlow = false;
+  RowEntrySample _rowSample = RowEntrySample.idle;
+  CelestialFlowStep<CelestialCell>? _flowStep;
+  CelestialFlowStep<CelestialCell>? _posedStep;
+  List<Piece?> _posedEntering = const [];
+  List<List<Piece?>> _posedBefore = const [];
+  List<List<Piece?>> _posedAfter = const [];
 
   /// When true, legacy [GameSfx] step events are suppressed so Celestial V2
   /// owns place/clear/chain audio without double playback.
@@ -71,12 +88,15 @@ final class PuzzleBoardGame extends FlameGame {
   int _stepIndex = 0;
   bool _clearedAnyWave = false;
   bool _disposed = false;
+
   /// Prevents duplicate SFX across reduced-motion, skip, rebuild, or stale work.
   bool _sfxEmittedForResolution = false;
   double _shiftElapsed = 0;
   static const _shiftDuration = 0.28;
   double _placePulse = 1;
   Coordinate? _placeAt;
+  PendingRankedPlacement? _pendingVisual;
+  Stopwatch? _pendingVisualClock;
 
   Color cellColor = GameTokens.cellEmpty;
   Color blockedColor = GameTokens.cellBlocked;
@@ -107,21 +127,95 @@ final class PuzzleBoardGame extends FlameGame {
     clearFlash = flash;
   }
 
+  void _resetFlow() {
+    _flowOutcome = null;
+    _flowStep = null;
+    _flowIndex = 0;
+    _flowElapsed = 0;
+    _reducedFlow = false;
+    _rowSample = RowEntrySample.idle;
+    _posedStep = null;
+    _publishPose();
+  }
+
+  double get _zMs => rowEntryBus == null
+      ? 0
+      : (_reducedFlow
+                ? CelestialMotion.reducedZAxisMs
+                : CelestialMotion.zAxisMs)
+            .toDouble();
+
+  double get _yMs =>
+      (_reducedFlow ? CelestialMotion.reducedYAxisMs : CelestialMotion.yAxisMs)
+          .toDouble();
+
+  void _publishPose() {
+    final bus = rowEntryBus;
+    if (bus == null) return;
+    final step = _flowStep;
+    if (step == null || !_rowSample.active) {
+      if (bus.pose.active) bus.publish(CelestialRowEntryPose.idle);
+      return;
+    }
+    if (!identical(step, _posedStep)) {
+      _posedStep = step;
+      _posedEntering = [for (final cell in step.entered) cell.piece];
+      _posedAfter = [
+        for (final row in step.after.queue)
+          List<Piece?>.unmodifiable([for (final cell in row) cell.piece]),
+      ];
+      _posedBefore = List<List<Piece?>>.unmodifiable([
+        _posedEntering,
+        ..._posedAfter.take(_posedAfter.isEmpty ? 0 : _posedAfter.length - 1),
+      ]);
+    }
+    bus.publish(
+      CelestialRowEntryPose(
+        active: true,
+        z: _rowSample.z,
+        y: _rowSample.y,
+        queue: _rowSample.queue,
+        entering: _posedEntering,
+        beforeQueue: _posedBefore,
+        afterQueue: _posedAfter,
+      ),
+    );
+  }
+
   void showSettled(
     GameState state, {
     required int generation,
     required int resolutionId,
   }) {
     _cancelTimer();
+    _resetFlow();
     _generation = generation;
     _resolutionId = resolutionId;
     _board = PresentationBoard.fromGameState(state);
+    _pendingVisual = null;
+    _pendingVisualClock = null;
     _highlight = const [];
     _flying = const [];
     _placeAt = null;
     _placePulse = 1;
     _steps = const [];
     _stepIndex = 0;
+  }
+
+  /// Display the known landing only. No move, score, offers or queue mutation.
+  void showPendingPlacement(
+    GameState state,
+    PendingRankedPlacement pending, {
+    required bool reducedMotion,
+  }) {
+    if (_disposed || identical(_pendingVisual, pending)) return;
+    showSettled(state, generation: pending.generation, resolutionId: 0);
+    _pendingVisual = pending;
+    _pendingVisualClock = Stopwatch()..start();
+    _board?.place(pending.landing, pending.piece);
+    _placeAt = pending.landing;
+    _placePulse = reducedMotion ? 1.0 : 0.55;
+    InteractionPerf.mark('board.pendingRankedPlacement.armed');
   }
 
   void setReducedMotion(bool value) {
@@ -131,6 +225,17 @@ final class PuzzleBoardGame extends FlameGame {
   void playScript(AnimationScript script, {required bool reducedMotion}) {
     if (_disposed) return;
     _cancelTimer();
+    _resetFlow();
+    final preplaced =
+        _pendingVisual != null &&
+        identical(_pendingVisual, script.pendingRankedPlacement);
+    final elapsed = _pendingVisualClock?.elapsedMilliseconds ?? 0;
+    final pulse = _placePulse;
+    _pendingVisual = null;
+    _pendingVisualClock = null;
+    _placeAt = null;
+    _placePulse = 1;
+    _flowOutcome = script.celestialFlow;
     _clearedAnyWave = false;
     _sfxEmittedForResolution = false;
     _generation = script.generation;
@@ -140,6 +245,19 @@ final class PuzzleBoardGame extends FlameGame {
     _flying = const [];
     InteractionPerf.mark('board.playScript.begin');
     if (reducedMotion) {
+      final flow = script.celestialFlow;
+      final before = flow?.beforeFlow;
+      if (flow != null && flow.flowSteps.isNotEmpty && before != null) {
+        _reducedFlow = true;
+        _board = PresentationBoard.fromGameState(before.finalState);
+        if (!suppressLegacySfx) {
+          _emitScriptSfxOnce(script);
+        } else {
+          _sfxEmittedForResolution = true;
+        }
+        _runNextFlow();
+        return;
+      }
       _board = PresentationBoard.fromGameState(script.finalState);
       // Preserve outcome audio from actual MoveApplied waves (no invented clears).
       // Celestial feedback owns playback when [suppressLegacySfx] is set; the
@@ -157,9 +275,31 @@ final class PuzzleBoardGame extends FlameGame {
       );
       return;
     }
-    _steps = buildAnimationSteps(script);
+    final initial = script.celestialFlow?.beforeFlow;
+    _steps = initial == null
+        ? buildAnimationSteps(script)
+        : [
+            AnimationStep.place(script.landing, script.placedPiece),
+            for (final wave in initial.waves) ...[
+              AnimationStep.clear(wave.wave, wave.cleared),
+              if (wave.moved.isNotEmpty)
+                AnimationStep.shift(wave.wave, wave.moved),
+            ],
+          ];
     _stepIndex = 0;
-    _runNextStep();
+    if (preplaced) {
+      // The provisional landing is now confirmed. Do not pulse it twice.
+      _board?.place(script.landing, script.placedPiece);
+      _placeAt = script.landing;
+      _placePulse = pulse;
+      _stepIndex = 1;
+      _emitStepHook(AnimationStep.place(script.landing, script.placedPiece));
+      _emitStepSfx(GameSfxEvent.place);
+      final remaining = (260 - elapsed).clamp(0, 260).toInt();
+      _schedule(Duration(milliseconds: remaining));
+    } else {
+      _runNextStep();
+    }
     InteractionPerf.mark('board.playScript.first_step_scheduled');
   }
 
@@ -170,6 +310,7 @@ final class PuzzleBoardGame extends FlameGame {
   }) {
     if (_disposed) return;
     _cancelTimer();
+    _resetFlow();
     _generation = generation;
     _resolutionId = resolutionId;
     _board = PresentationBoard.fromGameState(finalState);
@@ -209,6 +350,7 @@ final class PuzzleBoardGame extends FlameGame {
   void disposeGame() {
     _disposed = true;
     _cancelTimer();
+    _resetFlow();
   }
 
   /// Test-only: run presentation steps without a full [AnimationScript].
@@ -218,6 +360,7 @@ final class PuzzleBoardGame extends FlameGame {
     _cancelTimer();
     _clearedAnyWave = false;
     _sfxEmittedForResolution = false;
+    _resetFlow();
     _generation = 1;
     _resolutionId = 1;
     _highlight = const [];
@@ -233,9 +376,50 @@ final class PuzzleBoardGame extends FlameGame {
     if (_placeAt != null && _placePulse < 1.0) {
       _placePulse = (_placePulse + dt * 4.2).clamp(0.0, 1.0);
     }
+    final flowStep = _flowStep;
+    if (flowStep != null) {
+      _flowElapsed += dt;
+      _rowSample = sampleRowEntry(
+        elapsedMs: _flowElapsed * 1000,
+        reducedMotion: _reducedFlow,
+        zAxisMs: _zMs,
+        yAxisMs: _yMs,
+      );
+      _publishPose();
+      if (_rowSample.phase == 'done') {
+        final board = _board!;
+        board.blocked.clear();
+        for (var r = 0; r < board.boardSize; r++) {
+          for (var c = 0; c < board.boardSize; c++) {
+            final cell = flowStep.after.board[r][c];
+            board.cells[r][c] = cell.piece;
+            if (cell.blocked) {
+              board.blocked.add(Coordinate(row: r, column: c));
+            }
+          }
+        }
+        _flowStep = null;
+        _rowSample = RowEntrySample.idle;
+        _publishPose();
+        _flowIndex++;
+        onFlowProgress?.call(_generation, _resolutionId, _flowIndex);
+        _steps = [
+          for (final seam in _flowOutcome!.seamWaves)
+            if (seam.rowNumber == _flowIndex) ...[
+              AnimationStep.clear(seam.reward.wave, seam.reward.cleared),
+              if (seam.reward.moved.isNotEmpty)
+                AnimationStep.shift(seam.reward.wave, seam.reward.moved),
+            ],
+        ];
+        _stepIndex = 0;
+        _runNextStep();
+      }
+      return;
+    }
     if (_flying.isEmpty) return;
     _shiftElapsed += dt;
-    final raw = (_shiftElapsed / _shiftDuration).clamp(0.0, 1.0);
+    final shiftSeconds = _reducedFlow ? 0.05 : _shiftDuration;
+    final raw = (_shiftElapsed / shiftSeconds).clamp(0.0, 1.0);
     final t = 1 - (1 - raw) * (1 - raw) * (1 - raw);
     for (final flyer in _flying) {
       flyer.progress = t;
@@ -261,7 +445,11 @@ final class PuzzleBoardGame extends FlameGame {
   void _runNextStep() {
     if (_disposed) return;
     if (_stepIndex >= _steps.length) {
-      _finish(generation: _generation, resolutionId: _resolutionId);
+      if (_flowOutcome != null) {
+        _runNextFlow();
+      } else {
+        _finish(generation: _generation, resolutionId: _resolutionId);
+      }
       return;
     }
     final step = _steps[_stepIndex++];
@@ -321,8 +509,37 @@ final class PuzzleBoardGame extends FlameGame {
     }
   }
 
+  void _runNextFlow() {
+    if (_disposed || _resolutionId == 0) return;
+    final outcome = _flowOutcome;
+    if (outcome == null) return;
+    _placeAt = null;
+    if (_flowIndex < outcome.flowSteps.length) {
+      _flowStep = outcome.flowSteps[_flowIndex];
+      _flowElapsed = 0;
+      _rowSample = sampleRowEntry(
+        elapsedMs: 0,
+        reducedMotion: _reducedFlow,
+        zAxisMs: _zMs,
+        yAxisMs: _yMs,
+      );
+      _publishPose();
+      return;
+    }
+    _board = PresentationBoard.fromGameState(outcome.finalBoard);
+    _resetFlow();
+    _steps = [const AnimationStep.settle()];
+    _stepIndex = 0;
+    _runNextStep();
+  }
+
   void _schedule(Duration delay, {void Function()? after}) {
-    _stepTimer = async.Timer(delay, () {
+    final paced = _reducedFlow
+        ? Duration(
+            milliseconds: math.max(12, (delay.inMilliseconds * 0.18).round()),
+          )
+        : delay;
+    _stepTimer = async.Timer(paced, () {
       if (_disposed) return;
       if (_resolutionId == 0) return;
       after?.call();
@@ -363,15 +580,27 @@ final class PuzzleBoardGame extends FlameGame {
     final originX = (w - cell * size) / 2;
     final originY = (h - cell * size) / 2;
 
-    for (var row = 0; row < size; row++) {
+    final flowing = _flowStep;
+    final slide = flowing == null ? 0.0 : _rowSample.y;
+    final drawEntering = flowing != null && rowEntryBus == null && slide > 0;
+    final offset = slide * cell;
+    if (flowing != null) {
+      canvas.save();
+      canvas.clipRect(
+        Rect.fromLTWH(originX, originY, cell * size, cell * size),
+      );
+    }
+    for (var row = drawEntering ? -1 : 0; row < size; row++) {
       for (var col = 0; col < size; col++) {
         final rect = Rect.fromLTWH(
           originX + col * cell,
-          originY + row * cell,
+          originY + row * cell + offset,
           cell,
           cell,
         );
-        final blocked = board.isBlocked(row, col);
+        final blocked = row < 0
+            ? flowing!.entered[col].blocked
+            : board.isBlocked(row, col);
         final flash = _highlight.any((c) => c.row == row && c.column == col);
         final paint = Paint()
           ..color = flash ? clearFlash : (blocked ? blockedColor : cellColor);
@@ -391,7 +620,11 @@ final class PuzzleBoardGame extends FlameGame {
           final c = rect.center;
           final r = cell * 0.08;
           canvas.drawCircle(c.translate(-cell * 0.22, -cell * 0.18), r, spark);
-          canvas.drawCircle(c.translate(cell * 0.2, -cell * 0.12), r * 0.7, spark);
+          canvas.drawCircle(
+            c.translate(cell * 0.2, -cell * 0.12),
+            r * 0.7,
+            spark,
+          );
           canvas.drawCircle(c.translate(0, cell * 0.2), r * 0.85, spark);
         }
         if (blocked) {
@@ -412,7 +645,9 @@ final class PuzzleBoardGame extends FlameGame {
           }
           continue;
         }
-        final piece = board.pieceAt(row, col);
+        final piece = row < 0
+            ? flowing!.entered[col].piece
+            : board.pieceAt(row, col);
         if (piece != null) {
           final pulse = (_placeAt?.row == row && _placeAt?.column == col)
               ? (0.86 + 0.14 * _placePulse)
@@ -421,6 +656,8 @@ final class PuzzleBoardGame extends FlameGame {
         }
       }
     }
+
+    if (flowing != null) canvas.restore();
 
     for (final flyer in _flying) {
       final from = Offset(

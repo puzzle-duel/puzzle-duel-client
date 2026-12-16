@@ -8,7 +8,8 @@ void main() {
     expect(explosionForWave(3), Gameplay2SfxId.clearWave3);
     expect(explosionForWave(4), Gameplay2SfxId.clearWave4);
     expect(explosionForWave(5), Gameplay2SfxId.clearWave5);
-    expect(explosionForWave(8), Gameplay2SfxId.clearWave5);
+    expect(explosionForWave(6), Gameplay2SfxId.clearWave6);
+    expect(explosionForWave(8), Gameplay2SfxId.clearWave6);
     expect(finalVoiceForTotalWaves(1), isNull);
     expect(finalVoiceForTotalWaves(2), Gameplay2SfxId.voiceBravo);
     expect(finalVoiceForTotalWaves(3), Gameplay2SfxId.voiceHarika);

@@ -3,7 +3,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:puzzle_duel_mobile/presentation/game/board/accessible_board.dart';
+import 'package:puzzle_duel_mobile/presentation/game/board/dual_line_led.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_uat_app.dart';
 import 'package:puzzle_duel_mobile/tournament/uat_api.dart';
 import 'package:puzzle_duel_rules/puzzle_duel_rules.dart';
@@ -118,7 +118,7 @@ void main() {
       final marker = find.byKey(ValueKey('board-legal-${legal.row}-${legal.column}'));
       final outer = tester.getRect(cell);
       final inner = tester.getRect(marker);
-      expect(tester.widget(marker), isA<LegalCornerTarget>());
+      expect(tester.widget(marker), isA<DualLineLedSlot>());
       expect(inner.left, closeTo(outer.left, 0.01));
       expect(inner.top, closeTo(outer.top, 0.01));
       expect(inner.width, closeTo(outer.width, 0.01));
@@ -132,11 +132,8 @@ void main() {
       final move = sent['move']! as Map;
       expect(move['offerIndex'], 0);
       expect(move['tap'], [legal.row, legal.column]);
-      if (state.score > 0) {
-        expect(find.text('+${state.score}'), findsOneWidget);
-      } else {
-        expect(find.byKey(const Key('score-delta')), findsNothing);
-      }
+      expect(find.byKey(const Key('score-delta')), findsNothing);
+      expect(find.byKey(const Key('play-score')), findsOneWidget);
 
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump();

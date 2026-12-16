@@ -48,6 +48,31 @@ void main() {
     );
   }
 
+  test('Celestial fresh seed and recent layout history survive store recreation', () async {
+    final rng = Random(42);
+    final seeds = [
+      for (var i = 0; i < 32; i++) store().freshCelestialSeed(random: rng),
+    ];
+    expect(seeds.toSet(), hasLength(32));
+    expect(seeds, everyElement(inInclusiveRange(0, 0xffffffff)));
+    String hash(int i) => i.toRadixString(16).padLeft(64, '0');
+    for (var i = 0; i < 12; i++) {
+      await store().rememberCelestialBoardHash('easy', hash(i));
+    }
+    expect(await store().recentCelestialBoardHashes('easy'), [
+      for (var i = 11; i >= 4; i--) hash(i),
+    ]);
+    expect(await store().recentCelestialBoardHashes('hard'), isEmpty);
+    await store().rememberCelestialBoardHash('easy', hash(7));
+    expect((await store().recentCelestialBoardHashes('easy')).first, hash(7));
+    expect(await store().recentCelestialBoardHashes('easy'), hasLength(8));
+    await identity.bindAuthenticatedPlayer('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa');
+    expect(await store().recentCelestialBoardHashes('easy'), isEmpty);
+    await identity.clearAuthenticatedPlayer();
+    expect((await store().recentCelestialBoardHashes('easy')).first, hash(7));
+    expect(await store().nextSeed(), 1);
+  });
+
   test('starts empty and persists completions asynchronously', () async {
     final practice = store();
     expect(await practice.load(), isEmpty);

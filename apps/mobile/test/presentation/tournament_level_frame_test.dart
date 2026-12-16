@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:puzzle_duel_mobile/application/game_session.dart';
 import 'package:puzzle_duel_mobile/presentation/game/board/accessible_board.dart';
+import 'package:puzzle_duel_mobile/presentation/game/board/dual_line_led.dart';
 import 'package:puzzle_duel_mobile/presentation/game/board/game_board_level_frame.dart';
 import 'package:puzzle_duel_mobile/presentation/game/offer_tray.dart';
 import 'package:puzzle_duel_mobile/progression/domain/profile_frame_tier.dart';
@@ -209,7 +210,8 @@ void main() {
     expect(board.hideBlockedMark, isTrue);
     expect(board.cornerLegalPreview, isTrue);
     expect(board.decorativeBorder, isFalse);
-    expect(find.byType(LegalCornerTarget), findsWidgets);
+    expect(find.byType(DualLineLedLayer), findsOneWidget);
+    expect(find.byType(DualLineLedSlot), findsWidgets);
     final boxes = tester.widgetList<DecoratedBox>(
       find.descendant(
         of: find.byType(OfferTray),

@@ -11,7 +11,7 @@ import 'package:puzzle_duel_rules/core001_v4.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test('tiers increase together and cap waves above five', () {
+  test('tiers increase together and cap waves at six', () {
     final fonts = [
       for (final wave in [2, 3, 4, 5]) ComboEscalationProfile.of(wave).fontSize,
     ];
@@ -19,20 +19,20 @@ void main() {
     for (var i = 1; i < fonts.length; i++) {
       expect(fonts[i], greaterThan(fonts[i - 1]));
     }
-    expect(ComboEscalationProfile.of(9).fontSize, 56);
-    expect(ComboEscalationProfile.of(9).shockwaves, 3);
-    expect(ComboEscalationProfile.of(9).particleBudget, 56);
+    expect(ComboEscalationProfile.of(9).fontSize, 64);
+    expect(ComboEscalationProfile.of(9).shockwaves, 4);
+    expect(ComboEscalationProfile.of(9).particleBudget, 80);
     expect(
       [for (final tier in ComboEscalationProfile.tiers) tier.particleBudget],
-      [8, 14, 24, 36, 56],
+      [8, 14, 24, 36, 56, 80],
     );
     expect(
       [for (final tier in ComboEscalationProfile.tiers) tier.shockwaves],
-      [0, 1, 1, 2, 3],
+      [0, 1, 1, 2, 3, 4],
     );
     expect(
       [for (final tier in ComboEscalationProfile.tiers) tier.shakeDp],
-      [0, 0, 1, 3, 5],
+      [0, 0, 1, 3, 5, 7],
     );
     expect(ComboEscalationProfile.of(2).core, const Color(0xFF5EEAD4));
     expect(ComboEscalationProfile.of(2).glow, const Color(0xFF16C7AE));
@@ -100,6 +100,31 @@ void main() {
       ),
       30,
     );
+  });
+
+  test('W6 headline fits narrow boards after glyph-width quantization', () {
+    for (final width in [240.0, 264.0, 280.0, 320.0, 390.0]) {
+      for (final scale in [1.0, 1.3, 2.0]) {
+        for (final text in [comboCopyTr(6), comboCopyEn(6)]) {
+          final font = comboHeadlineFontSize(
+            boardWidth: width,
+            wave: 6,
+            text: text,
+            textScale: scale,
+          );
+          expect(font, greaterThan(0));
+          expect(
+            comboMeasuredPeakWidth(
+              boardWidth: width,
+              wave: 6,
+              text: text,
+              textScale: scale,
+            ),
+            lessThanOrEqualTo(width - 16),
+          );
+        }
+      }
+    }
   });
 
   test('motion keyframes and retarget keep one headline', () {
@@ -204,8 +229,11 @@ void main() {
     }
     expect(gameplay2WavePattern(3).durationMs, inInclusiveRange(320, 380));
     expect(gameplay2WavePattern(4).durationMs, inInclusiveRange(450, 500));
-    expect(gameplay2WavePattern(5).durationMs, inInclusiveRange(650, 750));
-    for (final wave in [3, 4, 5]) {
+    expect(gameplay2WavePattern(5).durationMs, 680);
+    expect(gameplay2WavePattern(6).durationMs, 750);
+    expect(gameplay2WavePattern(6).priority, greaterThan(gameplay2WavePattern(5).priority));
+    expect(gameplay2WavePattern(6).pulses.length, greaterThan(gameplay2WavePattern(5).pulses.length));
+    for (final wave in [3, 4, 5, 6]) {
       final kinds = gameplay2WavePattern(wave).events
           .map((event) => event.kind);
       expect(kinds, contains(Gameplay2HapticEventKind.transient));

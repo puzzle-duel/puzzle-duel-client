@@ -21,6 +21,7 @@ enum Gameplay2SfxId {
   clearWave3,
   clearWave4,
   clearWave5,
+  clearWave6,
   wild,
   bomb,
   lightning,
@@ -40,7 +41,8 @@ extension Gameplay2SfxIdKind on Gameplay2SfxId {
     Gameplay2SfxId.clearWave2 ||
     Gameplay2SfxId.clearWave3 ||
     Gameplay2SfxId.clearWave4 ||
-    Gameplay2SfxId.clearWave5 => true,
+    Gameplay2SfxId.clearWave5 ||
+    Gameplay2SfxId.clearWave6 => true,
     _ => false,
   };
 
@@ -63,6 +65,7 @@ const gameplay2SfxAssets = <Gameplay2SfxId, String>{
   Gameplay2SfxId.clearWave3: 'sfx/celestial_ascension/clear_wave_3.wav',
   Gameplay2SfxId.clearWave4: 'sfx/celestial_ascension/clear_wave_4.wav',
   Gameplay2SfxId.clearWave5: 'sfx/celestial_ascension/clear_wave_5.wav',
+  Gameplay2SfxId.clearWave6: 'sfx/celestial_ascension/clear_wave_6.wav',
   Gameplay2SfxId.wild: 'sfx/g2_wild.wav',
   Gameplay2SfxId.bomb: 'sfx/g2_bomb.wav',
   Gameplay2SfxId.lightning: 'sfx/g2_lightning.wav',
@@ -75,17 +78,19 @@ const gameplay2SfxAssets = <Gameplay2SfxId, String>{
   Gameplay2SfxId.voiceInanilmaz: 'sfx/dark_titan/voice_inanilmaz.wav',
 };
 
-/// C / D / Eb / G / upper C. Waves above five reuse wave 5.
+/// C / D / Eb / G / upper C / upper C#. Waves 6+ reuse wave 6.
 Gameplay2SfxId explosionForWave(int wave) => switch (wave) {
   <= 1 => Gameplay2SfxId.clearWave1,
   2 => Gameplay2SfxId.clearWave2,
   3 => Gameplay2SfxId.clearWave3,
   4 => Gameplay2SfxId.clearWave4,
-  _ => Gameplay2SfxId.clearWave5,
+  5 => Gameplay2SfxId.clearWave5,
+  _ => Gameplay2SfxId.clearWave6,
 };
 
 /// Known PCM durations. Playback waits use these, not a file edit.
 const gameplay2ExplosionDurationMs = 1430;
+const gameplay2UnstoppableDurationMs = 1350;
 const gameplay2RejectDurationMs = 560;
 const gameplay2FinaleDurationMs = 1950;
 const gameplay2CelestialPlaceDurationMs = 320;
@@ -103,6 +108,7 @@ int gameplay2ClipDurationMs(Gameplay2SfxId id) => switch (id) {
   Gameplay2SfxId.clearWave3 ||
   Gameplay2SfxId.clearWave4 ||
   Gameplay2SfxId.clearWave5 => gameplay2ExplosionDurationMs,
+  Gameplay2SfxId.clearWave6 => gameplay2UnstoppableDurationMs,
   Gameplay2SfxId.reject => gameplay2RejectDurationMs,
   Gameplay2SfxId.gameEnd => gameplay2FinaleDurationMs,
   Gameplay2SfxId.place =>
