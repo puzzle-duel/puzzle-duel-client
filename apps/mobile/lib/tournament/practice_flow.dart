@@ -14,6 +14,8 @@ import 'package:puzzle_duel_mobile/application/game_session.dart';
 import 'package:puzzle_duel_mobile/presentation/audio/game_sfx.dart';
 import 'package:puzzle_duel_mobile/presentation/audio/game_sfx_scope.dart';
 import 'package:puzzle_duel_mobile/presentation/game/board/game_board_level_frame.dart';
+import 'package:puzzle_duel_mobile/presentation/gameplay2/celestial_motion.dart';
+import 'package:puzzle_duel_mobile/presentation/gameplay2/score_flight_overlay.dart';
 import 'package:puzzle_duel_mobile/progression/domain/profile_frame_tier.dart';
 import 'package:puzzle_duel_mobile/presentation/game/offer_tray.dart';
 import 'package:puzzle_duel_mobile/tournament/public_profile.dart';
@@ -61,6 +63,8 @@ final class _PracticeFlowState extends State<PracticeFlow>
   int? _adCompletionBoundary;
   int _adRound = 0;
   Gameplay2PracticeFeedbackController? _celestialFeedback;
+  final GlobalKey _boardKey = GlobalKey(debugLabel: 'practice-board');
+  final GlobalKey _scoreKey = GlobalKey(debugLabel: 'practice-score-anchor');
   GameSfx? _boundSfx;
   int? _frameEpoch;
 
@@ -101,14 +105,14 @@ final class _PracticeFlowState extends State<PracticeFlow>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     final feedback = _celestialFeedback;
-    if (feedback == null) return;
     switch (state) {
       case AppLifecycleState.paused:
       case AppLifecycleState.hidden:
       case AppLifecycleState.detached:
-        feedback.enterBackground();
+        feedback?.enterBackground();
+        _session.reconcileScorePresentation();
       case AppLifecycleState.resumed:
-        feedback.leaveBackground();
+        feedback?.leaveBackground();
       case AppLifecycleState.inactive:
         break;
     }
@@ -639,6 +643,8 @@ final class _PracticeFlowState extends State<PracticeFlow>
         haptics: widget.controller.haptics,
         celestialFeedback: _celestialFeedback,
         frameTier: _practiceFrameTier(),
+        boardKey: _boardKey,
+        scoreKey: _scoreKey,
         onLeave: _leave,
         onChangeDifficulty: _changeDifficulty,
       ),
@@ -822,12 +828,16 @@ final class _PracticePlay extends StatelessWidget {
     required this.onChangeDifficulty,
     required this.frameTier,
     this.celestialFeedback,
+    required this.boardKey,
+    required this.scoreKey,
   });
 
   final TournamentCopy copy;
   final GameSession session;
   final TournamentHaptics haptics;
   final Gameplay2PracticeFeedbackController? celestialFeedback;
+  final GlobalKey boardKey;
+  final GlobalKey scoreKey;
   final Future<void> Function() onLeave;
   final Future<void> Function() onChangeDifficulty;
   final ProfileFrameTier frameTier;
@@ -836,8 +846,6 @@ final class _PracticePlay extends StatelessWidget {
   Widget build(BuildContext context) {
     final view = session.view;
     final state = view.canonicalState!;
-    final scoreDelta = view.activeScript?.applied.scoreDelta;
-    final showDelta = view.isResolving && scoreDelta != null && scoreDelta > 0;
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.light.copyWith(
         statusBarColor: const Color(0x00000000),
@@ -891,29 +899,19 @@ final class _PracticePlay extends StatelessWidget {
                                   ?.copyWith(fontWeight: FontWeight.w800),
                             ),
                           ),
-                          Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            crossAxisAlignment: CrossAxisAlignment.end,
-                            children: [
-                              Text(
-                                '${state.score}',
-                                key: const Key('practice-score'),
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w800,
-                                  fontSize: 22,
-                                ),
-                              ),
-                              if (showDelta)
-                                Text(
-                                  '+$scoreDelta',
-                                  key: const Key('practice-score-delta'),
-                                  style: const TextStyle(
-                                    color: GameTokens.success,
-                                    fontWeight: FontWeight.w800,
-                                    fontSize: 14,
-                                  ),
-                                ),
-                            ],
+                          HudScoreReadout(
+                            key: scoreKey,
+                            score: liveHudScore(
+                              seriesScore: null,
+                              canonical: view.score,
+                              presented: view.presentationScore,
+                            ),
+                            pulse: view.scorePulse,
+                            textKey: const Key('practice-score'),
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w800,
+                              fontSize: 22,
+                            ),
                           ),
                           const SizedBox(width: 12),
                         ],
@@ -942,6 +940,7 @@ final class _PracticePlay extends StatelessWidget {
                         tier: frameTier,
                         celestialFeedback: celestialFeedback,
                         comboLocaleTurkish: copy.isTurkish,
+                        boardKey: boardKey,
                       ),
                     ),
                     SizedBox(
@@ -974,6 +973,14 @@ final class _PracticePlay extends StatelessWidget {
                       ),
                     ),
                   ],
+                ),
+              ),
+              Positioned.fill(
+                child: ScoreFlightLayer(
+                  session: session,
+                  boardKey: boardKey,
+                  scoreKey: scoreKey,
+                  turkish: copy.isTurkish,
                 ),
               ),
             ],

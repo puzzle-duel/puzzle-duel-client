@@ -18,6 +18,8 @@ import 'package:puzzle_duel_mobile/presentation/feedback/app_feedback.dart';
 import 'package:puzzle_duel_mobile/presentation/feedback/app_top_banner.dart';
 import 'package:flutter/services.dart';
 import 'package:puzzle_duel_mobile/presentation/game/board/game_board_level_frame.dart';
+import 'package:puzzle_duel_mobile/presentation/gameplay2/celestial_motion.dart';
+import 'package:puzzle_duel_mobile/presentation/gameplay2/score_flight_overlay.dart';
 import 'package:puzzle_duel_mobile/presentation/game/offer_tray.dart';
 import 'package:puzzle_duel_mobile/presentation/widgets/arcade_backdrop.dart';
 import 'package:puzzle_duel_mobile/theme/app_theme.dart';
@@ -703,15 +705,7 @@ final class _PlayFeedback extends StatelessWidget {
             : controller.scoreDelta;
         // Ranked notices (including WRITER_NOT_AUTHORIZED) use the floating banner.
         if (delta != null && delta > 0 && view.isResolving) {
-          return Text(
-            '+$delta',
-            key: const Key('score-delta'),
-            style: const TextStyle(
-              color: GameTokens.success,
-              fontWeight: FontWeight.w800,
-              fontSize: 20,
-            ),
-          );
+          return const SizedBox.shrink();
         }
         if (controller.moveInFlight && view.activeScript == null) {
           return Text(
@@ -1750,13 +1744,22 @@ final class _GameRow extends StatelessWidget {
   }
 }
 
-final class _PlayScreen extends StatelessWidget {
+final class _PlayScreen extends StatefulWidget {
   const _PlayScreen({required this.controller});
 
   final TournamentController controller;
 
   @override
+  State<_PlayScreen> createState() => _PlayScreenState();
+}
+
+final class _PlayScreenState extends State<_PlayScreen> {
+  final GlobalKey _boardKey = GlobalKey(debugLabel: 'ranked-board');
+  final GlobalKey _scoreKey = GlobalKey(debugLabel: 'ranked-score');
+
+  @override
   Widget build(BuildContext context) {
+    final controller = widget.controller;
     final copy = TournamentCopy.of(context);
     final day = controller.day;
     final view = controller.session.view;
@@ -1816,13 +1819,27 @@ final class _PlayScreen extends StatelessWidget {
                             ),
                           ),
                           const Spacer(),
-                          Text(
-                            '${day?.seriesScore ?? '—'}',
-                            style: const TextStyle(
-                              color: GameTokens.scoreGlow,
-                              fontWeight: FontWeight.w800,
-                              fontSize: 22,
-                            ),
+                          ListenableBuilder(
+                            listenable: controller.session,
+                            builder: (context, _) {
+                              final live = controller.session.view;
+                              final shown = liveHudScore(
+                                seriesScore: day?.seriesScore,
+                                canonical: live.score,
+                                presented: live.presentationScore,
+                              );
+                              return HudScoreReadout(
+                                key: _scoreKey,
+                                score: shown,
+                                pulse: live.scorePulse,
+                                textKey: const Key('play-score'),
+                                style: const TextStyle(
+                                  color: GameTokens.scoreGlow,
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 22,
+                                ),
+                              );
+                            },
                           ),
                         ],
                       ),
@@ -1878,6 +1895,7 @@ final class _PlayScreen extends StatelessWidget {
                     child: _RankedBoardSlot(
                       controller: controller,
                       turkish: copy.isTurkish,
+                      boardKey: _boardKey,
                     ),
                   ),
                   SizedBox(
@@ -1928,6 +1946,14 @@ final class _PlayScreen extends StatelessWidget {
                 ],
               ),
             ),
+            Positioned.fill(
+              child: ScoreFlightLayer(
+                session: controller.session,
+                boardKey: _boardKey,
+                scoreKey: _scoreKey,
+                turkish: copy.isTurkish,
+              ),
+            ),
           ],
         ),
       ),
@@ -1937,10 +1963,15 @@ final class _PlayScreen extends StatelessWidget {
 }
 
 final class _RankedBoardSlot extends StatefulWidget {
-  const _RankedBoardSlot({required this.controller, required this.turkish});
+  const _RankedBoardSlot({
+    required this.controller,
+    required this.turkish,
+    required this.boardKey,
+  });
 
   final TournamentController controller;
   final bool turkish;
+  final GlobalKey boardKey;
 
   @override
   State<_RankedBoardSlot> createState() => _RankedBoardSlotState();
@@ -2009,6 +2040,7 @@ final class _RankedBoardSlotState extends State<_RankedBoardSlot> {
         tier: tier,
         celestialFeedback: widget.controller.rankedCelestial,
         comboLocaleTurkish: widget.turkish,
+        boardKey: widget.boardKey,
       ),
     );
   }
