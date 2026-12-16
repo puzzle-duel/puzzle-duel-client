@@ -7,11 +7,13 @@ const kCelestialRankedGenerator = 'gen-001.tournament.celestial-flow.v1';
 const kCelestialRankedBalance = 'tournament.celestial-flow.balance.v1';
 const kCelestialRankedPresentation = 'celestial-flow.presentation.v1';
 
-Never _rankedWireFail() => throw const FormatException('invalid_celestial_ranked_wire');
+Never _rankedWireFail() =>
+    throw const FormatException('invalid_celestial_ranked_wire');
 
 Map<String, Object?> _rankedWireObject(Object? raw, Set<String> keys) {
   final map = _map(raw);
-  if (map == null || map.length != keys.length ||
+  if (map == null ||
+      map.length != keys.length ||
       !keys.every(map.containsKey)) {
     _rankedWireFail();
   }
@@ -39,16 +41,19 @@ List<Piece?> _rankedWireRow(Object? raw, int size) {
 
 List<List<Piece?>> _rankedWirePreview(Object? raw, int size) {
   if (raw is! List || raw.length != kCelestialQueueDepth) _rankedWireFail();
-  return List.unmodifiable([
-    for (final row in raw) _rankedWireRow(row, size),
-  ]);
+  return List.unmodifiable([for (final row in raw) _rankedWireRow(row, size)]);
 }
 
 bool _rankedWireRowEqual(List<Piece?> a, List<Piece?> b) =>
-    a.length == b.length && List.generate(a.length, (i) => a[i] == b[i]).every((v) => v);
+    a.length == b.length &&
+    List.generate(a.length, (i) => a[i] == b[i]).every((v) => v);
 
 bool _rankedWireRowsEqual(List<List<Piece?>> a, List<List<Piece?>> b) =>
-    a.length == b.length && List.generate(a.length, (i) => _rankedWireRowEqual(a[i], b[i])).every((v) => v);
+    a.length == b.length &&
+    List.generate(
+      a.length,
+      (i) => _rankedWireRowEqual(a[i], b[i]),
+    ).every((v) => v);
 
 Coordinate _rankedEventCoordinate(Object? raw, int size) {
   final map = _rankedWireObject(raw, {'row', 'column'});
@@ -65,7 +70,11 @@ List<Coordinate> _rankedEventCoordinates(Object? raw, int size) {
 
 final class CelestialRankedPublicBoard {
   const CelestialRankedPublicBoard._(
-    this.board, this.cursor, this.preview, this.planDigest, this.stateHash,
+    this.board,
+    this.cursor,
+    this.preview,
+    this.planDigest,
+    this.stateHash,
   );
   final GameState board;
   final int cursor;
@@ -76,8 +85,14 @@ final class CelestialRankedPublicBoard {
 
 CelestialRankedPublicBoard parseCelestialRankedPublicBoard(Object? raw) {
   final map = _rankedWireObject(raw, {
-    'contract', 'generatorVersion', 'balanceVersion', 'rowPlanDigest',
-    'cursor', 'preview', 'board', 'stateHash',
+    'contract',
+    'generatorVersion',
+    'balanceVersion',
+    'rowPlanDigest',
+    'cursor',
+    'preview',
+    'board',
+    'stateHash',
   });
   if (map['contract'] != kCelestialRankedRules ||
       map['generatorVersion'] != kCelestialRankedGenerator ||
@@ -85,13 +100,26 @@ CelestialRankedPublicBoard parseCelestialRankedPublicBoard(Object? raw) {
     _rankedWireFail();
   }
   final visible = _rankedWireObject(map['board'], {
-    'rulesVersion', 'boardSize', 'moveLimit', 'blocked', 'cells',
-    'offers', 'turnsUsed', 'score', 'status', 'terminalReason',
+    'rulesVersion',
+    'boardSize',
+    'moveLimit',
+    'blocked',
+    'cells',
+    'offers',
+    'turnsUsed',
+    'score',
+    'status',
+    'terminalReason',
   });
   final size = _rankedWireInt(visible['boardSize'], 5, 7);
-  final budget = switch (size) { 5 => 15, 6 => 18, _ => 21 };
+  final budget = switch (size) {
+    5 => 15,
+    6 => 18,
+    _ => 21,
+  };
   if (visible['rulesVersion'] != RulesVersion.core001V3.id ||
-      visible['moveLimit'] != budget) _rankedWireFail();
+      visible['moveLimit'] != budget)
+    _rankedWireFail();
   final turns = _rankedWireInt(visible['turnsUsed'], 0, budget);
   // Only fixed CORE-001 placeholders for geometry/offer validation.
   // They are not future offers and must never be used to predict a ranked move.
@@ -102,10 +130,17 @@ CelestialRankedPublicBoard parseCelestialRankedPublicBoard(Object? raw) {
       for (final piece in placeholders.skip(turns)) piece.toJson(),
     ],
   });
-  final cursor = _rankedWireInt(map['cursor'], 0, turns * kCelestialMaxRowsPerTurn);
+  final cursor = _rankedWireInt(
+    map['cursor'],
+    0,
+    turns * kCelestialMaxRowsPerTurn,
+  );
   return CelestialRankedPublicBoard._(
-    board, cursor, _rankedWirePreview(map['preview'], size),
-    _rankedWireHash(map['rowPlanDigest']), _rankedWireHash(map['stateHash']),
+    board,
+    cursor,
+    _rankedWirePreview(map['preview'], size),
+    _rankedWireHash(map['rowPlanDigest']),
+    _rankedWireHash(map['stateHash']),
   );
 }
 
@@ -147,8 +182,14 @@ CelestialRankedPresentation parseCelestialRankedPresentation(
   required String expectedAfterHash,
 }) {
   final map = _rankedWireObject(raw, {
-    'version', 'beforeHash', 'afterHash', 'placement', 'comboCount',
-    'scoreDelta', 'events', 'snapshot',
+    'version',
+    'beforeHash',
+    'afterHash',
+    'placement',
+    'comboCount',
+    'scoreDelta',
+    'events',
+    'snapshot',
   });
   final post = parseCelestialRankedPublicBoard(map['snapshot']);
   final original = pre.board;
@@ -159,13 +200,19 @@ CelestialRankedPresentation parseCelestialRankedPresentation(
       post.stateHash != expectedAfterHash ||
       post.planDigest != pre.planDigest ||
       post.board.boardSize != size ||
-      post.board.turnsUsed != original.turnsUsed + 1) _rankedWireFail();
-  final placement = _rankedWireObject(map['placement'], {'offerIndex', 'tap', 'landing'});
+      post.board.turnsUsed != original.turnsUsed + 1)
+    _rankedWireFail();
+  final placement = _rankedWireObject(map['placement'], {
+    'offerIndex',
+    'tap',
+    'landing',
+  });
   final placed = applyPlacement(original, move);
   if (placed is! PlacementApplied ||
       placement['offerIndex'] != move.offerIndex ||
       parseCoordinate(placement['tap']) != move.tap ||
-      parseCoordinate(placement['landing']) != placed.landing) _rankedWireFail();
+      parseCoordinate(placement['landing']) != placed.landing)
+    _rankedWireFail();
 
   var cells = placed.cells;
   var blocked = original.blocked;
@@ -179,7 +226,8 @@ CelestialRankedPresentation parseCelestialRankedPresentation(
   final steps = <CelestialFlowStep<CelestialCell>>[];
   final seam = <CelestialSeamWave>[];
   final events = map['events'];
-  if (events is! List || events.length > kCelestialMaxRowsPerTurn + kCelestialMaxWavesPerTurn) {
+  if (events is! List ||
+      events.length > kCelestialMaxRowsPerTurn + kCelestialMaxWavesPerTurn) {
     _rankedWireFail();
   }
   List<CelestialCell> wrapRow(List<Piece?> row) => [
@@ -189,40 +237,69 @@ CelestialRankedPresentation parseCelestialRankedPresentation(
     for (var r = 0; r < size; r++)
       [
         for (var c = 0; c < size; c++)
-          CelestialCell(piece: cells[r][c], blocked: blocked.any((b) => b.row == r && b.column == c)),
+          CelestialCell(
+            piece: cells[r][c],
+            blocked: blocked.any((b) => b.row == r && b.column == c),
+          ),
       ],
   ];
   for (final rawEvent in events) {
     if (rawEvent is! Map) _rankedWireFail();
     if (rawEvent['kind'] == 'wave') {
-      final event = _rankedWireObject(rawEvent, {'kind', 'rowNumber', 'wave', 'matchGroupCount'});
-      final wave = _rankedWireObject(event['wave'], {'wave', 'cleared', 'moved', 'scoreDelta'});
+      final event = _rankedWireObject(rawEvent, {
+        'kind',
+        'rowNumber',
+        'wave',
+        'matchGroupCount',
+      });
+      final wave = _rankedWireObject(event['wave'], {
+        'wave',
+        'cleared',
+        'moved',
+        'scoreDelta',
+      });
       final match = clearMatches(cells);
       final groups = match.matchGroupCount;
-      if (!match.foundMatch || groups < 1 ||
-          event['rowNumber'] != steps.length || event['matchGroupCount'] != groups ||
+      if (!match.foundMatch ||
+          groups < 1 ||
+          event['rowNumber'] != steps.length ||
+          event['matchGroupCount'] != groups ||
           waves.length >= kCelestialMaxWavesPerTurn ||
           wave['wave'] != waves.length + 1 ||
-          !_sameCoordinates(_rankedEventCoordinates(wave['cleared'], size), match.cleared)) {
+          !_sameCoordinates(
+            _rankedEventCoordinates(wave['cleared'], size),
+            match.cleared,
+          )) {
         _rankedWireFail();
       }
       final shift = applyShift(match.cells, blocked: blocked);
       final moved = wave['moved'];
-      if (moved is! List || moved.length != shift.moved.length) _rankedWireFail();
+      if (moved is! List || moved.length != shift.moved.length)
+        _rankedWireFail();
       for (var i = 0; i < shift.moved.length; i++) {
-        final actual = _rankedWireObject(moved[i], {'sourceIndex', 'from', 'to', 'shape', 'direction'});
+        final actual = _rankedWireObject(moved[i], {
+          'sourceIndex',
+          'from',
+          'to',
+          'shape',
+          'direction',
+        });
         final expected = shift.moved[i];
         if (actual['sourceIndex'] != expected.sourceIndex ||
             _rankedEventCoordinate(actual['from'], size) != expected.from ||
             _rankedEventCoordinate(actual['to'], size) != expected.to ||
             actual['shape'] != expected.shape.wire ||
-            actual['direction'] != expected.direction.wire) _rankedWireFail();
+            actual['direction'] != expected.direction.wire)
+          _rankedWireFail();
       }
       final delta = match.uniqueClearedCount * 100 * (waves.length + 1);
       if (wave['scoreDelta'] != delta) _rankedWireFail();
       final reward = WaveResult(
-        wave: waves.length + 1, cleared: match.cleared, moved: shift.moved,
-        scoreDelta: delta, matchGroupCount: groups,
+        wave: waves.length + 1,
+        cleared: match.cleared,
+        moved: shift.moved,
+        scoreDelta: delta,
+        matchGroupCount: groups,
       );
       waves.add(reward);
       if (steps.isEmpty) {
@@ -235,15 +312,27 @@ CelestialRankedPresentation parseCelestialRankedPresentation(
       score += delta;
       cells = shift.cells;
     } else if (rawEvent['kind'] == 'row') {
-      final event = _rankedWireObject(rawEvent, {'kind', 'rowIndex', 'entered', 'exited', 'blockedAfter', 'preview'});
+      final event = _rankedWireObject(rawEvent, {
+        'kind',
+        'rowIndex',
+        'entered',
+        'exited',
+        'blockedAfter',
+        'preview',
+      });
       final entered = _rankedWireRow(event['entered'], size);
       final exited = _rankedWireRow(event['exited'], size);
       final nextQueue = _rankedWirePreview(event['preview'], size);
-      if (pending <= 0 || steps.length >= kCelestialMaxRowsPerTurn ||
-          clearMatches(cells).foundMatch || event['rowIndex'] != cursor ||
+      if (pending <= 0 ||
+          steps.length >= kCelestialMaxRowsPerTurn ||
+          clearMatches(cells).foundMatch ||
+          event['rowIndex'] != cursor ||
           !_rankedWireRowEqual(entered, queue.first) ||
           !_rankedWireRowEqual(exited, cells.last) ||
-          !_rankedWireRowsEqual(nextQueue.take(3).toList(), queue.skip(1).toList())) {
+          !_rankedWireRowsEqual(
+            nextQueue.take(3).toList(),
+            queue.skip(1).toList(),
+          )) {
         _rankedWireFail();
       }
       final before = wrapBoard();
@@ -254,47 +343,66 @@ CelestialRankedPresentation parseCelestialRankedPresentation(
         for (final b in blocked)
           if (b.row + 1 < size) Coordinate(row: b.row + 1, column: b.column),
       ];
-      if (!_sameCoordinates(_rankedEventCoordinates(event['blockedAfter'], size), nextBlocked)) {
+      if (!_sameCoordinates(
+        _rankedEventCoordinates(event['blockedAfter'], size),
+        nextBlocked,
+      )) {
         _rankedWireFail();
       }
       blocked = nextBlocked;
       queue = nextQueue;
-      steps.add(CelestialFlowStep(
-        entered: wrapRow(entered), exited: before.last,
-        after: CelestialFlowState(
-          board: wrapBoard(), queue: queue.map(wrapRow).toList(),
-          nextRowIndex: cursor + kCelestialQueueDepth,
+      steps.add(
+        CelestialFlowStep(
+          entered: wrapRow(entered),
+          exited: before.last,
+          after: CelestialFlowState(
+            board: wrapBoard(),
+            queue: queue.map(wrapRow).toList(),
+            nextRowIndex: cursor + kCelestialQueueDepth,
+          ),
         ),
-      ));
+      );
     } else {
       _rankedWireFail();
     }
     if (steps.length + pending > kCelestialMaxRowsPerTurn) _rankedWireFail();
   }
-  if (pending != 0 || combo != steps.length || combo != map['comboCount'] ||
-      score != map['scoreDelta'] || original.score + score != post.board.score ||
-      cursor != post.cursor || clearMatches(cells).foundMatch ||
+  if (pending != 0 ||
+      combo != steps.length ||
+      combo != map['comboCount'] ||
+      score != map['scoreDelta'] ||
+      original.score + score != post.board.score ||
+      cursor != post.cursor ||
+      clearMatches(cells).foundMatch ||
       !_rankedWireRowsEqual(cells, post.board.cells) ||
       !_sameCoordinates(blocked, post.board.blocked) ||
-      !_rankedWireRowsEqual(queue, post.preview)) _rankedWireFail();
+      !_rankedWireRowsEqual(queue, post.preview))
+    _rankedWireFail();
   for (var i = 0; i < 3; i++) {
     if (i != move.offerIndex && original.offers[i] != post.board.offers[i]) {
       _rankedWireFail();
     }
   }
   final applied = MoveApplied(
-    landing: placed.landing, turnsUsed: post.board.turnsUsed, scoreDelta: score,
-    waves: waves, finalState: post.board,
+    landing: placed.landing,
+    turnsUsed: post.board.turnsUsed,
+    scoreDelta: score,
+    waves: waves,
+    finalState: post.board,
   );
   return CelestialRankedPresentation._(
     applied: applied,
     beforeHash: pre.stateHash,
     placedPiece: placed.placedPiece,
     beforeFlow: MoveApplied(
-      landing: placed.landing, turnsUsed: post.board.turnsUsed,
+      landing: placed.landing,
+      turnsUsed: post.board.turnsUsed,
       scoreDelta: baseWaves.fold(0, (sum, wave) => sum + wave.scoreDelta),
-      waves: baseWaves, finalState: post.board,
+      waves: baseWaves,
+      finalState: post.board,
     ),
-    snapshot: post, flowSteps: steps, seamWaves: seam,
+    snapshot: post,
+    flowSteps: steps,
+    seamWaves: seam,
   );
 }

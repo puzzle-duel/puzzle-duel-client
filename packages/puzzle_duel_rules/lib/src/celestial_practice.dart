@@ -1,16 +1,18 @@
 part of '../puzzle_duel_rules.dart';
 
 const kCelestialPracticeRules = 'core-001.v2.celestial-flow.candidate.v3';
-const kCelestialPracticeGenerator = 'gen-001.practice.celestial-flow.candidate.v3';
+const kCelestialPracticeGenerator =
+    'gen-001.practice.celestial-flow.candidate.v3';
 const kCelestialQueueDepth = 4;
 
 /// Legacy profiles identify board geometry, not the candidate display label.
-DifficultyProfile celestialPracticeDisplayDifficulty(DifficultyProfile profile) =>
-    switch (profile) {
-      DifficultyProfile.easy => DifficultyProfile.hard,
-      DifficultyProfile.medium => DifficultyProfile.medium,
-      DifficultyProfile.hard => DifficultyProfile.easy,
-    };
+DifficultyProfile celestialPracticeDisplayDifficulty(
+  DifficultyProfile profile,
+) => switch (profile) {
+  DifficultyProfile.easy => DifficultyProfile.hard,
+  DifficultyProfile.medium => DifficultyProfile.medium,
+  DifficultyProfile.hard => DifficultyProfile.easy,
+};
 
 /// The mapping is an involution: display difficulty -> legacy board profile.
 DifficultyProfile celestialPracticeBoardProfile(DifficultyProfile difficulty) =>
@@ -25,12 +27,15 @@ int celestialPracticeMoveLimit(DifficultyProfile boardProfile) =>
 
 /// Starting layout identity deliberately excludes the seed, offers and score.
 String celestialPracticeInitialBoardFingerprint(GameState state) =>
-    sha256HexOfUtf8(canonicalJsonV3({
-      'cells': [
-        for (final row in state.cells) [for (final piece in row) piece?.toJson()],
-      ],
-      'blocked': [for (final cell in state.blocked) cell.toJson()],
-    }));
+    sha256HexOfUtf8(
+      canonicalJsonV3({
+        'cells': [
+          for (final row in state.cells)
+            [for (final piece in row) piece?.toJson()],
+        ],
+        'blocked': [for (final cell in state.blocked) cell.toJson()],
+      }),
+    );
 
 /// Initial obstacles move with the row and expire when they exit.
 final class CelestialCell {
@@ -155,6 +160,7 @@ final class CelestialPracticeMove implements CelestialFlowPresentation {
   final CelestialPracticeState state;
   @override
   GameState get finalBoard => state.board;
+
   /// Original player cascade result for the existing presentation pipeline.
   @override
   final MoveApplied? beforeFlow;
@@ -176,7 +182,9 @@ CelestialPracticeMove applyCelestialPracticeMove(
     return CelestialPracticeMove(result: base, state: state);
   }
 
-  CelestialPracticeMove unsafe([MoveSafety reason = MoveSafety.invalidFinalState]) => CelestialPracticeMove(
+  CelestialPracticeMove unsafe([
+    MoveSafety reason = MoveSafety.invalidFinalState,
+  ]) => CelestialPracticeMove(
     result: MoveUnsafe(reason: reason, state: original),
     state: state,
   );
@@ -202,9 +210,7 @@ CelestialPracticeMove applyCelestialPracticeMove(
         return unsafe(MoveSafety.cascadeBoundExceeded);
       }
       pending--;
-      final blockedKeys = {
-        for (final cell in blocked) (cell.row, cell.column),
-      };
+      final blockedKeys = {for (final cell in blocked) (cell.row, cell.column)};
       final transported = advanceCelestialFlow(
         state: CelestialFlowState<CelestialCell>(
           board: [
@@ -234,8 +240,7 @@ CelestialPracticeMove applyCelestialPracticeMove(
       blocked = [
         for (var r = 0; r < size; r++)
           for (var c = 0; c < size; c++)
-            if (transportedBoard[r][c].blocked)
-              Coordinate(row: r, column: c),
+            if (transportedBoard[r][c].blocked) Coordinate(row: r, column: c),
       ];
       cells = [
         for (final row in transportedBoard)
@@ -273,7 +278,9 @@ CelestialPracticeMove applyCelestialPracticeMove(
           matchGroupCount: match.matchGroupCount,
         );
         waves.add(reward);
-        seamWaves.add(CelestialSeamWave(match, shift, reward, flowSteps.length));
+        seamWaves.add(
+          CelestialSeamWave(match, shift, reward, flowSteps.length),
+        );
         scoreDelta += delta;
         pending += match.matchGroupCount;
         localWaves++;
@@ -282,7 +289,8 @@ CelestialPracticeMove applyCelestialPracticeMove(
     }
 
     // Practice E uses v2: exhausted move budget or no playable cells.
-    final status = after.turnsUsed >= after.moveLimit ||
+    final status =
+        after.turnsUsed >= after.moveLimit ||
             _emptyPlayable(cells, blocked) == 0
         ? GameStatus.ended
         : GameStatus.inProgress;

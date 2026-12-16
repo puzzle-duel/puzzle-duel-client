@@ -105,7 +105,10 @@ void main() {
           );
           expect(a, b);
           expect(a, hasLength(size));
-          expect(a.whereType<Object>().length, inInclusiveRange(size - 2, size - 1));
+          expect(
+            a.whereType<Object>().length,
+            inInclusiveRange(size - 2, size - 1),
+          );
           for (var c = 2; c < size; c++) {
             final shape = a[c]?.shape;
             expect(

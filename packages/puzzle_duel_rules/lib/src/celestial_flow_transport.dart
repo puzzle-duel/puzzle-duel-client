@@ -100,15 +100,14 @@ List<Piece?> generateCelestialFlowRow({
   if (boardSize < 5 || boardSize > 7) {
     throw ArgumentError.value(boardSize, 'boardSize');
   }
-  final digest = sha256.convert(
-    utf8.encode('pzd.celestial-flow.row.v1:$seed:$boardSize:$rowIndex'),
-  ).bytes;
+  final digest = sha256
+      .convert(
+        utf8.encode('pzd.celestial-flow.row.v1:$seed:$boardSize:$rowIndex'),
+      )
+      .bytes;
   final rng = Pcg32()
     ..seed32(
-      digest[0] * 16777216 +
-          digest[1] * 65536 +
-          digest[2] * 256 +
-          digest[3],
+      digest[0] * 16777216 + digest[1] * 65536 + digest[2] * 256 + digest[3],
     );
   final columns = List<int>.generate(boardSize, (i) => i);
   for (var i = columns.length - 1; i > 0; i--) {
@@ -122,9 +121,7 @@ List<Piece?> generateCelestialFlowRow({
   for (var c = 0; c < boardSize; c++) {
     if (!occupied.contains(c)) continue;
     final shapes = Shape.values.where((shape) {
-      return c < 2 ||
-          row[c - 1]?.shape != shape ||
-          row[c - 2]?.shape != shape;
+      return c < 2 || row[c - 1]?.shape != shape || row[c - 2]?.shape != shape;
     }).toList();
     row[c] = Piece(
       shape: shapes[rng.randBound(shapes.length)],
