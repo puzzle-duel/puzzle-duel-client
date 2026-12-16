@@ -2,6 +2,8 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:puzzle_duel_mobile/presentation/gameplay2/celestial_flow_queue.dart';
+import 'package:puzzle_duel_mobile/presentation/gameplay2/celestial_motion.dart';
+import 'package:puzzle_duel_mobile/presentation/gameplay2/celestial_row_entry.dart';
 import 'package:puzzle_duel_mobile/application/game_session.dart';
 import 'package:puzzle_duel_mobile/presentation/game/board/accessible_board.dart';
 import 'package:puzzle_duel_mobile/presentation/gameplay2/gameplay2_practice_feedback.dart';
@@ -78,7 +80,7 @@ double gameBoardFrameInkBeyond(double boardSide) {
 /// Shared Practice and Tournament board. The grid uses the existing padded
 /// square. The frame is the same PNG overlay. Ink that would pass the slot
 /// is clipped at the header and tray boundary; the grid is not resized.
-final class CelestialPlayBoard extends StatelessWidget {
+final class CelestialPlayBoard extends StatefulWidget {
   const CelestialPlayBoard({
     super.key,
     required this.session,
@@ -86,6 +88,7 @@ final class CelestialPlayBoard extends StatelessWidget {
     this.celestialFeedback,
     this.comboLocaleTurkish = false,
     this.cornerLegalPreview = true,
+    this.boardKey,
   });
 
   final GameSession session;
@@ -93,9 +96,28 @@ final class CelestialPlayBoard extends StatelessWidget {
   final Gameplay2PracticeFeedbackController? celestialFeedback;
   final bool comboLocaleTurkish;
   final bool cornerLegalPreview;
+  final Key? boardKey;
+
+  @override
+  State<CelestialPlayBoard> createState() => _CelestialPlayBoardState();
+}
+
+final class _CelestialPlayBoardState extends State<CelestialPlayBoard> {
+  final CelestialRowEntryBus _bus = CelestialRowEntryBus();
+
+  @override
+  void dispose() {
+    _bus.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
+    final session = widget.session;
+    final tier = widget.tier;
+    final celestialFeedback = widget.celestialFeedback;
+    final comboLocaleTurkish = widget.comboLocaleTurkish;
+    final cornerLegalPreview = widget.cornerLegalPreview;
     return ClipRect(
       child: Padding(
         padding: const EdgeInsets.all(8),
@@ -115,36 +137,41 @@ final class CelestialPlayBoard extends StatelessWidget {
             final queueHeight = side * ratio;
             final overlay = GameBoardLevelFrameCatalog.overlaySide(side);
             final outset = (overlay - side) / 2;
-            final board = SizedBox(
-                key: const Key('play-board'),
-                width: side,
-                height: side,
-                child: Stack(
-                  clipBehavior: Clip.none,
-                  children: [
-                    AccessibleBoard(
-                      session: session,
-                      view: session.view,
-                      showPlacementPreview: true,
-                      hideBlockedMark: true,
-                      cornerLegalPreview: cornerLegalPreview,
-                      decorativeBorder: false,
-                      celestialFeedback: celestialFeedback,
-                      comboLocaleTurkish: comboLocaleTurkish,
+            final sizedBoard = SizedBox(
+              key: const Key('play-board'),
+              width: side,
+              height: side,
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  AccessibleBoard(
+                    session: session,
+                    view: session.view,
+                    showPlacementPreview: true,
+                    hideBlockedMark: true,
+                    cornerLegalPreview: cornerLegalPreview,
+                    decorativeBorder: false,
+                    celestialFeedback: celestialFeedback,
+                    comboLocaleTurkish: comboLocaleTurkish,
+                    rowEntryBus: _bus,
+                    boardSide: side,
+                  ),
+                  Positioned(
+                    left: -outset,
+                    top: -outset,
+                    width: overlay,
+                    height: overlay,
+                    child: GameBoardLevelFrame(
+                      key: const Key('level-board-frame'),
+                      tier: tier,
                     ),
-                    Positioned(
-                      left: -outset,
-                      top: -outset,
-                      width: overlay,
-                      height: overlay,
-                      child: GameBoardLevelFrame(
-                        key: const Key('level-board-frame'),
-                        tier: tier,
-                      ),
-                    ),
-                  ],
-                ),
+                  ),
+                ],
+              ),
             );
+            final board = widget.boardKey == null
+                ? sizedBoard
+                : KeyedSubtree(key: widget.boardKey, child: sizedBoard);
             if (queue == null) return Center(child: board);
             return Center(
               child: Column(
@@ -152,10 +179,23 @@ final class CelestialPlayBoard extends StatelessWidget {
                 children: [
                   SizedBox(
                     height: queueHeight,
-                    child: CelestialFlowQueue(
-                      rows: queue,
-                      boardSide: side,
-                      turkish: comboLocaleTurkish,
+                    child: ListenableBuilder(
+                      listenable: _bus,
+                      builder: (context, _) {
+                        final pose = _bus.pose;
+                        if (!pose.active) {
+                          return CelestialFlowQueue(
+                            rows: queue,
+                            boardSide: side,
+                            turkish: comboLocaleTurkish,
+                          );
+                        }
+                        return CelestialQueueFlight(
+                          pose: pose,
+                          boardSide: side,
+                          turkish: comboLocaleTurkish,
+                        );
+                      },
                     ),
                   ),
                   board,

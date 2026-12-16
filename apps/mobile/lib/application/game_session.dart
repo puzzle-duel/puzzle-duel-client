@@ -6,6 +6,7 @@ import 'package:puzzle_duel_mobile/application/animation_script.dart';
 import 'package:puzzle_duel_mobile/application/challenge_factory.dart';
 import 'package:puzzle_duel_mobile/application/game_constants.dart';
 import 'package:puzzle_duel_mobile/presentation/debug/interaction_perf.dart';
+import 'package:puzzle_duel_mobile/presentation/gameplay2/celestial_motion.dart';
 import 'package:puzzle_duel_rules/puzzle_duel_rules.dart';
 
 enum GameScreenPhase {
@@ -43,6 +44,10 @@ final class GameSessionView {
     this.balanceLabel,
     this.celestialQueue,
     this.pendingRankedPlacement,
+    this.presentationScore = 0,
+    this.scorePulse = 0,
+    this.scoreEpoch = 0,
+    this.scoreFlights = const [],
   });
 
   final GameScreenPhase phase;
@@ -64,6 +69,12 @@ final class GameSessionView {
   final String? balanceLabel;
   final List<List<Piece?>>? celestialQueue;
   final PendingRankedPlacement? pendingRankedPlacement;
+
+  /// Animated total. Canonical [score] stays authoritative for results.
+  final int presentationScore;
+  final int scorePulse;
+  final int scoreEpoch;
+  final List<ScoreFlightLaunch> scoreFlights;
 
   bool get isResolving => phase == GameScreenPhase.resolving;
   bool get acceptsInput =>
@@ -108,6 +119,15 @@ final class GameSession extends ChangeNotifier {
   CelestialRankedPublicBoard? _rankedCelestialBoard;
   int _visibleFlowSteps = 0;
   PendingRankedPlacement? _pendingRankedPlacement;
+  int _flightHosts = 0;
+  int _scoreEpoch = 0;
+  int _scorePulse = 0;
+  int _presentationScore = 0;
+  bool _presentationOpen = false;
+  List<ScoreFlightLaunch> _plannedFlights = const [];
+  List<ScoreFlightLaunch> _scoreFlights = const [];
+  final Set<String> _releasedFlightIds = {};
+  int _receivedFlights = 0;
 
   /// Optional hook for tests: count of applyMove invocations.
   @visibleForTesting
@@ -145,7 +165,11 @@ final class GameSession extends ChangeNotifier {
   onPredictedMove;
 
   /// Privacy-safe prediction latency phases (controller wires `_movePhase`).
-  void Function(String phase, {required String? traceId, required Stopwatch? clock})?
+  void Function(
+    String phase, {
+    required String? traceId,
+    required Stopwatch? clock,
+  })?
   onPredictionPhase;
 
   /// Active prediction trace for animation first-frame / finish correlation.
@@ -195,11 +219,11 @@ final class GameSession extends ChangeNotifier {
       final seed = _seed ?? 0;
       final variant = _adaptiveVariant ?? PracticeAdaptiveVariant.standard;
       return (state, move) => applyPracticeAdaptiveMove(
-            state,
-            move,
-            sessionSeed: seed,
-            variant: variant,
-          );
+        state,
+        move,
+        sessionSeed: seed,
+        variant: variant,
+      );
     }
     return applyMove;
   }
@@ -220,9 +244,134 @@ final class GameSession extends ChangeNotifier {
     generatorVersionId: _generatorVersionId,
     balanceLabel: _balanceLabel,
     celestialQueue: _visibleCelestialQueue,
-    pendingRankedPlacement: _phase == GameScreenPhase.resolving && _script == null
-        ? _pendingRankedPlacement : null,
+    pendingRankedPlacement:
+        _phase == GameScreenPhase.resolving && _script == null
+        ? _pendingRankedPlacement
+        : null,
+    presentationScore: _presentationOpen
+        ? _presentationScore
+        : (_canonical?.score ?? 0),
+    scorePulse: _scorePulse,
+    scoreEpoch: _scoreEpoch,
+    scoreFlights: _scoreFlights,
   );
+
+  /// The play HUD mounts one flight layer. Without it, score stays canonical.
+  void attachScoreFlightHost() {
+    _flightHosts += 1;
+  }
+
+  void detachScoreFlightHost() {
+    if (_flightHosts == 0) return;
+    _flightHosts -= 1;
+    if (_flightHosts == 0 && _presentationOpen) {
+      _closeScorePresentation();
+      notifyListeners();
+    }
+  }
+
+  /// Background, skip, disposal and the next move catch the HUD up exactly once.
+  void reconcileScorePresentation() {
+    if (!_presentationOpen && _scoreFlights.isEmpty) return;
+    _closeScorePresentation();
+    notifyListeners();
+  }
+
+  void Function(int wave) get releaseScoreWave => _releaseScoreWave;
+
+  void releaseAllScoreFlights({required bool reducedMotion}) {
+    if (!_presentationOpen) return;
+    final fresh = <ScoreFlightLaunch>[];
+    var delay = 0;
+    for (final launch in _plannedFlights) {
+      if (!_releasedFlightIds.add(launch.id)) continue;
+      fresh.add(
+        reducedMotion
+            ? ScoreFlightLaunch(
+                id: launch.id,
+                epoch: launch.epoch,
+                points: launch.points,
+                multiplier: launch.multiplier,
+                cells: launch.cells,
+                boardSize: launch.boardSize,
+                spawnDelayMs: delay,
+              )
+            : launch,
+      );
+      if (reducedMotion) delay += CelestialMotion.reducedScoreStaggerMs;
+    }
+    if (fresh.isEmpty) return;
+    _scoreFlights = List<ScoreFlightLaunch>.unmodifiable([
+      ..._scoreFlights,
+      ...fresh,
+    ]);
+    notifyListeners();
+  }
+
+  void creditScoreFlight(String id, int epoch) {
+    if (epoch != _scoreEpoch || !_presentationOpen) return;
+    ScoreFlightLaunch? launch;
+    for (final item in _plannedFlights) {
+      if (item.id == id) {
+        launch = item;
+        break;
+      }
+    }
+    if (launch == null || !_releasedFlightIds.contains(id)) return;
+    if (!_creditedFlightIds.add(id)) return;
+    _presentationScore += launch.points;
+    _scorePulse += 1;
+    _receivedFlights += 1;
+    if (_receivedFlights >= _plannedFlights.length) {
+      _presentationScore = _canonical?.score ?? _presentationScore;
+      _presentationOpen = false;
+    }
+    notifyListeners();
+  }
+
+  final Set<String> _creditedFlightIds = {};
+
+  void _releaseScoreWave(int wave) {
+    if (!_presentationOpen) return;
+    final fresh = <ScoreFlightLaunch>[
+      for (final launch in _plannedFlights)
+        if (launch.multiplier == wave && _releasedFlightIds.add(launch.id))
+          launch,
+    ];
+    if (fresh.isEmpty) return;
+    _scoreFlights = List<ScoreFlightLaunch>.unmodifiable([
+      ..._scoreFlights,
+      ...fresh,
+    ]);
+    notifyListeners();
+  }
+
+  void _closeScorePresentation() {
+    _scoreEpoch += 1;
+    _presentationOpen = false;
+    _plannedFlights = const [];
+    _scoreFlights = const [];
+    _releasedFlightIds.clear();
+    _creditedFlightIds.clear();
+    _receivedFlights = 0;
+  }
+
+  void _armScorePresentation(AnimationScript script) {
+    _closeScorePresentation();
+    if (_flightHosts == 0 || script.applied.scoreDelta <= 0) return;
+    _plannedFlights = [
+      for (final launch in buildScoreFlights(script: script))
+        launch.copyWithEpoch(_scoreEpoch),
+    ];
+    if (_plannedFlights.isEmpty) return;
+    final plannedPoints = _plannedFlights.fold<int>(
+      0,
+      (sum, launch) => sum + launch.points,
+    );
+    if (plannedPoints != script.applied.scoreDelta) return;
+    _presentationScore = script.preState.score;
+    _presentationOpen = true;
+  }
 
   List<List<Piece?>>? get _visibleCelestialQueue {
     final flow = _script?.celestialFlow;
@@ -244,10 +393,13 @@ final class GameSession extends ChangeNotifier {
   }) {
     final script = _script;
     final flow = script?.celestialFlow;
-    if (script == null || flow == null ||
-        generation != _generation || resolutionId != _activeResolutionId ||
+    if (script == null ||
+        flow == null ||
+        generation != _generation ||
+        resolutionId != _activeResolutionId ||
         _phase != GameScreenPhase.resolving ||
-        completed <= _visibleFlowSteps || completed > flow.flowSteps.length) {
+        completed <= _visibleFlowSteps ||
+        completed > flow.flowSteps.length) {
       return;
     }
     _visibleFlowSteps = completed;
@@ -281,7 +433,10 @@ final class GameSession extends ChangeNotifier {
   }
 
   /// Shows a server-owned board. This does not apply a local move.
-  void showAuthoritative(GameState state, {CelestialRankedPublicBoard? celestial}) {
+  void showAuthoritative(
+    GameState state, {
+    CelestialRankedPublicBoard? celestial,
+  }) {
     if (celestial != null && state != celestial.board) {
       throw ArgumentError('ranked public board mismatch');
     }
@@ -302,19 +457,28 @@ final class GameSession extends ChangeNotifier {
 
   /// Authoritative ranked Celestial presentation. Never calls local move/RNG.
   /// The caller must fence account/series/revision and transport receipt.
-  MoveApplied? applyRankedCelestialPresentation(CelestialRankedPresentation presentation) {
+  MoveApplied? applyRankedCelestialPresentation(
+    CelestialRankedPresentation presentation,
+  ) {
     final pre = _rankedCelestialBoard;
-    if (pre == null || pre.stateHash != presentation.beforeHash ||
-        _canonical != pre.board || pre.planDigest != presentation.snapshot.planDigest) {
+    if (pre == null ||
+        pre.stateHash != presentation.beforeHash ||
+        _canonical != pre.board ||
+        pre.planDigest != presentation.snapshot.planDigest) {
       return null;
     }
     final result = presentation.applied;
     final placedPiece = presentation.placedPiece;
     final pending = _pendingRankedPlacement;
     _pendingRankedPlacement = null;
-    final matchingPending = pending != null && pending.generation == _generation &&
-        pending.beforeHash == pre.stateHash && pending.landing == result.landing &&
-        pending.piece == placedPiece ? pending : null;
+    final matchingPending =
+        pending != null &&
+            pending.generation == _generation &&
+            pending.beforeHash == pre.stateHash &&
+            pending.landing == result.landing &&
+            pending.piece == placedPiece
+        ? pending
+        : null;
     _authoritativeBusy = false;
     authoritativeOutcomeUnknown = false;
     _selectedOffer = null;
@@ -335,6 +499,7 @@ final class GameSession extends ChangeNotifier {
       preFlowQueue: pre.preview,
       pendingRankedPlacement: matchingPending,
     );
+    _armScorePresentation(_script!);
     _phase = GameScreenPhase.resolving;
     notifyListeners();
     return result;
@@ -419,6 +584,7 @@ final class GameSession extends ChangeNotifier {
       applied: result,
       placedPiece: placedPiece,
     );
+    _armScorePresentation(_script!);
     _phase = GameScreenPhase.resolving;
     notifyListeners();
     return result;
@@ -475,7 +641,8 @@ final class GameSession extends ChangeNotifier {
           _balanceLabel = balanceLabel;
           _dynamicFunSupply = supply;
           if (practiceCelestialFlow &&
-              onAuthoritativeTap == null && !predictionEnabled) {
+              onAuthoritativeTap == null &&
+              !predictionEnabled) {
             _celestialPractice = startCelestialPractice(challenge);
             _canonical = _celestialPractice!.board;
             _generatorVersionId = kCelestialPracticeGenerator;
@@ -513,11 +680,11 @@ final class GameSession extends ChangeNotifier {
       );
       switch (adaptive) {
         case PracticeAdaptiveChallenge(
-            :final state,
-            :final generatorVersion,
-            :final balanceLabel,
-            :final variant,
-          ):
+          :final state,
+          :final generatorVersion,
+          :final balanceLabel,
+          :final variant,
+        ):
           _canonical = state;
           _generationFailure = null;
           _generatorVersionId = generatorVersion;
@@ -584,8 +751,12 @@ final class GameSession extends ChangeNotifier {
   /// Single serialized move path. Returns false when the tap is ignored.
   bool submitTap(Coordinate tap) {
     if (!view.acceptsInput) return false;
-    if (_rankedCelestialBoard != null && onAuthoritativeTap == null) return false;
-    if (_rankedCelestialBoard == null && predictionEnabled && onPredictedMove != null) {
+    if (_rankedCelestialBoard != null && onAuthoritativeTap == null) {
+      return false;
+    }
+    if (_rankedCelestialBoard == null &&
+        predictionEnabled &&
+        onPredictedMove != null) {
       return _submitPredictedTap(tap);
     }
     if (onAuthoritativeTap != null) {
@@ -601,14 +772,24 @@ final class GameSession extends ChangeNotifier {
       if (ranked != null) {
         _pendingRankedPlacement = null;
         final piece = ranked.board.offers[selected].pieceOrNull;
-        if (piece != null && ranked.board.status == GameStatus.inProgress &&
+        if (piece != null &&
+            ranked.board.status == GameStatus.inProgress &&
             ranked.board.turnsUsed < ranked.board.moveLimit &&
-            canPlaceAt(boardSize: ranked.board.boardSize, cells: ranked.board.cells,
-                blocked: ranked.board.blocked, piece: piece, tap: tap)) {
+            canPlaceAt(
+              boardSize: ranked.board.boardSize,
+              cells: ranked.board.cells,
+              blocked: ranked.board.blocked,
+              piece: piece,
+              tap: tap,
+            )) {
           _pendingRankedPlacement = PendingRankedPlacement(
             generation: _generation,
             beforeHash: ranked.stateHash,
-            landing: landingCoordinate(state: ranked.board, piece: piece, tap: tap),
+            landing: landingCoordinate(
+              state: ranked.board,
+              piece: piece,
+              tap: tap,
+            ),
             piece: piece,
           );
         }
@@ -620,11 +801,15 @@ final class GameSession extends ChangeNotifier {
       notifyListeners();
       onAuthoritativeTap!(selected, tap).whenComplete(() {
         if (generation != _generation) return;
-        if (ranked != null && !identical(pending, _pendingRankedPlacement)) return;
+        if (ranked != null && !identical(pending, _pendingRankedPlacement)) {
+          return;
+        }
         _authoritativeBusy = false;
         // A preflight abort can return without an accepted/rejected receipt.
         // Unknown outcomes retain the token for same-command retry but hide it.
-        if (ranked != null && _phase == GameScreenPhase.resolving && _script == null) {
+        if (ranked != null &&
+            _phase == GameScreenPhase.resolving &&
+            _script == null) {
           _pendingRankedPlacement = null;
           _phase = GameScreenPhase.playing;
           notifyListeners();
@@ -687,6 +872,7 @@ final class GameSession extends ChangeNotifier {
           celestialFlow: celestialMove,
           preFlowQueue: celestialBefore?.queue,
         );
+        _armScorePresentation(_script!);
         _phase = GameScreenPhase.resolving;
         notifyListeners();
         InteractionPerf.mark('session.submitTap.resolving');
@@ -768,6 +954,7 @@ final class GameSession extends ChangeNotifier {
           applied: result,
           placedPiece: placedPiece,
         );
+        _armScorePresentation(_script!);
         _phase = GameScreenPhase.resolving;
         notifyListeners();
         onPredictionPhase?.call(
@@ -840,6 +1027,7 @@ final class GameSession extends ChangeNotifier {
     if (generation != _generation) return;
     if (resolutionId != _activeResolutionId) return;
     if (_phase != GameScreenPhase.resolving) return;
+    releaseAllScoreFlights(reducedMotion: false);
     if (_script == null) return;
     if (_script!.resolutionId != resolutionId) return;
 
@@ -867,6 +1055,7 @@ final class GameSession extends ChangeNotifier {
 
   /// Skips remaining animation for the active resolution only.
   void skipResolution({required int generation, required int resolutionId}) {
+    _closeScorePresentation();
     completeResolution(generation: generation, resolutionId: resolutionId);
   }
 
@@ -886,6 +1075,7 @@ final class GameSession extends ChangeNotifier {
     _visibleFlowSteps = 0;
     _script = null;
     _activeResolutionId = 0;
+    _closeScorePresentation();
   }
 
   void _clearFeedback() {

@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:puzzle_duel_mobile/application/game_session.dart';
 import 'package:puzzle_duel_mobile/presentation/game/board/accessible_board.dart';
+import 'package:puzzle_duel_mobile/presentation/game/board/dual_line_led.dart';
 import 'package:puzzle_duel_mobile/presentation/game/board/game_board_level_frame.dart';
 import 'package:puzzle_duel_mobile/progression/domain/profile_frame_tier.dart';
 import 'package:puzzle_duel_mobile/presentation/game/offer_tray.dart';
@@ -164,7 +165,7 @@ void main() {
       tester.widget(
         find.byKey(ValueKey('board-legal-${legal!.row}-${legal.column}')),
       ),
-      isA<LegalCornerTarget>(),
+      isA<DualLineLedSlot>(),
     );
 
     await tester.pumpWidget(_stage(session, corners: false));
@@ -213,9 +214,11 @@ void main() {
           );
           if (legal) {
             legalCount++;
-            final marker = tester.widget<LegalCornerTarget>(target);
-            expect(marker.softGlow, isTrue);
-            expect(marker.glowColor, GameTokens.pieceFill(piece.shape));
+            expect(target, findsOneWidget);
+            final layer = tester.widget<DualLineLedLayer>(
+              find.byType(DualLineLedLayer),
+            );
+            expect(layer.color, GameTokens.pieceFill(piece.shape));
           } else {
             expect(target, findsNothing);
           }

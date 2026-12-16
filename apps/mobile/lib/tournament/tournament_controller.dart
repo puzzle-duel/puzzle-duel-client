@@ -3110,6 +3110,7 @@ final class TournamentController extends ChangeNotifier {
       _rankedCelestial?.leaveBackground();
     } else {
       _rankedCelestial?.enterBackground();
+      session.reconcileScorePresentation();
     }
     _sessionRenewalTimer?.cancel();
     if (foreground) {
