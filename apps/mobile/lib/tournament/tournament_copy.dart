@@ -475,6 +475,25 @@ final class TournamentCopy {
   String gameplay2StudioImpactPreview(int wave) =>
       pick('W$wave preview', 'W$wave önizleme');
   String get gameplay2StudioImpactSequence => pick('W1 to W6', 'W1 → W6');
+  String get gameplay2StudioAtmosphereTitle =>
+      pick('Celestial Combo Atmosphere', 'Göksel Kombo Atmosferi');
+  String get gameplay2StudioAtmosphereHint => pick(
+    'Staging only. Visual preview. It does not write a score, XP, or record.',
+    'Yalnızca staging. Görsel önizleme. Skor, XP veya rekor yazmaz.',
+  );
+  String get gameplay2StudioAtmospherePulse => pick('4× EFSANE', '4× EFSANE');
+  String get gameplay2StudioAtmosphereLightning =>
+      pick('5× İNANILMAZ', '5× İNANILMAZ');
+  String get gameplay2StudioAtmosphereSiren =>
+      pick('6× DURDURULAMAZ', '6× DURDURULAMAZ');
+  String get gameplay2StudioAtmosphereSequence =>
+      pick('4× → 5× → 6×', '4× → 5× → 6×');
+  String get gameplay2StudioAtmosphereSirenChain =>
+      pick('6× → 7× → 8×', '6× → 7× → 8×');
+  String get gameplay2StudioAtmosphereDuration => pick('Duration', 'Süre');
+  String get gameplay2StudioAtmosphereGlow => pick('Glow', 'Işıma');
+  String get gameplay2StudioAtmosphereParticles =>
+      pick('Particles', 'Parçacık');
   String get gameplay2StudioFinaleGapQuiet =>
       pick('Finale gap, no cascade', 'Final boşluğu, kaskadsız');
   String get gameplay2StudioFinaleGapCascade =>
@@ -984,6 +1003,7 @@ final class TournamentCopy {
     'Too many requests. Wait and retry the same move.',
     'Çok fazla istek. Bekle ve aynı hamleyi dene.',
   );
+
   /// The day's ranked ruleset needs a newer app; Practice is unaffected.
   String get clientUpgradeRequired => pick(
     'Update Puzzle Duel to play today’s tournament. Practice stays available.',

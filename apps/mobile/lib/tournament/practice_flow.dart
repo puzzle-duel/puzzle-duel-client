@@ -14,6 +14,7 @@ import 'package:puzzle_duel_mobile/application/game_session.dart';
 import 'package:puzzle_duel_mobile/presentation/audio/game_sfx.dart';
 import 'package:puzzle_duel_mobile/presentation/audio/game_sfx_scope.dart';
 import 'package:puzzle_duel_mobile/presentation/game/board/game_board_level_frame.dart';
+import 'package:puzzle_duel_mobile/presentation/gameplay2/celestial_combo_atmosphere_overlay.dart';
 import 'package:puzzle_duel_mobile/presentation/gameplay2/celestial_motion.dart';
 import 'package:puzzle_duel_mobile/presentation/gameplay2/score_flight_overlay.dart';
 import 'package:puzzle_duel_mobile/progression/domain/profile_frame_tier.dart';
@@ -232,7 +233,8 @@ final class _PracticeFlowState extends State<PracticeFlow>
         mounted &&
         round == _adRound &&
         accountEpoch == widget.controller.accountStateEpoch;
-    final celestial = PracticeCelestialFlowConfig.enabled &&
+    final celestial =
+        PracticeCelestialFlowConfig.enabled &&
         PracticeComboFriendlyConfig.enabled &&
         PracticeDynamicFunConfig.enabled;
     final freshCelestial = celestial && seed == null && !replay;
@@ -242,7 +244,8 @@ final class _PracticeFlowState extends State<PracticeFlow>
         : const <String>[];
     if (!current()) return;
 
-    var issued = seed ??
+    var issued =
+        seed ??
         (freshCelestial ? store.freshCelestialSeed() : await store.nextSeed());
     if (!current()) return;
     var started = false;
@@ -731,9 +734,7 @@ final class PracticeDifficultyPicker extends StatelessWidget {
           label: _practiceDifficultyLabel(copy, difficulty),
           detail: _practiceDifficultyBudget(copy, difficulty, celestial),
           onPressed: () => onPick(
-            celestial
-                ? celestialPracticeBoardProfile(difficulty)
-                : difficulty,
+            celestial ? celestialPracticeBoardProfile(difficulty) : difficulty,
           ),
         ),
     ];
@@ -875,6 +876,13 @@ final class _PracticePlay extends StatelessWidget {
                   ),
                 ),
               ),
+              if (celestialFeedback != null)
+                Positioned.fill(
+                  child: CelestialComboAtmosphereOverlay(
+                    source: celestialFeedback!,
+                    readCue: () => celestialFeedback!.atmosphereCue,
+                  ),
+                ),
               SafeArea(
                 child: Column(
                   children: [

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:puzzle_duel_mobile/application/animation_script.dart';
+import 'package:puzzle_duel_mobile/presentation/gameplay2/celestial_combo_atmosphere.dart';
 import 'package:puzzle_duel_mobile/presentation/gameplay2/gameplay2_audio.dart';
 import 'package:puzzle_duel_mobile/presentation/gameplay2/gameplay2_combo_escalation.dart';
 import 'package:puzzle_duel_mobile/presentation/gameplay2/gameplay2_cues.dart';
@@ -22,7 +23,8 @@ final class Gameplay2PracticeFeedbackController extends ChangeNotifier {
     Gameplay2HapticDirector? haptics,
     bool hapticsEnabled = true,
   }) : _audio = audio ?? AssetGameplay2Audio(),
-       _haptics = haptics ??
+       _haptics =
+           haptics ??
            Gameplay2HapticDirector(
              transport: NativeGameplay2HapticTransport(),
              intensity: 1,
@@ -60,6 +62,10 @@ final class Gameplay2PracticeFeedbackController extends ChangeNotifier {
 
   Gameplay2ComboCue? comboCue;
   Gameplay2ExplosionFlash? explosionFlash;
+
+  /// Latest accepted 4×+ atmosphere. Null until that cascade wave is realized.
+  AtmosphereCue? atmosphereCue;
+  AtmosphereLedger _atmosphereLedger = AtmosphereLedger.empty;
 
   var _alive = true;
   var _generation = 0;
@@ -113,6 +119,7 @@ final class Gameplay2PracticeFeedbackController extends ChangeNotifier {
     _haptics.cancel();
     comboCue = null;
     explosionFlash = null;
+    _resetAtmosphere();
     _playedAudioKeys.clear();
     _playedHapticKeys.clear();
     _waveCount = 0;
@@ -131,10 +138,9 @@ final class Gameplay2PracticeFeedbackController extends ChangeNotifier {
     _lastPendingPlacement = pending;
     _audio.beginResolution();
     _haptics.cancel();
-    _haptics.handle(const Gameplay2Event(
-      kind: Gameplay2EventKind.placementAccepted,
-      atMs: 0,
-    ));
+    _haptics.handle(
+      const Gameplay2Event(kind: Gameplay2EventKind.placementAccepted, atMs: 0),
+    );
     _audio.play(Gameplay2SfxId.place);
   }
 
@@ -148,6 +154,7 @@ final class Gameplay2PracticeFeedbackController extends ChangeNotifier {
     _haptics.cancel();
     comboCue = null;
     explosionFlash = null;
+    _resetAtmosphere();
     _visualReducedMotion = reducedMotion;
     _resolutionId = script.resolutionId;
     _generation = script.generation;
@@ -159,7 +166,8 @@ final class Gameplay2PracticeFeedbackController extends ChangeNotifier {
     _playedAudioKeys.clear();
     _playedHapticKeys.clear();
     _finaleArmedIdentity = '';
-    _skipConfirmedPlacementCue = script.pendingRankedPlacement != null &&
+    _skipConfirmedPlacementCue =
+        script.pendingRankedPlacement != null &&
         identical(_lastPendingPlacement, script.pendingRankedPlacement);
     if (!_skipConfirmedPlacementCue) _audio.beginResolution();
     if (reducedMotion) {
@@ -192,18 +200,11 @@ final class Gameplay2PracticeFeedbackController extends ChangeNotifier {
           physicalWave: physicalWave,
           rewardCombo: rewardCombo,
         );
-        _playClearWave(
-          physicalWave: physicalWave,
-          rewardCombo: rewardCombo,
-        );
+        _playClearWave(physicalWave: physicalWave, rewardCombo: rewardCombo);
         explosionFlash = Gameplay2ExplosionFlash(
           cells: [
             for (final cell in clearCells)
-              (
-                row: cell.row,
-                col: cell.col,
-                shape: _v4Shape(cell.shape),
-              ),
+              (row: cell.row, col: cell.col, shape: _v4Shape(cell.shape)),
           ],
           generation: _generation,
           identity: 'practice-r$_resolutionId-clear-$physicalWave',
@@ -212,6 +213,7 @@ final class Gameplay2PracticeFeedbackController extends ChangeNotifier {
         if (rewardCombo >= 2) {
           _raiseCombo(rewardCombo);
         }
+        _noteAtmosphere(physicalWave: physicalWave, rewardCombo: rewardCombo);
         if (_visualReducedMotion) {
           // Keep readable typography; drop traveling FX.
           explosionFlash = null;
@@ -257,22 +259,15 @@ final class Gameplay2PracticeFeedbackController extends ChangeNotifier {
   }
 
   void _emitReducedMotion(AnimationScript script) {
-    handleStep(
-      AnimationStep.place(script.landing, script.placedPiece),
-    );
+    handleStep(AnimationStep.place(script.landing, script.placedPiece));
     final board = [
-      for (final row in script.preState.cells)
-        [for (final cell in row) cell],
+      for (final row in script.preState.cells) [for (final cell in row) cell],
     ];
     board[script.landing.row][script.landing.column] = script.placedPiece;
     for (final wave in script.waves) {
       final cells = <({int row, int col, Shape? shape})>[
         for (final c in wave.cleared)
-          (
-            row: c.row,
-            col: c.column,
-            shape: board[c.row][c.column]?.shape,
-          ),
+          (row: c.row, col: c.column, shape: board[c.row][c.column]?.shape),
       ];
       handleStep(
         AnimationStep.clear(wave.wave, wave.cleared),
@@ -316,10 +311,7 @@ final class Gameplay2PracticeFeedbackController extends ChangeNotifier {
     _audio.play(id);
   }
 
-  void _playClearWave({
-    required int physicalWave,
-    required int rewardCombo,
-  }) {
+  void _playClearWave({required int physicalWave, required int rewardCombo}) {
     final key = 'a|$_resolutionId|clear|$physicalWave';
     if (!_playedAudioKeys.add(key)) return;
     _audio.playClearWave(
@@ -335,6 +327,24 @@ final class Gameplay2PracticeFeedbackController extends ChangeNotifier {
       return physicalWave;
     }
     return _cumulativeComboByWave[index];
+  }
+
+  void _resetAtmosphere() {
+    _atmosphereLedger = AtmosphereLedger.empty;
+    atmosphereCue = null;
+  }
+
+  /// One physical clear is one event. Headline retargets do not call this.
+  void _noteAtmosphere({required int physicalWave, required int rewardCombo}) {
+    final decision = decideAtmosphereEvent(
+      ledger: _atmosphereLedger,
+      eventKey: '$_generation|$_resolutionId|$physicalWave',
+      combo: rewardCombo,
+      reducedMotion: _visualReducedMotion,
+    );
+    if (decision == null) return;
+    _atmosphereLedger = decision.ledger;
+    if (decision.cue != null) atmosphereCue = decision.cue;
   }
 
   void _raiseCombo(int rewardCombo) {
@@ -373,7 +383,10 @@ final class Gameplay2PracticeFeedbackController extends ChangeNotifier {
 }
 
 /// True only for a new selected offer index. Deselect and repeat taps are false.
-bool gameplay2OfferSelectionAudible({required int? before, required int? after}) {
+bool gameplay2OfferSelectionAudible({
+  required int? before,
+  required int? after,
+}) {
   return after != null && before != after;
 }
 

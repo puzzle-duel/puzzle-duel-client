@@ -18,6 +18,7 @@ import 'package:puzzle_duel_mobile/presentation/feedback/app_feedback.dart';
 import 'package:puzzle_duel_mobile/presentation/feedback/app_top_banner.dart';
 import 'package:flutter/services.dart';
 import 'package:puzzle_duel_mobile/presentation/game/board/game_board_level_frame.dart';
+import 'package:puzzle_duel_mobile/presentation/gameplay2/celestial_combo_atmosphere_overlay.dart';
 import 'package:puzzle_duel_mobile/presentation/gameplay2/celestial_motion.dart';
 import 'package:puzzle_duel_mobile/presentation/gameplay2/score_flight_overlay.dart';
 import 'package:puzzle_duel_mobile/presentation/game/offer_tray.dart';
@@ -1795,6 +1796,13 @@ final class _PlayScreenState extends State<_PlayScreen> {
                 ),
               ),
             ),
+            if (controller.rankedCelestial != null)
+              Positioned.fill(
+                child: CelestialComboAtmosphereOverlay(
+                  source: controller.rankedCelestial!,
+                  readCue: () => controller.rankedCelestial!.atmosphereCue,
+                ),
+              ),
             SafeArea(
           child: Column(
                 children: [
