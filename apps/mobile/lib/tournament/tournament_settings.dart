@@ -35,6 +35,7 @@ final class TournamentSettingsScreen extends StatefulWidget {
 final class _TournamentSettingsScreenState
     extends State<TournamentSettingsScreen> {
   var _diagnosticUploadInFlight = false;
+  var _privacyOptionsInFlight = false;
 
   @override
   Widget build(BuildContext context) {
@@ -88,21 +89,46 @@ final class _TournamentSettingsScreenState
                     const SizedBox(height: 12),
                     ListTile(
                       key: const Key('settings-ad-privacy'),
-                      leading: const Icon(Icons.privacy_tip_outlined),
+                      leading: _privacyOptionsInFlight
+                          ? const SizedBox(
+                              width: 24,
+                              height: 24,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.privacy_tip_outlined),
                       title: Text(
                         copy.pick(
                           'Ad privacy options',
                           'Reklam gizlilik seçenekleri',
                         ),
                       ),
-                      onTap: ads.showPrivacyOptions,
+                      onTap: _privacyOptionsInFlight
+                          ? null
+                          : () async {
+                              setState(() => _privacyOptionsInFlight = true);
+                              try {
+                                await ads.showPrivacyOptions();
+                              } finally {
+                                if (mounted) {
+                                  setState(
+                                    () => _privacyOptionsInFlight = false,
+                                  );
+                                }
+                              }
+                            },
                     ),
                   ],
                   if (DiagnosticRuntime.policy.manualReportEnabled) ...[
                     const SizedBox(height: 12),
                     ListTile(
                       key: const Key('settings-send-diagnostics'),
-                      leading: const Icon(Icons.bug_report_outlined),
+                      leading: _diagnosticUploadInFlight
+                          ? const SizedBox(
+                              width: 24,
+                              height: 24,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.bug_report_outlined),
                       title: const Text('Log Gönder (UAT)'),
                       subtitle: Text(
                         _diagnosticUploadInFlight

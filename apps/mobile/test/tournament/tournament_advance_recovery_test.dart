@@ -592,12 +592,350 @@ void main() {
           operation: 'advance_rejected',
           errorCode: 'ADVANCE_NOT_ELIGIBLE',
         ),
+        LogEvent(
+          level: LogLevel.warning,
+          code: LogCode.httpFailed,
+          operation: 'advance_payload_conflict',
+          errorCode: 'IDEMPOTENCY_PAYLOAD_CONFLICT',
+        ),
       ]);
-      expect(events.single['errorCode'], 'ADVANCE_NOT_ELIGIBLE');
+      expect(events[0]['errorCode'], 'ADVANCE_NOT_ELIGIBLE');
+      expect(events[1]['errorCode'], 'IDEMPOTENCY_PAYLOAD_CONFLICT');
+      expect(
+        UatApi.diagnosticErrorCode('IDEMPOTENCY_PAYLOAD_CONFLICT'),
+        'IDEMPOTENCY_PAYLOAD_CONFLICT',
+      );
       expect(
         advanceIdempotencyKey(seriesId: _series, ordinal: 3, attempt: 2),
         'advance-$_series-3-r2',
       );
+    },
+  );
+
+  test('historical rejected key after writer generation change reconciles then advances once', () async {
+    final dir = Directory.systemTemp.createTempSync('pzd67-conflict-');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    var ordinal = 3;
+    var awaiting = true;
+    var writerGeneration = 2;
+    final keys = <String>[];
+    final api = ScriptedUatApi((method, path, body) async {
+      if (method == 'POST' && path.endsWith('/session')) {
+        return const UatHttpResult(201, {
+          'playerId': _player,
+          'sessionSecret': 'secret',
+        });
+      }
+      if (path.endsWith('/claims/daily')) {
+        return const UatHttpResult(200, {
+          'seriesId': _series,
+          'status': 'ACTIVE',
+          'original': false,
+        });
+      }
+      if (path.endsWith('/board')) {
+        return UatHttpResult(200, {
+          ..._board(
+            ordinal: ordinal,
+            awaitAdvance: awaiting,
+            state: awaiting ? ended : fresh,
+          ),
+          'writerGeneration': writerGeneration,
+        });
+      }
+      if (path.endsWith('/commands')) {
+        final key = (body as Map)['idempotencyKey'] as String;
+        keys.add(key);
+        if (key == 'advance-$_series-3') {
+          return const UatHttpResult(409, {
+            'error': 'IDEMPOTENCY_PAYLOAD_CONFLICT',
+            'advanceAdmission': {
+              'outcome': 'rejected',
+              'rejectReason': 'ADVANCE_NOT_ELIGIBLE',
+              'awaitAdvance': false,
+              'subgameOrdinal': 3,
+            },
+          });
+        }
+        ordinal = 4;
+        awaiting = false;
+        return const UatHttpResult(200, {'ok': true});
+      }
+      return const UatHttpResult(404, {'error': 'NOT_FOUND'});
+    });
+    final controller = await _readyController(dir: dir, api: api);
+    addTearDown(controller.dispose);
+    await controller.advance();
+    expect(keys, ['advance-$_series-3', 'advance-$_series-3-r2']);
+    expect(controller.day?.ordinal, 4);
+    expect(controller.advanceInFlight, isFalse);
+  });
+
+  test('pending payload conflict does not mint a new advance key', () async {
+    final dir = Directory.systemTemp.createTempSync('pzd67-pending-');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final keys = <String>[];
+    final api = ScriptedUatApi((method, path, body) async {
+      if (method == 'POST' && path.endsWith('/session')) {
+        return const UatHttpResult(201, {
+          'playerId': _player,
+          'sessionSecret': 'secret',
+        });
+      }
+      if (path.endsWith('/claims/daily')) {
+        return const UatHttpResult(200, {
+          'seriesId': _series,
+          'status': 'ACTIVE',
+          'original': false,
+        });
+      }
+      if (path.endsWith('/board')) {
+        return UatHttpResult(
+          200,
+          _board(ordinal: 3, awaitAdvance: true, state: ended),
+        );
+      }
+      if (path.endsWith('/commands')) {
+        keys.add((body as Map)['idempotencyKey'] as String);
+        return const UatHttpResult(409, {
+          'error': 'IDEMPOTENCY_PAYLOAD_CONFLICT',
+          'advanceAdmission': {'outcome': 'pending'},
+        });
+      }
+      return const UatHttpResult(404, {'error': 'NOT_FOUND'});
+    });
+    final controller = await _readyController(dir: dir, api: api);
+    addTearDown(controller.dispose);
+    await controller.advance();
+    expect(keys, ['advance-$_series-3']);
+    expect(controller.noticeCode, 'outcome_unknown');
+    expect(controller.day?.ordinal, 3);
+  });
+
+  test(
+    'missing admission evidence on payload conflict does not mint a new key',
+    () async {
+      final dir = Directory.systemTemp.createTempSync('pzd67-unknown-');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final keys = <String>[];
+      final api = ScriptedUatApi((method, path, body) async {
+        if (method == 'POST' && path.endsWith('/session')) {
+          return const UatHttpResult(201, {
+            'playerId': _player,
+            'sessionSecret': 'secret',
+          });
+        }
+        if (path.endsWith('/claims/daily')) {
+          return const UatHttpResult(200, {
+            'seriesId': _series,
+            'status': 'ACTIVE',
+            'original': false,
+          });
+        }
+        if (path.endsWith('/board')) {
+          return UatHttpResult(
+            200,
+            _board(ordinal: 3, awaitAdvance: true, state: ended),
+          );
+        }
+        if (path.endsWith('/commands')) {
+          keys.add((body as Map)['idempotencyKey'] as String);
+          return const UatHttpResult(409, {
+            'error': 'IDEMPOTENCY_PAYLOAD_CONFLICT',
+          });
+        }
+        return const UatHttpResult(404, {'error': 'NOT_FOUND'});
+      });
+      final controller = await _readyController(dir: dir, api: api);
+      addTearDown(controller.dispose);
+      await controller.advance();
+      expect(keys, ['advance-$_series-3']);
+      expect(controller.noticeCode, 'outcome_unknown');
+    },
+  );
+
+  test(
+    'applied admission with payload conflict follows the authoritative board',
+    () async {
+      final dir = Directory.systemTemp.createTempSync('pzd67-applied-');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      var ordinal = 3;
+      var awaiting = true;
+      final keys = <String>[];
+      final api = ScriptedUatApi((method, path, body) async {
+        if (method == 'POST' && path.endsWith('/session')) {
+          return const UatHttpResult(201, {
+            'playerId': _player,
+            'sessionSecret': 'secret',
+          });
+        }
+        if (path.endsWith('/claims/daily')) {
+          return const UatHttpResult(200, {
+            'seriesId': _series,
+            'status': 'ACTIVE',
+            'original': false,
+          });
+        }
+        if (path.endsWith('/board')) {
+          return UatHttpResult(
+            200,
+            _board(
+              ordinal: ordinal,
+              awaitAdvance: awaiting,
+              state: awaiting ? ended : fresh,
+            ),
+          );
+        }
+        if (path.endsWith('/commands')) {
+          keys.add((body as Map)['idempotencyKey'] as String);
+          ordinal = 4;
+          awaiting = false;
+          return const UatHttpResult(409, {
+            'error': 'IDEMPOTENCY_PAYLOAD_CONFLICT',
+            'advanceAdmission': {
+              'outcome': 'applied',
+              'awaitAdvance': false,
+              'subgameOrdinal': 3,
+            },
+          });
+        }
+        return const UatHttpResult(404, {'error': 'NOT_FOUND'});
+      });
+      final controller = await _readyController(dir: dir, api: api);
+      addTearDown(controller.dispose);
+      await controller.advance();
+      expect(keys, ['advance-$_series-3']);
+      expect(controller.day?.ordinal, 4);
+    },
+  );
+
+  test('ten rapid resume taps join a single resume flight', () async {
+    final dir = Directory.systemTemp.createTempSync('pzd67-resume-taps-');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    var boardGets = 0;
+    final gate = Completer<void>();
+    var gated = false;
+    final api = ScriptedUatApi((method, path, body) async {
+      if (method == 'POST' && path.endsWith('/session')) {
+        return const UatHttpResult(201, {
+          'playerId': _player,
+          'sessionSecret': 'secret',
+        });
+      }
+      if (path.endsWith('/claims/daily')) {
+        return const UatHttpResult(200, {
+          'seriesId': _series,
+          'status': 'ACTIVE',
+          'original': false,
+        });
+      }
+      if (path.endsWith('/board')) {
+        boardGets++;
+        if (gated) await gate.future;
+        return UatHttpResult(
+          200,
+          _board(ordinal: 3, awaitAdvance: true, state: ended),
+        );
+      }
+      return const UatHttpResult(404, {'error': 'NOT_FOUND'});
+    });
+    final controller = await _readyController(dir: dir, api: api);
+    addTearDown(controller.dispose);
+    gated = true;
+    final before = boardGets;
+    final pending = [for (var i = 0; i < 10; i++) controller.resume()];
+    await Future<void>.delayed(Duration.zero);
+    expect(controller.resumeInFlight, isTrue);
+    gate.complete();
+    await Future.wait(pending);
+    expect(boardGets - before, 1);
+    expect(controller.resumeInFlight, isFalse);
+  });
+
+  test('failed resume clears single-flight so a later retry can run', () async {
+    final dir = Directory.systemTemp.createTempSync('pzd67-resume-fail-');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    var failBoard = false;
+    final api = ScriptedUatApi((method, path, body) async {
+      if (method == 'POST' && path.endsWith('/session')) {
+        return const UatHttpResult(201, {
+          'playerId': _player,
+          'sessionSecret': 'secret',
+        });
+      }
+      if (path.endsWith('/claims/daily')) {
+        return const UatHttpResult(200, {
+          'seriesId': _series,
+          'status': 'ACTIVE',
+          'original': false,
+        });
+      }
+      if (path.endsWith('/board')) {
+        if (failBoard) {
+          return const UatHttpResult(0, {'error': 'TIMEOUT'});
+        }
+        return UatHttpResult(
+          200,
+          _board(ordinal: 3, awaitAdvance: true, state: ended),
+        );
+      }
+      return const UatHttpResult(404, {'error': 'NOT_FOUND'});
+    });
+    final controller = await _readyController(dir: dir, api: api);
+    addTearDown(controller.dispose);
+    failBoard = true;
+    await controller.resume();
+    expect(controller.resumeInFlight, isFalse);
+    failBoard = false;
+    await controller.resume();
+    expect(controller.resumeInFlight, isFalse);
+    expect(controller.day?.ordinal, 3);
+  });
+
+  test(
+    'account switch clears advance single-flight for the new epoch',
+    () async {
+      final dir = Directory.systemTemp.createTempSync('pzd67-switch-');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final gate = Completer<void>();
+      var commands = 0;
+      final api = ScriptedUatApi((method, path, body) async {
+        if (method == 'POST' && path.endsWith('/session')) {
+          return const UatHttpResult(201, {
+            'playerId': _player,
+            'sessionSecret': 'secret',
+          });
+        }
+        if (path.endsWith('/claims/daily')) {
+          return const UatHttpResult(200, {
+            'seriesId': _series,
+            'status': 'ACTIVE',
+            'original': false,
+          });
+        }
+        if (path.endsWith('/board')) {
+          return UatHttpResult(
+            200,
+            _board(ordinal: 3, awaitAdvance: true, state: ended),
+          );
+        }
+        if (path.endsWith('/commands')) {
+          commands++;
+          await gate.future;
+          return const UatHttpResult(200, {'ok': true});
+        }
+        return const UatHttpResult(404, {'error': 'NOT_FOUND'});
+      });
+      final controller = await _readyController(dir: dir, api: api);
+      addTearDown(controller.dispose);
+      final pending = controller.advance();
+      await Future<void>.delayed(Duration.zero);
+      expect(controller.advanceInFlight, isTrue);
+      controller.invalidateAccountScopedPresentation(reason: 'account_switch');
+      gate.complete();
+      await pending;
+      expect(controller.advanceInFlight, isFalse);
+      expect(commands, 1);
     },
   );
 }

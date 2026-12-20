@@ -113,4 +113,94 @@ void main() {
     await tester.tap(find.byKey(const Key('loading-action')));
     expect(taps, 1);
   });
+
+  testWidgets('ten rapid taps on each loading variant stay single while idle', (
+    tester,
+  ) async {
+    for (final variant in PzdLoadingButtonVariant.values) {
+      var taps = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: PuzzleDuelTheme.dark(),
+          home: Scaffold(
+            body: PzdLoadingButton(
+              key: Key('variant-${variant.name}'),
+              variant: variant,
+              loading: false,
+              onPressed: () => taps++,
+              child: Text(variant.name),
+            ),
+          ),
+        ),
+      );
+      for (var i = 0; i < 10; i++) {
+        await tester.tap(find.byKey(Key('variant-${variant.name}')));
+      }
+      expect(taps, 10);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: PuzzleDuelTheme.dark(),
+          home: Scaffold(
+            body: PzdLoadingButton(
+              key: Key('variant-${variant.name}'),
+              variant: variant,
+              loading: true,
+              onPressed: () => taps++,
+              child: Text(variant.name),
+            ),
+          ),
+        ),
+      );
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      for (var i = 0; i < 10; i++) {
+        await tester.tap(find.byKey(Key('variant-${variant.name}')));
+      }
+      expect(taps, 10);
+    }
+  });
+
+  testWidgets('icon loading button blocks ten rapid taps and keeps size', (
+    tester,
+  ) async {
+    var taps = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: PuzzleDuelTheme.dark(),
+        home: Scaffold(
+          body: PzdLoadingIconButton(
+            key: const Key('icon-action'),
+            loading: false,
+            onPressed: () => taps++,
+            icon: const Icon(Icons.refresh),
+          ),
+        ),
+      ),
+    );
+    final idle = tester.getSize(find.byKey(const Key('icon-action')));
+    for (var i = 0; i < 10; i++) {
+      await tester.tap(find.byKey(const Key('icon-action')));
+    }
+    expect(taps, 10);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: PuzzleDuelTheme.dark(),
+        home: Scaffold(
+          body: PzdLoadingIconButton(
+            key: const Key('icon-action'),
+            loading: true,
+            onPressed: () => taps++,
+            icon: const Icon(Icons.refresh),
+          ),
+        ),
+      ),
+    );
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(tester.getSize(find.byKey(const Key('icon-action'))), idle);
+    for (var i = 0; i < 10; i++) {
+      await tester.tap(find.byKey(const Key('icon-action')));
+    }
+    expect(taps, 10);
+  });
 }

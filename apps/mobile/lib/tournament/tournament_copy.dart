@@ -1128,8 +1128,20 @@ final class TournamentCopy {
         'The next game is not ready yet. Your progress is preserved.',
         'Sonraki oyun henüz hazır değil. İlerlemen korunuyor.',
       ),
+      'IDEMPOTENCY_PAYLOAD_CONFLICT' => pick(
+        'This continue request no longer matches the current session. Your progress is preserved.',
+        'Bu devam isteği mevcut oturumla eşleşmiyor. İlerlemen korunuyor.',
+      ),
+      'NO_NEXT_ORDINAL' => pick(
+        'There is no next game to open. Your progress is preserved.',
+        'Açılacak sonraki oyun yok. İlerlemen korunuyor.',
+      ),
+      'STALE_WRITER' => pick(
+        'This device is no longer the active writer. Reopen the challenge to continue.',
+        'Bu cihaz artık aktif yazar değil. Devam etmek için mücadeleyi yeniden aç.',
+      ),
       null || '' => genericFailure,
-      _ => rejectedMove,
+      _ => genericFailure,
     };
   }
 

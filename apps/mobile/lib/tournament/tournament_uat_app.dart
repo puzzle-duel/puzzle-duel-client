@@ -1348,6 +1348,7 @@ final class _HomeActions extends StatelessWidget {
       iconColor: GameTokens.scoreGlow,
       title: copy.leaderboard,
       subtitle: copy.weeklyRankings,
+      loading: controller.leaderboardActionInFlight,
       onTap: () => _openLeaderboardFromHome(context, controller),
     );
     final practice = _ActionCard(
@@ -1384,6 +1385,7 @@ final class _ActionCard extends StatelessWidget {
     required this.title,
     required this.subtitle,
     required this.onTap,
+    this.loading = false,
   });
 
   final Key cardKey;
@@ -1392,18 +1394,22 @@ final class _ActionCard extends StatelessWidget {
   final String title;
   final String subtitle;
   final VoidCallback onTap;
+  final bool loading;
 
   @override
   Widget build(BuildContext context) {
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
     return Semantics(
       button: true,
+      enabled: !loading,
       label: '$title. $subtitle',
+      liveRegion: loading,
       child: Material(
         color: GameTokens.surface.withValues(alpha: 0.96),
         borderRadius: BorderRadius.circular(GameTokens.radiusLg),
         child: InkWell(
           key: cardKey,
-          onTap: onTap,
+          onTap: loading ? null : onTap,
           borderRadius: BorderRadius.circular(GameTokens.radiusLg),
           child: Ink(
             decoration: BoxDecoration(
@@ -1417,7 +1423,17 @@ final class _ActionCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Icon(icon, color: iconColor, size: 32),
+                    loading
+                        ? SizedBox(
+                            width: 32,
+                            height: 32,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              value: reduceMotion ? 0.75 : null,
+                              color: iconColor,
+                            ),
+                          )
+                        : Icon(icon, color: iconColor, size: 32),
                     const SizedBox(height: 12),
                     Text(
                       title,
@@ -1692,6 +1708,7 @@ final class _OverviewScreen extends StatelessWidget {
     return _Page(
       title: copy.overviewTitle,
       onBack: controller.back,
+      backLoading: controller.homeActionInFlight,
       child: ListView(
         padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
         children: [
@@ -1828,9 +1845,10 @@ final class _PlayScreenState extends State<_PlayScreen> {
                       padding: const EdgeInsets.fromLTRB(4, 4, 12, 0),
                       child: Row(
                         children: [
-                          IconButton(
+                          PzdLoadingIconButton(
                             key: const Key('nav-back'),
                             tooltip: copy.back,
+                            loading: controller.homeActionInFlight,
                             onPressed: () => _confirmLeave(context, controller),
                             icon: const Icon(Icons.arrow_back),
                           ),
@@ -2275,6 +2293,7 @@ final class _ResultsScreenState extends State<_ResultsScreen> {
       onBack: () => unawaited(
         _continueTournamentResult(context, controller, controller.showHome),
       ),
+      backLoading: controller.homeActionInFlight,
       child: ListView(
         padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
         children: [
@@ -2392,8 +2411,10 @@ final class _ResultsScreenState extends State<_ResultsScreen> {
             ),
           ],
           const SizedBox(height: 10),
-          OutlinedButton(
+          PzdLoadingButton(
             key: const Key('practice'),
+            variant: PzdLoadingButtonVariant.outlined,
+            loading: controller.homeActionInFlight,
             onPressed: () => unawaited(
               _continueTournamentResult(
                 context,
@@ -2404,8 +2425,10 @@ final class _ResultsScreenState extends State<_ResultsScreen> {
             child: Text(copy.practice),
           ),
           const SizedBox(height: 4),
-          TextButton(
+          PzdLoadingButton(
             key: const Key('return-home'),
+            variant: PzdLoadingButtonVariant.text,
+            loading: controller.homeActionInFlight,
             onPressed: () => unawaited(
               _continueTournamentResult(
                 context,
@@ -2509,11 +2532,13 @@ final class _RecoveryScreen extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 8),
-                TextButton(
+                PzdLoadingButton(
                   key: const Key('recovery-practice'),
-                  onPressed: () {
-                    controller.showHome();
-                    _openPractice(context, controller);
+                  variant: PzdLoadingButtonVariant.text,
+                  loading: controller.homeActionInFlight,
+                  onPressed: () async {
+                    await controller.showHome();
+                    if (context.mounted) _openPractice(context, controller);
                   },
                   child: Text(copy.practice),
                 ),
@@ -2527,11 +2552,17 @@ final class _RecoveryScreen extends StatelessWidget {
 }
 
 final class _Page extends StatelessWidget {
-  const _Page({required this.title, required this.onBack, required this.child});
+  const _Page({
+    required this.title,
+    required this.onBack,
+    required this.child,
+    this.backLoading = false,
+  });
 
   final String title;
   final VoidCallback onBack;
   final Widget child;
+  final bool backLoading;
 
   @override
   Widget build(BuildContext context) {
@@ -2542,9 +2573,10 @@ final class _Page extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  IconButton(
+                  PzdLoadingIconButton(
                     key: const Key('nav-back'),
                     tooltip: TournamentCopy.of(context).back,
+                    loading: backLoading,
                     onPressed: onBack,
                     icon: const Icon(Icons.arrow_back),
                   ),
@@ -2857,25 +2889,33 @@ final class _GuestSessionRecoverySheetState
         ),
       ),
     );
-    final AuthFlowResult result;
-    if (widget.recovery.pendingLink != null) {
-      result = await coordinator.recoverPendingLink(provider);
-    } else {
-      result = await coordinator.recoverKnownPlayer(
-        provider: provider,
-        expectedPlayerId: expected,
-      );
+    try {
+      final AuthFlowResult result;
+      if (widget.recovery.pendingLink != null) {
+        result = await coordinator.recoverPendingLink(provider);
+      } else {
+        result = await coordinator.recoverKnownPlayer(
+          provider: provider,
+          expectedPlayerId: expected,
+        );
+      }
+      if (!mounted) return;
+      if (result.outcome == AuthFlowOutcome.loggedIn && result.access != null) {
+        await widget.onRecovered(result.access!);
+        if (mounted) Navigator.pop(context);
+        return;
+      }
+      setState(() {
+        _busy = false;
+        _error = result.errorCode ?? 'RECOVERY_FAILED';
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _error = 'RECOVERY_FAILED';
+      });
     }
-    if (!mounted) return;
-    if (result.outcome == AuthFlowOutcome.loggedIn && result.access != null) {
-      await widget.onRecovered(result.access!);
-      if (mounted) Navigator.pop(context);
-      return;
-    }
-    setState(() {
-      _busy = false;
-      _error = result.errorCode ?? 'RECOVERY_FAILED';
-    });
   }
 
   Future<void> _retryNetwork() async {
@@ -2886,16 +2926,24 @@ final class _GuestSessionRecoverySheetState
       _error = null;
       _status = null;
     });
-    final cleared = await retry();
-    if (!mounted) return;
-    if (cleared) {
-      Navigator.pop(context);
-      return;
+    try {
+      final cleared = await retry();
+      if (!mounted) return;
+      if (cleared) {
+        Navigator.pop(context);
+        return;
+      }
+      setState(() {
+        _busy = false;
+        _error = widget.recovery.code;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _error = widget.recovery.code;
+      });
     }
-    setState(() {
-      _busy = false;
-      _error = widget.recovery.code;
-    });
   }
 
   Future<void> _confirmStartNewGuest() async {
@@ -3069,9 +3117,10 @@ final class _GuestSessionRecoverySheetState
             ],
             const SizedBox(height: 16),
             if (transient) ...[
-              FilledButton(
+              PzdLoadingButton(
                 key: const Key('guest-recovery-retry-network'),
-                onPressed: _busy ? null : () => unawaited(_retryNetwork()),
+                loading: _busy,
+                onPressed: () => unawaited(_retryNetwork()),
                 child: Text(copy.retryConnection),
               ),
               const SizedBox(height: 8),
@@ -3083,36 +3132,36 @@ final class _GuestSessionRecoverySheetState
                 style: Theme.of(context).textTheme.titleSmall,
               ),
               const SizedBox(height: 8),
-              FilledButton(
+              PzdLoadingButton(
                 key: const Key('guest-recovery-google'),
-                onPressed: _busy
-                    ? null
-                    : () => unawaited(_recover(AuthProviderKind.google)),
+                loading: _busy,
+                onPressed: () => unawaited(_recover(AuthProviderKind.google)),
                 child: Text(copy.continueWithGoogle),
               ),
               const SizedBox(height: 8),
-              FilledButton(
+              PzdLoadingButton(
                 key: const Key('guest-recovery-apple'),
-                onPressed: _busy
-                    ? null
-                    : () => unawaited(_recover(AuthProviderKind.apple)),
+                loading: _busy,
+                onPressed: () => unawaited(_recover(AuthProviderKind.apple)),
                 child: Text(copy.continueWithApple),
               ),
               const SizedBox(height: 8),
             ],
             if (canNewGuest) ...[
-              FilledButton.tonal(
+              PzdLoadingButton(
                 key: const Key('guest-recovery-new-guest'),
-                onPressed: _busy
-                    ? null
-                    : () => unawaited(_confirmStartNewGuest()),
+                variant: PzdLoadingButtonVariant.tonal,
+                loading: _busy,
+                onPressed: () => unawaited(_confirmStartNewGuest()),
                 child: Text(copy.startAsNewGuest),
               ),
               const SizedBox(height: 8),
             ],
-            OutlinedButton(
+            PzdLoadingButton(
               key: const Key('guest-recovery-send-diagnostics'),
-              onPressed: _busy ? null : () => unawaited(_sendDiagnostics()),
+              variant: PzdLoadingButtonVariant.outlined,
+              loading: _busy,
+              onPressed: () => unawaited(_sendDiagnostics()),
               child: Text(copy.sendDiagnosticsRecovery),
             ),
             const SizedBox(height: 8),

@@ -204,6 +204,8 @@ class UatApi {
     'CLIENT_UPGRADE_REQUIRED',
     'PRACTICE_RECORD_REJECTED',
     'ADVANCE_NOT_ELIGIBLE',
+    'IDEMPOTENCY_PAYLOAD_CONFLICT',
+    'NO_NEXT_ORDINAL',
   };
 
   Future<UatHttpResult> get(String path, {String? traceId}) =>
@@ -631,6 +633,9 @@ class UatApi {
           'SUPPORT_UNCONFIGURED',
           'SCHEMA_NOT_READY',
           'CLIENT_UPGRADE_REQUIRED',
+          'ADVANCE_NOT_ELIGIBLE',
+          'IDEMPOTENCY_PAYLOAD_CONFLICT',
+          'NO_NEXT_ORDINAL',
         }.contains(code)
         ? code
         : null;

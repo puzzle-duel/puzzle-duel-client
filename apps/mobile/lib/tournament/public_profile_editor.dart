@@ -38,8 +38,11 @@ final class _PublicProfileEditorState extends State<PublicProfileEditor> {
   var _loading = true;
   var _failed = false;
   var _saving = false;
+  var _retrying = false;
+  String? _unblockingId;
   var _epoch = -1;
   final _saveFlight = ActionSingleFlight<void>();
+  final _unblockFlight = ActionSingleFlight<void>();
 
   bool _owns(int epoch) => publicProfileOwnsEpoch(
     mounted: mounted,
@@ -200,14 +203,32 @@ final class _PublicProfileEditorState extends State<PublicProfileEditor> {
     }
   }
 
-  Future<void> _unblock(String publicId) async {
-    final epoch = widget.controller.accountStateEpoch;
-    if (!_owns(epoch)) return;
-    await PublicProfileApi(widget.controller.api).unblock(publicId);
-    if (!_owns(epoch)) return;
-    widget.controller.releaseBlockedPublicIdentity(publicId);
-    PublicProfileCache.instance.invalidate(epoch);
-    unawaited(_load());
+  Future<void> _retry() {
+    return _saveFlight.run(() async {
+      if (mounted) setState(() => _retrying = true);
+      try {
+        await _load();
+      } finally {
+        if (mounted) setState(() => _retrying = false);
+      }
+    }, epoch: widget.controller.accountStateEpoch);
+  }
+
+  Future<void> _unblock(String publicId) {
+    return _unblockFlight.run(() async {
+      final epoch = widget.controller.accountStateEpoch;
+      if (!_owns(epoch)) return;
+      if (mounted) setState(() => _unblockingId = publicId);
+      try {
+        await PublicProfileApi(widget.controller.api).unblock(publicId);
+        if (!_owns(epoch)) return;
+        widget.controller.releaseBlockedPublicIdentity(publicId);
+        PublicProfileCache.instance.invalidate(epoch);
+        unawaited(_load());
+      } finally {
+        if (mounted) setState(() => _unblockingId = null);
+      }
+    }, epoch: widget.controller.accountStateEpoch);
   }
 
   @override
@@ -245,9 +266,11 @@ final class _PublicProfileEditorState extends State<PublicProfileEditor> {
                             ? copy.profileUnavailable
                             : copy.publicProfileEmpty,
                       ),
-                      TextButton(
+                      PzdLoadingButton(
                         key: const Key('public-profile-retry'),
-                        onPressed: _load,
+                        variant: PzdLoadingButtonVariant.text,
+                        loading: _retrying,
+                        onPressed: _retry,
                         child: Text(copy.profileRetry),
                       ),
                     ] else ...[
@@ -368,7 +391,18 @@ final class _PublicProfileEditorState extends State<PublicProfileEditor> {
                         ListTile(
                           key: Key('unblock-$publicId'),
                           title: Text(copy.unblockPlayer),
-                          onTap: () => _unblock(publicId),
+                          trailing: _unblockingId == publicId
+                              ? const SizedBox(
+                                  width: 20,
+                                  height: 20,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : null,
+                          onTap: _unblockingId == null
+                              ? () => _unblock(publicId)
+                              : null,
                         ),
                       const SizedBox(height: 12),
                       PzdLoadingButton(

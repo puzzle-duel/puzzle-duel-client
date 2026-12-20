@@ -324,6 +324,7 @@ final class _AuthSheetBodyState extends State<_AuthSheetBody> {
                   background: Colors.black,
                   foreground: Colors.white,
                   enabled: !_busy,
+                  loading: _busy,
                   onPressed: () => _run(
                     () => _recovery
                         ? widget.coordinator.recoverPendingLink(
@@ -344,6 +345,7 @@ final class _AuthSheetBodyState extends State<_AuthSheetBody> {
                   foreground: Colors.black87,
                   border: true,
                   enabled: !_busy,
+                  loading: _busy,
                   onPressed: () => _run(
                     () => _recovery
                         ? widget.coordinator.recoverPendingLink(
@@ -377,6 +379,7 @@ final class _AuthSheetBodyState extends State<_AuthSheetBody> {
                 background: Colors.black,
                 foreground: Colors.white,
                 enabled: !_busy,
+                loading: _busy,
                 onPressed: () => _run(
                   () => widget.coordinator.continueWithProvider(
                     AuthProviderKind.apple,
@@ -393,6 +396,7 @@ final class _AuthSheetBodyState extends State<_AuthSheetBody> {
                 foreground: Colors.black87,
                 border: true,
                 enabled: !_busy,
+                loading: _busy,
                 onPressed: () => _run(
                   () => widget.coordinator.continueWithProvider(
                     AuthProviderKind.google,
@@ -436,6 +440,7 @@ final class _ProviderButton extends StatelessWidget {
     required this.enabled,
     required this.onPressed,
     this.border = false,
+    this.loading = false,
   });
 
   final String label;
@@ -444,6 +449,7 @@ final class _ProviderButton extends StatelessWidget {
   final bool enabled;
   final VoidCallback onPressed;
   final bool border;
+  final bool loading;
 
   @override
   Widget build(BuildContext context) {
@@ -469,10 +475,25 @@ final class _ProviderButton extends StatelessWidget {
                   : BorderSide.none,
             ),
           ),
-          child: Text(
-            label,
-            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
-          ),
+          child: loading
+              ? SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    value: MediaQuery.disableAnimationsOf(context)
+                        ? 0.75
+                        : null,
+                    color: foreground,
+                  ),
+                )
+              : Text(
+                  label,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 16,
+                  ),
+                ),
         ),
       ),
     );

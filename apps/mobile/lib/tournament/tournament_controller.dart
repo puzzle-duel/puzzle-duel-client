@@ -214,7 +214,9 @@ final class TournamentController extends ChangeNotifier {
   final ActionSingleFlight<void> _recoverFlight = ActionSingleFlight<void>();
   final ActionSingleFlight<void> _rankedEntryFlight =
       ActionSingleFlight<void>();
+  final ActionSingleFlight<void> _homeFlight = ActionSingleFlight<void>();
   int _leaderboardOpens = 0;
+  Map<String, Object?>? _lastAdvanceAdmission;
   Map<String, AdvanceRejectRecord> _advanceRejects = {};
 
   /// Practice persistence for the active guest or verified player scope.
@@ -477,6 +479,7 @@ final class TournamentController extends ChangeNotifier {
   bool get resultsActionInFlight => _resultsFlight.isRunning;
   bool get retryInFlight => _retryFlight.isRunning;
   bool get recoverInFlight => _recoverFlight.isRunning;
+  bool get homeActionInFlight => _homeFlight.isRunning;
   bool get leaderboardActionInFlight => _leaderboardOpens > 0;
 
   /// Staging prediction pipeline active (compile-time / test override).
@@ -1310,7 +1313,15 @@ final class TournamentController extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> showHome() async {
+  Future<void> showHome() {
+    return _homeFlight.run(
+      _showHomeBody,
+      onDuplicate: _logDuplicateAction,
+      epoch: accountStateEpoch,
+    );
+  }
+
+  Future<void> _showHomeBody() async {
     _cancelPendingResolutionNav();
     noticeCode = null;
     errorCode = null;
@@ -2149,6 +2160,25 @@ final class TournamentController extends ChangeNotifier {
           continue;
         }
       }
+      if (reject == 'IDEMPOTENCY_PAYLOAD_CONFLICT') {
+        final recovered = await _reconcileAdvancePayloadConflict(
+          seriesId: id,
+          ordinal: ordinal,
+          key: key,
+          accountEpoch: accountEpoch,
+          scopeKey: scopeKey,
+        );
+        if (recovered == _AdvanceConflictResolution.retryNewKey &&
+            !recoveredOnce) {
+          recoveredOnce = true;
+          _advanceDiag('advance_retry_eligible');
+          continue;
+        }
+        if (recovered == _AdvanceConflictResolution.completed) {
+          await _clearAdvanceReject(id, ordinal);
+          _advanceDiag('advance_completed');
+        }
+      }
       return;
     }
   }
@@ -2293,6 +2323,82 @@ final class TournamentController extends ChangeNotifier {
 
   String? _safeAdvanceError(String code) {
     return RegExp(r'^[A-Z][A-Z0-9_]{0,63}$').hasMatch(code) ? code : null;
+  }
+
+  Map<String, Object?>? _parseAdvanceAdmission(Map<String, Object?> map) {
+    final raw = map['advanceAdmission'];
+    if (raw is! Map) return null;
+    final outcome = raw['outcome']?.toString();
+    if (outcome != 'applied' && outcome != 'rejected' && outcome != 'pending') {
+      return null;
+    }
+    return {
+      'outcome': outcome,
+      if (raw['rejectReason'] is String) 'rejectReason': raw['rejectReason'],
+      if (raw['awaitAdvance'] is bool) 'awaitAdvance': raw['awaitAdvance'],
+      if (raw['subgameOrdinal'] is int) 'subgameOrdinal': raw['subgameOrdinal'],
+    };
+  }
+
+  Future<_AdvanceConflictResolution> _reconcileAdvancePayloadConflict({
+    required String seriesId,
+    required int ordinal,
+    required String key,
+    required int accountEpoch,
+    required String scopeKey,
+  }) async {
+    _advanceDiag(
+      'advance_payload_conflict',
+      errorCode: 'IDEMPOTENCY_PAYLOAD_CONFLICT',
+    );
+    final admission = _lastAdvanceAdmission;
+    final outcome = admission?['outcome']?.toString();
+    if (outcome == 'pending' || outcome == null) {
+      _advanceDiag('advance_outcome_unknown');
+      noticeCode = 'outcome_unknown';
+      notifyListeners();
+      return _AdvanceConflictResolution.stop;
+    }
+    final ok = await _reload(reveal: true, followGameplay: true);
+    if (!ok ||
+        _disposed ||
+        accountEpoch != accountStateEpoch ||
+        scopeKey != identity.activeScope.storageKey ||
+        this.seriesId != seriesId) {
+      return _AdvanceConflictResolution.stop;
+    }
+    final currentOrdinal = day?.ordinal;
+    final awaiting = board['awaitAdvance'] == true && day?.awaitAdvance == true;
+    if (outcome == 'applied') {
+      if ((currentOrdinal != null && currentOrdinal != ordinal) || !awaiting) {
+        _advanceDiag('advance_admission_applied');
+        return _AdvanceConflictResolution.completed;
+      }
+      _advanceDiag('advance_outcome_unknown');
+      noticeCode = 'outcome_unknown';
+      notifyListeners();
+      return _AdvanceConflictResolution.stop;
+    }
+    if ((currentOrdinal != null && currentOrdinal != ordinal) || !awaiting) {
+      _advanceDiag('advance_admission_applied');
+      return _AdvanceConflictResolution.completed;
+    }
+    final historical = admission?['rejectReason']?.toString();
+    _advanceDiag(
+      'advance_admission_rejected',
+      errorCode: historical == null ? null : _safeAdvanceError(historical),
+    );
+    if (outcome == 'rejected' && historical == 'ADVANCE_NOT_ELIGIBLE') {
+      await _recordAdvanceReject(seriesId, ordinal, key);
+      final stillEligible = await _refreshAdvanceEligibility(
+        expectedSeries: seriesId,
+        expectedOrdinal: ordinal,
+        accountEpoch: accountEpoch,
+        scopeKey: scopeKey,
+      );
+      if (stillEligible) return _AdvanceConflictResolution.retryNewKey;
+    }
+    return _AdvanceConflictResolution.stop;
   }
 
   void _advanceDiag(String operation, {String? errorCode}) {
@@ -3681,6 +3787,7 @@ final class TournamentController extends ChangeNotifier {
               body,
               traceId: moveTraceId,
             );
+      _lastAdvanceAdmission = _parseAdvanceAdmission(response.map);
       if (moveTraceId != null && moveClock != null) {
         _movePhase('move_command_returned', moveTraceId, moveClock);
       }
@@ -5425,3 +5532,5 @@ final class _ReadableRecoveryFlight {
   final String? traceId;
   late final Future<TournamentSessionAvailability> future;
 }
+
+enum _AdvanceConflictResolution { completed, retryNewKey, stop }
