@@ -27,6 +27,8 @@ fi
 
 CI_KEYCHAIN=""
 PROFILE_UUID=""
+CI_XCCONFIG="$ROOT/ios/Flutter/Release-staging.xcconfig"
+CI_XCCONFIG_BACKUP=""
 decode_base64_secret() {
   python3 -c 'import base64,sys; data=sys.stdin.read(); sys.stdout.buffer.write(base64.b64decode("".join(data.split())))'
 }
@@ -37,6 +39,9 @@ cleanup_ci_signing() {
   if [ -n "$PROFILE_UUID" ]; then
     rm -f "$HOME/Library/MobileDevice/Provisioning Profiles/${PROFILE_UUID}.mobileprovision" \
       "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles/${PROFILE_UUID}.mobileprovision"
+  fi
+  if [ -n "$CI_XCCONFIG_BACKUP" ] && [ -f "$CI_XCCONFIG_BACKUP" ]; then
+    mv "$CI_XCCONFIG_BACKUP" "$CI_XCCONFIG"
   fi
   rm -f "${RUNNER_TEMP:-/tmp}/pzd-ios-distribution.p12" \
     "${RUNNER_TEMP:-/tmp}/pzd-ios-staging-adhoc.mobileprovision" \
@@ -129,11 +134,20 @@ ARCHIVE_ARGS=(
   DEVELOPMENT_TEAM="$TEAM_ID"
 )
 if [ "${PZD_IOS_CI_SIGNING:-0}" = "1" ]; then
+  # Apply Manual Distribution signing only to Runner. A global
+  # provisioning profile breaks SPM/CocoaPods targets, and a
+  # conditional CODE_SIGN_IDENTITY override is misparsed by xcodebuild.
+  CI_XCCONFIG_BACKUP="$(mktemp)"
+  cp "$CI_XCCONFIG" "$CI_XCCONFIG_BACKUP"
+  cat >> "$CI_XCCONFIG" <<EOF
+CODE_SIGN_STYLE = Manual
+CODE_SIGN_IDENTITY = Apple Distribution
+PROVISIONING_PROFILE_SPECIFIER = $PROFILE_NAME
+DEVELOPMENT_TEAM = $TEAM_ID
+EOF
   ARCHIVE_ARGS+=(
     CODE_SIGN_STYLE=Manual
     CODE_SIGN_IDENTITY="Apple Distribution"
-    "CODE_SIGN_IDENTITY[sdk=iphoneos*]=Apple Distribution"
-    PROVISIONING_PROFILE_SPECIFIER="$PROFILE_NAME"
     OTHER_CODE_SIGN_FLAGS="--keychain ${CI_KEYCHAIN}"
   )
 fi

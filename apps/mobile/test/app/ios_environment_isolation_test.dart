@@ -64,6 +64,11 @@ void main() {
       expect(script, contains('PZD_IOS_CI_SIGNING'));
       expect(script, contains('Apple Distribution'));
       expect(script, contains('pzd-owner-uat'));
+      expect(script, contains('Release-staging.xcconfig'));
+      expect(
+        script.contains('CODE_SIGN_IDENTITY[sdk=iphoneos*]'),
+        isFalse,
+      );
     },
   );
 
