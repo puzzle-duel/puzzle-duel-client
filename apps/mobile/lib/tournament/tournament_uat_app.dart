@@ -1848,7 +1848,7 @@ final class _PlayScreenState extends State<_PlayScreen> {
                   navigationBar: ConstrainedBox(
                     constraints: const BoxConstraints(minHeight: 52),
                     child: Padding(
-                      padding: const EdgeInsets.fromLTRB(4, 4, 12, 0),
+                      padding: const EdgeInsets.fromLTRB(4, 4, 16, 0),
                       child: Row(
                         children: [
                           PzdLoadingIconButton(
@@ -1867,7 +1867,7 @@ final class _PlayScreenState extends State<_PlayScreen> {
                             ),
                           ),
                           const SizedBox(width: 8),
-                          Flexible(
+                          Expanded(
                             child: _IdleClock(
                               key: const Key('play-idle'),
                               label: copy.idle,
@@ -1886,15 +1886,22 @@ final class _PlayScreenState extends State<_PlayScreen> {
                                 canonical: live.score,
                                 presented: live.presentationScore,
                               );
-                              return HudScoreReadout(
-                                key: _scoreKey,
-                                score: shown,
-                                pulse: live.scorePulse,
-                                textKey: const Key('play-score'),
-                                style: const TextStyle(
-                                  color: GameTokens.scoreGlow,
-                                  fontWeight: FontWeight.w800,
-                                  fontSize: 22,
+                              return ConstrainedBox(
+                                constraints: const BoxConstraints(maxWidth: 96),
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  alignment: Alignment.centerRight,
+                                  child: HudScoreReadout(
+                                    key: _scoreKey,
+                                    score: shown,
+                                    pulse: live.scorePulse,
+                                    textKey: const Key('play-score'),
+                                    style: const TextStyle(
+                                      color: GameTokens.scoreGlow,
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: 22,
+                                    ),
+                                  ),
                                 ),
                               );
                             },

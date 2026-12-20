@@ -37,6 +37,7 @@ void main() {
           expect(find.byKey(const Key('play-score')), findsOneWidget);
           expect(find.byKey(const Key('play-idle')), findsOneWidget);
           expect(find.textContaining('Hamle süresi'), findsOneWidget);
+          _expectScorePinnedAboveMoves(tester);
           expect(
             tester
                 .widget<Text>(find.byKey(const Key('play-moves-remaining')))
@@ -111,12 +112,32 @@ void main() {
 
     expect(find.text('Hamle kaldı'), findsOneWidget);
     expect(find.textContaining('Bir parça seç'), findsNothing);
+    _expectScorePinnedAboveMoves(tester);
     final screen = tester.getSize(find.byType(MaterialApp));
     final boardRect = tester.getRect(find.byKey(const Key('play-board')));
     final trayRect = tester.getRect(find.byKey(const Key('offer-tray-frame')));
     expect(boardRect.width, closeTo(boardRect.height, 0.5));
     expect(boardRect.right, lessThanOrEqualTo(screen.width + 0.5));
     expect(trayRect.bottom, lessThanOrEqualTo(screen.height + 0.5));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('large score stays trailing on a narrow screen', (tester) async {
+    await _pumpRankedPlay(
+      tester,
+      fixture: 'H1.json',
+      label: 'H1',
+      viewport: const Size(320, 568),
+      locale: const Locale('tr'),
+      textScaler: const TextScaler.linear(1.6),
+      score: 123456,
+    );
+
+    expect(
+      tester.widget<Text>(find.byKey(const Key('play-score'))).data,
+      '123456',
+    );
+    _expectScorePinnedAboveMoves(tester);
     expect(tester.takeException(), isNull);
   });
 
@@ -160,8 +181,9 @@ Future<void> _pumpRankedPlay(
   required String fixture,
   required String label,
   required Size viewport,
-  required Locale locale,
+  required   Locale locale,
   TextScaler? textScaler,
+  int score = 0,
 }) async {
   tester.view.physicalSize = const Size(390, 844);
   tester.view.devicePixelRatio = 1;
@@ -189,8 +211,8 @@ Future<void> _pumpRankedPlay(
       return UatHttpResult(200, {
         'ordinal': document['ordinal'],
         'ordinalLabel': label,
-        'seriesScore': 0,
-        'score': 0,
+        'seriesScore': score,
+        'score': score,
         'awaitAdvance': false,
         'resultsPublished': false,
         'boardRevision': 0,
@@ -241,6 +263,21 @@ ScriptedUatApi _practiceApi() {
     }
     return const UatHttpResult(404, {'error': 'NOT_FOUND'});
   });
+}
+
+void _expectScorePinnedAboveMoves(WidgetTester tester) {
+  final screen = tester.getSize(find.byType(MaterialApp));
+  final score = tester.getRect(find.byKey(const Key('play-score')));
+  final idle = tester.getRect(find.textContaining('Hamle süresi'));
+  final moves = tester.getRect(find.byKey(const Key('play-moves-remaining')));
+  final caption = tester.getRect(find.byKey(const Key('play-moves-caption')));
+  expect(score.left, greaterThan(idle.right + 4));
+  expect(score.right, closeTo(caption.right, 1.5));
+  expect(score.right, closeTo(moves.right, 8));
+  expect(score.bottom, lessThanOrEqualTo(moves.top + 0.5));
+  expect(score.right, lessThanOrEqualTo(screen.width - 8));
+  expect(score.left, greaterThanOrEqualTo(-0.5));
+  expect(tester.takeException(), isNull);
 }
 
 Future<void> _pumpUntil(WidgetTester tester, Finder finder) async {
