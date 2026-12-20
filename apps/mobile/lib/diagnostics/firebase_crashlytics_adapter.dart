@@ -3,6 +3,7 @@ import 'dart:io' show Platform;
 
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_crashlytics/firebase_crashlytics.dart';
+import 'package:puzzle_duel_mobile/app/app_environment.dart';
 import 'package:puzzle_duel_mobile/diagnostics/crash_reporter.dart';
 import 'package:puzzle_duel_mobile/diagnostics/diagnostic_policy.dart';
 import 'package:puzzle_duel_mobile/diagnostics/diagnostic_runtime.dart';
@@ -55,8 +56,10 @@ final class FirebaseDiagnostics {
     if (!stagingDiagnosticsEnabled || !enabled) return;
     await FirebaseCrashlytics.instance.log('PZDProfile:: test_nonfatal called');
     await FirebaseCrashlytics.instance.recordError(
-      StateError('PZD_STAGING_TEST_NONFATAL'), StackTrace.current,
-      reason: 'Staging diagnostics verification', fatal: false,
+      StateError('PZD_STAGING_TEST_NONFATAL'),
+      StackTrace.current,
+      reason: 'Staging diagnostics verification',
+      fatal: false,
     );
   }
 
@@ -67,7 +70,10 @@ final class FirebaseDiagnostics {
   }
 
   static Future<CrashReporter> initialize() async {
-    const configured = bool.fromEnvironment('PZD_FIREBASE_CONFIGURED', defaultValue: false);
+    const configured = bool.fromEnvironment(
+      'PZD_FIREBASE_CONFIGURED',
+      defaultValue: false,
+    );
     if (!configured) {
       initState = FirebaseInitState.notConfigured;
       initFailureCode = 'FIREBASE_NOT_CONFIGURED';
@@ -77,7 +83,9 @@ final class FirebaseDiagnostics {
       );
     }
     try {
-      if (DiagnosticPolicy.fromBuild() != DiagnosticEnvironment.staging) {
+      if (DiagnosticPolicy.fromBuild() != DiagnosticEnvironment.staging ||
+          (Platform.isIOS &&
+              AppEnvironmentGuard.fromBuild() != PzdAppEnvironment.staging)) {
         initState = FirebaseInitState.unsupportedEnvironment;
         initFailureCode = 'FIREBASE_UNSUPPORTED_ENV';
         enabled = false;
@@ -87,19 +95,23 @@ final class FirebaseDiagnostics {
       }
       initState = FirebaseInitState.started;
       initFailureCode = null;
-      unawaited(DiagnosticRuntime.logger.log(LogEvent(
-        level: LogLevel.info,
-        code: LogCode.applicationStarted,
-        operation: 'firebase_initialization_started',
-      )));
+      unawaited(
+        DiagnosticRuntime.logger.log(
+          LogEvent(
+            level: LogLevel.info,
+            code: LogCode.applicationStarted,
+            operation: 'firebase_initialization_started',
+          ),
+        ),
+      );
       final options = Platform.isIOS
           ? const FirebaseOptions(
               apiKey: 'AIzaSyBkSs4k4ELH9YrHoYuB4PPXACyhKZNBVyU',
-              appId: '1:450107669068:ios:9ad1bc000cda2b217052e9',
+              appId: '1:450107669068:ios:86859a85eb442fc77052e9',
               messagingSenderId: '450107669068',
               projectId: 'puzzle-duel-staging',
               storageBucket: 'puzzle-duel-staging.firebasestorage.app',
-              iosBundleId: 'app.puzzleduel.puzzleDuelMobile',
+              iosBundleId: 'app.puzzleduel.puzzleDuelMobile.staging',
             )
           : const FirebaseOptions(
               apiKey: 'AIzaSyBPGargd2FzUAmIUUiVNCHTLmMDA8SZNII',
@@ -112,25 +124,31 @@ final class FirebaseDiagnostics {
       await FirebaseCrashlytics.instance.setCrashlyticsCollectionEnabled(true);
       enabled = true;
       initState = FirebaseInitState.enabled;
-      unawaited(DiagnosticRuntime.logger.log(LogEvent(
-        level: LogLevel.info,
-        code: LogCode.applicationStarted,
-        operation: 'firebase_initialization_completed',
-      )));
+      unawaited(
+        DiagnosticRuntime.logger.log(
+          LogEvent(
+            level: LogLevel.info,
+            code: LogCode.applicationStarted,
+            operation: 'firebase_initialization_completed',
+          ),
+        ),
+      );
       return FirebaseCrashReporter();
     } catch (_) {
       enabled = false;
       initState = FirebaseInitState.failed;
       initFailureCode = 'FIREBASE_INIT_FAILED';
-      unawaited(DiagnosticRuntime.logger.log(LogEvent(
-        level: LogLevel.warning,
-        code: LogCode.diagnosticFailure,
-        operation: 'firebase_initialization_failed',
-        errorCode: 'FIREBASE_INIT_FAILED',
-      )));
-      return const NoopCrashReporter(
-        reason: CrashRecordOutcome.failed,
+      unawaited(
+        DiagnosticRuntime.logger.log(
+          LogEvent(
+            level: LogLevel.warning,
+            code: LogCode.diagnosticFailure,
+            operation: 'firebase_initialization_failed',
+            errorCode: 'FIREBASE_INIT_FAILED',
+          ),
+        ),
       );
+      return const NoopCrashReporter(reason: CrashRecordOutcome.failed);
     }
   }
 }
@@ -155,7 +173,11 @@ final class FirebaseCrashReporter implements CrashReporter {
     StackTrace stack,
   ) async {
     try {
-      await FirebaseCrashlytics.instance.recordError(error, stack, fatal: false);
+      await FirebaseCrashlytics.instance.recordError(
+        error,
+        stack,
+        fatal: false,
+      );
       return CrashRecordOutcome.recorded;
     } catch (_) {
       return CrashRecordOutcome.failed;
@@ -186,7 +208,10 @@ final class CrashlyticsLogSink implements LogSink {
       '${event.operation}:: $phase${details.isEmpty ? '' : ' $details'}',
     );
     if (event.requestId != null) {
-      await FirebaseCrashlytics.instance.setCustomKey('last_request_id', event.requestId!);
+      await FirebaseCrashlytics.instance.setCustomKey(
+        'last_request_id',
+        event.requestId!,
+      );
     }
   }
 }

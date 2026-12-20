@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -17,10 +18,12 @@ final class PlatformProviderSignIn implements ProviderSignInPort {
   PlatformProviderSignIn({
     String? googleServerClientId,
     String? googleIosClientId,
-  })  : _googleServerClientId = googleServerClientId ??
-            const String.fromEnvironment('PZD_GOOGLE_SERVER_CLIENT_ID'),
-        _googleIosClientId = googleIosClientId ??
-            const String.fromEnvironment('PZD_GOOGLE_IOS_CLIENT_ID');
+  }) : _googleServerClientId =
+           googleServerClientId ??
+           const String.fromEnvironment('PZD_GOOGLE_SERVER_CLIENT_ID'),
+       _googleIosClientId =
+           googleIosClientId ??
+           const String.fromEnvironment('PZD_GOOGLE_IOS_CLIENT_ID');
 
   final String _googleServerClientId;
   final String _googleIosClientId;
@@ -63,7 +66,10 @@ final class PlatformProviderSignIn implements ProviderSignInPort {
           AppleIDAuthorizationScopes.fullName,
         ],
         nonce: nonce,
-      );
+      ).timeout(const Duration(seconds: 90));
+      // Apple may omit email/name after the first authorization, and Hide My
+      // Email is a private relay address. Identity is the backend-verified
+      // subject in the identity token; never treat email as an account key.
       final token = credential.identityToken;
       if (token == null || token.isEmpty) {
         throw const ProviderSignInException('INVALID_PROVIDER_ASSERTION');
@@ -71,6 +77,11 @@ final class PlatformProviderSignIn implements ProviderSignInPort {
       return ProviderAssertion(
         provider: AuthProviderKind.apple,
         idToken: token,
+      );
+    } on TimeoutException {
+      throw const ProviderSignInException(
+        'PROVIDER_SIGN_IN_UNAVAILABLE',
+        cancelReason: ProviderSignInCancelReason.failed,
       );
     } on SignInWithAppleAuthorizationException catch (error) {
       if (error.code == AuthorizationErrorCode.canceled) {
@@ -82,6 +93,11 @@ final class PlatformProviderSignIn implements ProviderSignInPort {
       throw const ProviderSignInException(
         'PROVIDER_SIGN_IN_UNAVAILABLE',
         cancelReason: ProviderSignInCancelReason.failed,
+      );
+    } on SignInWithAppleNotSupportedException {
+      throw const ProviderSignInException(
+        'PROVIDER_SIGN_IN_UNAVAILABLE',
+        cancelReason: ProviderSignInCancelReason.unavailable,
       );
     }
   }

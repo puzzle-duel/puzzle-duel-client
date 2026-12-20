@@ -1,0 +1,86 @@
+# PZD-69 — iOS staging/production isolation, Sign in with Apple, App Distribution
+
+Owner approval is required before merge, production release, or tester distribution.
+
+## Identities
+
+| | Staging | Production |
+| --- | --- | --- |
+| App name | Puzzle Duel Staging | Puzzle Duel |
+| Bundle ID | `app.puzzleduel.puzzleDuelMobile.staging` | `app.puzzleduel.puzzleDuelMobile` |
+| Backend | `https://84-13-66-211.sslip.io` | **undefined — do not invent** |
+| Firebase | `puzzle-duel-staging` / `1:450107669068:ios:86859a85eb442fc77052e9` | **undefined — do not invent** |
+| UAT diagnostics / studios | Enabled | Disabled |
+| Icon | Production artwork + STG badge | Unchanged `AppIcon` |
+
+The previous staging install used the production Bundle ID. The new staging app is a separate install. Do **not** uninstall the existing app.
+
+## Google OAuth (unchanged)
+
+- iOS Client ID: `450107669068-b0l835r1cv1mfga7h3ovdd1hjte0tfse.apps.googleusercontent.com`
+- Server Client ID: `450107669068-a4l8vrgas78rqdm8aou7kvnhsldkafbi.apps.googleusercontent.com`
+- Reversed scheme: `com.googleusercontent.apps.450107669068-b0l835r1cv1mfga7h3ovdd1hjte0tfse`
+
+The staging iOS OAuth client Bundle ID was updated by the owner to the staging Bundle ID. Do not change Web or Android OAuth clients.
+
+## Physical iPhone staging build/install
+
+Trusted TLS `/healthz` HTTP 200 is mandatory. Device: `00008160-001C5C993E80000A`.
+
+```sh
+cd apps/mobile
+bash scripts/ios_staging_release_build.sh
+flutter install --release -d 00008160-001C5C993E80000A
+```
+
+Launch **Puzzle Duel Staging** from the home screen. The older production-bundle install remains a separate icon.
+
+## Backend Apple audience (owner, after approved deploy)
+
+```text
+PZD_STAGING_APPLE_AUDIENCES=app.puzzleduel.puzzleDuelMobile.staging
+```
+
+Do not include the production Bundle ID. Empty audiences keep Apple fail-closed (`PROVIDER_CONFIG_MISSING` / HTTP 503 `AUTH_UNAVAILABLE`). Google audiences stay unchanged.
+
+Native identity-token verification does **not** require a Services ID, web callback, or Apple private key.
+
+## Account deletion / Apple token revocation — production release gate
+
+Account deletion and Apple token revocation are **not** implemented. They need an Apple private key, token exchange, and revoke call. This is a separate production release gate. Do not invent client success or commit `.p8` material.
+
+## Ad Hoc IPA / Firebase App Distribution
+
+```sh
+cd apps/mobile
+# Build/export only:
+PZD_ADHOC_PROVISIONING_PROFILE=/absolute/path/staging-adhoc.mobileprovision \
+  bash scripts/ios_staging_adhoc_distribution.sh
+
+# Distribute only after explicit owner approval:
+PZD_OWNER_DISTRIBUTE=1 \
+PZD_FIREBASE_TESTER_GROUP='<group>' \
+PZD_ADHOC_PROVISIONING_PROFILE=/absolute/path/staging-adhoc.mobileprovision \
+  bash scripts/ios_staging_adhoc_distribution.sh --distribute
+```
+
+The script refuses upload unless `PZD_OWNER_DISTRIBUTE=1`. Missing Distribution certificate or Ad Hoc profile is reported; existing certificates are never revoked.
+
+## Tester UDID / profile refresh runbook
+
+1. Collect the tester device UDID (Finder / Apple Configurator). Do not paste secrets.
+2. Register the UDID on Apple Developer team `EB54J4K29W`.
+3. Enable Sign in with Apple on App ID `app.puzzleduel.puzzleDuelMobile.staging`.
+4. Regenerate the **Ad Hoc** profile for that Bundle ID so it includes the new UDID and `com.apple.developer.applesignin`.
+5. Download the profile; set `PZD_ADHOC_PROVISIONING_PROFILE`.
+6. Rebuild the Ad Hoc IPA with the script above.
+7. Distribute only after owner approval, with the tester group parameter.
+8. Confirm the installed app is **Puzzle Duel Staging** and the previous production-bundle app is still present.
+
+## Current Mac signing observation (2026-12-20)
+
+- Valid identity: Apple Development for team `EB54J4K29W`.
+- Apple Distribution identity: **missing**.
+- Development profile exists for `app.puzzleduel.puzzleDuelMobile` **without** Sign in with Apple.
+- No profile for `app.puzzleduel.puzzleDuelMobile.staging`.
+- Owner must refresh development profiles (with Sign in with Apple) for local device install, and create Distribution + Ad Hoc material for IPA export. Do not revoke the current certificates to do this.

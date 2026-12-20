@@ -24,13 +24,14 @@ From `apps/mobile` on macOS:
 
 ```sh
 flutter pub get --enforce-lockfile
-PZD_STAGING_FIREBASE=1 flutter build ios --release --no-codesign \
+flutter build ios --release --no-codesign --flavor staging \
+  --dart-define=PZD_APP_ENV=staging \
   --dart-define=PZD_FIREBASE_CONFIGURED=true \
   --dart-define=PZD_DIAGNOSTIC_ENV=staging \
   --dart-define=PZD_STAGING_DIAGNOSTICS=true
 ```
 
-The Runner Xcode build phase copies the staging `GoogleService-Info.plist` into the app bundle only when `PZD_STAGING_FIREBASE=1`; otherwise it removes any stale copy. The Firebase iOS bundle ID must match the Runner target's `PRODUCT_BUNDLE_IDENTIFIER`.
+The staging flavor Bundle ID is `app.puzzleduel.puzzleDuelMobile.staging`. The Runner Xcode build phase copies `firebase/staging/GoogleService-Info.plist` only for that Bundle ID and verifies `GOOGLE_APP_ID` `1:450107669068:ios:86859a85eb442fc77052e9`. Production flavor `production` uses Bundle ID `app.puzzleduel.puzzleDuelMobile` and must not embed the staging plist. Android builds stay unflavored.
 
 ## Optional: Tournament client prediction (PZD-57)
 

@@ -105,13 +105,10 @@ test "$(curl -sS -o /dev/null -w '%{http_code}' --connect-timeout 5 --max-time 1
 flutter pub get --enforce-lockfile
 
 # Compile and sign LOCALLY on the Mac (do not use --no-codesign).
-PZD_STAGING_FIREBASE=1 flutter build ios --release \
-  --dart-define=PZD_STAGING_BASE_URL="$PZD_STAGING_BASE_URL" \
-  --dart-define=PZD_FIREBASE_CONFIGURED=true \
-  --dart-define=PZD_DIAGNOSTIC_ENV=staging \
-  --dart-define=PZD_STAGING_DIAGNOSTICS=true \
-  --dart-define=PZD_GOOGLE_SERVER_CLIENT_ID=450107669068-a4l8vrgas78rqdm8aou7kvnhsldkafbi.apps.googleusercontent.com \
-  --dart-define=PZD_GOOGLE_IOS_CLIENT_ID=450107669068-b0l835r1cv1mfga7h3ovdd1hjte0tfse.apps.googleusercontent.com
+# Staging flavor installs as Puzzle Duel Staging
+# (Bundle ID app.puzzleduel.puzzleDuelMobile.staging) beside any previous
+# production-bundle install. Do not uninstall the existing app.
+bash scripts/ios_staging_release_build.sh
 
 # Install the prebuilt release app; do NOT use flutter run for persistent device UAT.
 flutter install --release -d 00008160-001C5C993E80000A

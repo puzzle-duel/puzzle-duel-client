@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:ui';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:puzzle_duel_mobile/app/app_environment.dart';
 import 'package:puzzle_duel_mobile/diagnostics/crash_reporter.dart';
 import 'package:puzzle_duel_mobile/diagnostics/firebase_crashlytics_adapter.dart';
 import 'package:puzzle_duel_mobile/diagnostics/diagnostic_runtime.dart';
@@ -36,21 +37,36 @@ Future<void> main() async {
   final previousFlutterHandler = FlutterError.onError;
   FlutterError.onError = (details) {
     previousFlutterHandler?.call(details);
-    unawaited(crashHandler.capture(details.exception, details.stack ?? StackTrace.empty, fatal: true));
+    unawaited(
+      crashHandler.capture(
+        details.exception,
+        details.stack ?? StackTrace.empty,
+        fatal: true,
+      ),
+    );
   };
   final previousPlatformHandler = PlatformDispatcher.instance.onError;
   PlatformDispatcher.instance.onError = (error, stack) {
     unawaited(crashHandler.capture(error, stack, fatal: true));
     return previousPlatformHandler?.call(error, stack) ?? false;
   };
-  unawaited(DiagnosticRuntime.logger.log(LogEvent(
-    level: LogLevel.info,
-    code: LogCode.applicationStarted,
-    operation: 'app_bootstrap',
-  )));
+  unawaited(
+    DiagnosticRuntime.logger.log(
+      LogEvent(
+        level: LogLevel.info,
+        code: LogCode.applicationStarted,
+        operation: 'app_bootstrap',
+      ),
+    ),
+  );
   await lockPortraitOrientation();
   // Staging release entrypoint: the tournament shell is the only application.
   // Never route to the legacy offline difficulty menu, even with missing flags.
+  final isolationError = AppEnvironmentGuard.validateStartupFromBuild();
+  if (isolationError != null) {
+    runApp(StagingStartupErrorScreen(isolationError));
+    return;
+  }
   const staging = String.fromEnvironment('PZD_STAGING_BASE_URL');
   if (staging.isEmpty) {
     runApp(const StagingStartupErrorScreen('STAGING_BASE_URL_MISSING'));
@@ -79,17 +95,20 @@ Future<void> main() async {
           (await auth.authenticate(allowGuestCreate: false)).accessToken;
       try {
         final access = await auth.authenticate();
-        await runTournamentUatApp(UatConfig(
-          baseUrl: staging,
-          bearer: access.accessToken,
-          playerLabel: access.isVerified ? 'Verified' : 'Guest',
-          stagingSessionBinding: access.sessionVaultBinding,
-        ), api: UatApi(
-          baseUrl: UatApi.apiOrigin(staging),
-          bearer: access.accessToken,
-          accessTokenProvider: () async =>
-              (await auth.authenticate()).accessToken,
-        ), stagingGuestSlot: guestSlot,
+        await runTournamentUatApp(
+          UatConfig(
+            baseUrl: staging,
+            bearer: access.accessToken,
+            playerLabel: access.isVerified ? 'Verified' : 'Guest',
+            stagingSessionBinding: access.sessionVaultBinding,
+          ),
+          api: UatApi(
+            baseUrl: UatApi.apiOrigin(staging),
+            bearer: access.accessToken,
+            accessTokenProvider: () async =>
+                (await auth.authenticate()).accessToken,
+          ),
+          stagingGuestSlot: guestSlot,
           sessionAuth: auth,
           authCoordinator: coordinator,
           crashReporter: crashReporter,
@@ -102,26 +121,33 @@ Future<void> main() async {
         // Keep vault credentials. Practice stays available; ranked stays gated.
         // accessTokenProvider stays live so successful recovery can refresh.
         final recovery = await auth.captureSessionRecovery(error.code);
-        unawaited(DiagnosticRuntime.logger.log(LogEvent(
-          level: LogLevel.warning,
-          code: LogCode.sessionRestoreFailed,
-          operation: 'guest_session_recovery_boot',
-          requestId: recovery.lastRequestId,
-          errorCode: recovery.code,
-        )));
+        unawaited(
+          DiagnosticRuntime.logger.log(
+            LogEvent(
+              level: LogLevel.warning,
+              code: LogCode.sessionRestoreFailed,
+              operation: 'guest_session_recovery_boot',
+              requestId: recovery.lastRequestId,
+              errorCode: recovery.code,
+            ),
+          ),
+        );
         final bindingHint = recovery.expectedPlayerId == null
             ? null
             : 'staging-guest:${recovery.expectedPlayerId}';
-        await runTournamentUatApp(UatConfig(
-          baseUrl: staging,
-          bearer: '',
-          playerLabel: 'Session recovery',
-          stagingSessionBinding: bindingHint,
-        ), api: UatApi(
-          baseUrl: UatApi.apiOrigin(staging),
-          bearer: '',
-          accessTokenProvider: liveAccessToken,
-        ), stagingGuestSlot: guestSlot,
+        await runTournamentUatApp(
+          UatConfig(
+            baseUrl: staging,
+            bearer: '',
+            playerLabel: 'Session recovery',
+            stagingSessionBinding: bindingHint,
+          ),
+          api: UatApi(
+            baseUrl: UatApi.apiOrigin(staging),
+            bearer: '',
+            accessTokenProvider: liveAccessToken,
+          ),
+          stagingGuestSlot: guestSlot,
           sessionAuth: auth,
           authCoordinator: coordinator,
           sessionRecovery: recovery,
@@ -133,13 +159,14 @@ Future<void> main() async {
       runApp(StagingStartupErrorScreen(error.code));
     } on Exception {
       // Never show raw exceptions, URLs, tokens, or response bodies.
-      runApp(const StagingStartupErrorScreen('STAGING_CONFIGURATION_UNAVAILABLE'));
+      runApp(
+        const StagingStartupErrorScreen('STAGING_CONFIGURATION_UNAVAILABLE'),
+      );
     }
     return;
   }
   runApp(const StagingStartupErrorScreen('STAGING_CONFIGURATION_UNAVAILABLE'));
 }
-
 
 @visibleForTesting
 final class StagingStartupLoadingScreen extends StatelessWidget {
@@ -186,7 +213,9 @@ final class StagingStartupErrorScreen extends StatelessWidget {
               const SizedBox(height: 12),
               Text(errorCode, key: const Key('staging-startup-error')),
               const SizedBox(height: 12),
-              const Text('Restart the app after checking the staging build flags.'),
+              const Text(
+                'Restart the app after checking the staging build flags.',
+              ),
             ],
           ),
         ),

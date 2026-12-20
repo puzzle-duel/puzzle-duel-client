@@ -166,14 +166,21 @@ jobs:
         run: |
           set -euo pipefail
           flutter pub get --enforce-lockfile
-          flutter build ios --release --no-codesign \
+          flutter build ios --release --no-codesign --flavor staging \
+            --dart-define=PZD_APP_ENV=staging \
             --dart-define=PZD_FIREBASE_CONFIGURED=true \
             --dart-define=PZD_DIAGNOSTIC_ENV=staging \
             --dart-define=PZD_STAGING_DIAGNOSTICS=true
           APP=build/ios/iphoneos/Runner.app
+          test -d "$APP" || APP=build/ios/Release-staging-iphoneos/Runner.app
           test -s "$APP/GoogleService-Info.plist"
           /usr/libexec/PlistBuddy -c 'Print :PROJECT_ID' "$APP/GoogleService-Info.plist" | grep -qx puzzle-duel-staging
-          /usr/libexec/PlistBuddy -c 'Print :BUNDLE_ID' "$APP/GoogleService-Info.plist" | grep -qx app.puzzleduel.puzzleDuelMobile
+          /usr/libexec/PlistBuddy -c 'Print :BUNDLE_ID' "$APP/GoogleService-Info.plist" | grep -qx app.puzzleduel.puzzleDuelMobile.staging
+          /usr/libexec/PlistBuddy -c 'Print :GOOGLE_APP_ID' "$APP/GoogleService-Info.plist" | grep -qx 1:450107669068:ios:86859a85eb442fc77052e9
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist" | grep -qx app.puzzleduel.puzzleDuelMobile.staging
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleDisplayName' "$APP/Info.plist" | grep -qx 'Puzzle Duel Staging'
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleURLTypes' "$APP/Info.plist" | grep -q '450107669068-b0l835r1cv1mfga7h3ovdd1hjte0tfse'
+          grep -q 'com.apple.developer.applesignin' ios/Runner/Runner.entitlements
 
   ios-production:
     needs: flutter-quality
@@ -194,5 +201,13 @@ jobs:
         run: |
           set -euo pipefail
           flutter pub get --enforce-lockfile
-          flutter build ios --release --no-codesign
-          test ! -e build/ios/iphoneos/Runner.app/GoogleService-Info.plist
+          flutter build ios --release --no-codesign --flavor production \
+            --dart-define=PZD_APP_ENV=production
+          APP=build/ios/iphoneos/Runner.app
+          test -d "$APP" || APP=build/ios/Release-production-iphoneos/Runner.app
+          test ! -e "$APP/GoogleService-Info.plist"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist" | grep -qx app.puzzleduel.puzzleDuelMobile
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleDisplayName' "$APP/Info.plist" | grep -qx 'Puzzle Duel'
+          if /usr/libexec/PlistBuddy -c 'Print :CFBundleURLTypes' "$APP/Info.plist" >/dev/null 2>&1; then
+            ! /usr/libexec/PlistBuddy -c 'Print :CFBundleURLTypes' "$APP/Info.plist" | grep -q '450107669068-b0l835r1cv1mfga7h3ovdd1hjte0tfse'
+          fi
