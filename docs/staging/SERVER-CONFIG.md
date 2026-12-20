@@ -108,10 +108,11 @@ flutter pub get --enforce-lockfile
 # Staging flavor installs as Puzzle Duel Staging
 # (Bundle ID app.puzzleduel.puzzleDuelMobile.staging) beside any previous
 # production-bundle install. Do not uninstall the existing app.
-bash scripts/ios_staging_release_build.sh
+bash scripts/ios_staging_release_build.sh --install
 
-# Install the prebuilt release app; do NOT use flutter run for persistent device UAT.
-flutter install --release -d 00008160-001C5C993E80000A
+# Equivalent two-step method; do NOT use flutter run for persistent device UAT.
+# bash scripts/ios_staging_release_build.sh
+# flutter install --release -d 00008160-001C5C993E80000A
 ```
 
 Google Sign-In staging helper (fails closed unless provider challenge returns 201):

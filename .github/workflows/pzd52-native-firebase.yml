@@ -180,6 +180,8 @@ jobs:
           /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist" | grep -qx app.puzzleduel.puzzleDuelMobile.staging
           /usr/libexec/PlistBuddy -c 'Print :CFBundleDisplayName' "$APP/Info.plist" | grep -qx 'Puzzle Duel Staging'
           /usr/libexec/PlistBuddy -c 'Print :CFBundleURLTypes' "$APP/Info.plist" | grep -q '450107669068-b0l835r1cv1mfga7h3ovdd1hjte0tfse'
+          /usr/libexec/PlistBuddy -c 'Print :GADApplicationIdentifier' "$APP/Info.plist" | grep -qx 'ca-app-pub-3940256099942544~1458002511'
+          test "$(/usr/libexec/PlistBuddy -c 'Print :GOOGLE_APP_ID' "$APP/GoogleService-Info.plist")" != '1:450107669068:ios:9ad1bc000cda2b217052e9'
           grep -q 'com.apple.developer.applesignin' ios/Runner/Runner.entitlements
 
   ios-production:
@@ -208,6 +210,7 @@ jobs:
           test ! -e "$APP/GoogleService-Info.plist"
           /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist" | grep -qx app.puzzleduel.puzzleDuelMobile
           /usr/libexec/PlistBuddy -c 'Print :CFBundleDisplayName' "$APP/Info.plist" | grep -qx 'Puzzle Duel'
+          /usr/libexec/PlistBuddy -c 'Print :GADApplicationIdentifier' "$APP/Info.plist" | grep -qx 'ca-app-pub-2182941611607413~3570781475'
           if /usr/libexec/PlistBuddy -c 'Print :CFBundleURLTypes' "$APP/Info.plist" >/dev/null 2>&1; then
             ! /usr/libexec/PlistBuddy -c 'Print :CFBundleURLTypes' "$APP/Info.plist" | grep -q '450107669068-b0l835r1cv1mfga7h3ovdd1hjte0tfse'
           fi

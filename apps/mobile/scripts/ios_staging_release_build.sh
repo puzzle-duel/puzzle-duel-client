@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Canonical signed iOS staging release build. Does not install, uninstall, or distribute.
+# Canonical signed iOS staging release build. Does not uninstall or distribute.
+# Pass --install to install the signed release on the recorded iPhone.
 # Requires trusted HTTPS /healthz HTTP 200. Staging flavor + Bundle ID isolation.
 set -euo pipefail
 
@@ -7,6 +8,10 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
 DEVICE_ID="${PZD_IOS_DEVICE_ID:-00008160-001C5C993E80000A}"
+INSTALL_AFTER_BUILD=0
+if [ "${1:-}" = "--install" ]; then
+  INSTALL_AFTER_BUILD=1
+fi
 export PZD_STAGING_BASE_URL="${PZD_STAGING_BASE_URL:-https://84-13-66-211.sslip.io}"
 GOOGLE_SERVER_CLIENT_ID="${PZD_GOOGLE_SERVER_CLIENT_ID:-450107669068-a4l8vrgas78rqdm8aou7kvnhsldkafbi.apps.googleusercontent.com}"
 GOOGLE_IOS_CLIENT_ID="${PZD_GOOGLE_IOS_CLIENT_ID:-450107669068-b0l835r1cv1mfga7h3ovdd1hjte0tfse.apps.googleusercontent.com}"
@@ -45,7 +50,8 @@ flutter build ios --release --flavor staging \
   --dart-define=PZD_PLAYER_PROGRESSION_ENABLED=true \
   --dart-define=PZD_TOURNAMENT_CELESTIAL_FLOW_ENABLED=true \
   --dart-define=PZD_GOOGLE_SERVER_CLIENT_ID="$GOOGLE_SERVER_CLIENT_ID" \
-  --dart-define=PZD_GOOGLE_IOS_CLIENT_ID="$GOOGLE_IOS_CLIENT_ID"
+  --dart-define=PZD_GOOGLE_IOS_CLIENT_ID="$GOOGLE_IOS_CLIENT_ID" \
+  --dart-define=PZD_TEST_ADS=true
 
 APP=""
 for candidate in \
@@ -65,8 +71,18 @@ test "$BUNDLE" = "app.puzzleduel.puzzleDuelMobile.staging"
 test "$DISPLAY" = "Puzzle Duel Staging"
 test -s "$APP/GoogleService-Info.plist"
 /usr/libexec/PlistBuddy -c 'Print :BUNDLE_ID' "$APP/GoogleService-Info.plist" | grep -qx app.puzzleduel.puzzleDuelMobile.staging
-/usr/libexec/PlistBuddy -c 'Print :GOOGLE_APP_ID' "$APP/GoogleService-Info.plist" | grep -qx 1:450107669068:ios:86859a85eb442fc77052e9
+FIREBASE_APP="$(/usr/libexec/PlistBuddy -c 'Print :GOOGLE_APP_ID' "$APP/GoogleService-Info.plist")"
+test "$FIREBASE_APP" = "1:450107669068:ios:86859a85eb442fc77052e9"
+test "$FIREBASE_APP" != "1:450107669068:ios:9ad1bc000cda2b217052e9"
+/usr/libexec/PlistBuddy -c 'Print :GADApplicationIdentifier' "$APP/Info.plist" | grep -qx 'ca-app-pub-3940256099942544~1458002511'
+/usr/libexec/PlistBuddy -c 'Print :PZDAppEnvironment' "$APP/Info.plist" | grep -qx staging
 
 echo "Built $APP"
 echo "Install without uninstall:"
 echo "  flutter install --release -d $DEVICE_ID"
+echo "Or one command:"
+echo "  bash scripts/ios_staging_release_build.sh --install"
+
+if [ "$INSTALL_AFTER_BUILD" = 1 ]; then
+  flutter install --release -d "$DEVICE_ID"
+fi

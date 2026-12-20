@@ -12,6 +12,11 @@ Owner approval is required before merge, production release, or tester distribut
 | Firebase | `puzzle-duel-staging` / `1:450107669068:ios:86859a85eb442fc77052e9` | **undefined — do not invent** |
 | UAT diagnostics / studios | Enabled | Disabled |
 | Icon | Production artwork + STG badge | Unchanged `AppIcon` |
+| AdMob App ID | `ca-app-pub-3940256099942544~1458002511` (Google sample) | `ca-app-pub-2182941611607413~3570781475` |
+| Ad units | Google official test banner/interstitial IDs | Owner production IDs preserved; serving locked |
+| Firebase App ID | `1:450107669068:ios:86859a85eb442fc77052e9` | Fail-closed until a separate production Firebase project exists |
+
+The legacy Firebase iOS record `1:450107669068:ios:9ad1bc000cda2b217052e9` stays in `puzzle-duel-staging` and must not be used by the staging flavor. Do not delete either Firebase record.
 
 The previous staging install used the production Bundle ID. The new staging app is a separate install. Do **not** uninstall the existing app.
 
@@ -26,6 +31,13 @@ The staging iOS OAuth client Bundle ID was updated by the owner to the staging B
 ## Physical iPhone staging build/install
 
 Trusted TLS `/healthz` HTTP 200 is mandatory. Device: `00008160-001C5C993E80000A`.
+
+```sh
+cd apps/mobile
+bash scripts/ios_staging_release_build.sh --install
+```
+
+The previous two-step method remains valid:
 
 ```sh
 cd apps/mobile
@@ -60,11 +72,12 @@ PZD_ADHOC_PROVISIONING_PROFILE=/absolute/path/staging-adhoc.mobileprovision \
 # Distribute only after explicit owner approval:
 PZD_OWNER_DISTRIBUTE=1 \
 PZD_FIREBASE_TESTER_GROUP='<group>' \
+PZD_RELEASE_NOTES='Puzzle Duel Staging <version> sha=<sha>' \
 PZD_ADHOC_PROVISIONING_PROFILE=/absolute/path/staging-adhoc.mobileprovision \
   bash scripts/ios_staging_adhoc_distribution.sh --distribute
 ```
 
-The script refuses upload unless `PZD_OWNER_DISTRIBUTE=1`. Missing Distribution certificate or Ad Hoc profile is reported; existing certificates are never revoked.
+The script refuses upload unless `PZD_OWNER_DISTRIBUTE=1`. Before upload it verifies the IPA Bundle ID, staging Firebase App ID, staging backend environment, Sign in with Apple entitlement, Google OAuth URL scheme, Ad Hoc profile, staging sample AdMob App ID, version and build number. A production Bundle ID or legacy Firebase App ID cannot be uploaded. Missing Distribution certificate or Ad Hoc profile is reported as BLOCKED; existing certificates are never revoked.
 
 ## Tester UDID / profile refresh runbook
 

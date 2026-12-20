@@ -11,6 +11,7 @@ STAGING_BUNDLE='app.puzzleduel.puzzleDuelMobile.staging'
 PRODUCTION_BUNDLE='app.puzzleduel.puzzleDuelMobile'
 SOURCE="${PROJECT_DIR}/../firebase/staging/GoogleService-Info.plist"
 EXPECTED_APP_ID='1:450107669068:ios:86859a85eb442fc77052e9'
+LEGACY_APP_ID='1:450107669068:ios:9ad1bc000cda2b217052e9'
 
 if [ "$BUNDLE" = "$STAGING_BUNDLE" ]; then
   test -f "$SOURCE" || { echo "error: Missing staging Firebase plist" >&2; exit 1; }
@@ -19,6 +20,7 @@ if [ "$BUNDLE" = "$STAGING_BUNDLE" ]; then
   GOT_PROJECT="$(/usr/libexec/PlistBuddy -c 'Print :PROJECT_ID' "$SOURCE")"
   test "$GOT_BUNDLE" = "$STAGING_BUNDLE" || { echo "error: staging plist BUNDLE_ID mismatch" >&2; exit 1; }
   test "$GOT_APP" = "$EXPECTED_APP_ID" || { echo "error: staging plist GOOGLE_APP_ID mismatch" >&2; exit 1; }
+  test "$GOT_APP" != "$LEGACY_APP_ID" || { echo "error: staging plist must not use the legacy Firebase App ID" >&2; exit 1; }
   test "$GOT_PROJECT" = "puzzle-duel-staging" || { echo "error: staging plist PROJECT_ID mismatch" >&2; exit 1; }
   cp "$SOURCE" "$DEST"
   echo "note: copied staging Firebase plist for $STAGING_BUNDLE"

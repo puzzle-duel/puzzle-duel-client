@@ -31,7 +31,7 @@ flutter build ios --release --no-codesign --flavor staging \
   --dart-define=PZD_STAGING_DIAGNOSTICS=true
 ```
 
-The staging flavor Bundle ID is `app.puzzleduel.puzzleDuelMobile.staging`. The Runner Xcode build phase copies `firebase/staging/GoogleService-Info.plist` only for that Bundle ID and verifies `GOOGLE_APP_ID` `1:450107669068:ios:86859a85eb442fc77052e9`. Production flavor `production` uses Bundle ID `app.puzzleduel.puzzleDuelMobile` and must not embed the staging plist. Android builds stay unflavored.
+The staging flavor Bundle ID is `app.puzzleduel.puzzleDuelMobile.staging`. The Runner Xcode build phase copies `firebase/staging/GoogleService-Info.plist` only for that Bundle ID and verifies `GOOGLE_APP_ID` `1:450107669068:ios:86859a85eb442fc77052e9`. The legacy App ID `1:450107669068:ios:9ad1bc000cda2b217052e9` must not be copied into a staging build. Production flavor `production` uses Bundle ID `app.puzzleduel.puzzleDuelMobile` and must not embed the staging plist. Production Firebase stays fail-closed until a separate production Firebase project exists. Staging AdMob uses Google sample App ID `ca-app-pub-3940256099942544~1458002511`. Android builds stay unflavored.
 
 ## Optional: Tournament client prediction (PZD-57)
 

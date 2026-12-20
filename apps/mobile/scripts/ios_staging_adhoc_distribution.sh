@@ -9,7 +9,12 @@ cd "$ROOT"
 
 TEAM_ID='EB54J4K29W'
 STAGING_BUNDLE='app.puzzleduel.puzzleDuelMobile.staging'
+PRODUCTION_BUNDLE='app.puzzleduel.puzzleDuelMobile'
 FIREBASE_APP_ID='1:450107669068:ios:86859a85eb442fc77052e9'
+LEGACY_FIREBASE_APP_ID='1:450107669068:ios:9ad1bc000cda2b217052e9'
+STAGING_ADMOB_APP_ID='ca-app-pub-3940256099942544~1458002511'
+PRODUCTION_ADMOB_APP_ID='ca-app-pub-2182941611607413~3570781475'
+GOOGLE_IOS_CLIENT='450107669068-b0l835r1cv1mfga7h3ovdd1hjte0tfse'
 TESTER_GROUP="${PZD_FIREBASE_TESTER_GROUP:-}"
 PROFILE_PATH="${PZD_ADHOC_PROVISIONING_PROFILE:-}"
 EXPORT_DIR="${PZD_ADHOC_EXPORT_DIR:-$ROOT/build/ios/adhoc}"
@@ -53,6 +58,7 @@ rm -f "$PROFILE_PLIST"
 
 echo "== Firebase App ID check =="
 test "$FIREBASE_APP_ID" = "1:450107669068:ios:86859a85eb442fc77052e9"
+test "$FIREBASE_APP_ID" != "$LEGACY_FIREBASE_APP_ID"
 /usr/libexec/PlistBuddy -c 'Print :GOOGLE_APP_ID' "$ROOT/firebase/staging/GoogleService-Info.plist" | grep -qx "$FIREBASE_APP_ID"
 /usr/libexec/PlistBuddy -c 'Print :BUNDLE_ID' "$ROOT/firebase/staging/GoogleService-Info.plist" | grep -qx "$STAGING_BUNDLE"
 
@@ -95,9 +101,81 @@ xcodebuild -exportArchive -archivePath "$ARCHIVE" -exportPath "$IPA_DIR" -export
 IPA="$(find "$IPA_DIR" -name '*.ipa' | head -n 1)"
 test -n "$IPA" || { echo "IPA export failed" >&2; exit 1; }
 
+verify_staging_ipa() {
+  local ipa="$1"
+  local work
+  work="$(mktemp -d)"
+  unzip -q "$ipa" -d "$work"
+  local app
+  app="$(find "$work/Payload" -name '*.app' -maxdepth 1 | head -n 1)"
+  test -n "$app" || { echo "IPA payload missing" >&2; rm -rf "$work"; exit 1; }
+
+  local bundle display env_name version build admob firebase_app firebase_bundle
+  bundle="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist")"
+  display="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleDisplayName' "$app/Info.plist")"
+  env_name="$(/usr/libexec/PlistBuddy -c 'Print :PZDAppEnvironment' "$app/Info.plist")"
+  version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Info.plist")"
+  build="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$app/Info.plist")"
+  admob="$(/usr/libexec/PlistBuddy -c 'Print :GADApplicationIdentifier' "$app/Info.plist")"
+
+  test "$bundle" = "$STAGING_BUNDLE" || { echo "IPA Bundle ID is not staging: $bundle" >&2; rm -rf "$work"; exit 1; }
+  test "$bundle" != "$PRODUCTION_BUNDLE" || { echo "Production IPA cannot be uploaded to staging App Distribution" >&2; rm -rf "$work"; exit 1; }
+  test "$display" = "Puzzle Duel Staging" || { echo "IPA display name mismatch: $display" >&2; rm -rf "$work"; exit 1; }
+  test "$env_name" = "staging" || { echo "IPA backend environment is not staging: $env_name" >&2; rm -rf "$work"; exit 1; }
+  test -n "$version" && test -n "$build" || { echo "IPA version/build missing" >&2; rm -rf "$work"; exit 1; }
+  test "$admob" = "$STAGING_ADMOB_APP_ID" || { echo "IPA AdMob App ID is not the staging sample ID: $admob" >&2; rm -rf "$work"; exit 1; }
+  test "$admob" != "$PRODUCTION_ADMOB_APP_ID" || { echo "IPA contains production AdMob App ID" >&2; rm -rf "$work"; exit 1; }
+
+  test -s "$app/GoogleService-Info.plist" || { echo "IPA missing staging Firebase plist" >&2; rm -rf "$work"; exit 1; }
+  firebase_app="$(/usr/libexec/PlistBuddy -c 'Print :GOOGLE_APP_ID' "$app/GoogleService-Info.plist")"
+  firebase_bundle="$(/usr/libexec/PlistBuddy -c 'Print :BUNDLE_ID' "$app/GoogleService-Info.plist")"
+  test "$firebase_app" = "$FIREBASE_APP_ID" || { echo "IPA Firebase App ID mismatch: $firebase_app" >&2; rm -rf "$work"; exit 1; }
+  test "$firebase_app" != "$LEGACY_FIREBASE_APP_ID" || { echo "IPA uses legacy Firebase App ID" >&2; rm -rf "$work"; exit 1; }
+  test "$firebase_bundle" = "$STAGING_BUNDLE" || { echo "IPA Firebase Bundle ID mismatch" >&2; rm -rf "$work"; exit 1; }
+
+  /usr/libexec/PlistBuddy -c 'Print :CFBundleURLTypes' "$app/Info.plist" | grep -q "$GOOGLE_IOS_CLIENT" \
+    || { echo "IPA missing staging Google OAuth URL scheme" >&2; rm -rf "$work"; exit 1; }
+
+  local entitlements
+  entitlements="$(codesign -d --entitlements :- "$app" 2>/dev/null || true)"
+  echo "$entitlements" | grep -q 'com.apple.developer.applesignin' \
+    || { echo "IPA missing Sign in with Apple entitlement" >&2; rm -rf "$work"; exit 1; }
+  echo "$entitlements" | grep -q 'application-identifier' \
+    || { echo "IPA missing application-identifier entitlement" >&2; rm -rf "$work"; exit 1; }
+  echo "$entitlements" | grep -q "$TEAM_ID.$STAGING_BUNDLE" \
+    || { echo "IPA application-identifier is not the staging Bundle ID" >&2; rm -rf "$work"; exit 1; }
+
+  test -s "$app/embedded.mobileprovision" || { echo "IPA missing embedded Ad Hoc profile" >&2; rm -rf "$work"; exit 1; }
+  local embedded
+  embedded="$(mktemp)"
+  security cms -D -i "$app/embedded.mobileprovision" > "$embedded"
+  local embedded_app embedded_team embedded_siwa
+  embedded_app="$(/usr/libexec/PlistBuddy -c 'Print :Entitlements:application-identifier' "$embedded")"
+  embedded_team="$(/usr/libexec/PlistBuddy -c 'Print :TeamIdentifier:0' "$embedded")"
+  embedded_siwa="$(/usr/libexec/PlistBuddy -c 'Print :Entitlements:com.apple.developer.applesignin:0' "$embedded" 2>/dev/null || true)"
+  test "$embedded_team" = "$TEAM_ID" || { echo "embedded profile Team ID mismatch" >&2; rm -rf "$work"; exit 1; }
+  test "$embedded_app" = "$TEAM_ID.$STAGING_BUNDLE" || { echo "embedded profile Bundle ID mismatch" >&2; rm -rf "$work"; exit 1; }
+  test "$embedded_siwa" = "Default" || { echo "embedded profile missing Sign in with Apple" >&2; rm -rf "$work"; exit 1; }
+  if /usr/libexec/PlistBuddy -c 'Print :ProvisionsAllDevices' "$embedded" >/dev/null 2>&1; then
+    echo "embedded profile provisions all devices; expected Ad Hoc" >&2
+    rm -f "$embedded"
+    rm -rf "$work"
+    exit 1
+  fi
+  /usr/libexec/PlistBuddy -c 'Print :ProvisionedDevices' "$embedded" >/dev/null \
+    || { echo "embedded profile is not Ad Hoc (no ProvisionedDevices)" >&2; rm -rf "$work"; exit 1; }
+  rm -f "$embedded"
+
+  echo "IPA verified: bundle=$bundle firebase=$firebase_app admob=$admob version=$version build=$build"
+  rm -rf "$work"
+}
+
+echo "== verify exported staging IPA =="
+verify_staging_ipa "$IPA"
+
 SHA="$(git -C "$ROOT/../.." rev-parse HEAD)"
 VERSION="$(awk '/^version:/ {print $2}' pubspec.yaml)"
-NOTES="Puzzle Duel Staging ${VERSION} sha=${SHA}"
+NOTES="${PZD_RELEASE_NOTES:-Puzzle Duel Staging ${VERSION} sha=${SHA}}"
 
 echo "IPA ready: $IPA"
 echo "Release notes: $NOTES"
@@ -109,6 +187,12 @@ fi
 
 test -n "$TESTER_GROUP" || { echo "PZD_FIREBASE_TESTER_GROUP is required for distribute" >&2; exit 1; }
 command -v firebase >/dev/null || { echo "firebase CLI missing" >&2; exit 1; }
+
+# Re-verify immediately before upload so a swapped IPA cannot be distributed.
+verify_staging_ipa "$IPA"
+case "$IPA" in
+  *production*|*Production*) echo "Refusing production-named IPA upload" >&2; exit 1 ;;
+esac
 
 firebase appdistribution:distribute "$IPA" \
   --app "$FIREBASE_APP_ID" \

@@ -24,8 +24,11 @@ without seed for actual 10/8/6 and restart/account continuity.
   count; intermediate timed unsafe boundary skips, final result tap can show.
 - [ ] No-fill, offline, rapid taps, background, kill/relaunch, sign-out/login,
   resumed game, duplicate/stale callback, consent withdrawal, kill switches.
-- [ ] No real ad traffic; all creatives marked Test Ad. Verify demo App ID and
-  sample unit IDs on both platforms. UMP may block if consent is unavailable.
+- [ ] No real ad traffic; all creatives marked Test Ad. iOS staging must show
+  sample App ID `ca-app-pub-3940256099942544~1458002511` and demo unit IDs.
+  Production App ID `ca-app-pub-2182941611607413~3570781475` must not appear
+  in a staging build. Android stays on the demo App ID. UMP may block if
+  consent is unavailable.
 - [ ] Log Gönder succeeds HTTP 201; Inspector correlation, Crashlytics ad
   breadcrumbs; existing records, badges, ranked state and animations unchanged.
 

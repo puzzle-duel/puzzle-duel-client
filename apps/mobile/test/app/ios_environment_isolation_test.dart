@@ -14,10 +14,50 @@ void main() {
     expect(plist, contains('1:450107669068:ios:86859a85eb442fc77052e9'));
     expect(plist, contains('puzzle-duel-staging'));
     expect(
+      plist.contains('1:450107669068:ios:9ad1bc000cda2b217052e9'),
+      isFalse,
+    );
+    expect(
       plist.contains('<string>app.puzzleduel.puzzleDuelMobile</string>'),
       isFalse,
     );
   });
+
+  test('flavor xcconfig isolates AdMob App IDs and keeps Android demo ID', () {
+    final staging = File('${root.path}/ios/Flutter/Staging.xcconfig')
+        .readAsStringSync();
+    final production = File('${root.path}/ios/Flutter/Production.xcconfig')
+        .readAsStringSync();
+    final info = File('${root.path}/ios/Runner/Info.plist').readAsStringSync();
+    final android = File(
+      '${root.path}/android/app/src/main/AndroidManifest.xml',
+    ).readAsStringSync();
+    expect(staging, contains('ca-app-pub-3940256099942544~1458002511'));
+    expect(staging.contains('ca-app-pub-2182941611607413'), isFalse);
+    expect(production, contains('ca-app-pub-2182941611607413~3570781475'));
+    expect(production.contains('ca-app-pub-3940256099942544'), isFalse);
+    expect(info, contains(r'$(PZD_ADMOB_APP_ID)'));
+    expect(android, contains('ca-app-pub-3940256099942544~3347511713'));
+    expect(android.contains('ca-app-pub-2182941611607413'), isFalse);
+  });
+
+  test(
+    'distribution script verifies staging IPA and refuses production upload',
+    () {
+      final script = File(
+        '${root.path}/scripts/ios_staging_adhoc_distribution.sh',
+      ).readAsStringSync();
+      expect(script, contains('PZD_OWNER_DISTRIBUTE'));
+      expect(script, contains('PZD_FIREBASE_TESTER_GROUP'));
+      expect(script, contains('PZD_RELEASE_NOTES'));
+      expect(script, contains('verify_staging_ipa'));
+      expect(script, contains('app.puzzleduel.puzzleDuelMobile.staging'));
+      expect(script, contains('1:450107669068:ios:86859a85eb442fc77052e9'));
+      expect(script, contains('ca-app-pub-3940256099942544~1458002511'));
+      expect(script, contains('Production IPA cannot be uploaded'));
+      expect(script, contains('com.apple.developer.applesignin'));
+    },
+  );
 
   test('Xcode project isolates staging and production identities', () {
     final pbx = File('${root.path}/ios/Runner.xcodeproj/project.pbxproj')
