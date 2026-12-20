@@ -696,10 +696,13 @@ final class _PlayFeedback extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (controller.hasPendingCommand) {
-      return PzdLoadingButton(
-        loading: controller.retryInFlight || controller.moveInFlight,
-        onPressed: controller.retryUnknown,
-        child: Text(copy.retrySame),
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+        child: PzdLoadingButton(
+          loading: controller.retryInFlight || controller.moveInFlight,
+          onPressed: controller.retryUnknown,
+          child: Text(copy.retrySame),
+        ),
       );
     }
     // Same Practice timing: positive move delta only while resolving.
@@ -717,9 +720,13 @@ final class _PlayFeedback extends StatelessWidget {
           return const SizedBox.shrink();
         }
         if (controller.moveInFlight && view.activeScript == null) {
-          return Text(
-            copy.sending,
-            style: const TextStyle(color: GameTokens.accent),
+          return Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+            child: Text(
+              copy.sending,
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: GameTokens.accent),
+            ),
           );
         }
         return const SizedBox.shrink();
@@ -1804,9 +1811,6 @@ final class _PlayScreenState extends State<_PlayScreen> {
     final controller = widget.controller;
     final copy = TournamentCopy.of(context);
     final day = controller.day;
-    final view = controller.session.view;
-    final size = view.canonicalState?.boardSize ?? day?.boardSize ?? 0;
-    final moves = view.movesRemaining;
     final tone = _tone(day?.label);
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.light.copyWith(
@@ -1839,8 +1843,8 @@ final class _PlayScreenState extends State<_PlayScreen> {
               ),
               SafeArea(
                 child: GameplayAtmosphereScaffold(
-                  navigationBar: SizedBox(
-                    height: 52,
+                  navigationBar: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 52),
                     child: Padding(
                       padding: const EdgeInsets.fromLTRB(4, 4, 12, 0),
                       child: Row(
@@ -1860,7 +1864,17 @@ final class _PlayScreenState extends State<_PlayScreen> {
                               fontSize: 18,
                             ),
                           ),
-                          const Spacer(),
+                          const SizedBox(width: 8),
+                          Flexible(
+                            child: _IdleClock(
+                              key: const Key('play-idle'),
+                              label: copy.idle,
+                              deadlineMs: controller.deadlineMs,
+                              serverNowMs: controller.serverNowMs,
+                              syncedAt: controller.syncedAt,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
                           ListenableBuilder(
                             listenable: controller.session,
                             builder: (context, _) {
@@ -1896,53 +1910,41 @@ final class _PlayScreenState extends State<_PlayScreen> {
                         ),
                   child: Column(
                     children: [
-                      SizedBox(
-                        height: 40,
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 16),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: _Pips(
-                                  completed: day?.completedGames ?? 0,
-                                  current: day?.ordinal,
-                                ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.center,
+                          children: [
+                            Expanded(
+                              child: _Pips(
+                                completed: day?.completedGames ?? 0,
+                                current: day?.ordinal,
                               ),
-                              const SizedBox(width: 8),
-                              Text(copy.movesLeft(moves)),
-                              const SizedBox(width: 8),
-                              _IdleClock(
-                                label: copy.idle,
-                                deadlineMs: controller.deadlineMs,
-                                serverNowMs: controller.serverNowMs,
-                                syncedAt: controller.syncedAt,
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                      SizedBox(
-                        height: 48,
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 16),
-                          child: Align(
-                            alignment: Alignment.centerLeft,
-                            child: Text(
-                              copy.objective(moves, size),
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
                             ),
-                          ),
+                            const SizedBox(width: 8),
+                            ListenableBuilder(
+                              listenable: controller.session,
+                              builder: (context, _) {
+                                final live = controller.session.view;
+                                final size =
+                                    live.canonicalState?.boardSize ??
+                                    day?.boardSize ??
+                                    0;
+                                return _TournamentMovesRemaining(
+                                  moves: live.movesRemaining,
+                                  size: size,
+                                  copy: copy,
+                                );
+                              },
+                            ),
+                          ],
                         ),
                       ),
-                      SizedBox(
+                      KeyedSubtree(
                         key: const Key('play-feedback'),
-                        height: 44,
-                        child: Center(
-                          child: _PlayFeedback(
-                            controller: controller,
-                            copy: copy,
-                          ),
+                        child: _PlayFeedback(
+                          controller: controller,
+                          copy: copy,
                         ),
                       ),
                       Expanded(
@@ -2103,6 +2105,66 @@ final class _RankedBoardSlotState extends State<_RankedBoardSlot> {
         celestialFeedback: widget.controller.rankedCelestial,
         comboLocaleTurkish: widget.turkish,
         boardKey: widget.boardKey,
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        maxWidthFraction: 0.94,
+      ),
+    );
+  }
+}
+
+final class _TournamentMovesRemaining extends StatelessWidget {
+  const _TournamentMovesRemaining({
+    required this.moves,
+    required this.size,
+    required this.copy,
+  });
+
+  final int moves;
+  final int size;
+  final TournamentCopy copy;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      liveRegion: true,
+      label: copy.objective(moves, size),
+      child: ExcludeSemantics(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minWidth: 72, maxWidth: 112),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  '$moves',
+                  key: const Key('play-moves-remaining'),
+                  maxLines: 1,
+                  style: const TextStyle(
+                    color: GameTokens.success,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 36,
+                    height: 1,
+                  ),
+                ),
+              ),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  copy.movesRemainingCaption,
+                  key: const Key('play-moves-caption'),
+                  maxLines: 1,
+                  style: const TextStyle(
+                    color: GameTokens.success,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 13,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -2780,6 +2842,7 @@ final class _ScoreLine extends StatelessWidget {
 
 final class _IdleClock extends StatefulWidget {
   const _IdleClock({
+    super.key,
     required this.label,
     required this.deadlineMs,
     required this.serverNowMs,
@@ -2825,7 +2888,12 @@ final class _IdleClockState extends State<_IdleClock> {
     final left = Duration(milliseconds: leftMs < 0 ? 0 : leftMs);
     final text =
         '${widget.label} ${left.inMinutes}:${(left.inSeconds % 60).toString().padLeft(2, '0')}';
-    return Text(text, style: const TextStyle(color: GameTokens.textSecondary));
+    return Text(
+      text,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: const TextStyle(color: GameTokens.textSecondary),
+    );
   }
 }
 
