@@ -720,12 +720,14 @@ final class _PlayFeedback extends StatelessWidget {
           return const SizedBox.shrink();
         }
         if (controller.moveInFlight && view.activeScript == null) {
-          return Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
-            child: Text(
-              copy.sending,
-              textAlign: TextAlign.center,
-              style: const TextStyle(color: GameTokens.accent),
+          return IgnorePointer(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+              child: Text(
+                copy.sending,
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: GameTokens.accent),
+              ),
             ),
           );
         }
@@ -1940,18 +1942,29 @@ final class _PlayScreenState extends State<_PlayScreen> {
                           ],
                         ),
                       ),
-                      KeyedSubtree(
-                        key: const Key('play-feedback'),
-                        child: _PlayFeedback(
-                          controller: controller,
-                          copy: copy,
-                        ),
-                      ),
                       Expanded(
-                        child: _RankedBoardSlot(
-                          controller: controller,
-                          turkish: copy.isTurkish,
-                          boardKey: _boardKey,
+                        child: Stack(
+                          children: [
+                            Positioned.fill(
+                              child: _RankedBoardSlot(
+                                controller: controller,
+                                turkish: copy.isTurkish,
+                                boardKey: _boardKey,
+                              ),
+                            ),
+                            Positioned(
+                              left: 0,
+                              right: 0,
+                              top: 0,
+                              child: KeyedSubtree(
+                                key: const Key('play-feedback'),
+                                child: _PlayFeedback(
+                                  controller: controller,
+                                  copy: copy,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                       SizedBox(
