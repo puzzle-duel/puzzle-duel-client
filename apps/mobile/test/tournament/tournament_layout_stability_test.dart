@@ -116,7 +116,7 @@ void main() {
         final cellBefore = tester.getSize(
           find.byKey(const ValueKey('board-cell-0-0')),
         );
-        expect(before.board.width, closeTo(before.board.height, 0.5));
+        expect(before.board.width, closeTo(before.board.height, 0.001));
         expect(before.tray.height, 152);
         expect(before.board.left, moreOrLessEquals(11.7, epsilon: 0.5));
         expect(before.board.top, moreOrLessEquals(218.7, epsilon: 0.5));
