@@ -8,6 +8,7 @@ import 'package:puzzle_duel_mobile/diagnostics/firebase_crashlytics_adapter.dart
 import 'package:puzzle_duel_mobile/diagnostics/puzzle_duel_logger.dart';
 import 'package:puzzle_duel_mobile/badges/presentation/badge_collection_item.dart';
 import 'package:puzzle_duel_mobile/presentation/widgets/arcade_backdrop.dart';
+import 'package:puzzle_duel_mobile/presentation/widgets/pzd_loading_button.dart';
 import 'package:puzzle_duel_mobile/badges/presentation/badge_detail_content.dart';
 import 'package:puzzle_duel_mobile/theme/game_tokens.dart';
 import 'package:puzzle_duel_mobile/presentation/feedback/app_feedback.dart';
@@ -54,6 +55,7 @@ final class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
   /// Last successful badge snapshot keyed by verified player id (never guest).
   final Map<String, BadgeCollectionSnapshot> _badgeCacheByPlayer = {};
   var _loadingBadges = true;
+  var _nonFatalInFlight = false;
   var _accountStateEpoch = -1;
   var _localLoadGeneration = 0;
   var _badgeLoadGeneration = 0;
@@ -788,10 +790,20 @@ final class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
                       if (FirebaseDiagnostics.stagingDiagnosticsEnabled) ...[
                         const SizedBox(height: 24),
                         const Text('Developer Diagnostics'),
-                        OutlinedButton(
+                        PzdLoadingButton(
                           key: const Key('diagnostics-nonfatal'),
+                          variant: PzdLoadingButtonVariant.outlined,
+                          loading: _nonFatalInFlight,
                           onPressed: () async {
-                            await FirebaseDiagnostics.sendTestNonFatal();
+                            if (_nonFatalInFlight) return;
+                            setState(() => _nonFatalInFlight = true);
+                            try {
+                              await FirebaseDiagnostics.sendTestNonFatal();
+                            } finally {
+                              if (mounted) {
+                                setState(() => _nonFatalInFlight = false);
+                              }
+                            }
                           },
                           child: const Text('Send Test Non-Fatal'),
                         ),
@@ -1042,9 +1054,11 @@ final class _AccountStatusCard extends StatelessWidget {
               const SizedBox(height: 8),
               Align(
                 alignment: Alignment.centerLeft,
-                child: TextButton(
+                child: PzdLoadingButton(
                   key: const Key('profile-sign-in'),
-                  onPressed: busy ? null : onSignIn,
+                  variant: PzdLoadingButtonVariant.text,
+                  loading: busy,
+                  onPressed: onSignIn,
                   child: Text(
                     copy.signInToPlay,
                     maxLines: 2,
@@ -1067,10 +1081,11 @@ final class _AccountStatusCard extends StatelessWidget {
               const SizedBox(height: 8),
               Align(
                 alignment: Alignment.centerLeft,
-                child: TextButton(
+                child: PzdLoadingButton(
                   key: const Key('profile-sign-out'),
-                  style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-                  onPressed: busy ? null : onSignOut,
+                  variant: PzdLoadingButtonVariant.text,
+                  loading: busy,
+                  onPressed: onSignOut,
                   child: Text(copy.signOut),
                 ),
               ),
@@ -1387,8 +1402,10 @@ final class _BadgeStatusBanner extends StatelessWidget {
               ),
             ),
           ),
-          TextButton(
+          PzdLoadingButton(
             key: const Key('badge-retry'),
+            variant: PzdLoadingButtonVariant.text,
+            loading: loading,
             onPressed: onRetry,
             child: Text(copy.tryAgain),
           ),

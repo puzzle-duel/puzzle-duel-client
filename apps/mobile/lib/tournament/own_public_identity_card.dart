@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:puzzle_duel_mobile/presentation/widgets/pzd_loading_button.dart';
 import 'package:puzzle_duel_mobile/progression/presentation/profile_frame.dart';
 import 'package:puzzle_duel_mobile/theme/game_tokens.dart';
 import 'package:puzzle_duel_mobile/tournament/profile_hero.dart';
@@ -42,6 +43,7 @@ final class _OwnPublicIdentityCardState extends State<OwnPublicIdentityCard>
   var _loading = true;
   var _failed = false;
   var _stale = false;
+  var _retrying = false;
   var _epoch = -1;
   var _generation = 0;
   var _previewOpen = false;
@@ -132,6 +134,26 @@ final class _OwnPublicIdentityCardState extends State<OwnPublicIdentityCard>
     final epoch = owner.accountStateEpoch;
     final generation = ++_generation;
     _loadOwner = owner;
+    _retrying = true;
+    if (mounted) setState(() {});
+    try {
+      await _loadBody(
+        owner: owner,
+        epoch: epoch,
+        generation: generation,
+        preserveVisible: preserveVisible,
+      );
+    } finally {
+      if (mounted) setState(() => _retrying = false);
+    }
+  }
+
+  Future<void> _loadBody({
+    required TournamentController owner,
+    required int epoch,
+    required int generation,
+    required bool preserveVisible,
+  }) async {
     if (!publicProfileOwnsEpoch(
       mounted: mounted,
       startedEpoch: _epoch,
@@ -247,9 +269,10 @@ final class _OwnPublicIdentityCardState extends State<OwnPublicIdentityCard>
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(_failed ? copy.profileUnavailable : copy.publicProfileEmpty),
-          TextButton(
+          PzdLoadingButton(
             key: const Key('own-public-retry'),
-            style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+            variant: PzdLoadingButtonVariant.text,
+            loading: _retrying || _loading,
             onPressed: () => _load(preserveVisible: _settings != null),
             child: Text(copy.profileRetry),
           ),
@@ -271,9 +294,10 @@ final class _OwnPublicIdentityCardState extends State<OwnPublicIdentityCard>
                   textAlign: TextAlign.center,
                   style: const TextStyle(color: GameTokens.textSecondary),
                 ),
-                TextButton(
+                PzdLoadingButton(
                   key: const Key('own-public-retry'),
-                  style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+                  variant: PzdLoadingButtonVariant.text,
+                  loading: _retrying || _loading,
                   onPressed: () => _load(preserveVisible: true),
                   child: Text(copy.profileRetry),
                 ),

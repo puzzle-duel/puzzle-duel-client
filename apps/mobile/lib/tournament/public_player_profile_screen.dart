@@ -5,6 +5,7 @@ import 'package:puzzle_duel_mobile/diagnostics/diagnostic_runtime.dart';
 import 'package:puzzle_duel_mobile/diagnostics/puzzle_duel_logger.dart';
 import 'package:puzzle_duel_mobile/presentation/feedback/app_feedback.dart';
 import 'package:puzzle_duel_mobile/presentation/widgets/arcade_backdrop.dart';
+import 'package:puzzle_duel_mobile/presentation/widgets/pzd_loading_button.dart';
 import 'package:puzzle_duel_mobile/progression/presentation/profile_frame.dart';
 import 'package:puzzle_duel_mobile/theme/game_tokens.dart';
 import 'package:puzzle_duel_mobile/tournament/profile_hero.dart';
@@ -51,6 +52,9 @@ final class _PublicPlayerProfileScreenState
   var _stale = false;
   var _epoch = -1;
   var _generation = 0;
+  var _reportInFlight = false;
+  var _blockInFlight = false;
+  var _retrying = false;
 
   @override
   void initState() {
@@ -118,161 +122,179 @@ final class _PublicPlayerProfileScreenState
     if (!mounted || epoch != _epoch || !identical(owner, widget.controller)) {
       return;
     }
-    final generation = ++_generation;
-    final keep = _profile != null;
-    if (!keep) {
-      setState(() {
-        _profile = null;
-        _loading = true;
-        _failed = false;
-        _stale = false;
-      });
-    }
-    unawaited(
-      DiagnosticRuntime.logger.log(
-        LogEvent(
-          level: LogLevel.info,
-          code: LogCode.screenOpened,
-          operation: widget.preview
-              ? 'public_profile_preview_opened'
-              : 'public_profile_opened',
+    _retrying = true;
+    if (mounted) setState(() {});
+    try {
+      final generation = ++_generation;
+      final keep = _profile != null;
+      if (!keep) {
+        setState(() {
+          _profile = null;
+          _loading = true;
+          _failed = false;
+          _stale = false;
+        });
+      }
+      unawaited(
+        DiagnosticRuntime.logger.log(
+          LogEvent(
+            level: LogLevel.info,
+            code: LogCode.screenOpened,
+            operation: widget.preview
+                ? 'public_profile_preview_opened'
+                : 'public_profile_opened',
+          ),
         ),
-      ),
-    );
-    final result = await PublicProfileApi(owner.api)
-        .loadPlayer(widget.publicId);
-    if (!mounted ||
-        generation != _generation ||
-        !identical(owner, widget.controller) ||
-        epoch != widget.controller.accountStateEpoch) {
-      return;
-    }
-    final parsed = result.status == 200
-        ? parsePublicPlayerProfile(result.json)
-        : null;
-    final matching = parsed?.publicId == widget.publicId ? parsed : null;
-    final applied = matching != null;
-    final transient = publicProfileRefreshIsTransient(
-      status: result.status,
-      parsed: parsed != null && applied,
-      category: result.category,
-    );
-    if (applied) {
+      );
+      final result = await PublicProfileApi(owner.api)
+          .loadPlayer(widget.publicId);
+      if (!mounted ||
+          generation != _generation ||
+          !identical(owner, widget.controller) ||
+          epoch != widget.controller.accountStateEpoch) {
+        return;
+      }
+      final parsed = result.status == 200
+          ? parsePublicPlayerProfile(result.json)
+          : null;
+      final matching = parsed?.publicId == widget.publicId ? parsed : null;
+      final applied = matching != null;
+      final transient = publicProfileRefreshIsTransient(
+        status: result.status,
+        parsed: parsed != null && applied,
+        category: result.category,
+      );
+      if (applied) {
+        setState(() {
+          _loading = false;
+          _profile = matching;
+          _failed = false;
+          _stale = false;
+        });
+        return;
+      }
+      if (transient && keep) {
+        setState(() {
+          _loading = false;
+          _failed = false;
+          _stale = true;
+        });
+        return;
+      }
       setState(() {
         _loading = false;
-        _profile = matching;
-        _failed = false;
+        _profile = null;
+        _failed = true;
         _stale = false;
       });
-      return;
+    } finally {
+      if (mounted) setState(() => _retrying = false);
     }
-    if (transient && keep) {
-      setState(() {
-        _loading = false;
-        _failed = false;
-        _stale = true;
-      });
-      return;
-    }
-    setState(() {
-      _loading = false;
-      _profile = null;
-      _failed = true;
-      _stale = false;
-    });
   }
 
   Future<void> _report() async {
-    if (widget.preview) return;
-    final copy = TournamentCopy.of(context);
-    final epoch = widget.controller.accountStateEpoch;
-    if (!publicProfileOwnsEpoch(
-      mounted: mounted,
-      startedEpoch: _epoch,
-      currentEpoch: epoch,
-    )) {
-      return;
-    }
-    final reason = await showModalBottomSheet<String>(
-      context: context,
-      builder: (context) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (final code in const [
-              'harassment',
-              'cheating',
-              'inappropriate_name',
-              'inappropriate_image',
-              'other',
-            ])
-              ListTile(
-                title: Text(_reportReason(copy, code)),
-                onTap: () => Navigator.pop(context, code),
-              ),
-          ],
+    if (widget.preview || _reportInFlight) return;
+    setState(() => _reportInFlight = true);
+    try {
+      final copy = TournamentCopy.of(context);
+      final epoch = widget.controller.accountStateEpoch;
+      if (!publicProfileOwnsEpoch(
+        mounted: mounted,
+        startedEpoch: _epoch,
+        currentEpoch: epoch,
+      )) {
+        return;
+      }
+      final reason = await showModalBottomSheet<String>(
+        context: context,
+        builder: (context) => SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (final code in const [
+                'harassment',
+                'cheating',
+                'inappropriate_name',
+                'inappropriate_image',
+                'other',
+              ])
+                ListTile(
+                  title: Text(_reportReason(copy, code)),
+                  onTap: () => Navigator.pop(context, code),
+                ),
+            ],
+          ),
         ),
-      ),
-    );
-    if (reason == null ||
-        !publicProfileOwnsEpoch(
-          mounted: mounted,
-          startedEpoch: _epoch,
-          currentEpoch: widget.controller.accountStateEpoch,
-        )) {
-      return;
+      );
+      if (reason == null ||
+          !publicProfileOwnsEpoch(
+            mounted: mounted,
+            startedEpoch: _epoch,
+            currentEpoch: widget.controller.accountStateEpoch,
+          )) {
+        return;
+      }
+      final result = await PublicProfileApi(widget.controller.api)
+          .report(widget.publicId, reason);
+      if (!publicProfileOwnsEpoch(
+        mounted: mounted,
+        startedEpoch: epoch,
+        currentEpoch: widget.controller.accountStateEpoch,
+      )) {
+        return;
+      }
+      widget.controller.presentAppFeedback(
+        kind: result.status == 201 || result.status == 409
+            ? AppFeedbackKind.success
+            : AppFeedbackKind.warning,
+        message: result.status == 201 || result.status == 409
+            ? copy.reportSent
+            : copy.profileUnavailable,
+      );
+    } finally {
+      if (mounted) setState(() => _reportInFlight = false);
     }
-    final result = await PublicProfileApi(widget.controller.api)
-        .report(widget.publicId, reason);
-    if (!publicProfileOwnsEpoch(
-      mounted: mounted,
-      startedEpoch: epoch,
-      currentEpoch: widget.controller.accountStateEpoch,
-    )) {
-      return;
-    }
-    widget.controller.presentAppFeedback(
-      kind: result.status == 201 || result.status == 409
-          ? AppFeedbackKind.success
-          : AppFeedbackKind.warning,
-      message: result.status == 201 || result.status == 409
-          ? copy.reportSent
-          : copy.profileUnavailable,
-    );
   }
 
   Future<void> _block() async {
-    if (widget.preview) return;
-    final epoch = widget.controller.accountStateEpoch;
-    if (!publicProfileOwnsEpoch(
-      mounted: mounted,
-      startedEpoch: _epoch,
-      currentEpoch: epoch,
-    )) {
-      return;
+    if (widget.preview || _blockInFlight) return;
+    setState(() => _blockInFlight = true);
+    try {
+      final epoch = widget.controller.accountStateEpoch;
+      if (!publicProfileOwnsEpoch(
+        mounted: mounted,
+        startedEpoch: _epoch,
+        currentEpoch: epoch,
+      )) {
+        return;
+      }
+      final result = await PublicProfileApi(widget.controller.api)
+          .block(widget.publicId);
+      if (!mounted ||
+          !publicProfileOwnsEpoch(
+            mounted: mounted,
+            startedEpoch: epoch,
+            currentEpoch: widget.controller.accountStateEpoch,
+          )) {
+        return;
+      }
+      PublicProfileCache.instance.invalidate(
+        widget.controller.accountStateEpoch,
+      );
+      if (result.status == 200) {
+        widget.controller.hideBlockedPublicIdentity(widget.publicId);
+      }
+      if (result.status == 200 && ModalRoute.of(context)?.isCurrent == true) {
+        Navigator.of(context).pop();
+        return;
+      }
+      widget.controller.presentAppFeedback(
+        kind: AppFeedbackKind.warning,
+        message: TournamentCopy.of(context).profileUnavailable,
+      );
+    } finally {
+      if (mounted) setState(() => _blockInFlight = false);
     }
-    final result = await PublicProfileApi(widget.controller.api)
-        .block(widget.publicId);
-    if (!mounted ||
-        !publicProfileOwnsEpoch(
-          mounted: mounted,
-          startedEpoch: epoch,
-          currentEpoch: widget.controller.accountStateEpoch,
-        )) {
-      return;
-    }
-    PublicProfileCache.instance.invalidate(widget.controller.accountStateEpoch);
-    if (result.status == 200) {
-      widget.controller.hideBlockedPublicIdentity(widget.publicId);
-    }
-    if (result.status == 200 && ModalRoute.of(context)?.isCurrent == true) {
-      Navigator.of(context).pop();
-      return;
-    }
-    widget.controller.presentAppFeedback(
-      kind: AppFeedbackKind.warning,
-      message: TournamentCopy.of(context).profileUnavailable,
-    );
   }
 
   @override
@@ -325,9 +347,10 @@ final class _PublicPlayerProfileScreenState
                       const _PublicProfileSkeleton()
                     else if (_failed || profile == null) ...[
                       Text(copy.profileUnavailable),
-                      TextButton(
+                      PzdLoadingButton(
                         key: const Key('public-profile-retry'),
-                        style: TextButton.styleFrom(minimumSize: Size(48, 48)),
+                        variant: PzdLoadingButtonVariant.text,
+                        loading: _retrying || _loading,
                         onPressed: _load,
                         child: Text(copy.profileRetry),
                       ),
@@ -345,11 +368,10 @@ final class _PublicPlayerProfileScreenState
                                   color: GameTokens.textSecondary,
                                 ),
                               ),
-                              TextButton(
+                              PzdLoadingButton(
                                 key: const Key('public-profile-retry'),
-                                style: TextButton.styleFrom(
-                                  minimumSize: const Size(48, 48),
-                                ),
+                                variant: PzdLoadingButtonVariant.text,
+                                loading: _retrying || _loading,
                                 onPressed: _load,
                                 child: Text(copy.profileRetry),
                               ),
@@ -405,19 +427,17 @@ final class _PublicPlayerProfileScreenState
                           spacing: 16,
                           runSpacing: 8,
                           children: [
-                            TextButton(
+                            PzdLoadingButton(
                               key: const Key('public-profile-report'),
-                              style: TextButton.styleFrom(
-                                minimumSize: const Size(48, 48),
-                              ),
+                              variant: PzdLoadingButtonVariant.text,
+                              loading: _reportInFlight,
                               onPressed: _report,
                               child: Text(copy.reportPlayer),
                             ),
-                            TextButton(
+                            PzdLoadingButton(
                               key: const Key('public-profile-block'),
-                              style: TextButton.styleFrom(
-                                minimumSize: const Size(48, 48),
-                              ),
+                              variant: PzdLoadingButtonVariant.text,
+                              loading: _blockInFlight,
                               onPressed: _block,
                               child: Text(copy.blockPlayer),
                             ),

@@ -72,4 +72,33 @@ void main() {
     expect(en.forError('IDLE_EXPIRED'), contains('progress is preserved'));
     expect(tr.forError('HARD_CUTOFF_EXPIRED'), contains('İlerlemen korunuyor'));
   });
+
+  test(
+    'advance rejection copy is localized and never claims a move failed',
+    () {
+      final en = TournamentCopy(const Locale('en'));
+      final tr = TournamentCopy(const Locale('tr'));
+      for (final code in [
+        'ADVANCE_NOT_ELIGIBLE',
+        'IDEMPOTENCY_PAYLOAD_CONFLICT',
+        'NO_NEXT_ORDINAL',
+        'STALE_WRITER',
+      ]) {
+        expect(tr.forError(code), isNot(tr.rejectedMove));
+        expect(en.forError(code), isNot(en.rejectedMove));
+        expect(tr.forError(code), isNot(tr.genericFailure));
+        expect(tr.forError(code), isNot(en.forError(code)));
+        expect(tr.forError(code).toLowerCase(), isNot(contains('move')));
+        expect(tr.forError(code), isNot(contains('Something went wrong')));
+      }
+      expect(
+        tr.forError('IDEMPOTENCY_PAYLOAD_CONFLICT'),
+        contains('İlerlemen korunuyor'),
+      );
+      expect(
+        tr.forError('ADVANCE_NOT_ELIGIBLE'),
+        contains('Sonraki oyun henüz hazır değil'),
+      );
+    },
+  );
 }

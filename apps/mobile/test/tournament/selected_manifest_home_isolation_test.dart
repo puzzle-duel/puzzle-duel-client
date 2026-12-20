@@ -390,7 +390,10 @@ void main() {
     await tester.pump();
     expect(find.textContaining('10,600'), findsNothing);
     final button = tester.widget<FilledButton>(
-      find.byKey(const Key('primary-action')),
+      find.descendant(
+        of: find.byKey(const Key('primary-action')),
+        matching: find.byType(FilledButton),
+      ),
     );
     expect(button.onPressed, isNull);
     _expectHomeProgress(tester, completed: 0);
@@ -448,21 +451,22 @@ void main() {
     },
   );
 
-  testWidgets('completed manifest without active gameplay is six difficulty-colored pips', (
-    tester,
-  ) async {
-    final live = await _pumpHome(tester, api: _verifiedApi(_sundayWeek()));
-    live.day = null;
-    live.seriesId = null;
-    live.activeManifestUtcDate = null;
-    live.results = const {};
-    live.selectedTournamentDate = '2026-11-29';
-    live.notifyListeners();
-    await tester.pump();
-    expect(find.textContaining('11,600'), findsWidgets);
-    expect(find.text('View results'), findsOneWidget);
-    _expectHomeProgress(tester, completed: 6);
-  });
+  testWidgets(
+    'completed manifest without active gameplay is six difficulty-colored pips',
+    (tester) async {
+      final live = await _pumpHome(tester, api: _verifiedApi(_sundayWeek()));
+      live.day = null;
+      live.seriesId = null;
+      live.activeManifestUtcDate = null;
+      live.results = const {};
+      live.selectedTournamentDate = '2026-11-29';
+      live.notifyListeners();
+      await tester.pump();
+      expect(find.textContaining('11,600'), findsWidgets);
+      expect(find.text('View results'), findsOneWidget);
+      _expectHomeProgress(tester, completed: 6);
+    },
+  );
 
   testWidgets(
     'switching completed, unplayed, and in-progress manifests stays isolated',

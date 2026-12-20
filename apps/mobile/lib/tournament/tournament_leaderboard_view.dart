@@ -4,7 +4,9 @@ import 'package:puzzle_duel_mobile/challenge_share/share_preview.dart';
 
 import '../advertising/pzd_ad_configuration.dart';
 import '../advertising/pzd_ad_slot.dart';
+
 import 'package:puzzle_duel_mobile/presentation/widgets/arcade_backdrop.dart';
+import 'package:puzzle_duel_mobile/presentation/widgets/pzd_loading_button.dart';
 import 'package:puzzle_duel_mobile/theme/game_tokens.dart';
 import 'package:puzzle_duel_mobile/progression/presentation/profile_frame.dart';
 import 'package:puzzle_duel_mobile/progression/presentation/profile_level_chip.dart';
@@ -64,10 +66,7 @@ final class TournamentLeaderboardView extends StatelessWidget {
         child: SafeArea(
           child: Column(
             children: [
-              _Header(
-                copy: copy,
-                onBack: onClose ?? controller.back,
-              ),
+              _Header(copy: copy, onBack: onClose ?? controller.back),
               Expanded(
                 child: ListView(
                   padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
@@ -75,6 +74,7 @@ final class TournamentLeaderboardView extends StatelessWidget {
                     _Segment(
                       weekly: weekly,
                       copy: copy,
+                      loading: controller.leaderboardActionInFlight,
                       onWeekly: controller.openWeekly,
                       onDaily: controller.openDaily,
                     ),
@@ -145,14 +145,12 @@ final class TournamentLeaderboardView extends StatelessWidget {
                     if (controller.nextCursor != null)
                       Padding(
                         padding: const EdgeInsets.only(top: 8),
-                        child: OutlinedButton(
+                        child: PzdLoadingButton(
                           key: const Key('leaderboard-more'),
-                          onPressed: controller.busy
-                              ? null
-                              : controller.loadMoreLeaderboard,
-                          child: Text(
-                            controller.busy ? copy.loading : copy.showMore,
-                          ),
+                          variant: PzdLoadingButtonVariant.outlined,
+                          loading: controller.busy,
+                          onPressed: controller.loadMoreLeaderboard,
+                          child: Text(copy.showMore),
                         ),
                       ),
                   ],
@@ -215,12 +213,14 @@ final class _Segment extends StatelessWidget {
     required this.copy,
     required this.onWeekly,
     required this.onDaily,
+    this.loading = false,
   });
 
   final bool weekly;
   final TournamentCopy copy;
   final VoidCallback onWeekly;
   final VoidCallback onDaily;
+  final bool loading;
 
   @override
   Widget build(BuildContext context) {
@@ -239,6 +239,7 @@ final class _Segment extends StatelessWidget {
                 key: const Key('board-weekly'),
                 label: copy.weeklyTab,
                 selected: weekly,
+                loading: loading,
                 onPressed: onWeekly,
               ),
             ),
@@ -247,6 +248,7 @@ final class _Segment extends StatelessWidget {
                 key: const Key('board-daily'),
                 label: copy.dailyTab,
                 selected: !weekly,
+                loading: loading,
                 onPressed: onDaily,
               ),
             ),
@@ -263,38 +265,52 @@ final class _SegmentButton extends StatelessWidget {
     required this.label,
     required this.selected,
     required this.onPressed,
+    this.loading = false,
   });
 
   final String label;
   final bool selected;
   final VoidCallback onPressed;
+  final bool loading;
 
   @override
   Widget build(BuildContext context) {
     return Semantics(
       selected: selected,
       button: true,
+      enabled: !loading,
       child: Material(
         color: selected ? GameTokens.accent : Colors.transparent,
         borderRadius: BorderRadius.circular(12),
         child: InkWell(
-          onTap: onPressed,
+          onTap: loading ? null : onPressed,
           borderRadius: BorderRadius.circular(12),
           child: SizedBox(
             height: 48,
             child: Center(
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontWeight: FontWeight.w800,
-                  fontSize: 16,
-                  color: selected
-                      ? GameTokens.bgDeep
-                      : GameTokens.textSecondary,
-                ),
-              ),
+              child: loading
+                  ? SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        value: MediaQuery.disableAnimationsOf(context)
+                            ? 0.75
+                            : null,
+                      ),
+                    )
+                  : Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 16,
+                        color: selected
+                            ? GameTokens.bgDeep
+                            : GameTokens.textSecondary,
+                      ),
+                    ),
             ),
           ),
         ),
@@ -337,9 +353,10 @@ final class _PeriodRow extends StatelessWidget {
           children: [
             _PeriodStep(
               visible: weekly,
-              button: IconButton(
+              button: PzdLoadingIconButton(
                 key: const Key('week-older'),
                 tooltip: copy.previousWeek,
+                loading: controller.leaderboardActionInFlight,
                 onPressed: older == null
                     ? null
                     : () => controller.openWeekly(week: older),
@@ -379,9 +396,10 @@ final class _PeriodRow extends StatelessWidget {
             ),
             _PeriodStep(
               visible: weekly,
-              button: IconButton(
+              button: PzdLoadingIconButton(
                 key: const Key('week-newer'),
                 tooltip: copy.newerWeek,
+                loading: controller.leaderboardActionInFlight,
                 onPressed: newer == null
                     ? null
                     : () => controller.openWeekly(week: newer),
@@ -428,6 +446,7 @@ final class _Categories extends StatelessWidget {
               child: _CategoryButton(
                 label: copy.categoryLabel(category),
                 selected: controller.category == category,
+                loading: controller.leaderboardActionInFlight,
                 onPressed: () => controller.setCategory(category),
               ),
             ),
@@ -442,22 +461,25 @@ final class _CategoryButton extends StatelessWidget {
     required this.label,
     required this.selected,
     required this.onPressed,
+    this.loading = false,
   });
 
   final String label;
   final bool selected;
   final VoidCallback onPressed;
+  final bool loading;
 
   @override
   Widget build(BuildContext context) {
     return Semantics(
       selected: selected,
       button: true,
+      enabled: !loading,
       child: Material(
         color: selected ? GameTokens.surfaceHigh : GameTokens.surface,
         borderRadius: BorderRadius.circular(999),
         child: InkWell(
-          onTap: onPressed,
+          onTap: loading ? null : onPressed,
           borderRadius: BorderRadius.circular(999),
           child: Container(
             height: 44,
@@ -468,15 +490,28 @@ final class _CategoryButton extends StatelessWidget {
                 color: selected ? GameTokens.accent : GameTokens.border,
               ),
             ),
-            child: Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontWeight: FontWeight.w800,
-                color: selected ? GameTokens.accent : GameTokens.textSecondary,
-              ),
-            ),
+            child: loading
+                ? SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      value: MediaQuery.disableAnimationsOf(context)
+                          ? 0.75
+                          : null,
+                    ),
+                  )
+                : Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontWeight: FontWeight.w800,
+                      color: selected
+                          ? GameTokens.accent
+                          : GameTokens.textSecondary,
+                    ),
+                  ),
           ),
         ),
       ),
@@ -551,7 +586,10 @@ final class LeaderboardRankCard extends StatelessWidget {
                   child: ranked && onShare != null
                       ? IconButton(
                           key: const Key('leaderboard-challenge-share'),
-                          tooltip: copy.pick('Take the challenge', 'Meydan Oku'),
+                          tooltip: copy.pick(
+                            'Take the challenge',
+                            'Meydan Oku',
+                          ),
                           onPressed: onShare,
                           color: GameTokens.textSecondary,
                           icon: const Icon(Icons.share),
@@ -710,47 +748,53 @@ final class _PodiumPlace extends StatelessWidget {
     return Material(
       color: Colors.transparent,
       child: InkWell(
-        onTap: hidden || onOpenPlayer == null || (publicId == null && row['self'] != true)
+        onTap:
+            hidden ||
+                onOpenPlayer == null ||
+                (publicId == null && row['self'] != true)
             ? null
-            : () => onOpenPlayer!(self: row['self'] == true, publicId: publicId),
+            : () =>
+                  onOpenPlayer!(self: row['self'] == true, publicId: publicId),
         child: DecoratedBox(
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.16),
-        borderRadius: BorderRadius.circular(GameTokens.radiusMd),
-        border: Border.all(color: color.withValues(alpha: 0.8)),
-      ),
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(6, tall ? 10 : 16, 6, 10),
-        child: Column(
-          children: [
-            Text(
-              '#$rank',
-              style: TextStyle(
-                color: color,
-                fontWeight: FontWeight.w800,
-                fontSize: tall ? 22 : 16,
-              ),
+          decoration: BoxDecoration(
+            color: color.withValues(alpha: 0.16),
+            borderRadius: BorderRadius.circular(GameTokens.radiusMd),
+            border: Border.all(color: color.withValues(alpha: 0.8)),
+          ),
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(6, tall ? 10 : 16, 6, 10),
+            child: Column(
+              children: [
+                Text(
+                  '#$rank',
+                  style: TextStyle(
+                    color: color,
+                    fontWeight: FontWeight.w800,
+                    fontSize: tall ? 22 : 16,
+                  ),
+                ),
+                Text(
+                  hidden
+                      ? copy.verifiedPlayer
+                      : row['self'] == true
+                      ? copy.you
+                      : (nickname == null || nickname.isEmpty
+                            ? copy.verifiedPlayer
+                            : nickname),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+                Text(
+                  score == null ? '—' : copy.groupedScore(score),
+                  style: const TextStyle(
+                    color: GameTokens.scoreGlow,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ],
             ),
-            Text(
-              hidden
-                  ? copy.verifiedPlayer
-                  : row['self'] == true
-                  ? copy.you
-                  : (nickname == null || nickname.isEmpty ? copy.verifiedPlayer : nickname),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontWeight: FontWeight.w700),
-            ),
-            Text(
-              score == null ? '—' : copy.groupedScore(score),
-              style: const TextStyle(
-                color: GameTokens.scoreGlow,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-          ],
-        ),
-      ),
+          ),
         ),
       ),
     );
@@ -787,88 +831,91 @@ final class _RankRow extends StatelessWidget {
         color: Colors.transparent,
         child: InkWell(
           key: Key('leaderboard-row-${rank ?? 'x'}'),
-          onTap: open ? () => onOpenPlayer!(self: mine, publicId: publicId) : null,
+          onTap: open
+              ? () => onOpenPlayer!(self: mine, publicId: publicId)
+              : null,
           child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: mine
-              ? GameTokens.accent.withValues(alpha: 0.12)
-              : GameTokens.surface,
-          borderRadius: BorderRadius.circular(GameTokens.radiusMd),
-          border: Border.all(
-            color: mine ? GameTokens.accent : GameTokens.border,
-          ),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-          child: Row(
-            children: [
-              Container(
-                width: 44,
-                height: 44,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color:
-                      medal?.withValues(alpha: 0.18) ?? GameTokens.surfaceHigh,
-                  shape: BoxShape.circle,
-                  border: Border.all(color: medal ?? GameTokens.border),
-                ),
-                child: Text(
-                  rank == null ? '—' : '$rank',
-                  style: TextStyle(
-                    fontWeight: FontWeight.w800,
-                    color: medal ?? GameTokens.textPrimary,
-                  ),
-                ),
+            decoration: BoxDecoration(
+              color: mine
+                  ? GameTokens.accent.withValues(alpha: 0.12)
+                  : GameTokens.surface,
+              borderRadius: BorderRadius.circular(GameTokens.radiusMd),
+              border: Border.all(
+                color: mine ? GameTokens.accent : GameTokens.border,
               ),
-              if (!hidden) ...[
-                const SizedBox(width: 8),
-                _LeaderboardIdentityAvatar(
-                  copy: copy,
-                  photoUrl: providerPhotoUrl,
-                  row: row,
-                ),
-              ],
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      hidden
-                          ? copy.verifiedPlayer
-                          : mine
-                          ? copy.you
-                          : (nickname == null || nickname.isEmpty
-                                ? copy.verifiedPlayer
-                                : nickname),
-                      style: const TextStyle(
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              child: Row(
+                children: [
+                  Container(
+                    width: 44,
+                    height: 44,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color:
+                          medal?.withValues(alpha: 0.18) ??
+                          GameTokens.surfaceHigh,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: medal ?? GameTokens.border),
+                    ),
+                    child: Text(
+                      rank == null ? '—' : '$rank',
+                      style: TextStyle(
                         fontWeight: FontWeight.w800,
-                        fontSize: 16,
+                        color: medal ?? GameTokens.textPrimary,
                       ),
                     ),
-                    if (row['onTimeAwarded'] == true)
-                      Text(
-                        copy.onTime,
-                        style: const TextStyle(
-                          color: GameTokens.success,
-                          fontSize: 12,
-                        ),
-                      ),
+                  ),
+                  if (!hidden) ...[
+                    const SizedBox(width: 8),
+                    _LeaderboardIdentityAvatar(
+                      copy: copy,
+                      photoUrl: providerPhotoUrl,
+                      row: row,
+                    ),
                   ],
-                ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          hidden
+                              ? copy.verifiedPlayer
+                              : mine
+                              ? copy.you
+                              : (nickname == null || nickname.isEmpty
+                                    ? copy.verifiedPlayer
+                                    : nickname),
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 16,
+                          ),
+                        ),
+                        if (row['onTimeAwarded'] == true)
+                          Text(
+                            copy.onTime,
+                            style: const TextStyle(
+                              color: GameTokens.success,
+                              fontSize: 12,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  Text(
+                    score == null ? '—' : copy.groupedScore(score),
+                    style: const TextStyle(
+                      color: GameTokens.scoreGlow,
+                      fontWeight: FontWeight.w800,
+                      fontSize: 18,
+                    ),
+                  ),
+                ],
               ),
-              Text(
-                score == null ? '—' : copy.groupedScore(score),
-                style: const TextStyle(
-                  color: GameTokens.scoreGlow,
-                  fontWeight: FontWeight.w800,
-                  fontSize: 18,
-                ),
-              ),
-            ],
+            ),
           ),
-        ),
-      ),
         ),
       ),
     );
@@ -929,8 +976,9 @@ final class _LeaderboardIdentityAvatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final progression =
-        playerProgressionFeatureEnabled() ? parseRowProgression(row) : null;
+    final progression = playerProgressionFeatureEnabled()
+        ? parseRowProgression(row)
+        : null;
     if (progression == null) {
       return ProviderPhoto(
         photoUrl: photoUrl,

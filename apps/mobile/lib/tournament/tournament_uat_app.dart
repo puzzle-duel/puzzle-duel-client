@@ -23,6 +23,7 @@ import 'package:puzzle_duel_mobile/presentation/gameplay2/celestial_motion.dart'
 import 'package:puzzle_duel_mobile/presentation/gameplay2/score_flight_overlay.dart';
 import 'package:puzzle_duel_mobile/presentation/game/offer_tray.dart';
 import 'package:puzzle_duel_mobile/presentation/widgets/arcade_backdrop.dart';
+import 'package:puzzle_duel_mobile/presentation/widgets/pzd_loading_button.dart';
 import 'package:puzzle_duel_mobile/theme/app_theme.dart';
 import 'package:puzzle_duel_mobile/theme/game_tokens.dart';
 import 'package:puzzle_duel_mobile/tournament/auth_coordinator.dart';
@@ -452,6 +453,7 @@ final class _TournamentUatAppState extends State<TournamentUatApp>
       );
       return;
     }
+    if (controller.authUiBusy) return;
     controller.setAuthUiBusy(true);
     try {
       // Revoke server writer session while verified bearer+secret still apply.
@@ -668,7 +670,12 @@ final class _TournamentShell extends StatelessWidget {
             : TournamentLeaderboardView(
                 controller: controller,
                 onOpenPlayer: ({required self, publicId}) =>
-                    _openLeaderboardPlayer(context, controller, self: self, publicId: publicId),
+                    _openLeaderboardPlayer(
+                      context,
+                      controller,
+                      self: self,
+                      publicId: publicId,
+                    ),
               ),
       TournamentPlace.overview => _OverviewScreen(controller: controller),
       TournamentPlace.recovery => _RecoveryScreen(controller: controller),
@@ -689,7 +696,8 @@ final class _PlayFeedback extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (controller.hasPendingCommand) {
-      return TextButton(
+      return PzdLoadingButton(
+        loading: controller.retryInFlight || controller.moveInFlight,
         onPressed: controller.retryUnknown,
         child: Text(copy.retrySame),
       );
@@ -769,10 +777,8 @@ void _openLeaderboardPlayer(
   Navigator.of(context).push(
     tournamentPageRoute<void>(
       settings: const RouteSettings(name: 'public-player-profile'),
-      builder: (context) => PublicPlayerProfileScreen(
-        controller: controller,
-        publicId: publicId,
-      ),
+      builder: (context) =>
+          PublicPlayerProfileScreen(controller: controller, publicId: publicId),
     ),
   );
 }
@@ -801,6 +807,7 @@ void _openLeaderboardFromHome(
   BuildContext context,
   TournamentController controller,
 ) {
+  if (controller.leaderboardActionInFlight) return;
   controller.haptics.selection();
   unawaited(controller.openWeekly(fromHome: true));
   Navigator.of(context)
@@ -813,7 +820,12 @@ void _openLeaderboardFromHome(
               controller: controller,
               onClose: () => Navigator.of(context).pop(),
               onOpenPlayer: ({required self, publicId}) =>
-                  _openLeaderboardPlayer(context, controller, self: self, publicId: publicId),
+                  _openLeaderboardPlayer(
+                    context,
+                    controller,
+                    self: self,
+                    publicId: publicId,
+                  ),
             ),
           ),
         ),
@@ -1206,100 +1218,106 @@ final class _HomeScreen extends StatelessWidget {
             children: [
               Expanded(
                 child: RefreshIndicator(
-                key: const Key('home-refresh'),
-                color: GameTokens.accent,
-                backgroundColor: GameTokens.surfaceHigh,
-                displacement: 36,
-                onRefresh: () => controller.refreshTournament(
-                  origin: TournamentRefreshOrigin.pullToRefresh,
-                ),
-                child: SingleChildScrollView(
-                  key: const Key('home-scroll'),
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Row(
-                        key: const Key('home-header-row'),
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  copy.appTitle.toUpperCase(),
-                                  key: const Key('home-title'),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: Theme.of(context).textTheme.titleLarge
-                                      ?.copyWith(
-                                        letterSpacing: 1.6,
-                                        fontWeight: FontWeight.w800,
-                                      ),
-                                ),
-                                Text(
-                                  copy.tagline,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    color: GameTokens.accent,
+                  key: const Key('home-refresh'),
+                  color: GameTokens.accent,
+                  backgroundColor: GameTokens.surfaceHigh,
+                  displacement: 36,
+                  onRefresh: () => controller.refreshTournament(
+                    origin: TournamentRefreshOrigin.pullToRefresh,
+                  ),
+                  child: SingleChildScrollView(
+                    key: const Key('home-scroll'),
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(
+                          key: const Key('home-header-row'),
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    copy.appTitle.toUpperCase(),
+                                    key: const Key('home-title'),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .titleLarge
+                                        ?.copyWith(
+                                          letterSpacing: 1.6,
+                                          fontWeight: FontWeight.w800,
+                                        ),
                                   ),
-                                ),
-                              ],
+                                  Text(
+                                    copy.tagline,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      color: GameTokens.accent,
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
-                          ),
-                          IconButton(
-                            key: const Key('profile'),
-                            tooltip: copy.profile,
-                            onPressed: () => _openProfile(context, controller),
-                            icon: const Icon(Icons.person_rounded),
-                          ),
-                          IconButton(
-                            key: const Key('settings'),
-                            tooltip: copy.settingsTitle,
-                            onPressed: () => _openSettings(
-                              context,
-                              controller,
-                              crashReporter: crashReporter,
+                            IconButton(
+                              key: const Key('profile'),
+                              tooltip: copy.profile,
+                              onPressed: () =>
+                                  _openProfile(context, controller),
+                              icon: const Icon(Icons.person_rounded),
                             ),
-                            icon: const Icon(Icons.settings_rounded),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 12),
-                      _DailyCard(
-                        key: const Key('home-daily-card'),
-                        copy: copy,
-                        day: day,
-                        score: score,
-                        scoreLabel: scoreLabel,
-                        phase: phase,
-                        headline: headline,
-                        bodyOverride: bodyOverride,
-                        action: primary,
-                        onAction: onPrimary,
-                        connectivityLost: connectivityLost,
-                        overview: overview,
-                        selectedDate: controller.selectedTournamentDate,
-                        onSelectDay: controller.selectTournamentDay,
-                        guestMode: needsAuth,
-                        completedDayCount: overview?.completedDayCount ?? 0,
-                        playablePastDayCount:
-                            overview?.playablePastDayCount ?? 0,
-                        selectedBoardCount: manifest.boardCount,
-                        selectedTotalBoards: hidePersonalTournament
-                            ? null
-                            : (selected?.totalBoardCount ?? 6),
-                        selectedOrdinal: manifest.ordinal,
-                        selectedStatus: selected?.status,
-                      ),
-                      const SizedBox(height: 32),
-                      _HomeActions(controller: controller),
-                    ],
+                            IconButton(
+                              key: const Key('settings'),
+                              tooltip: copy.settingsTitle,
+                              onPressed: () => _openSettings(
+                                context,
+                                controller,
+                                crashReporter: crashReporter,
+                              ),
+                              icon: const Icon(Icons.settings_rounded),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        _DailyCard(
+                          key: const Key('home-daily-card'),
+                          copy: copy,
+                          day: day,
+                          score: score,
+                          scoreLabel: scoreLabel,
+                          phase: phase,
+                          headline: headline,
+                          bodyOverride: bodyOverride,
+                          action: primary,
+                          onAction: onPrimary,
+                          loading:
+                              controller.busy ||
+                              controller.manifestActionInFlight,
+                          connectivityLost: connectivityLost,
+                          overview: overview,
+                          selectedDate: controller.selectedTournamentDate,
+                          onSelectDay: controller.selectTournamentDay,
+                          guestMode: needsAuth,
+                          completedDayCount: overview?.completedDayCount ?? 0,
+                          playablePastDayCount:
+                              overview?.playablePastDayCount ?? 0,
+                          selectedBoardCount: manifest.boardCount,
+                          selectedTotalBoards: hidePersonalTournament
+                              ? null
+                              : (selected?.totalBoardCount ?? 6),
+                          selectedOrdinal: manifest.ordinal,
+                          selectedStatus: selected?.status,
+                        ),
+                        const SizedBox(height: 32),
+                        _HomeActions(controller: controller),
+                      ],
+                    ),
                   ),
                 ),
-              ),
               ),
               const PzdAdSlot(
                 key: Key('home-adaptive-banner'),
@@ -1330,6 +1348,7 @@ final class _HomeActions extends StatelessWidget {
       iconColor: GameTokens.scoreGlow,
       title: copy.leaderboard,
       subtitle: copy.weeklyRankings,
+      loading: controller.leaderboardActionInFlight,
       onTap: () => _openLeaderboardFromHome(context, controller),
     );
     final practice = _ActionCard(
@@ -1366,6 +1385,7 @@ final class _ActionCard extends StatelessWidget {
     required this.title,
     required this.subtitle,
     required this.onTap,
+    this.loading = false,
   });
 
   final Key cardKey;
@@ -1374,18 +1394,22 @@ final class _ActionCard extends StatelessWidget {
   final String title;
   final String subtitle;
   final VoidCallback onTap;
+  final bool loading;
 
   @override
   Widget build(BuildContext context) {
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
     return Semantics(
       button: true,
+      enabled: !loading,
       label: '$title. $subtitle',
+      liveRegion: loading,
       child: Material(
         color: GameTokens.surface.withValues(alpha: 0.96),
         borderRadius: BorderRadius.circular(GameTokens.radiusLg),
         child: InkWell(
           key: cardKey,
-          onTap: onTap,
+          onTap: loading ? null : onTap,
           borderRadius: BorderRadius.circular(GameTokens.radiusLg),
           child: Ink(
             decoration: BoxDecoration(
@@ -1399,7 +1423,17 @@ final class _ActionCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Icon(icon, color: iconColor, size: 32),
+                    loading
+                        ? SizedBox(
+                            width: 32,
+                            height: 32,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              value: reduceMotion ? 0.75 : null,
+                              color: iconColor,
+                            ),
+                          )
+                        : Icon(icon, color: iconColor, size: 32),
                     const SizedBox(height: 12),
                     Text(
                       title,
@@ -1441,6 +1475,7 @@ final class _DailyCard extends StatelessWidget {
     this.bodyOverride,
     required this.action,
     required this.onAction,
+    this.loading = false,
     required this.connectivityLost,
     required this.overview,
     required this.selectedDate,
@@ -1463,6 +1498,7 @@ final class _DailyCard extends StatelessWidget {
   final String? bodyOverride;
   final String action;
   final VoidCallback? onAction;
+  final bool loading;
   final bool connectivityLost;
   final WeeklyTournamentOverview? overview;
   final String? selectedDate;
@@ -1624,8 +1660,9 @@ final class _DailyCard extends StatelessWidget {
                 const SizedBox(height: 16),
                 SizedBox(
                   width: double.infinity,
-                  child: FilledButton(
+                  child: PzdLoadingButton(
                     key: const Key('primary-action'),
+                    loading: loading,
                     onPressed: onAction,
                     child: Text(
                       action,
@@ -1671,6 +1708,7 @@ final class _OverviewScreen extends StatelessWidget {
     return _Page(
       title: copy.overviewTitle,
       onBack: controller.back,
+      backLoading: controller.homeActionInFlight,
       child: ListView(
         padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
         children: [
@@ -1684,8 +1722,11 @@ final class _OverviewScreen extends StatelessWidget {
               done: (controller.day?.completedGames ?? 0) >= entry.key,
             ),
           const SizedBox(height: 16),
-          FilledButton(
+          PzdLoadingButton(
             key: const Key('primary-action'),
+            loading: controller.day?.phase == DayPhase.completed
+                ? controller.resultsActionInFlight
+                : controller.resumeInFlight || controller.busy,
             onPressed: controller.day?.phase == DayPhase.completed
                 ? controller.openResults
                 : controller.resume,
@@ -1774,39 +1815,40 @@ final class _PlayScreenState extends State<_PlayScreen> {
         systemNavigationBarIconBrightness: Brightness.light,
       ),
       child: Scaffold(
-      backgroundColor: Colors.transparent,
-      body: ArcadeBackdrop(
-        child: Stack(
-          children: [
-            const Positioned.fill(
-              child: IgnorePointer(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [
-                        Color(0xC4070B14),
-                        Color(0x66070B14),
-                        Color(0x00070B14),
-                      ],
-                      stops: [0.0, 0.18, 0.42],
+        backgroundColor: Colors.transparent,
+        body: ArcadeBackdrop(
+          child: Stack(
+            children: [
+              const Positioned.fill(
+                child: IgnorePointer(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [
+                          Color(0xC4070B14),
+                          Color(0x66070B14),
+                          Color(0x00070B14),
+                        ],
+                        stops: [0.0, 0.18, 0.42],
+                      ),
                     ),
                   ),
                 ),
               ),
-            ),
-            SafeArea(
-              child: GameplayAtmosphereScaffold(
-                navigationBar: SizedBox(
+              SafeArea(
+                child: GameplayAtmosphereScaffold(
+                  navigationBar: SizedBox(
                     height: 52,
                     child: Padding(
                       padding: const EdgeInsets.fromLTRB(4, 4, 12, 0),
                       child: Row(
                         children: [
-                          IconButton(
+                          PzdLoadingIconButton(
                             key: const Key('nav-back'),
                             tooltip: copy.back,
+                            loading: controller.homeActionInFlight,
                             onPressed: () => _confirmLeave(context, controller),
                             icon: const Icon(Icons.arrow_back),
                           ),
@@ -1845,129 +1887,139 @@ final class _PlayScreenState extends State<_PlayScreen> {
                       ),
                     ),
                   ),
-                atmosphere: controller.rankedCelestial == null
-                    ? null
-                    : CelestialComboAtmosphereOverlay(
-                        source: controller.rankedCelestial!,
-                        readCue: () =>
-                            controller.rankedCelestial!.atmosphereCue,
-                      ),
-                child: Column(
-                children: [
-                  SizedBox(
-                    height: 40,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: _Pips(
-                              completed: day?.completedGames ?? 0,
-                              current: day?.ordinal,
-                            ),
+                  atmosphere: controller.rankedCelestial == null
+                      ? null
+                      : CelestialComboAtmosphereOverlay(
+                          source: controller.rankedCelestial!,
+                          readCue: () =>
+                              controller.rankedCelestial!.atmosphereCue,
+                        ),
+                  child: Column(
+                    children: [
+                      SizedBox(
+                        height: 40,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: _Pips(
+                                  completed: day?.completedGames ?? 0,
+                                  current: day?.ordinal,
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Text(copy.movesLeft(moves)),
+                              const SizedBox(width: 8),
+                              _IdleClock(
+                                label: copy.idle,
+                                deadlineMs: controller.deadlineMs,
+                                serverNowMs: controller.serverNowMs,
+                                syncedAt: controller.syncedAt,
+                              ),
+                            ],
                           ),
-                          const SizedBox(width: 8),
-                          Text(copy.movesLeft(moves)),
-                          const SizedBox(width: 8),
-                          _IdleClock(
-                            label: copy.idle,
-                            deadlineMs: controller.deadlineMs,
-                            serverNowMs: controller.serverNowMs,
-                            syncedAt: controller.syncedAt,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  SizedBox(
-                    height: 48,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      child: Align(
-                        alignment: Alignment.centerLeft,
-                        child: Text(
-                          copy.objective(moves, size),
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
                         ),
                       ),
-                    ),
-                  ),
-                  SizedBox(
-                    key: const Key('play-feedback'),
-                    height: 44,
-                    child: Center(
-                      child: _PlayFeedback(controller: controller, copy: copy),
-                    ),
-                  ),
-                  Expanded(
-                    child: _RankedBoardSlot(
-                      controller: controller,
-                      turkish: copy.isTurkish,
-                      boardKey: _boardKey,
-                    ),
-                  ),
-                  SizedBox(
-                    key: const Key('offer-tray-frame'),
-                    height: 152,
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(12, 0, 12, 0),
-                      child: ListenableBuilder(
-                        listenable: controller.session,
-                        builder: (context, _) {
-                          final live = controller.session.view;
-                          // Prediction ON: allow next select after animation
-                          // while FIFO HTTP drains, until queue capacity.
-                          final locked =
-                              !live.acceptsInput ||
-                              controller.rankedWriterLocked ||
-                              controller.session.authoritativeOutcomeUnknown ||
-                              (controller.predictionPipelineEnabled
-                                  ? controller.predictionInputPaused
-                                  : (controller.hasPendingCommand ||
-                                        controller.moveInFlight));
-                          return OfferTray(
-                            offers:
-                                live.canonicalState?.offers ??
-                                const [
-                                  OfferEmpty(),
-                                  OfferEmpty(),
-                                  OfferEmpty(),
-                                ],
-                            selectedIndex: live.selectedOfferIndex,
-                            enabled: !locked,
-                            selectionLabel: copy.selectPiece,
-                            translucentChrome: true,
-                            onSelect: (index) {
-                              final before =
-                                  controller.session.view.selectedOfferIndex;
-                              controller.session.selectOffer(index);
-                              controller.noteSelection(
-                                before: before,
-                                after: controller.session.view.selectedOfferIndex,
+                      SizedBox(
+                        height: 48,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              copy.objective(moves, size),
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ),
+                      ),
+                      SizedBox(
+                        key: const Key('play-feedback'),
+                        height: 44,
+                        child: Center(
+                          child: _PlayFeedback(
+                            controller: controller,
+                            copy: copy,
+                          ),
+                        ),
+                      ),
+                      Expanded(
+                        child: _RankedBoardSlot(
+                          controller: controller,
+                          turkish: copy.isTurkish,
+                          boardKey: _boardKey,
+                        ),
+                      ),
+                      SizedBox(
+                        key: const Key('offer-tray-frame'),
+                        height: 152,
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(12, 0, 12, 0),
+                          child: ListenableBuilder(
+                            listenable: controller.session,
+                            builder: (context, _) {
+                              final live = controller.session.view;
+                              // Prediction ON: allow next select after animation
+                              // while FIFO HTTP drains, until queue capacity.
+                              final locked =
+                                  !live.acceptsInput ||
+                                  controller.rankedWriterLocked ||
+                                  controller
+                                      .session
+                                      .authoritativeOutcomeUnknown ||
+                                  (controller.predictionPipelineEnabled
+                                      ? controller.predictionInputPaused
+                                      : (controller.hasPendingCommand ||
+                                            controller.moveInFlight));
+                              return OfferTray(
+                                offers:
+                                    live.canonicalState?.offers ??
+                                    const [
+                                      OfferEmpty(),
+                                      OfferEmpty(),
+                                      OfferEmpty(),
+                                    ],
+                                selectedIndex: live.selectedOfferIndex,
+                                enabled: !locked,
+                                selectionLabel: copy.selectPiece,
+                                translucentChrome: true,
+                                onSelect: (index) {
+                                  final before = controller
+                                      .session
+                                      .view
+                                      .selectedOfferIndex;
+                                  controller.session.selectOffer(index);
+                                  controller.noteSelection(
+                                    before: before,
+                                    after: controller
+                                        .session
+                                        .view
+                                        .selectedOfferIndex,
+                                  );
+                                },
                               );
                             },
-                          );
-                        },
+                          ),
+                        ),
                       ),
-                    ),
+                    ],
                   ),
-                ],
                 ),
               ),
-            ),
-            Positioned.fill(
-              child: ScoreFlightLayer(
-                session: controller.session,
-                boardKey: _boardKey,
-                scoreKey: _scoreKey,
-                turkish: copy.isTurkish,
+              Positioned.fill(
+                child: ScoreFlightLayer(
+                  session: controller.session,
+                  boardKey: _boardKey,
+                  scoreKey: _scoreKey,
+                  turkish: copy.isTurkish,
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
-    ),
     );
   }
 }
@@ -2116,14 +2168,22 @@ final class _TransitionScreen extends StatelessWidget {
               ),
             ),
           const SizedBox(height: 20),
-          FilledButton(
+          PzdLoadingButton(
             key: const Key('continue-next'),
+            loading:
+                controller.advanceInFlight ||
+                controller.retryInFlight ||
+                controller.moveInFlight,
             onPressed: controller.hasPendingCommand
                 ? controller.retryUnknown
-                : () => unawaited(_continueTournamentResult(
-                    context, controller, controller.advance,
-                    timedContinuation: true,
-                  )),
+                : () => unawaited(
+                    _continueTournamentResult(
+                      context,
+                      controller,
+                      controller.advance,
+                      timedContinuation: true,
+                    ),
+                  ),
             child: Text(
               controller.hasPendingCommand ? copy.retrySame : copy.continueNext,
             ),
@@ -2139,17 +2199,13 @@ final class _TransitionScreen extends StatelessWidget {
 Widget progressionResultsScreenForTest({
   required TournamentController controller,
   bool? progressionEnabled,
-}) =>
-    _ResultsScreen(
-      controller: controller,
-      progressionEnabled: progressionEnabled,
-    );
+}) => _ResultsScreen(
+  controller: controller,
+  progressionEnabled: progressionEnabled,
+);
 
 final class _ResultsScreen extends StatefulWidget {
-  const _ResultsScreen({
-    required this.controller,
-    this.progressionEnabled,
-  });
+  const _ResultsScreen({required this.controller, this.progressionEnabled});
 
   final TournamentController controller;
   final bool? progressionEnabled;
@@ -2223,7 +2279,8 @@ final class _ResultsScreenState extends State<_ResultsScreen> {
     final games = results['games'];
     final published = total != null;
     final onTime = results['onTimeAwarded'] == true;
-    final share = controller.resultsError == null &&
+    final share =
+        controller.resultsError == null &&
             results['seriesId'] == controller.seriesId
         ? TournamentShareData.fromPublished(
             result: results,
@@ -2233,9 +2290,10 @@ final class _ResultsScreenState extends State<_ResultsScreen> {
         : null;
     return _Page(
       title: copy.resultsTitle,
-      onBack: () => unawaited(_continueTournamentResult(
-        context, controller, controller.showHome,
-      )),
+      onBack: () => unawaited(
+        _continueTournamentResult(context, controller, controller.showHome),
+      ),
+      backLoading: controller.homeActionInFlight,
       child: ListView(
         padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
         children: [
@@ -2325,11 +2383,16 @@ final class _ResultsScreenState extends State<_ResultsScreen> {
           ),
           _ScoreLine(label: copy.hard, value: tournamentInt(results['hard'])),
           const SizedBox(height: 18),
-          FilledButton(
+          PzdLoadingButton(
             key: const Key('leaderboard'),
-            onPressed: () => unawaited(_continueTournamentResult(
-              context, controller, controller.openWeekly,
-            )),
+            loading: controller.leaderboardActionInFlight || controller.busy,
+            onPressed: () => unawaited(
+              _continueTournamentResult(
+                context,
+                controller,
+                controller.openWeekly,
+              ),
+            ),
             child: Text(copy.viewLeaderboard),
           ),
           if (share != null) ...[
@@ -2337,27 +2400,42 @@ final class _ResultsScreenState extends State<_ResultsScreen> {
             OutlinedButton.icon(
               key: const Key('tournament-challenge-share'),
               onPressed: () => openSharePreview(
-                context, controller: controller,
-                expectedEpoch: epoch, copy: copy, tournament: share,
+                context,
+                controller: controller,
+                expectedEpoch: epoch,
+                copy: copy,
+                tournament: share,
               ),
               icon: const Icon(Icons.share),
               label: Text(copy.pick('Take the challenge', 'Meydan Oku')),
             ),
           ],
           const SizedBox(height: 10),
-          OutlinedButton(
+          PzdLoadingButton(
             key: const Key('practice'),
-            onPressed: () => unawaited(_continueTournamentResult(
-              context, controller, () => _openPractice(context, controller),
-            )),
+            variant: PzdLoadingButtonVariant.outlined,
+            loading: controller.homeActionInFlight,
+            onPressed: () => unawaited(
+              _continueTournamentResult(
+                context,
+                controller,
+                () => _openPractice(context, controller),
+              ),
+            ),
             child: Text(copy.practice),
           ),
           const SizedBox(height: 4),
-          TextButton(
+          PzdLoadingButton(
             key: const Key('return-home'),
-            onPressed: () => unawaited(_continueTournamentResult(
-              context, controller, controller.showHome,
-            )),
+            variant: PzdLoadingButtonVariant.text,
+            loading: controller.homeActionInFlight,
+            onPressed: () => unawaited(
+              _continueTournamentResult(
+                context,
+                controller,
+                controller.showHome,
+              ),
+            ),
             child: Text(copy.returnHome),
           ),
           if (published && controller.resultsError == null)
@@ -2391,13 +2469,15 @@ Future<void> _continueTournamentResult(
   final id = controller.seriesId;
   final ordinal = controller.day?.ordinal;
   final accountEpoch = controller.accountStateEpoch;
-  bool current() => context.mounted &&
+  bool current() =>
+      context.mounted &&
       (ModalRoute.of(context)?.isCurrent ?? true) &&
       controller.route.place == place &&
       controller.seriesId == id &&
       controller.day?.ordinal == ordinal &&
       controller.accountStateEpoch == accountEpoch;
-  bool safe() => !timedContinuation &&
+  bool safe() =>
+      !timedContinuation &&
       !controller.hasPendingCommand &&
       !controller.moveInFlight;
   await manager.continueAfterResult(
@@ -2441,7 +2521,9 @@ final class _RecoveryScreen extends StatelessWidget {
                   ),
                 ],
                 const Spacer(),
-                FilledButton(
+                PzdLoadingButton(
+                  loading:
+                      controller.recoverInFlight || controller.retryInFlight,
                   onPressed: controller.recover,
                   child: Text(
                     controller.hasPendingCommand
@@ -2450,11 +2532,13 @@ final class _RecoveryScreen extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 8),
-                TextButton(
+                PzdLoadingButton(
                   key: const Key('recovery-practice'),
-                  onPressed: () {
-                    controller.showHome();
-                    _openPractice(context, controller);
+                  variant: PzdLoadingButtonVariant.text,
+                  loading: controller.homeActionInFlight,
+                  onPressed: () async {
+                    await controller.showHome();
+                    if (context.mounted) _openPractice(context, controller);
                   },
                   child: Text(copy.practice),
                 ),
@@ -2468,11 +2552,17 @@ final class _RecoveryScreen extends StatelessWidget {
 }
 
 final class _Page extends StatelessWidget {
-  const _Page({required this.title, required this.onBack, required this.child});
+  const _Page({
+    required this.title,
+    required this.onBack,
+    required this.child,
+    this.backLoading = false,
+  });
 
   final String title;
   final VoidCallback onBack;
   final Widget child;
+  final bool backLoading;
 
   @override
   Widget build(BuildContext context) {
@@ -2483,9 +2573,10 @@ final class _Page extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  IconButton(
+                  PzdLoadingIconButton(
                     key: const Key('nav-back'),
                     tooltip: TournamentCopy.of(context).back,
+                    loading: backLoading,
                     onPressed: onBack,
                     icon: const Icon(Icons.arrow_back),
                   ),
@@ -2798,25 +2889,33 @@ final class _GuestSessionRecoverySheetState
         ),
       ),
     );
-    final AuthFlowResult result;
-    if (widget.recovery.pendingLink != null) {
-      result = await coordinator.recoverPendingLink(provider);
-    } else {
-      result = await coordinator.recoverKnownPlayer(
-        provider: provider,
-        expectedPlayerId: expected,
-      );
+    try {
+      final AuthFlowResult result;
+      if (widget.recovery.pendingLink != null) {
+        result = await coordinator.recoverPendingLink(provider);
+      } else {
+        result = await coordinator.recoverKnownPlayer(
+          provider: provider,
+          expectedPlayerId: expected,
+        );
+      }
+      if (!mounted) return;
+      if (result.outcome == AuthFlowOutcome.loggedIn && result.access != null) {
+        await widget.onRecovered(result.access!);
+        if (mounted) Navigator.pop(context);
+        return;
+      }
+      setState(() {
+        _busy = false;
+        _error = result.errorCode ?? 'RECOVERY_FAILED';
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _error = 'RECOVERY_FAILED';
+      });
     }
-    if (!mounted) return;
-    if (result.outcome == AuthFlowOutcome.loggedIn && result.access != null) {
-      await widget.onRecovered(result.access!);
-      if (mounted) Navigator.pop(context);
-      return;
-    }
-    setState(() {
-      _busy = false;
-      _error = result.errorCode ?? 'RECOVERY_FAILED';
-    });
   }
 
   Future<void> _retryNetwork() async {
@@ -2827,16 +2926,24 @@ final class _GuestSessionRecoverySheetState
       _error = null;
       _status = null;
     });
-    final cleared = await retry();
-    if (!mounted) return;
-    if (cleared) {
-      Navigator.pop(context);
-      return;
+    try {
+      final cleared = await retry();
+      if (!mounted) return;
+      if (cleared) {
+        Navigator.pop(context);
+        return;
+      }
+      setState(() {
+        _busy = false;
+        _error = widget.recovery.code;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _error = widget.recovery.code;
+      });
     }
-    setState(() {
-      _busy = false;
-      _error = widget.recovery.code;
-    });
   }
 
   Future<void> _confirmStartNewGuest() async {
@@ -2943,22 +3050,26 @@ final class _GuestSessionRecoverySheetState
       _status = null;
       _error = null;
     });
-    final result = await sendStagingManualDiagnostics(
-      operation: 'guest_recovery_manual_report',
-      requestId: widget.recovery.lastRequestId,
-      errorCode: widget.recovery.code,
-      crashReporter: widget.crashReporter,
-      api: widget.api,
-    );
-    if (!mounted) return;
-    setState(() {
-      _busy = false;
-      if (result.serverDelivered || result.crashlyticsRecorded) {
-        _status = result.userMessage;
-      } else {
-        _error = result.userMessage;
-      }
-    });
+    try {
+      final result = await sendStagingManualDiagnostics(
+        operation: 'guest_recovery_manual_report',
+        requestId: widget.recovery.lastRequestId,
+        errorCode: widget.recovery.code,
+        crashReporter: widget.crashReporter,
+        api: widget.api,
+      );
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        if (result.serverDelivered || result.crashlyticsRecorded) {
+          _status = result.userMessage;
+        } else {
+          _error = result.userMessage;
+        }
+      });
+    } finally {
+      if (mounted && _busy) setState(() => _busy = false);
+    }
   }
 
   @override
@@ -3006,9 +3117,10 @@ final class _GuestSessionRecoverySheetState
             ],
             const SizedBox(height: 16),
             if (transient) ...[
-              FilledButton(
+              PzdLoadingButton(
                 key: const Key('guest-recovery-retry-network'),
-                onPressed: _busy ? null : () => unawaited(_retryNetwork()),
+                loading: _busy,
+                onPressed: () => unawaited(_retryNetwork()),
                 child: Text(copy.retryConnection),
               ),
               const SizedBox(height: 8),
@@ -3020,36 +3132,36 @@ final class _GuestSessionRecoverySheetState
                 style: Theme.of(context).textTheme.titleSmall,
               ),
               const SizedBox(height: 8),
-              FilledButton(
+              PzdLoadingButton(
                 key: const Key('guest-recovery-google'),
-                onPressed: _busy
-                    ? null
-                    : () => unawaited(_recover(AuthProviderKind.google)),
+                loading: _busy,
+                onPressed: () => unawaited(_recover(AuthProviderKind.google)),
                 child: Text(copy.continueWithGoogle),
               ),
               const SizedBox(height: 8),
-              FilledButton(
+              PzdLoadingButton(
                 key: const Key('guest-recovery-apple'),
-                onPressed: _busy
-                    ? null
-                    : () => unawaited(_recover(AuthProviderKind.apple)),
+                loading: _busy,
+                onPressed: () => unawaited(_recover(AuthProviderKind.apple)),
                 child: Text(copy.continueWithApple),
               ),
               const SizedBox(height: 8),
             ],
             if (canNewGuest) ...[
-              FilledButton.tonal(
+              PzdLoadingButton(
                 key: const Key('guest-recovery-new-guest'),
-                onPressed: _busy
-                    ? null
-                    : () => unawaited(_confirmStartNewGuest()),
+                variant: PzdLoadingButtonVariant.tonal,
+                loading: _busy,
+                onPressed: () => unawaited(_confirmStartNewGuest()),
                 child: Text(copy.startAsNewGuest),
               ),
               const SizedBox(height: 8),
             ],
-            OutlinedButton(
+            PzdLoadingButton(
               key: const Key('guest-recovery-send-diagnostics'),
-              onPressed: _busy ? null : () => unawaited(_sendDiagnostics()),
+              variant: PzdLoadingButtonVariant.outlined,
+              loading: _busy,
+              onPressed: () => unawaited(_sendDiagnostics()),
               child: Text(copy.sendDiagnosticsRecovery),
             ),
             const SizedBox(height: 8),
