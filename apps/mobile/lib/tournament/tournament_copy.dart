@@ -1030,6 +1030,8 @@ final class TournamentCopy {
 
   String movesLeft(int moves) => pick('$moves left', '$moves kaldı');
 
+  String get movesRemainingCaption => pick('Moves left', 'Hamle kaldı');
+
   String rankLabel(Object? rank) => pick('Rank $rank', 'Sıra $rank');
 
   String difficultyOf(String? label) {

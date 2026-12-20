@@ -89,6 +89,8 @@ final class CelestialPlayBoard extends StatefulWidget {
     this.comboLocaleTurkish = false,
     this.cornerLegalPreview = true,
     this.boardKey,
+    this.padding = const EdgeInsets.all(8),
+    this.maxWidthFraction,
   });
 
   final GameSession session;
@@ -97,6 +99,14 @@ final class CelestialPlayBoard extends StatefulWidget {
   final bool comboLocaleTurkish;
   final bool cornerLegalPreview;
   final Key? boardKey;
+
+  /// Practice keeps the historical 8 px inset. Tournament play may pass a
+  /// tighter inset so the board can approach the owner width target.
+  final EdgeInsets padding;
+
+  /// When set, the square board side is also capped at this fraction of the
+  /// current screen width. Practice leaves this null and keeps prior sizing.
+  final double? maxWidthFraction;
 
   @override
   State<CelestialPlayBoard> createState() => _CelestialPlayBoardState();
@@ -120,7 +130,7 @@ final class _CelestialPlayBoardState extends State<CelestialPlayBoard> {
     final cornerLegalPreview = widget.cornerLegalPreview;
     return ClipRect(
       child: Padding(
-        padding: const EdgeInsets.all(8),
+        padding: widget.padding,
         child: LayoutBuilder(
           builder: (context, constraints) {
             final queue = session.view.celestialQueue;
@@ -130,8 +140,14 @@ final class _CelestialPlayBoardState extends State<CelestialPlayBoard> {
                     queue.first.length,
                     queue.length,
                   );
+            final widthCap = widget.maxWidthFraction == null
+                ? constraints.maxWidth
+                : math.min(
+                    constraints.maxWidth,
+                    MediaQuery.sizeOf(context).width * widget.maxWidthFraction!,
+                  );
             final side = math.min(
-              constraints.maxWidth,
+              widthCap,
               math.max(0.0, constraints.maxHeight / (1 + ratio)),
             );
             final queueHeight = side * ratio;
