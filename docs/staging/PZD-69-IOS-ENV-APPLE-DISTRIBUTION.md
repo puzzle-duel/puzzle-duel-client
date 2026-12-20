@@ -92,10 +92,30 @@ The script refuses upload unless `PZD_OWNER_DISTRIBUTE=1`. Before upload it veri
 7. Distribute only after owner approval, with the tester group parameter.
 8. Confirm the installed app is **Puzzle Duel Staging** and the previous production-bundle app is still present.
 
-## Current Mac signing observation (2026-12-20)
+## GitHub Actions owner UAT distribution
 
-- Valid identity: Apple Development for team `EB54J4K29W`.
-- Apple Distribution identity: **missing**.
-- Development profile exists for `app.puzzleduel.puzzleDuelMobile` **without** Sign in with Apple.
-- No profile for `app.puzzleduel.puzzleDuelMobile.staging`.
-- Owner must refresh development profiles (with Sign in with Apple) for local device install, and create Distribution + Ad Hoc material for IPA export. Do not revoke the current certificates to do this.
+Owner UAT dağıtımı `workflow_dispatch` ile yapılır. PR push’ları tester dağıtımı yapmaz.
+
+1. GitHub → Actions → **PZD-69 iOS Firebase staging distribution** → Run workflow.
+2. Branch: `feature/PZD-69-ios-env-apple-distribution` (veya sonraki onaylı ref).
+3. Tester group: `pzd-owner-uat`.
+4. Alternatif: **PZD-52 Native Firebase and release verification** → `distribute_ios_owner_uat=true`.
+
+Environment: `pzd-ios-staging`. Firebase App ID: `1:450107669068:ios:86859a85eb442fc77052e9`.
+
+Gerekli environment secrets:
+- `PZD_IOS_DISTRIBUTION_P12_BASE64`
+- `PZD_IOS_DISTRIBUTION_P12_PASSWORD`
+- `PZD_IOS_STAGING_ADHOC_PROFILE_BASE64`
+- `PZD_FIREBASE_SERVICE_ACCOUNT_JSON` — mevcut Android staging service account ile aynı yetkili credential. Secret değeri loglanmaz ve Git’e yazılmaz.
+
+Eksik secret varsa job `BLOCKED` olur ve Firebase upload yapılmaz. IPA doğrulaması başarısızsa upload yapılmaz.
+
+`PZD_FIREBASE_SERVICE_ACCOUNT_JSON` şu an yalnızca `pzd-android-staging` environment’ında durur. GitHub secret değerini geri okuyamaz; aynı yetkili credential `pzd-ios-staging` üzerine kopyalanmadan iOS dağıtımı BLOCKED kalır. Kopyalama GitHub UI’dan yapılır; değer sohbete, loga veya Git’e yazılmaz.
+
+## Current Mac signing observation (2026-12-20 evening)
+
+- Valid identity: Apple Development and Apple Distribution for team `EB54J4K29W`.
+- Staging Ad Hoc profile `Puzzle Duel Staging Ad Hoc` exists for `app.puzzleduel.puzzleDuelMobile.staging` with Sign in with Apple and `get-task-allow=false`.
+- Production-bundle development profile still lacks Sign in with Apple; local signed device install remains a separate owner profile refresh.
+- Do not revoke the current certificates.

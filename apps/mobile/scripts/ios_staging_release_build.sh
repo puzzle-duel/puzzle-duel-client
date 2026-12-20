@@ -44,12 +44,19 @@ test "$GOOGLE_IOS_CLIENT_ID" = "450107669068-b0l835r1cv1mfga7h3ovdd1hjte0tfse.ap
 echo "== flutter pub get =="
 flutter pub get --enforce-lockfile
 
-echo "== signed iOS staging flavor release =="
+echo "== iOS staging flavor release compile =="
 # Last successful physical UAT recipe:
 # Combo Friendly / Dynamic Fun / Celestial Feedback default ON on staging.
 # Practice Celestial Flow and Tournament Celestial Flow default OFF and must
 # be passed explicitly. Do not uninstall the existing production-bundle app.
-flutter build ios --release --flavor staging \
+# CI Ad Hoc export compiles unsigned here; archive/export later signs with
+# Apple Distribution only. Local device UAT keeps the signed Development build.
+BUILD_ARGS=(--release --flavor staging)
+if [ "${PZD_IOS_CI_SIGNING:-0}" = "1" ]; then
+  BUILD_ARGS+=(--no-codesign)
+  echo "CI signing mode: compile without Apple Development certificate"
+fi
+flutter build ios "${BUILD_ARGS[@]}" \
   --dart-define=PZD_APP_ENV=staging \
   --dart-define=PZD_STAGING_BASE_URL="$PZD_STAGING_BASE_URL" \
   --dart-define=PZD_FIREBASE_CONFIGURED=true \

@@ -25,6 +25,56 @@ if [ "${1:-}" = "--distribute" ] && [ "${PZD_OWNER_DISTRIBUTE:-0}" != "1" ]; the
   exit 2
 fi
 
+CI_KEYCHAIN=""
+PROFILE_UUID=""
+decode_base64_secret() {
+  python3 -c 'import base64,sys; data=sys.stdin.read(); sys.stdout.buffer.write(base64.b64decode("".join(data.split())))'
+}
+cleanup_ci_signing() {
+  if [ -n "$CI_KEYCHAIN" ] && [ -f "$CI_KEYCHAIN" ]; then
+    security delete-keychain "$CI_KEYCHAIN" >/dev/null 2>&1 || true
+  fi
+  if [ -n "$PROFILE_UUID" ]; then
+    rm -f "$HOME/Library/MobileDevice/Provisioning Profiles/${PROFILE_UUID}.mobileprovision" \
+      "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles/${PROFILE_UUID}.mobileprovision"
+  fi
+  rm -f "${RUNNER_TEMP:-/tmp}/pzd-ios-distribution.p12" \
+    "${RUNNER_TEMP:-/tmp}/pzd-ios-staging-adhoc.mobileprovision" \
+    "${RUNNER_TEMP:-/tmp}/firebase-service-account.json"
+}
+trap cleanup_ci_signing EXIT
+
+if [ "${PZD_IOS_CI_SIGNING:-0}" = "1" ]; then
+  echo "== CI ephemeral signing setup =="
+  if [ -z "${PZD_IOS_DISTRIBUTION_P12_BASE64:-}" ] || [ -z "${PZD_IOS_DISTRIBUTION_P12_PASSWORD:-}" ] || [ -z "${PZD_IOS_STAGING_ADHOC_PROFILE_BASE64:-}" ]; then
+    echo "BLOCKED: missing iOS signing secrets PZD_IOS_DISTRIBUTION_P12_BASE64 / PZD_IOS_DISTRIBUTION_P12_PASSWORD / PZD_IOS_STAGING_ADHOC_PROFILE_BASE64" >&2
+    exit 3
+  fi
+  umask 077
+  CI_KEYCHAIN="${RUNNER_TEMP:-/tmp}/pzd-ios-signing.keychain-db"
+  KEYCHAIN_PASSWORD="$(openssl rand -base64 32)"
+  printf '%s' "$PZD_IOS_DISTRIBUTION_P12_BASE64" | decode_base64_secret > "${RUNNER_TEMP:-/tmp}/pzd-ios-distribution.p12"
+  printf '%s' "$PZD_IOS_STAGING_ADHOC_PROFILE_BASE64" | decode_base64_secret > "${RUNNER_TEMP:-/tmp}/pzd-ios-staging-adhoc.mobileprovision"
+  test -s "${RUNNER_TEMP:-/tmp}/pzd-ios-distribution.p12"
+  test -s "${RUNNER_TEMP:-/tmp}/pzd-ios-staging-adhoc.mobileprovision"
+  PROFILE_PATH="${RUNNER_TEMP:-/tmp}/pzd-ios-staging-adhoc.mobileprovision"
+  security create-keychain -p "$KEYCHAIN_PASSWORD" "$CI_KEYCHAIN"
+  security set-keychain-settings -lut 21600 "$CI_KEYCHAIN"
+  security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$CI_KEYCHAIN"
+  security list-keychains -d user -s "$CI_KEYCHAIN" $(security list-keychains -d user | tr -d '"')
+  security import "${RUNNER_TEMP:-/tmp}/pzd-ios-distribution.p12" -k "$CI_KEYCHAIN" -P "$PZD_IOS_DISTRIBUTION_P12_PASSWORD" -T /usr/bin/codesign -T /usr/bin/security -T /usr/bin/xcodebuild -T /usr/bin/productsign
+  security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$CI_KEYCHAIN" >/dev/null
+  PROFILE_UUID="$(python3 - "$PROFILE_PATH" <<'PY'
+import plistlib, subprocess, sys
+profile = plistlib.loads(subprocess.check_output(["security", "cms", "-D", "-i", sys.argv[1]]))
+print(profile["UUID"])
+PY
+)"
+  mkdir -p "$HOME/Library/MobileDevice/Provisioning Profiles" "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"
+  cp "$PROFILE_PATH" "$HOME/Library/MobileDevice/Provisioning Profiles/${PROFILE_UUID}.mobileprovision"
+  cp "$PROFILE_PATH" "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles/${PROFILE_UUID}.mobileprovision"
+fi
+
 echo "== signing identities (no revoke) =="
 security find-identity -v -p codesigning | sed -n '1,20p'
 if ! security find-identity -v -p codesigning | grep -q 'Apple Distribution'; then
@@ -70,9 +120,24 @@ mkdir -p "$EXPORT_DIR"
 rm -rf "$ARCHIVE" "$IPA_DIR"
 
 echo "== archive staging flavor =="
-xcodebuild -workspace ios/Runner.xcworkspace -scheme staging -configuration Release-staging \
-  -archivePath "$ARCHIVE" -destination 'generic/platform=iOS' \
-  DEVELOPMENT_TEAM="$TEAM_ID" archive
+ARCHIVE_ARGS=(
+  -workspace ios/Runner.xcworkspace
+  -scheme staging
+  -configuration Release-staging
+  -archivePath "$ARCHIVE"
+  -destination 'generic/platform=iOS'
+  DEVELOPMENT_TEAM="$TEAM_ID"
+)
+if [ "${PZD_IOS_CI_SIGNING:-0}" = "1" ]; then
+  ARCHIVE_ARGS+=(
+    CODE_SIGN_STYLE=Manual
+    CODE_SIGN_IDENTITY="Apple Distribution"
+    "CODE_SIGN_IDENTITY[sdk=iphoneos*]=Apple Distribution"
+    PROVISIONING_PROFILE_SPECIFIER="$PROFILE_NAME"
+    OTHER_CODE_SIGN_FLAGS="--keychain ${CI_KEYCHAIN}"
+  )
+fi
+xcodebuild "${ARCHIVE_ARGS[@]}" archive
 
 EXPORT_PLIST="$EXPORT_DIR/ExportOptions.plist"
 cat > "$EXPORT_PLIST" <<EOF
@@ -86,6 +151,8 @@ cat > "$EXPORT_PLIST" <<EOF
   <string>$TEAM_ID</string>
   <key>signingStyle</key>
   <string>manual</string>
+  <key>signingCertificate</key>
+  <string>Apple Distribution</string>
   <key>provisioningProfiles</key>
   <dict>
     <key>$STAGING_BUNDLE</key>
@@ -222,7 +289,17 @@ if [ "${1:-}" != "--distribute" ]; then
 fi
 
 test -n "$TESTER_GROUP" || { echo "PZD_FIREBASE_TESTER_GROUP is required for distribute" >&2; exit 1; }
+if [ "${PZD_IOS_CI_SIGNING:-0}" = "1" ] && [ "$TESTER_GROUP" != "pzd-owner-uat" ]; then
+  echo "CI distribution is limited to pzd-owner-uat" >&2
+  exit 1
+fi
 command -v firebase >/dev/null || { echo "firebase CLI missing" >&2; exit 1; }
+if [ "${PZD_IOS_CI_SIGNING:-0}" = "1" ]; then
+  if [ -z "${GOOGLE_APPLICATION_CREDENTIALS:-}" ] || [ ! -s "${GOOGLE_APPLICATION_CREDENTIALS}" ]; then
+    echo "BLOCKED: Firebase service account credentials are missing" >&2
+    exit 3
+  fi
+fi
 
 # Re-verify immediately before upload so a swapped IPA cannot be distributed.
 verify_staging_ipa "$IPA"

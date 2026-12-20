@@ -7,9 +7,19 @@ on:
       - "apps/mobile/**"
       - ".github/workflows/pzd52-native-firebase.yml"
       - ".github/workflows/android-firebase-staging.yml"
+      - ".github/workflows/ios-firebase-staging.yml"
   push:
     branches: ["version/**"]
   workflow_dispatch:
+    inputs:
+      distribute_ios_owner_uat:
+        description: "Distribute a signed staging IPA to pzd-owner-uat. Default is verify only."
+        required: false
+        default: "false"
+        type: choice
+        options:
+          - "false"
+          - "true"
 
 permissions:
   contents: read
@@ -225,3 +235,72 @@ jobs:
           if /usr/libexec/PlistBuddy -c 'Print :CFBundleURLTypes' "$APP/Info.plist" >/dev/null 2>&1; then
             ! /usr/libexec/PlistBuddy -c 'Print :CFBundleURLTypes' "$APP/Info.plist" | grep -q '450107669068-b0l835r1cv1mfga7h3ovdd1hjte0tfse'
           fi
+
+  ios-distribute-owner-uat:
+    needs: ios-staging
+    if: github.event_name == 'workflow_dispatch' && github.event.inputs.distribute_ios_owner_uat == 'true'
+    runs-on: macos-15
+    timeout-minutes: 70
+    environment: pzd-ios-staging
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.ref }}
+      - uses: subosito/flutter-action@fd55f4c5af5b953cc57a2be44cb082c8f6635e8e # v2.21.0
+        with:
+          flutter-version: "3.50.0"
+          channel: stable
+          cache: true
+      - name: Validate required secrets without printing values
+        env:
+          P12_BASE64: ${{ secrets.PZD_IOS_DISTRIBUTION_P12_BASE64 }}
+          P12_PASSWORD: ${{ secrets.PZD_IOS_DISTRIBUTION_P12_PASSWORD }}
+          PROFILE_BASE64: ${{ secrets.PZD_IOS_STAGING_ADHOC_PROFILE_BASE64 }}
+          FIREBASE_CREDENTIALS: ${{ secrets.PZD_FIREBASE_SERVICE_ACCOUNT_JSON }}
+        run: |
+          set -euo pipefail
+          missing=0
+          if [ -z "$P12_BASE64" ]; then echo "BLOCKED: PZD_IOS_DISTRIBUTION_P12_BASE64 is missing"; missing=1; fi
+          if [ -z "$P12_PASSWORD" ]; then echo "BLOCKED: PZD_IOS_DISTRIBUTION_P12_PASSWORD is missing"; missing=1; fi
+          if [ -z "$PROFILE_BASE64" ]; then echo "BLOCKED: PZD_IOS_STAGING_ADHOC_PROFILE_BASE64 is missing"; missing=1; fi
+          if [ -z "$FIREBASE_CREDENTIALS" ]; then echo "BLOCKED: PZD_FIREBASE_SERVICE_ACCOUNT_JSON is missing from pzd-ios-staging"; missing=1; fi
+          if [ "$missing" = 1 ]; then
+            echo "BLOCKED: iOS staging distribution secrets are incomplete. No upload attempted."
+            exit 3
+          fi
+          umask 077
+          printf '%s' "$FIREBASE_CREDENTIALS" > "$RUNNER_TEMP/firebase-service-account.json"
+          test -s "$RUNNER_TEMP/firebase-service-account.json"
+      - name: Build, verify and distribute signed staging IPA
+        working-directory: apps/mobile
+        env:
+          PZD_IOS_CI_SIGNING: "1"
+          PZD_OWNER_DISTRIBUTE: "1"
+          PZD_FIREBASE_TESTER_GROUP: pzd-owner-uat
+          PZD_IOS_DISTRIBUTION_P12_BASE64: ${{ secrets.PZD_IOS_DISTRIBUTION_P12_BASE64 }}
+          PZD_IOS_DISTRIBUTION_P12_PASSWORD: ${{ secrets.PZD_IOS_DISTRIBUTION_P12_PASSWORD }}
+          PZD_IOS_STAGING_ADHOC_PROFILE_BASE64: ${{ secrets.PZD_IOS_STAGING_ADHOC_PROFILE_BASE64 }}
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/firebase-service-account.json
+          PZD_RELEASE_NOTES: "Puzzle Duel Staging ${{ github.sha }}"
+        run: |
+          set -euo pipefail
+          npm install --global firebase-tools@14
+          bash scripts/ios_staging_adhoc_distribution.sh --distribute
+      - name: Clean ephemeral signing material
+        if: always()
+        run: |
+          set +e
+          security delete-keychain "$RUNNER_TEMP/pzd-ios-signing.keychain-db" >/dev/null 2>&1
+          if [ -f "$RUNNER_TEMP/pzd-ios-staging-adhoc.mobileprovision" ]; then
+            PROFILE_UUID="$(python3 - "$RUNNER_TEMP/pzd-ios-staging-adhoc.mobileprovision" <<'PY'
+import plistlib, subprocess, sys
+profile = plistlib.loads(subprocess.check_output(["security", "cms", "-D", "-i", sys.argv[1]]))
+print(profile["UUID"])
+PY
+)"
+            rm -f "$HOME/Library/MobileDevice/Provisioning Profiles/${PROFILE_UUID}.mobileprovision" \
+              "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles/${PROFILE_UUID}.mobileprovision"
+          fi
+          rm -f "$RUNNER_TEMP/pzd-ios-distribution.p12" \
+            "$RUNNER_TEMP/pzd-ios-staging-adhoc.mobileprovision" \
+            "$RUNNER_TEMP/firebase-service-account.json"

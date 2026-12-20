@@ -50,4 +50,8 @@ Omit the define (or set `false`) to preserve RC wait-for-POST behavior. Practice
 3. iOS staging and production builds succeed; staging plist is present only in staging.
 4. Staging App Distribution, device UAT, Crashlytics ingestion, and symbolication are verified separately.
 
+## iOS staging App Distribution (PZD-69)
+
+Signed Ad Hoc IPA and Firebase upload run only from manual `workflow_dispatch` on `.github/workflows/ios-firebase-staging.yml` or PZD-52 with `distribute_ios_owner_uat=true`. PR builds stay unsigned and do not distribute. First group is `pzd-owner-uat`.
+
 **NOT YET VERIFIED:** Physical-device ingestion, symbolication, and Firebase App Distribution. Do not mark PZD-52 Done before these gates.

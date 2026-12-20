@@ -61,8 +61,30 @@ void main() {
       expect(script, contains('ExpirationDate'));
       expect(script, contains('ProvisionedDevices'));
       expect(script, contains('pzd_verify_staging_compiled_config.sh'));
+      expect(script, contains('PZD_IOS_CI_SIGNING'));
+      expect(script, contains('Apple Distribution'));
+      expect(script, contains('pzd-owner-uat'));
     },
   );
+
+  test('iOS Firebase distribution workflow is dispatch-only for owner UAT', () {
+    final workflow = File(
+      '${root.path}/../../.github/workflows/ios-firebase-staging.yml',
+    ).readAsStringSync();
+    expect(workflow, contains('workflow_dispatch'));
+    expect(workflow, contains('pzd-ios-staging'));
+    expect(workflow, contains('pzd-owner-uat'));
+    expect(workflow, contains('PZD_IOS_DISTRIBUTION_P12_BASE64'));
+    expect(workflow, contains('PZD_IOS_STAGING_ADHOC_PROFILE_BASE64'));
+    expect(workflow, contains('PZD_FIREBASE_SERVICE_ACCOUNT_JSON'));
+    expect(workflow, contains("github.event_name == 'workflow_dispatch'"));
+    expect(workflow, contains('1:450107669068:ios:86859a85eb442fc77052e9'));
+    expect(workflow, contains('pzd-owner-uat'));
+    expect(
+      workflow.contains("if: github.event_name == 'push'"),
+      isFalse,
+    );
+  });
 
   test('staging release script keeps last successful gameplay UAT flags', () {
     final script = File(
