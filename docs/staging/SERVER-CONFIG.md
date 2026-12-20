@@ -112,7 +112,7 @@ bash scripts/ios_staging_release_build.sh --install
 
 # Equivalent two-step method; do NOT use flutter run for persistent device UAT.
 # bash scripts/ios_staging_release_build.sh
-# flutter install --release -d 00008160-001C5C993E80000A
+# flutter install --release --flavor staging -d 00008160-001C5C993E80000A
 ```
 
 Google Sign-In staging helper (fails closed unless provider challenge returns 201):

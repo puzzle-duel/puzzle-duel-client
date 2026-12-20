@@ -37,13 +37,15 @@ cd apps/mobile
 bash scripts/ios_staging_release_build.sh --install
 ```
 
-The previous two-step method remains valid:
+The previous two-step method remains valid. Install must use the staging flavor so a leftover production `Runner.app` cannot be installed:
 
 ```sh
 cd apps/mobile
 bash scripts/ios_staging_release_build.sh
-flutter install --release -d 00008160-001C5C993E80000A
+flutter install --release --flavor staging -d 00008160-001C5C993E80000A
 ```
+
+The staging release script pins the last successful physical UAT gameplay flags: Practice Combo Friendly, Dynamic Fun, Celestial Feedback, Practice Celestial Flow and Tournament Celestial Flow.
 
 Launch **Puzzle Duel Staging** from the home screen. The older production-bundle install remains a separate icon.
 
@@ -77,7 +79,7 @@ PZD_ADHOC_PROVISIONING_PROFILE=/absolute/path/staging-adhoc.mobileprovision \
   bash scripts/ios_staging_adhoc_distribution.sh --distribute
 ```
 
-The script refuses upload unless `PZD_OWNER_DISTRIBUTE=1`. Before upload it verifies the IPA Bundle ID, staging Firebase App ID, staging backend environment, Sign in with Apple entitlement, Google OAuth URL scheme, Ad Hoc profile, staging sample AdMob App ID, version and build number. A production Bundle ID or legacy Firebase App ID cannot be uploaded. Missing Distribution certificate or Ad Hoc profile is reported as BLOCKED; existing certificates are never revoked.
+The script refuses upload unless `PZD_OWNER_DISTRIBUTE=1`. Before upload it verifies the IPA Bundle ID, staging Firebase App ID, compiled staging backend origin, compiled Google test ad units, Sign in with Apple entitlement, Google OAuth URL scheme, Ad Hoc profile (`get-task-allow=false`, Team ID, Bundle ID, ProvisionedDevices, expiration), Apple Distribution code signature, staging sample AdMob App ID, version and build number. A production Bundle ID or legacy Firebase App ID cannot be uploaded. Missing Distribution certificate or Ad Hoc profile is reported as BLOCKED; existing certificates are never revoked.
 
 ## Tester UDID / profile refresh runbook
 

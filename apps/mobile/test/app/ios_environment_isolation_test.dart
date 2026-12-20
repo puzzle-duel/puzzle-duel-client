@@ -56,8 +56,43 @@ void main() {
       expect(script, contains('ca-app-pub-3940256099942544~1458002511'));
       expect(script, contains('Production IPA cannot be uploaded'));
       expect(script, contains('com.apple.developer.applesignin'));
+      expect(script, contains('get-task-allow'));
+      expect(script, contains('codesign --verify --deep --strict'));
+      expect(script, contains('ExpirationDate'));
+      expect(script, contains('ProvisionedDevices'));
+      expect(script, contains('pzd_verify_staging_compiled_config.sh'));
     },
   );
+
+  test('staging release script keeps last successful gameplay UAT flags', () {
+    final script = File(
+      '${root.path}/scripts/ios_staging_release_build.sh',
+    ).readAsStringSync();
+    expect(script, contains('PZD_PRACTICE_COMBO_FRIENDLY_ENABLED=true'));
+    expect(script, contains('PZD_PRACTICE_DYNAMIC_FUN_ENABLED=true'));
+    expect(script, contains('PZD_PRACTICE_CELESTIAL_FEEDBACK=true'));
+    expect(script, contains('PZD_PRACTICE_CELESTIAL_FLOW_ENABLED=true'));
+    expect(script, contains('PZD_TOURNAMENT_CELESTIAL_FLOW_ENABLED=true'));
+    expect(script, contains('https://84-13-66-211.sslip.io'));
+    expect(script, contains('Release-staging-iphoneos/Runner.app'));
+    expect(script, contains('flutter install --release --flavor staging'));
+    expect(script, contains('pzd_verify_staging_compiled_config.sh'));
+    expect(
+      script.contains('flutter install --release -d "\$DEVICE_ID"'),
+      isFalse,
+    );
+  });
+
+  test('compiled staging verifier checks backend origin and test ad units', () {
+    final script = File(
+      '${root.path}/ios/scripts/pzd_verify_staging_compiled_config.sh',
+    ).readAsStringSync();
+    expect(script, contains('https://84-13-66-211.sslip.io'));
+    expect(script, contains('ca-app-pub-3940256099942544'));
+    expect(script, contains('2435281174'));
+    expect(script, contains('4411468910'));
+    expect(script, contains('App.framework/App'));
+  });
 
   test('Xcode project isolates staging and production identities', () {
     final pbx = File('${root.path}/ios/Runner.xcodeproj/project.pbxproj')

@@ -31,7 +31,7 @@ bash scripts/ios_staging_release_build.sh
 
 echo "== install release over existing app =="
 echo "Device: $DEVICE_ID (unlock + cable/LAN Developer Mode required)"
-flutter install --release -d "$DEVICE_ID"
+flutter install --release --flavor staging -d "$DEVICE_ID"
 
 cat <<'EOF'
 

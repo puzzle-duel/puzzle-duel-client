@@ -136,6 +136,18 @@ verify_staging_ipa() {
   /usr/libexec/PlistBuddy -c 'Print :CFBundleURLTypes' "$app/Info.plist" | grep -q "$GOOGLE_IOS_CLIENT" \
     || { echo "IPA missing staging Google OAuth URL scheme" >&2; rm -rf "$work"; exit 1; }
 
+  bash "$ROOT/ios/scripts/pzd_verify_staging_compiled_config.sh" "$app" \
+    || { echo "IPA compiled backend/ad configuration is not staging" >&2; rm -rf "$work"; exit 1; }
+
+  codesign --verify --deep --strict "$app" \
+    || { echo "IPA code signature verification failed" >&2; rm -rf "$work"; exit 1; }
+  local signature_info
+  signature_info="$(codesign -dv --verbose=4 "$app" 2>&1 || true)"
+  echo "$signature_info" | grep -q "TeamIdentifier=$TEAM_ID" \
+    || { echo "IPA Team ID is not $TEAM_ID" >&2; rm -rf "$work"; exit 1; }
+  echo "$signature_info" | grep -q 'Authority=Apple Distribution' \
+    || { echo "IPA is not signed with Apple Distribution" >&2; rm -rf "$work"; exit 1; }
+
   local entitlements
   entitlements="$(codesign -d --entitlements :- "$app" 2>/dev/null || true)"
   echo "$entitlements" | grep -q 'com.apple.developer.applesignin' \
@@ -144,18 +156,38 @@ verify_staging_ipa() {
     || { echo "IPA missing application-identifier entitlement" >&2; rm -rf "$work"; exit 1; }
   echo "$entitlements" | grep -q "$TEAM_ID.$STAGING_BUNDLE" \
     || { echo "IPA application-identifier is not the staging Bundle ID" >&2; rm -rf "$work"; exit 1; }
+  echo "$entitlements" | grep -A1 'get-task-allow' | grep -q '<false/>' \
+    || { echo "IPA get-task-allow is not false" >&2; rm -rf "$work"; exit 1; }
 
   test -s "$app/embedded.mobileprovision" || { echo "IPA missing embedded Ad Hoc profile" >&2; rm -rf "$work"; exit 1; }
   local embedded
   embedded="$(mktemp)"
   security cms -D -i "$app/embedded.mobileprovision" > "$embedded"
-  local embedded_app embedded_team embedded_siwa
+  local embedded_app embedded_team embedded_siwa embedded_get_task
   embedded_app="$(/usr/libexec/PlistBuddy -c 'Print :Entitlements:application-identifier' "$embedded")"
   embedded_team="$(/usr/libexec/PlistBuddy -c 'Print :TeamIdentifier:0' "$embedded")"
   embedded_siwa="$(/usr/libexec/PlistBuddy -c 'Print :Entitlements:com.apple.developer.applesignin:0' "$embedded" 2>/dev/null || true)"
+  embedded_get_task="$(/usr/libexec/PlistBuddy -c 'Print :Entitlements:get-task-allow' "$embedded" 2>/dev/null || true)"
   test "$embedded_team" = "$TEAM_ID" || { echo "embedded profile Team ID mismatch" >&2; rm -rf "$work"; exit 1; }
   test "$embedded_app" = "$TEAM_ID.$STAGING_BUNDLE" || { echo "embedded profile Bundle ID mismatch" >&2; rm -rf "$work"; exit 1; }
   test "$embedded_siwa" = "Default" || { echo "embedded profile missing Sign in with Apple" >&2; rm -rf "$work"; exit 1; }
+  test "$embedded_get_task" = "false" || { echo "embedded profile get-task-allow is not false" >&2; rm -rf "$work"; exit 1; }
+  python3 - "$embedded" <<'PY' || { echo "embedded profile is expired" >&2; rm -f "$embedded"; rm -rf "$work"; exit 1; }
+import datetime, plistlib, sys
+with open(sys.argv[1], "rb") as handle:
+    profile = plistlib.load(handle)
+expiration = profile.get("ExpirationDate")
+if expiration is None:
+    raise SystemExit("missing ExpirationDate")
+now = datetime.datetime.now(datetime.timezone.utc)
+if expiration.tzinfo is None:
+    expiration = expiration.replace(tzinfo=datetime.timezone.utc)
+if expiration <= now:
+    raise SystemExit("expired")
+devices = profile.get("ProvisionedDevices") or []
+if not devices:
+    raise SystemExit("no ProvisionedDevices")
+PY
   if /usr/libexec/PlistBuddy -c 'Print :ProvisionsAllDevices' "$embedded" >/dev/null 2>&1; then
     echo "embedded profile provisions all devices; expected Ad Hoc" >&2
     rm -f "$embedded"
@@ -164,6 +196,10 @@ verify_staging_ipa() {
   fi
   /usr/libexec/PlistBuddy -c 'Print :ProvisionedDevices' "$embedded" >/dev/null \
     || { echo "embedded profile is not Ad Hoc (no ProvisionedDevices)" >&2; rm -rf "$work"; exit 1; }
+  if [ -n "$DEVICE_UDID" ]; then
+    grep -q "$DEVICE_UDID" "$embedded" \
+      || { echo "embedded profile does not include tester UDID $DEVICE_UDID" >&2; rm -f "$embedded"; rm -rf "$work"; exit 1; }
+  fi
   rm -f "$embedded"
 
   echo "IPA verified: bundle=$bundle firebase=$firebase_app admob=$admob version=$version build=$build"

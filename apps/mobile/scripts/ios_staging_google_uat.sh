@@ -52,7 +52,7 @@ PZD_GOOGLE_SERVER_CLIENT_ID="$GOOGLE_SERVER_CLIENT_ID" \
 PZD_GOOGLE_IOS_CLIENT_ID="$GOOGLE_IOS_CLIENT_ID" \
   bash scripts/ios_staging_release_build.sh
 
-flutter install --release -d "$DEVICE_ID"
+flutter install --release --flavor staging -d "$DEVICE_ID"
 
 cat <<EOF
 
