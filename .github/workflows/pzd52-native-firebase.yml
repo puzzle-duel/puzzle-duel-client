@@ -292,12 +292,7 @@ jobs:
           set +e
           security delete-keychain "$RUNNER_TEMP/pzd-ios-signing.keychain-db" >/dev/null 2>&1
           if [ -f "$RUNNER_TEMP/pzd-ios-staging-adhoc.mobileprovision" ]; then
-            PROFILE_UUID="$(python3 - "$RUNNER_TEMP/pzd-ios-staging-adhoc.mobileprovision" <<'PY'
-import plistlib, subprocess, sys
-profile = plistlib.loads(subprocess.check_output(["security", "cms", "-D", "-i", sys.argv[1]]))
-print(profile["UUID"])
-PY
-)"
+            PROFILE_UUID="$(python3 -c 'import plistlib,subprocess,sys; print(plistlib.loads(subprocess.check_output(["security","cms","-D","-i",sys.argv[1]]))["UUID"])' "$RUNNER_TEMP/pzd-ios-staging-adhoc.mobileprovision")"
             rm -f "$HOME/Library/MobileDevice/Provisioning Profiles/${PROFILE_UUID}.mobileprovision" \
               "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles/${PROFILE_UUID}.mobileprovision"
           fi
