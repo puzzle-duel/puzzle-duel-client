@@ -61,11 +61,15 @@ final class _AuthSheetBodyState extends State<_AuthSheetBody> {
       _recoveryProvider = seed.recoveryProvider;
       _errorCode = seed.errorCode ?? 'SECURE_STORE_UNAVAILABLE';
     }
-    unawaited(DiagnosticRuntime.logger.log(LogEvent(
-      level: LogLevel.info,
-      code: LogCode.screenOpened,
-      operation: 'auth_sheet_opened',
-    )));
+    unawaited(
+      DiagnosticRuntime.logger.log(
+        LogEvent(
+          level: LogLevel.info,
+          code: LogCode.screenOpened,
+          operation: 'auth_sheet_opened',
+        ),
+      ),
+    );
   }
 
   Future<void> _run(
@@ -77,86 +81,110 @@ final class _AuthSheetBodyState extends State<_AuthSheetBody> {
       _busy = true;
       _errorCode = null;
     });
-    unawaited(DiagnosticRuntime.logger.log(LogEvent(
-      level: LogLevel.info,
-      code: LogCode.screenOpened,
-      operation: startedOperation,
-    )));
-    final result = await action();
-    if (!mounted) return;
-    if (result.outcome == AuthFlowOutcome.switchConfirmationRequired) {
-      setState(() => _busy = false);
-      await _presentAccountSwitchDialog(result);
-      return;
+    unawaited(
+      DiagnosticRuntime.logger.log(
+        LogEvent(
+          level: LogLevel.info,
+          code: LogCode.screenOpened,
+          operation: startedOperation,
+        ),
+      ),
+    );
+    try {
+      final result = await action();
+      if (!mounted) return;
+      if (result.outcome == AuthFlowOutcome.switchConfirmationRequired) {
+        setState(() => _busy = false);
+        await _presentAccountSwitchDialog(result);
+        return;
+      }
+      if (result.outcome == AuthFlowOutcome.conflict) {
+        setState(() {
+          _busy = false;
+          _conflict = true;
+          _recovery = false;
+          _errorCode = 'ACCOUNT_CONFLICT';
+        });
+        unawaited(
+          DiagnosticRuntime.logger.log(
+            LogEvent(
+              level: LogLevel.warning,
+              code: LogCode.authRefreshFailed,
+              operation: 'auth_login_failed',
+              errorCode: 'ACCOUNT_CONFLICT',
+            ),
+          ),
+        );
+        return;
+      }
+      if (result.outcome == AuthFlowOutcome.recoveryRequired) {
+        setState(() {
+          _busy = false;
+          _conflict = false;
+          _recovery = true;
+          _recoveryProvider = result.recoveryProvider;
+          _errorCode = result.errorCode ?? 'SECURE_STORE_UNAVAILABLE';
+        });
+        unawaited(
+          DiagnosticRuntime.logger.log(
+            LogEvent(
+              level: LogLevel.warning,
+              code: LogCode.authRefreshFailed,
+              operation: 'auth_login_failed',
+              errorCode: result.errorCode ?? 'SECURE_STORE_UNAVAILABLE',
+            ),
+          ),
+        );
+        return;
+      }
+      if (result.outcome == AuthFlowOutcome.failed &&
+          result.errorCode == 'RECOVERY_RETRY_LINK') {
+        setState(() {
+          _busy = false;
+          _conflict = false;
+          _recovery = false;
+          _recoveryProvider = null;
+          _errorCode = 'RECOVERY_RETRY_LINK';
+        });
+        return;
+      }
+      if (result.outcome == AuthFlowOutcome.cancelled) {
+        setState(() {
+          _busy = false;
+          _errorCode = null;
+        });
+        return;
+      }
+      if (result.outcome == AuthFlowOutcome.failed) {
+        setState(() {
+          _busy = false;
+          _errorCode = result.errorCode ?? 'AUTH_UNAVAILABLE';
+        });
+        unawaited(
+          DiagnosticRuntime.logger.log(
+            LogEvent(
+              level: LogLevel.warning,
+              code: LogCode.authRefreshFailed,
+              operation: 'auth_login_failed',
+              errorCode: result.errorCode ?? 'AUTH_UNAVAILABLE',
+            ),
+          ),
+        );
+        return;
+      }
+      unawaited(
+        DiagnosticRuntime.logger.log(
+          LogEvent(
+            level: LogLevel.info,
+            code: LogCode.screenOpened,
+            operation: 'auth_login_succeeded',
+          ),
+        ),
+      );
+      Navigator.of(context).pop(result);
+    } finally {
+      if (mounted && _busy) setState(() => _busy = false);
     }
-    if (result.outcome == AuthFlowOutcome.conflict) {
-      setState(() {
-        _busy = false;
-        _conflict = true;
-        _recovery = false;
-        _errorCode = 'ACCOUNT_CONFLICT';
-      });
-      unawaited(DiagnosticRuntime.logger.log(LogEvent(
-        level: LogLevel.warning,
-        code: LogCode.authRefreshFailed,
-        operation: 'auth_login_failed',
-        errorCode: 'ACCOUNT_CONFLICT',
-      )));
-      return;
-    }
-    if (result.outcome == AuthFlowOutcome.recoveryRequired) {
-      setState(() {
-        _busy = false;
-        _conflict = false;
-        _recovery = true;
-        _recoveryProvider = result.recoveryProvider;
-        _errorCode = result.errorCode ?? 'SECURE_STORE_UNAVAILABLE';
-      });
-      unawaited(DiagnosticRuntime.logger.log(LogEvent(
-        level: LogLevel.warning,
-        code: LogCode.authRefreshFailed,
-        operation: 'auth_login_failed',
-        errorCode: result.errorCode ?? 'SECURE_STORE_UNAVAILABLE',
-      )));
-      return;
-    }
-    if (result.outcome == AuthFlowOutcome.failed &&
-        result.errorCode == 'RECOVERY_RETRY_LINK') {
-      setState(() {
-        _busy = false;
-        _conflict = false;
-        _recovery = false;
-        _recoveryProvider = null;
-        _errorCode = 'RECOVERY_RETRY_LINK';
-      });
-      return;
-    }
-    if (result.outcome == AuthFlowOutcome.cancelled) {
-      setState(() {
-        _busy = false;
-        _errorCode = null;
-      });
-      return;
-    }
-    if (result.outcome == AuthFlowOutcome.failed) {
-      setState(() {
-        _busy = false;
-        _errorCode = result.errorCode ?? 'AUTH_UNAVAILABLE';
-      });
-      unawaited(DiagnosticRuntime.logger.log(LogEvent(
-        level: LogLevel.warning,
-        code: LogCode.authRefreshFailed,
-        operation: 'auth_login_failed',
-        errorCode: result.errorCode ?? 'AUTH_UNAVAILABLE',
-      )));
-      return;
-    }
-    unawaited(DiagnosticRuntime.logger.log(LogEvent(
-      level: LogLevel.info,
-      code: LogCode.screenOpened,
-      operation: 'auth_login_succeeded',
-    )));
-    Navigator.of(context).pop(result);
   }
 
   Future<void> _presentAccountSwitchDialog(AuthFlowResult pending) async {
@@ -196,9 +224,7 @@ final class _AuthSheetBodyState extends State<_AuthSheetBody> {
     }
     final targetPlayerId = pending.expectedPlayerId;
     final provider = pending.recoveryProvider;
-    if (targetPlayerId == null ||
-        targetPlayerId.isEmpty ||
-        provider == null) {
+    if (targetPlayerId == null || targetPlayerId.isEmpty || provider == null) {
       setState(() => _errorCode = 'CONFIRM_INTENT_MISSING');
       return;
     }
@@ -235,10 +261,12 @@ final class _AuthSheetBodyState extends State<_AuthSheetBody> {
     final copy = TournamentCopy.of(context);
     final bottom = MediaQuery.paddingOf(context).bottom;
     final showRecoveryLogin = _recovery || _conflict;
-    final showLoginApple = !_recovery ||
+    final showLoginApple =
+        !_recovery ||
         _recoveryProvider == null ||
         _recoveryProvider == AuthProviderKind.apple;
-    final showLoginGoogle = !_recovery ||
+    final showLoginGoogle =
+        !_recovery ||
         _recoveryProvider == null ||
         _recoveryProvider == AuthProviderKind.google;
     return SafeArea(
@@ -263,17 +291,17 @@ final class _AuthSheetBodyState extends State<_AuthSheetBody> {
               copy.authSheetTitle,
               key: const Key('auth-sheet-title'),
               style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                    fontWeight: FontWeight.w800,
-                    color: GameTokens.textPrimary,
-                  ),
+                fontWeight: FontWeight.w800,
+                color: GameTokens.textPrimary,
+              ),
             ),
             const SizedBox(height: 8),
             Text(
               _recovery
                   ? copy.authRecoveryBody
                   : _conflict
-                      ? copy.authConflictBody
-                      : copy.authSheetBody,
+                  ? copy.authConflictBody
+                  : copy.authSheetBody,
               style: const TextStyle(color: GameTokens.textSecondary),
             ),
             if (_showDuplicateSafeError) ...[
@@ -298,10 +326,12 @@ final class _AuthSheetBodyState extends State<_AuthSheetBody> {
                   enabled: !_busy,
                   onPressed: () => _run(
                     () => _recovery
-                        ? widget.coordinator
-                            .recoverPendingLink(AuthProviderKind.apple)
-                        : widget.coordinator
-                            .loginExisting(AuthProviderKind.apple),
+                        ? widget.coordinator.recoverPendingLink(
+                            AuthProviderKind.apple,
+                          )
+                        : widget.coordinator.loginExisting(
+                            AuthProviderKind.apple,
+                          ),
                     startedOperation: 'auth_login_started',
                   ),
                 ),
@@ -316,10 +346,12 @@ final class _AuthSheetBodyState extends State<_AuthSheetBody> {
                   enabled: !_busy,
                   onPressed: () => _run(
                     () => _recovery
-                        ? widget.coordinator
-                            .recoverPendingLink(AuthProviderKind.google)
-                        : widget.coordinator
-                            .loginExisting(AuthProviderKind.google),
+                        ? widget.coordinator.recoverPendingLink(
+                            AuthProviderKind.google,
+                          )
+                        : widget.coordinator.loginExisting(
+                            AuthProviderKind.google,
+                          ),
                     startedOperation: 'auth_login_started',
                   ),
                 ),
@@ -330,11 +362,11 @@ final class _AuthSheetBodyState extends State<_AuthSheetBody> {
                   onPressed: _busy
                       ? null
                       : () => Navigator.of(context).pop(
-                            const AuthFlowResult(
-                              outcome: AuthFlowOutcome.cancelled,
-                              errorCode: 'ACCOUNT_CONFLICT_KEEP_GUEST',
-                            ),
+                          const AuthFlowResult(
+                            outcome: AuthFlowOutcome.cancelled,
+                            errorCode: 'ACCOUNT_CONFLICT_KEEP_GUEST',
                           ),
+                        ),
                   child: Text(copy.keepGuestProgress),
                 ),
               ],

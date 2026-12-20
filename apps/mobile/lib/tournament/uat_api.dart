@@ -203,6 +203,7 @@ class UatApi {
     'AVATAR_RETIRED',
     'CLIENT_UPGRADE_REQUIRED',
     'PRACTICE_RECORD_REJECTED',
+    'ADVANCE_NOT_ELIGIBLE',
   };
 
   Future<UatHttpResult> get(String path, {String? traceId}) =>

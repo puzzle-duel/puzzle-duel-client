@@ -1124,6 +1124,10 @@ final class TournamentCopy {
       ),
       'outcome_unknown' => unknownCommand,
       'BOARD_UNREADABLE' => boardUnreadable,
+      'ADVANCE_NOT_ELIGIBLE' => pick(
+        'The next game is not ready yet. Your progress is preserved.',
+        'Sonraki oyun henüz hazır değil. İlerlemen korunuyor.',
+      ),
       null || '' => genericFailure,
       _ => rejectedMove,
     };

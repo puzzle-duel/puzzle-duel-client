@@ -78,9 +78,7 @@ Future<TournamentController> _pumpHome(
   }
   expect(find.byKey(const Key('home-daily-card')), findsOneWidget);
   return tester
-      .widget<AppTopBannerHost>(
-        find.byKey(const Key('tournament-status-host')),
-      )
+      .widget<AppTopBannerHost>(find.byKey(const Key('tournament-status-host')))
       .controller;
 }
 
@@ -106,7 +104,10 @@ void main() {
       en.forTournamentRefreshError('AUTH_UNAVAILABLE'),
       en.weeklyOverviewUnavailable,
     );
-    expect(tr.forTournamentRefreshError('AUTH_UNAVAILABLE'), isNot(tr.genericFailure));
+    expect(
+      tr.forTournamentRefreshError('AUTH_UNAVAILABLE'),
+      isNot(tr.genericFailure),
+    );
   });
 
   testWidgets(
@@ -141,7 +142,10 @@ void main() {
       expect(find.text('Yeniden dene'), findsOneWidget);
 
       final primary = tester.widget<FilledButton>(
-        find.byKey(const Key('primary-action')),
+        find.descendant(
+          of: find.byKey(const Key('primary-action')),
+          matching: find.byType(FilledButton),
+        ),
       );
       expect(primary.onPressed, isNotNull);
 
@@ -157,73 +161,74 @@ void main() {
     },
   );
 
-  testWidgets(
-    'EN cold launch calendar 503 uses English overview error',
-    (tester) async {
-      final api = ScriptedUatApi((method, path, body) async {
-        if (path.endsWith('/session') && method == 'POST') {
-          return const UatHttpResult(201, {
-            'playerId': '11111111-1111-4111-8111-111111111111',
-            'sessionSecret': 'secret',
-          });
-        }
-        if (path.endsWith('/calendar')) {
+  testWidgets('EN cold launch calendar 503 uses English overview error', (
+    tester,
+  ) async {
+    final api = ScriptedUatApi((method, path, body) async {
+      if (path.endsWith('/session') && method == 'POST') {
+        return const UatHttpResult(201, {
+          'playerId': '11111111-1111-4111-8111-111111111111',
+          'sessionSecret': 'secret',
+        });
+      }
+      if (path.endsWith('/calendar')) {
+        return const UatHttpResult(503, {'error': 'AUTH_UNAVAILABLE'});
+      }
+      return const UatHttpResult(404, {'error': 'NOT_FOUND'});
+    });
+    await _pumpHome(tester, api: api, locale: const Locale('en'));
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(
+      find.text('Weekly tournament information could not be loaded.'),
+      findsWidgets,
+    );
+    expect(find.text("Today’s tournament is open"), findsNothing);
+    expect(find.text('Try again'), findsOneWidget);
+  });
+
+  testWidgets('successful calendar retry recovers Home eligibility', (
+    tester,
+  ) async {
+    var calendarCalls = 0;
+    final api = ScriptedUatApi((method, path, body) async {
+      if (path.endsWith('/session') && method == 'POST') {
+        return const UatHttpResult(201, {
+          'playerId': '11111111-1111-4111-8111-111111111111',
+          'sessionSecret': 'secret',
+        });
+      }
+      if (path.endsWith('/calendar')) {
+        calendarCalls += 1;
+        if (calendarCalls == 1) {
           return const UatHttpResult(503, {'error': 'AUTH_UNAVAILABLE'});
         }
-        return const UatHttpResult(404, {'error': 'NOT_FOUND'});
-      });
-      await _pumpHome(tester, api: api, locale: const Locale('en'));
-      await tester.pump(const Duration(milliseconds: 200));
-      expect(
-        find.text('Weekly tournament information could not be loaded.'),
-        findsWidgets,
-      );
-      expect(find.text("Today’s tournament is open"), findsNothing);
-      expect(find.text('Try again'), findsOneWidget);
-    },
-  );
-
-  testWidgets(
-    'successful calendar retry recovers Home eligibility',
-    (tester) async {
-      var calendarCalls = 0;
-      final api = ScriptedUatApi((method, path, body) async {
-        if (path.endsWith('/session') && method == 'POST') {
-          return const UatHttpResult(201, {
-            'playerId': '11111111-1111-4111-8111-111111111111',
-            'sessionSecret': 'secret',
-          });
-        }
-        if (path.endsWith('/calendar')) {
-          calendarCalls += 1;
-          if (calendarCalls == 1) {
-            return const UatHttpResult(503, {'error': 'AUTH_UNAVAILABLE'});
-          }
-          return UatHttpResult(200, _okCalendar());
-        }
-        return const UatHttpResult(404, {'error': 'NOT_FOUND'});
-      });
-      final live = await _pumpHome(tester, api: api);
-      await tester.pump(const Duration(milliseconds: 200));
-      expect(find.text('Yeniden dene'), findsOneWidget);
-
-      await tester.tap(find.byKey(const Key('primary-action')));
-      await tester.pump();
-      for (var i = 0; i < 60; i++) {
-        await tester.pump(const Duration(milliseconds: 25));
-        if (live.weeklyOverview != null) break;
+        return UatHttpResult(200, _okCalendar());
       }
-      expect(live.weeklyOverviewFailed, isFalse);
-      expect(live.weeklyOverview, isNotNull);
-      expect(live.tournamentNoticeCode, isNull);
-      expect(find.text('Bugünün turnuvası açık'), findsOneWidget);
-      expect(find.text('Turnuvaya başla'), findsOneWidget);
-      final primary = tester.widget<FilledButton>(
-        find.byKey(const Key('primary-action')),
-      );
-      expect(primary.onPressed, isNotNull);
-    },
-  );
+      return const UatHttpResult(404, {'error': 'NOT_FOUND'});
+    });
+    final live = await _pumpHome(tester, api: api);
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(find.text('Yeniden dene'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('primary-action')));
+    await tester.pump();
+    for (var i = 0; i < 60; i++) {
+      await tester.pump(const Duration(milliseconds: 25));
+      if (live.weeklyOverview != null) break;
+    }
+    expect(live.weeklyOverviewFailed, isFalse);
+    expect(live.weeklyOverview, isNotNull);
+    expect(live.tournamentNoticeCode, isNull);
+    expect(find.text('Bugünün turnuvası açık'), findsOneWidget);
+    expect(find.text('Turnuvaya başla'), findsOneWidget);
+    final primary = tester.widget<FilledButton>(
+      find.descendant(
+        of: find.byKey(const Key('primary-action')),
+        matching: find.byType(FilledButton),
+      ),
+    );
+    expect(primary.onPressed, isNotNull);
+  });
 
   test('Log Gönder success userMessage includes reportId exactly once', () {
     const id = 'b3e21fcf-0673-4aff-97e9-696ec79ddedf';

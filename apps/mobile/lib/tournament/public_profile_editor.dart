@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:puzzle_duel_mobile/application/action_single_flight.dart';
+import 'package:puzzle_duel_mobile/presentation/widgets/pzd_loading_button.dart';
 import 'package:puzzle_duel_mobile/badges/domain/badge_definition.dart';
 import 'package:puzzle_duel_mobile/badges/domain/badge_progress.dart';
 import 'package:puzzle_duel_mobile/badges/presentation/badge_medallion.dart';
@@ -37,6 +39,7 @@ final class _PublicProfileEditorState extends State<PublicProfileEditor> {
   var _failed = false;
   var _saving = false;
   var _epoch = -1;
+  final _saveFlight = ActionSingleFlight<void>();
 
   bool _owns(int epoch) => publicProfileOwnsEpoch(
     mounted: mounted,
@@ -117,7 +120,14 @@ final class _PublicProfileEditorState extends State<PublicProfileEditor> {
     ];
   }
 
-  Future<void> _save() async {
+  Future<void> _save() {
+    return _saveFlight.run(
+      _saveBody,
+      epoch: widget.controller.accountStateEpoch,
+    );
+  }
+
+  Future<void> _saveBody() async {
     final settings = _settings;
     final copy = TournamentCopy.of(context);
     if (settings == null || _busy) return;
@@ -147,44 +157,47 @@ final class _PublicProfileEditorState extends State<PublicProfileEditor> {
     final epoch = widget.controller.accountStateEpoch;
     if (!_owns(epoch)) return;
     setState(() => _saving = true);
-    final result = await PublicProfileApi(widget.controller.api)
-        .saveOwn(payload);
-    if (!mounted || !_owns(epoch)) return;
-    setState(() => _saving = false);
-    if (result.status == 200) {
-      final saved = parseOwnPublicSettings(result.json);
-      if (saved != null) {
-        PublicProfileCache.instance.publish(epoch, saved);
-        _applyServerSettings(saved);
-      } else {
-        final synced = await _syncAuthoritativeSettings(epoch);
-        if (!synced && mounted) {
-          widget.controller.presentAppFeedback(
-            kind: AppFeedbackKind.warning,
-            message: copy.profileSyncFailed,
-          );
-          return;
+    try {
+      final result = await PublicProfileApi(widget.controller.api)
+          .saveOwn(payload);
+      if (!mounted || !_owns(epoch)) return;
+      if (result.status == 200) {
+        final saved = parseOwnPublicSettings(result.json);
+        if (saved != null) {
+          PublicProfileCache.instance.publish(epoch, saved);
+          _applyServerSettings(saved);
+        } else {
+          final synced = await _syncAuthoritativeSettings(epoch);
+          if (!synced && mounted) {
+            widget.controller.presentAppFeedback(
+              kind: AppFeedbackKind.warning,
+              message: copy.profileSyncFailed,
+            );
+            return;
+          }
         }
+        if (!mounted || !_owns(epoch)) return;
+        widget.controller.presentAppFeedback(
+          kind: AppFeedbackKind.success,
+          message: copy.profileSaved,
+        );
+        if (ModalRoute.of(context)?.isCurrent == true) {
+          Navigator.of(context).pop();
+        }
+        return;
       }
       if (!mounted || !_owns(epoch)) return;
+      final code = result.json is Map
+          ? (result.json as Map)['error']?.toString()
+          : null;
       widget.controller.presentAppFeedback(
-        kind: AppFeedbackKind.success,
-        message: copy.profileSaved,
+        kind: AppFeedbackKind.warning,
+        message: copy.nicknameError(code),
       );
-      if (ModalRoute.of(context)?.isCurrent == true) {
-        Navigator.of(context).pop();
-      }
-      return;
+      if (code == 'REVISION_CONFLICT') unawaited(_load());
+    } finally {
+      if (mounted) setState(() => _saving = false);
     }
-    if (!mounted || !_owns(epoch)) return;
-    final code = result.json is Map
-        ? (result.json as Map)['error']?.toString()
-        : null;
-    widget.controller.presentAppFeedback(
-      kind: AppFeedbackKind.warning,
-      message: copy.nicknameError(code),
-    );
-    if (code == 'REVISION_CONFLICT') unawaited(_load());
   }
 
   Future<void> _unblock(String publicId) async {
@@ -358,10 +371,11 @@ final class _PublicProfileEditorState extends State<PublicProfileEditor> {
                           onTap: () => _unblock(publicId),
                         ),
                       const SizedBox(height: 12),
-                      FilledButton(
+                      PzdLoadingButton(
                         key: const Key('public-profile-save'),
-                        onPressed: _busy ? null : _save,
-                        child: Text(_busy ? copy.loading : copy.saveProfile),
+                        loading: _busy,
+                        onPressed: _save,
+                        child: Text(copy.saveProfile),
                       ),
                     ],
                   ],

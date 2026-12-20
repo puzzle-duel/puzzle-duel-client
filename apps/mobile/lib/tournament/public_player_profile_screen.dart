@@ -51,6 +51,8 @@ final class _PublicPlayerProfileScreenState
   var _stale = false;
   var _epoch = -1;
   var _generation = 0;
+  var _reportInFlight = false;
+  var _blockInFlight = false;
 
   @override
   void initState() {
@@ -183,96 +185,108 @@ final class _PublicPlayerProfileScreenState
   }
 
   Future<void> _report() async {
-    if (widget.preview) return;
-    final copy = TournamentCopy.of(context);
-    final epoch = widget.controller.accountStateEpoch;
-    if (!publicProfileOwnsEpoch(
-      mounted: mounted,
-      startedEpoch: _epoch,
-      currentEpoch: epoch,
-    )) {
-      return;
-    }
-    final reason = await showModalBottomSheet<String>(
-      context: context,
-      builder: (context) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (final code in const [
-              'harassment',
-              'cheating',
-              'inappropriate_name',
-              'inappropriate_image',
-              'other',
-            ])
-              ListTile(
-                title: Text(_reportReason(copy, code)),
-                onTap: () => Navigator.pop(context, code),
-              ),
-          ],
+    if (widget.preview || _reportInFlight) return;
+    setState(() => _reportInFlight = true);
+    try {
+      final copy = TournamentCopy.of(context);
+      final epoch = widget.controller.accountStateEpoch;
+      if (!publicProfileOwnsEpoch(
+        mounted: mounted,
+        startedEpoch: _epoch,
+        currentEpoch: epoch,
+      )) {
+        return;
+      }
+      final reason = await showModalBottomSheet<String>(
+        context: context,
+        builder: (context) => SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (final code in const [
+                'harassment',
+                'cheating',
+                'inappropriate_name',
+                'inappropriate_image',
+                'other',
+              ])
+                ListTile(
+                  title: Text(_reportReason(copy, code)),
+                  onTap: () => Navigator.pop(context, code),
+                ),
+            ],
+          ),
         ),
-      ),
-    );
-    if (reason == null ||
-        !publicProfileOwnsEpoch(
-          mounted: mounted,
-          startedEpoch: _epoch,
-          currentEpoch: widget.controller.accountStateEpoch,
-        )) {
-      return;
+      );
+      if (reason == null ||
+          !publicProfileOwnsEpoch(
+            mounted: mounted,
+            startedEpoch: _epoch,
+            currentEpoch: widget.controller.accountStateEpoch,
+          )) {
+        return;
+      }
+      final result = await PublicProfileApi(widget.controller.api)
+          .report(widget.publicId, reason);
+      if (!publicProfileOwnsEpoch(
+        mounted: mounted,
+        startedEpoch: epoch,
+        currentEpoch: widget.controller.accountStateEpoch,
+      )) {
+        return;
+      }
+      widget.controller.presentAppFeedback(
+        kind: result.status == 201 || result.status == 409
+            ? AppFeedbackKind.success
+            : AppFeedbackKind.warning,
+        message: result.status == 201 || result.status == 409
+            ? copy.reportSent
+            : copy.profileUnavailable,
+      );
+    } finally {
+      if (mounted) setState(() => _reportInFlight = false);
     }
-    final result = await PublicProfileApi(widget.controller.api)
-        .report(widget.publicId, reason);
-    if (!publicProfileOwnsEpoch(
-      mounted: mounted,
-      startedEpoch: epoch,
-      currentEpoch: widget.controller.accountStateEpoch,
-    )) {
-      return;
-    }
-    widget.controller.presentAppFeedback(
-      kind: result.status == 201 || result.status == 409
-          ? AppFeedbackKind.success
-          : AppFeedbackKind.warning,
-      message: result.status == 201 || result.status == 409
-          ? copy.reportSent
-          : copy.profileUnavailable,
-    );
   }
 
   Future<void> _block() async {
-    if (widget.preview) return;
-    final epoch = widget.controller.accountStateEpoch;
-    if (!publicProfileOwnsEpoch(
-      mounted: mounted,
-      startedEpoch: _epoch,
-      currentEpoch: epoch,
-    )) {
-      return;
+    if (widget.preview || _blockInFlight) return;
+    setState(() => _blockInFlight = true);
+    try {
+      final epoch = widget.controller.accountStateEpoch;
+      if (!publicProfileOwnsEpoch(
+        mounted: mounted,
+        startedEpoch: _epoch,
+        currentEpoch: epoch,
+      )) {
+        return;
+      }
+      final result = await PublicProfileApi(widget.controller.api)
+          .block(widget.publicId);
+      if (!mounted ||
+          !publicProfileOwnsEpoch(
+            mounted: mounted,
+            startedEpoch: epoch,
+            currentEpoch: widget.controller.accountStateEpoch,
+          )) {
+        return;
+      }
+      PublicProfileCache.instance.invalidate(
+        widget.controller.accountStateEpoch,
+      );
+      if (result.status == 200) {
+        widget.controller.hideBlockedPublicIdentity(widget.publicId);
+      }
+      if (result.status == 200 && ModalRoute.of(context)?.isCurrent == true) {
+        Navigator.of(context).pop();
+        return;
+      }
+      widget.controller.presentAppFeedback(
+        kind: AppFeedbackKind.warning,
+        message: TournamentCopy.of(context).profileUnavailable,
+      );
+    } finally {
+      if (mounted) setState(() => _blockInFlight = false);
     }
-    final result = await PublicProfileApi(widget.controller.api)
-        .block(widget.publicId);
-    if (!mounted ||
-        !publicProfileOwnsEpoch(
-          mounted: mounted,
-          startedEpoch: epoch,
-          currentEpoch: widget.controller.accountStateEpoch,
-        )) {
-      return;
-    }
-    PublicProfileCache.instance.invalidate(widget.controller.accountStateEpoch);
-    if (result.status == 200) {
-      widget.controller.hideBlockedPublicIdentity(widget.publicId);
-    }
-    if (result.status == 200 && ModalRoute.of(context)?.isCurrent == true) {
-      Navigator.of(context).pop();
-      return;
-    }
-    widget.controller.presentAppFeedback(
-      kind: AppFeedbackKind.warning,
-      message: TournamentCopy.of(context).profileUnavailable,
-    );
   }
 
   @override
@@ -410,7 +424,7 @@ final class _PublicPlayerProfileScreenState
                               style: TextButton.styleFrom(
                                 minimumSize: const Size(48, 48),
                               ),
-                              onPressed: _report,
+                              onPressed: _reportInFlight ? null : _report,
                               child: Text(copy.reportPlayer),
                             ),
                             TextButton(
@@ -418,7 +432,7 @@ final class _PublicPlayerProfileScreenState
                               style: TextButton.styleFrom(
                                 minimumSize: const Size(48, 48),
                               ),
-                              onPressed: _block,
+                              onPressed: _blockInFlight ? null : _block,
                               child: Text(copy.blockPlayer),
                             ),
                           ],

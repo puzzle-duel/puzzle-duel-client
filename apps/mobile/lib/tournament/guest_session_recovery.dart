@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:puzzle_duel_mobile/application/action_single_flight.dart';
 import 'package:puzzle_duel_mobile/diagnostics/crash_reporter.dart';
 import 'package:puzzle_duel_mobile/diagnostics/diagnostic_runtime.dart';
 import 'package:puzzle_duel_mobile/diagnostics/puzzle_duel_logger.dart';
@@ -68,8 +69,7 @@ final class GuestSessionRecovery {
   final GuestIdentityBinding? binding;
   final PendingLinkRecovery? pendingLink;
 
-  String? get expectedPlayerId =>
-      pendingLink?.playerId ?? binding?.playerId;
+  String? get expectedPlayerId => pendingLink?.playerId ?? binding?.playerId;
 
   /// Provider Google/Apple recovery: pending link or previously verified account.
   /// Pure guest bindings alone must not imply a provider can restore the family.
@@ -161,33 +161,60 @@ final class StagingManualDiagnosticResult {
   }
 }
 
+final _manualDiagnosticFlight =
+    ActionSingleFlight<StagingManualDiagnosticResult>();
+
 Future<StagingManualDiagnosticResult> sendStagingManualDiagnostics({
   required String operation,
   String? requestId,
   String? errorCode,
   CrashReporter? crashReporter,
   UatApi? api,
+}) {
+  return _manualDiagnosticFlight.run(
+    () => _sendStagingManualDiagnosticsBody(
+      operation: operation,
+      requestId: requestId,
+      errorCode: errorCode,
+      crashReporter: crashReporter,
+      api: api,
+    ),
+  );
+}
+
+Future<StagingManualDiagnosticResult> _sendStagingManualDiagnosticsBody({
+  required String operation,
+  String? requestId,
+  String? errorCode,
+  CrashReporter? crashReporter,
+  UatApi? api,
 }) async {
-  unawaited(DiagnosticRuntime.logger.log(LogEvent(
-    level: LogLevel.info,
-    code: LogCode.diagnosticFailure,
-    operation: 'diagnostic_report_requested',
-    requestId: requestId,
-    errorCode: errorCode,
-  )));
+  unawaited(
+    DiagnosticRuntime.logger.log(
+      LogEvent(
+        level: LogLevel.info,
+        code: LogCode.diagnosticFailure,
+        operation: 'diagnostic_report_requested',
+        requestId: requestId,
+        errorCode: errorCode,
+      ),
+    ),
+  );
 
   var breadcrumbLogged = false;
   var crashlyticsRecorded = false;
   CrashRecordOutcome? crashlyticsOutcome;
   String? failureCode;
   try {
-    await DiagnosticRuntime.logger.log(LogEvent(
-      level: LogLevel.warning,
-      code: LogCode.diagnosticFailure,
-      operation: operation,
-      requestId: requestId,
-      errorCode: errorCode,
-    ));
+    await DiagnosticRuntime.logger.log(
+      LogEvent(
+        level: LogLevel.warning,
+        code: LogCode.diagnosticFailure,
+        operation: operation,
+        requestId: requestId,
+        errorCode: errorCode,
+      ),
+    );
     breadcrumbLogged = true;
   } catch (_) {
     failureCode = 'BREADCRUMB_FAILED';
@@ -201,22 +228,30 @@ Future<StagingManualDiagnosticResult> sendStagingManualDiagnostics({
       );
       crashlyticsRecorded = crashlyticsOutcome == CrashRecordOutcome.recorded;
       if (crashlyticsRecorded) {
-        unawaited(DiagnosticRuntime.logger.log(LogEvent(
-          level: LogLevel.info,
-          code: LogCode.diagnosticFailure,
-          operation: 'crashlytics_record_accepted',
-          requestId: requestId,
-        )));
+        unawaited(
+          DiagnosticRuntime.logger.log(
+            LogEvent(
+              level: LogLevel.info,
+              code: LogCode.diagnosticFailure,
+              operation: 'crashlytics_record_accepted',
+              requestId: requestId,
+            ),
+          ),
+        );
       } else {
-        unawaited(DiagnosticRuntime.logger.log(LogEvent(
-          level: LogLevel.info,
-          code: LogCode.diagnosticFailure,
-          operation: 'crashlytics_record_skipped',
-          requestId: requestId,
-          errorCode: crashlyticsOutcome == CrashRecordOutcome.failed
-              ? 'CRASHLYTICS_RECORD_FAILED'
-              : 'CRASHLYTICS_NOT_CONFIGURED',
-        )));
+        unawaited(
+          DiagnosticRuntime.logger.log(
+            LogEvent(
+              level: LogLevel.info,
+              code: LogCode.diagnosticFailure,
+              operation: 'crashlytics_record_skipped',
+              requestId: requestId,
+              errorCode: crashlyticsOutcome == CrashRecordOutcome.failed
+                  ? 'CRASHLYTICS_RECORD_FAILED'
+                  : 'CRASHLYTICS_NOT_CONFIGURED',
+            ),
+          ),
+        );
       }
     } catch (_) {
       crashlyticsOutcome = CrashRecordOutcome.failed;
@@ -229,13 +264,17 @@ Future<StagingManualDiagnosticResult> sendStagingManualDiagnostics({
   final bearer = api?.bearer.trim() ?? '';
   if (api == null || bearer.isEmpty) {
     failureCode ??= 'AUTH_BEARER_MISSING';
-    unawaited(DiagnosticRuntime.logger.log(LogEvent(
-      level: LogLevel.warning,
-      code: LogCode.diagnosticFailure,
-      operation: 'diagnostic_report_auth_unavailable',
-      requestId: requestId,
-      errorCode: 'AUTH_BEARER_MISSING',
-    )));
+    unawaited(
+      DiagnosticRuntime.logger.log(
+        LogEvent(
+          level: LogLevel.warning,
+          code: LogCode.diagnosticFailure,
+          operation: 'diagnostic_report_auth_unavailable',
+          requestId: requestId,
+          errorCode: 'AUTH_BEARER_MISSING',
+        ),
+      ),
+    );
   } else {
     // Account bearer is sufficient; tournament gameplay session is not required.
     try {
@@ -245,35 +284,47 @@ Future<StagingManualDiagnosticResult> sendStagingManualDiagnostics({
       if (result.status == 201 && reportId is String && reportId.isNotEmpty) {
         serverReportId = reportId;
         failureCode = null;
-        unawaited(DiagnosticRuntime.logger.log(LogEvent(
-          level: LogLevel.info,
-          code: LogCode.httpCompleted,
-          operation: 'diagnostic_report_completed',
-          requestId: requestId,
-          httpStatus: 201,
-        )));
+        unawaited(
+          DiagnosticRuntime.logger.log(
+            LogEvent(
+              level: LogLevel.info,
+              code: LogCode.httpCompleted,
+              operation: 'diagnostic_report_completed',
+              requestId: requestId,
+              httpStatus: 201,
+            ),
+          ),
+        );
       } else {
         failureCode ??= result.status == 401 || result.status == 403
             ? 'SERVER_REPORT_AUTH_${result.status}'
             : 'SERVER_REPORT_${result.status}';
-        unawaited(DiagnosticRuntime.logger.log(LogEvent(
-          level: LogLevel.warning,
-          code: LogCode.httpFailed,
-          operation: 'diagnostic_report_failed',
-          requestId: requestId,
-          httpStatus: result.status == 0 ? null : result.status,
-          errorCode: failureCode,
-        )));
+        unawaited(
+          DiagnosticRuntime.logger.log(
+            LogEvent(
+              level: LogLevel.warning,
+              code: LogCode.httpFailed,
+              operation: 'diagnostic_report_failed',
+              requestId: requestId,
+              httpStatus: result.status == 0 ? null : result.status,
+              errorCode: failureCode,
+            ),
+          ),
+        );
       }
     } catch (_) {
       failureCode ??= 'SERVER_REPORT_FAILED';
-      unawaited(DiagnosticRuntime.logger.log(LogEvent(
-        level: LogLevel.warning,
-        code: LogCode.httpFailed,
-        operation: 'diagnostic_report_failed',
-        requestId: requestId,
-        errorCode: 'SERVER_REPORT_FAILED',
-      )));
+      unawaited(
+        DiagnosticRuntime.logger.log(
+          LogEvent(
+            level: LogLevel.warning,
+            code: LogCode.httpFailed,
+            operation: 'diagnostic_report_failed',
+            requestId: requestId,
+            errorCode: 'SERVER_REPORT_FAILED',
+          ),
+        ),
+      );
     }
   }
 

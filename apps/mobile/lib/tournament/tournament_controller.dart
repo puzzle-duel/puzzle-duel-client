@@ -9,6 +9,7 @@ import 'package:flutter/foundation.dart';
 import 'package:puzzle_duel_mobile/diagnostics/diagnostic_runtime.dart';
 import 'package:puzzle_duel_mobile/diagnostics/puzzle_duel_logger.dart';
 import 'package:flutter/services.dart';
+import 'package:puzzle_duel_mobile/application/action_single_flight.dart';
 import 'package:puzzle_duel_mobile/application/game_constants.dart';
 import 'package:puzzle_duel_mobile/application/game_session.dart';
 import 'package:puzzle_duel_mobile/presentation/audio/game_sfx.dart';
@@ -37,6 +38,7 @@ import 'package:puzzle_duel_mobile/tournament/tournament_request_policy.dart';
 import 'package:puzzle_duel_mobile/tournament/uat_api.dart';
 import 'package:puzzle_duel_mobile/tournament/guest_session_recovery.dart';
 import 'package:puzzle_duel_mobile/tournament/same_device_recovery.dart';
+import 'package:puzzle_duel_mobile/tournament/advance_recovery_store.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_command_queue.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_prediction_config.dart';
 import 'package:puzzle_duel_mobile/tournament/weekly_tournament_overview.dart';
@@ -203,6 +205,17 @@ final class TournamentController extends ChangeNotifier {
       TournamentCommandJournal(_kv);
   late final TournamentHomeSnapshotStore _homeSnapshots =
       TournamentHomeSnapshotStore(_kv);
+  late final AdvanceRecoveryStore _advanceRecovery = AdvanceRecoveryStore(_kv);
+  final ActionSingleFlight<void> _advanceFlight = ActionSingleFlight<void>();
+  final ActionSingleFlight<void> _manifestFlight = ActionSingleFlight<void>();
+  final ActionSingleFlight<void> _resumeFlight = ActionSingleFlight<void>();
+  final ActionSingleFlight<void> _resultsFlight = ActionSingleFlight<void>();
+  final ActionSingleFlight<void> _retryFlight = ActionSingleFlight<void>();
+  final ActionSingleFlight<void> _recoverFlight = ActionSingleFlight<void>();
+  final ActionSingleFlight<void> _rankedEntryFlight =
+      ActionSingleFlight<void>();
+  int _leaderboardOpens = 0;
+  Map<String, AdvanceRejectRecord> _advanceRejects = {};
 
   /// Practice persistence for the active guest or verified player scope.
   PracticeStore practiceStore() => PracticeStore(
@@ -380,7 +393,8 @@ final class TournamentController extends ChangeNotifier {
   /// True while the adopted series uses the ranked Dynamic Fun contract.
   bool get rankedDynamicFunActive => _rankedEnvelope != null;
   bool get rankedCelestialFlowActive => _rankedPublicBoard != null;
-  bool get _serverTraceOnly => rankedDynamicFunActive || rankedCelestialFlowActive;
+  bool get _serverTraceOnly =>
+      rankedDynamicFunActive || rankedCelestialFlowActive;
 
   Gameplay2PracticeFeedbackController? _rankedCelestial;
 
@@ -455,6 +469,15 @@ final class TournamentController extends ChangeNotifier {
   bool get hasPendingCommand =>
       _pending != null ||
       (TournamentPredictionConfig.enabled && !_commandQueue.isEmpty);
+
+  bool get advanceInFlight => _advanceFlight.isRunning;
+  bool get manifestActionInFlight =>
+      _manifestFlight.isRunning || _rankedEntryFlight.isRunning;
+  bool get resumeInFlight => _resumeFlight.isRunning;
+  bool get resultsActionInFlight => _resultsFlight.isRunning;
+  bool get retryInFlight => _retryFlight.isRunning;
+  bool get recoverInFlight => _recoverFlight.isRunning;
+  bool get leaderboardActionInFlight => _leaderboardOpens > 0;
 
   /// Staging prediction pipeline active (compile-time / test override).
   bool get predictionPipelineEnabled => TournamentPredictionConfig.enabled;
@@ -725,6 +748,7 @@ final class TournamentController extends ChangeNotifier {
     _pendingPreCelestial = null;
     _pendingOfferIndex = null;
     _pendingTap = null;
+    _advanceRejects = {};
     _rankedEnvelope = null;
     _rankedPublicBoard = null;
     _activeAuthoritativeCommand = null;
@@ -870,7 +894,11 @@ final class TournamentController extends ChangeNotifier {
   void _wireMoveSubmissionPath() {
     // Prediction is optional; Dynamic Fun series always use the server-wins
     // path. Rules are pinned per series, so the mode never flips mid-series.
-    if (!_serverTraceOnly && session.predictionEnabled && !_commandQueue.isEmpty) return;
+    if (!_serverTraceOnly &&
+        session.predictionEnabled &&
+        !_commandQueue.isEmpty) {
+      return;
+    }
     if (TournamentPredictionConfig.enabled && !_serverTraceOnly) {
       session.predictionEnabled = true;
       session.predictionQueueDepth = () => _commandQueue.depth;
@@ -1313,7 +1341,23 @@ final class TournamentController extends ChangeNotifier {
   }
 
   /// Home primary action when ranked auth may be required (PZD-27).
-  Future<void> requestRankedEntry() async {
+  Future<void> requestRankedEntry() {
+    if (_manifestFlight.isRunning) {
+      _logDuplicateAction();
+      return _manifestFlight.run(
+        _startSelectedManifestBody,
+        onDuplicate: _logDuplicateAction,
+        epoch: accountStateEpoch,
+      );
+    }
+    return _rankedEntryFlight.run(
+      _requestRankedEntryBody,
+      onDuplicate: _logDuplicateAction,
+      epoch: accountStateEpoch,
+    );
+  }
+
+  Future<void> _requestRankedEntryBody() async {
     if (sessionRecoveryRequired) {
       if (activeSessionRecovery?.isTransientNetwork == true) {
         final recovered = await _tryClearTransientSessionRecovery();
@@ -1335,7 +1379,7 @@ final class TournamentController extends ChangeNotifier {
       }
     }
     if (sessionAuth == null) {
-      await startSelectedManifest();
+      await _startSelectedManifestBody();
       return;
     }
     GuestAccess access;
@@ -1363,16 +1407,32 @@ final class TournamentController extends ChangeNotifier {
       return;
     }
     rankedAuthRequired = false;
-    await startSelectedManifest();
+    await _startSelectedManifestBody();
   }
 
   /// Starts, resumes, or opens results for the Home-selected tournament day.
   ///
   /// Server `canStart` / `canResume` / `canViewResults` are authoritative.
   /// Never falls back to client `_today()` when selection/eligibility is missing.
-  Future<void> startSelectedManifest() async {
+  Future<void> startSelectedManifest() {
+    if (_rankedEntryFlight.isRunning) {
+      _logDuplicateAction();
+      return _rankedEntryFlight.run(
+        _requestRankedEntryBody,
+        onDuplicate: _logDuplicateAction,
+        epoch: accountStateEpoch,
+      );
+    }
+    return _manifestFlight.run(
+      _startSelectedManifestBody,
+      onDuplicate: _logDuplicateAction,
+      epoch: accountStateEpoch,
+    );
+  }
+
+  Future<void> _startSelectedManifestBody() async {
     if (rankedAuthRequired || sessionRecoveryRequired) {
-      await requestRankedEntry();
+      await _requestRankedEntryBody();
       return;
     }
     final selected = selectedWeeklyDay;
@@ -1820,7 +1880,15 @@ final class TournamentController extends ChangeNotifier {
     );
   }
 
-  Future<void> resume() async {
+  Future<void> resume() {
+    return _resumeFlight.run(
+      _resumeBody,
+      onDuplicate: _logDuplicateAction,
+      epoch: accountStateEpoch,
+    );
+  }
+
+  Future<void> _resumeBody() async {
     // The Home action must never appear tappable but do nothing. A degraded
     // session may be refreshed safely before deciding whether resume is legal.
     if (!tournamentReady || rankedWriterLocked) {
@@ -1860,7 +1928,15 @@ final class TournamentController extends ChangeNotifier {
     await _reload(reveal: true, followGameplay: true);
   }
 
-  Future<void> openResults() async {
+  Future<void> openResults() {
+    return _resultsFlight.run(
+      _openResultsBody,
+      onDuplicate: _logDuplicateAction,
+      epoch: accountStateEpoch,
+    );
+  }
+
+  Future<void> _openResultsBody() async {
     _cancelPendingResolutionNav();
     final epoch = _resolutionNavEpoch;
     await _loadResults(stillCurrent: () => epoch == _resolutionNavEpoch);
@@ -1914,19 +1990,38 @@ final class TournamentController extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> openDaily() => _openLeaderboard(weekly: false);
+  Future<void> openDaily() =>
+      _runLeaderboardOpen(() => _openLeaderboard(weekly: false));
 
   /// [fromHome] selects WEEKLY / ALL and the server's current week, which is
   /// the first week in the canonical visible-week list.
   Future<void> openWeekly({String? week, bool fromHome = false}) =>
-      _openLeaderboard(weekly: true, week: week, fromHome: fromHome);
+      _runLeaderboardOpen(
+        () => _openLeaderboard(weekly: true, week: week, fromHome: fromHome),
+      );
 
-  Future<void> setCategory(String next) async {
-    category = next;
-    await _openLeaderboard(
-      weekly: route.place == TournamentPlace.weekly,
-      preserveReturn: true,
-    );
+  Future<void> setCategory(String next) {
+    return _runLeaderboardOpen(() async {
+      category = next;
+      await _openLeaderboard(
+        weekly: route.place == TournamentPlace.weekly,
+        preserveReturn: true,
+      );
+    });
+  }
+
+  /// Tracks overlapping leaderboard opens for the loading button without
+  /// joining the whole read. Concurrent recovery reads must keep their own
+  /// traces, and a newer account epoch must start a fresh open.
+  Future<void> _runLeaderboardOpen(Future<void> Function() action) async {
+    _leaderboardOpens++;
+    notifyListeners();
+    try {
+      await action();
+    } finally {
+      if (_leaderboardOpens > 0) _leaderboardOpens--;
+      if (!_disposed) notifyListeners();
+    }
   }
 
   Future<void> back() async {
@@ -1940,7 +2035,15 @@ final class TournamentController extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> recover() async {
+  Future<void> recover() {
+    return _recoverFlight.run(
+      _recoverBody,
+      onDuplicate: _logDuplicateAction,
+      epoch: accountStateEpoch,
+    );
+  }
+
+  Future<void> _recoverBody() async {
     _cancelPendingResolutionNav();
     if (hasPendingCommand) {
       await retryUnknown();
@@ -1953,8 +2056,16 @@ final class TournamentController extends ChangeNotifier {
     await refreshTournament(origin: TournamentRefreshOrigin.background);
   }
 
-  Future<void> advance() async {
-    // Never cross a subgame boundary while predicted commands are unconfirmed.
+  Future<void> advance() {
+    return _advanceFlight.run(
+      _advanceBody,
+      onDuplicate: _logDuplicateAction,
+      epoch: accountStateEpoch,
+    );
+  }
+
+  Future<void> _advanceBody() async {
+    // Guard is already active via [_advanceFlight] before the first await.
     if (!tournamentReady ||
         rankedWriterLocked ||
         moveInFlight ||
@@ -1965,22 +2076,92 @@ final class TournamentController extends ChangeNotifier {
     }
     final originalSeries = seriesId;
     final originalOrdinal = day?.ordinal;
+    final accountEpoch = accountStateEpoch;
+    final scopeKey = identity.activeScope.storageKey;
     if (!await _ensureLiveWriterSession()) return;
+    if (_disposed ||
+        accountEpoch != accountStateEpoch ||
+        scopeKey != identity.activeScope.storageKey) {
+      return;
+    }
     if (!tournamentReady ||
         rankedWriterLocked ||
         originalSeries != seriesId ||
         originalOrdinal != day?.ordinal) {
       return;
     }
+    final eligible = await _refreshAdvanceEligibility(
+      expectedSeries: originalSeries,
+      expectedOrdinal: originalOrdinal,
+      accountEpoch: accountEpoch,
+      scopeKey: scopeKey,
+    );
+    if (!eligible) return;
     final id = seriesId;
     final ordinal = day?.ordinal;
     if (id == null || ordinal == null) return;
-    final key = _pendingKey ?? 'advance-$id-$ordinal';
-    final body = {'commandType': 'advance', 'idempotencyKey': key};
-    await _sendCommand(body, key: key, fromPlay: false);
+    await _loadAdvanceRejects();
+    var recoveredOnce = false;
+    while (true) {
+      if (_disposed ||
+          accountEpoch != accountStateEpoch ||
+          scopeKey != identity.activeScope.storageKey ||
+          seriesId != id ||
+          day?.ordinal != ordinal) {
+        return;
+      }
+      final key = await _nextAdvanceKey(id, ordinal);
+      _advanceDiag('advance_request_started');
+      await _sendCommand(
+        {'commandType': 'advance', 'idempotencyKey': key},
+        key: key,
+        fromPlay: false,
+      );
+      if (_disposed ||
+          accountEpoch != accountStateEpoch ||
+          scopeKey != identity.activeScope.storageKey) {
+        return;
+      }
+      if (hasPendingCommand) {
+        _advanceDiag('advance_outcome_unknown');
+        return;
+      }
+      if (noticeCode == null && !hasPendingCommand) {
+        await _clearAdvanceReject(id, ordinal);
+        _advanceDiag('advance_completed');
+        return;
+      }
+      final reject = noticeCode;
+      if (reject != null) {
+        _advanceDiag('advance_rejected', errorCode: _safeAdvanceError(reject));
+      }
+      if (reject == 'ADVANCE_NOT_ELIGIBLE') {
+        await _recordAdvanceReject(id, ordinal, key);
+        final stillEligible = await _refreshAdvanceEligibility(
+          expectedSeries: id,
+          expectedOrdinal: ordinal,
+          accountEpoch: accountEpoch,
+          scopeKey: scopeKey,
+        );
+        if (stillEligible && !recoveredOnce) {
+          recoveredOnce = true;
+          _advanceDiag('advance_retry_eligible');
+          continue;
+        }
+      }
+      return;
+    }
   }
 
-  Future<void> retryUnknown() async {
+  Future<void> retryUnknown() {
+    return _retryFlight.run(
+      _retryUnknownBody,
+      onDuplicate: _logDuplicateAction,
+      epoch: accountStateEpoch,
+    );
+  }
+
+  Future<void> _retryUnknownBody() async {
     if (TournamentPredictionConfig.enabled && !_serverTraceOnly) {
       if (moveInFlight) return;
       final head = _commandQueue.head;
@@ -2003,6 +2184,133 @@ final class TournamentController extends ChangeNotifier {
       offerIndex: _pendingOfferIndex,
       tap: _pendingTap,
     );
+  }
+
+  Future<bool> _refreshAdvanceEligibility({
+    required String? expectedSeries,
+    required int? expectedOrdinal,
+    required int accountEpoch,
+    required String scopeKey,
+  }) async {
+    final id = seriesId;
+    if (id == null || expectedSeries == null || id != expectedSeries) {
+      _advanceDiag(
+        'advance_eligibility_checked',
+        errorCode: 'SERIES_NOT_OWNED',
+      );
+      return false;
+    }
+    final ok = await _reload(reveal: true, followGameplay: true);
+    if (!ok ||
+        _disposed ||
+        accountEpoch != accountStateEpoch ||
+        scopeKey != identity.activeScope.storageKey ||
+        seriesId != id) {
+      return false;
+    }
+    final ordinal = day?.ordinal;
+    final writerMatches = board['writerSessionMatches'] == true;
+    final awaiting = board['awaitAdvance'] == true && day?.awaitAdvance == true;
+    _advanceDiag(
+      'advance_eligibility_checked',
+      errorCode: awaiting && writerMatches ? null : 'ADVANCE_NOT_ELIGIBLE',
+    );
+    if (expectedOrdinal != null && ordinal != expectedOrdinal) {
+      return false;
+    }
+    if (!writerMatches || rankedWriterLocked) {
+      rankedWriterLocked = true;
+      tournamentNoticeCode = 'WRITER_NOT_AUTHORIZED';
+      notifyListeners();
+      return false;
+    }
+    if (!awaiting) {
+      // Authoritative board already moved the route via followGameplay.
+      return false;
+    }
+    return true;
+  }
+
+  Future<void> _loadAdvanceRejects() async {
+    _advanceRejects = await _advanceRecovery.load();
+  }
+
+  Future<String> _nextAdvanceKey(String seriesId, int ordinal) async {
+    if (_pendingKey != null && _pendingKey!.isNotEmpty) return _pendingKey!;
+    final slot = _advanceRecovery.slot(
+      identity.activeScope.storageKey,
+      seriesId,
+      ordinal,
+    );
+    final rejected = _advanceRejects[slot];
+    if (rejected == null) {
+      return advanceIdempotencyKey(
+        seriesId: seriesId,
+        ordinal: ordinal,
+        attempt: 1,
+      );
+    }
+    return advanceIdempotencyKey(
+      seriesId: seriesId,
+      ordinal: ordinal,
+      attempt: rejected.attempt + 1,
+    );
+  }
+
+  Future<void> _recordAdvanceReject(
+    String seriesId,
+    int ordinal,
+    String key,
+  ) async {
+    final scope = identity.activeScope.storageKey;
+    final slot = _advanceRecovery.slot(scope, seriesId, ordinal);
+    final previous = _advanceRejects[slot];
+    final attempt = previous == null
+        ? 1
+        : (key == previous.idempotencyKey
+              ? previous.attempt
+              : previous.attempt + 1);
+    _advanceRejects[slot] = AdvanceRejectRecord(
+      scopeKey: scope,
+      seriesId: seriesId,
+      ordinal: ordinal,
+      idempotencyKey: key,
+      attempt: attempt < 1 ? 1 : attempt,
+    );
+    await _advanceRecovery.save(_advanceRejects);
+  }
+
+  Future<void> _clearAdvanceReject(String seriesId, int ordinal) async {
+    final slot = _advanceRecovery.slot(
+      identity.activeScope.storageKey,
+      seriesId,
+      ordinal,
+    );
+    if (_advanceRejects.remove(slot) != null) {
+      await _advanceRecovery.save(_advanceRejects);
+    }
+  }
+
+  String? _safeAdvanceError(String code) {
+    return RegExp(r'^[A-Z][A-Z0-9_]{0,63}$').hasMatch(code) ? code : null;
+  }
+
+  void _advanceDiag(String operation, {String? errorCode}) {
+    if (!DiagnosticRuntime.policy.captureMemory) return;
+    unawaited(
+      DiagnosticRuntime.logger.log(
+        LogEvent(
+          level: errorCode == null ? LogLevel.info : LogLevel.warning,
+          code: errorCode == null ? LogCode.httpCompleted : LogCode.httpFailed,
+          operation: operation,
+          errorCode: errorCode,
+        ),
+      ),
+    );
+  }
+
+  void _logDuplicateAction() {
+    _advanceDiag('duplicate_action_suppressed');
   }
 
   void _clearPendingCommand() {
@@ -3048,8 +3356,10 @@ final class TournamentController extends ChangeNotifier {
     if (moveTraceId != null && moveClock != null) {
       _movePhase('move_writer_checked', moveTraceId, moveClock);
     }
-    if (!writerReady || originalAccount != accountStateEpoch ||
-        originalScope != identity.activeScope.storageKey || _disposed) {
+    if (!writerReady ||
+        originalAccount != accountStateEpoch ||
+        originalScope != identity.activeScope.storageKey ||
+        _disposed) {
       return;
     }
     if (!tournamentReady ||
@@ -3065,8 +3375,9 @@ final class TournamentController extends ChangeNotifier {
     final preState = session.view.canonicalState;
     final preEnvelope = _rankedEnvelope;
     final preCelestial = _rankedPublicBoard;
-    if (preCelestial != null && (preCelestial.board != preState ||
-        preCelestial.stateHash != board['stateHash'])) {
+    if (preCelestial != null &&
+        (preCelestial.board != preState ||
+            preCelestial.stateHash != board['stateHash'])) {
       session.showServerRejection('STATE_CONFLICT');
       return;
     }
@@ -3347,10 +3658,15 @@ final class TournamentController extends ChangeNotifier {
     final scopeKey = identity.activeScope.storageKey;
     final commandToken = Object();
     _activeAuthoritativeCommand = commandToken;
-    bool stillOwns() => !_disposed && identical(_activeAuthoritativeCommand, commandToken) &&
-      id == seriesId && _ownsAccountPresentation(
-        tournamentEpoch: tournamentEpoch, accountEpoch: accountEpoch, scopeKey: scopeKey,
-      );
+    bool stillOwns() =>
+        !_disposed &&
+        identical(_activeAuthoritativeCommand, commandToken) &&
+        id == seriesId &&
+        _ownsAccountPresentation(
+          tournamentEpoch: tournamentEpoch,
+          accountEpoch: accountEpoch,
+          scopeKey: scopeKey,
+        );
     moveInFlight = true;
     _writerFence++;
     scoreDelta = null;
@@ -3400,9 +3716,13 @@ final class TournamentController extends ChangeNotifier {
                   candidate['stateHash'] == response.map['stateHash'] &&
                   candidate['state'] is Map &&
                   candidate['writerGeneration'] != null) {
-                final parsed = parseRankedBoardState(candidate['state'], allowCelestial: TournamentCelestialConfig.enabled);
-                if (parsed.celestial != null && (parsed.celestial!.stateHash != candidate['stateHash'] ||
-                    candidate['ordinal'] != commandOrdinal)) {
+                final parsed = parseRankedBoardState(
+                  candidate['state'],
+                  allowCelestial: TournamentCelestialConfig.enabled,
+                );
+                if (parsed.celestial != null &&
+                    (parsed.celestial!.stateHash != candidate['stateHash'] ||
+                        candidate['ordinal'] != commandOrdinal)) {
                   throw const FormatException('celestial_board_binding');
                 }
                 attachedBoard = candidate;
@@ -3429,7 +3749,8 @@ final class TournamentController extends ChangeNotifier {
             _movePhase('move_board_reloaded', moveTraceId, moveClock);
           }
           if (!ok ||
-              !stillOwns() || commandNavEpoch != _resolutionNavEpoch ||
+              !stillOwns() ||
+              commandNavEpoch != _resolutionNavEpoch ||
               route.place != TournamentPlace.playing ||
               id != seriesId) {
             return;
@@ -3558,8 +3879,12 @@ final class TournamentController extends ChangeNotifier {
     }
     late final RankedBoardSnapshot authoritative;
     try {
-      authoritative = parseRankedBoardState(raw, allowCelestial: TournamentCelestialConfig.enabled);
-      if (authoritative.celestial != null && authoritative.celestial!.stateHash != board['stateHash']) {
+      authoritative = parseRankedBoardState(
+        raw,
+        allowCelestial: TournamentCelestialConfig.enabled,
+      );
+      if (authoritative.celestial != null &&
+          authoritative.celestial!.stateHash != board['stateHash']) {
         throw const FormatException('celestial_board_hash');
       }
     } catch (_) {
@@ -3590,7 +3915,8 @@ final class TournamentController extends ChangeNotifier {
       }
       try {
         final receipt = commandResponse?['admissionResult'];
-        if (preCelestial == null || receipt is! Map ||
+        if (preCelestial == null ||
+            receipt is! Map ||
             receipt['seriesKey'] != currentSeries ||
             receipt['playerId'] != _verifiedSessionPlayerId ||
             receipt['decision'] != 'apply' ||
@@ -3610,10 +3936,16 @@ final class TournamentController extends ChangeNotifier {
         );
         if (presentation.snapshot.board != post.board ||
             presentation.snapshot.cursor != post.cursor ||
-            canonicalJsonV3(presentation.snapshot.preview.map((r) =>
-                r.map((p) => p?.toJson()).toList()).toList()) !=
-            canonicalJsonV3(post.preview.map((r) =>
-                r.map((p) => p?.toJson()).toList()).toList())) {
+            canonicalJsonV3(
+                  presentation.snapshot.preview
+                      .map((r) => r.map((p) => p?.toJson()).toList())
+                      .toList(),
+                ) !=
+                canonicalJsonV3(
+                  post.preview
+                      .map((r) => r.map((p) => p?.toJson()).toList())
+                      .toList(),
+                )) {
           throw const FormatException('celestial_receipt_snapshot');
         }
         applied = session.applyRankedCelestialPresentation(presentation);
@@ -3683,7 +4015,11 @@ final class TournamentController extends ChangeNotifier {
     final raw = board['state'];
     if (ads != null && id != null && ordinal != null && raw is Map) {
       try {
-        if (parseRankedBoardState(raw, allowCelestial: TournamentCelestialConfig.enabled).board.status == GameStatus.ended) {
+        if (parseRankedBoardState(
+              raw,
+              allowCelestial: TournamentCelestialConfig.enabled,
+            ).board.status ==
+            GameStatus.ended) {
           final manager = ads!;
           final epoch = _adCompletionEpoch;
           unawaited(
@@ -3813,9 +4149,10 @@ final class TournamentController extends ChangeNotifier {
       traceId: moveTraceId,
     );
     if (!_ownsAccountPresentation(
-      tournamentEpoch: tournamentEpoch,
-      accountEpoch: accountEpoch,
-    ) || id != seriesId) {
+          tournamentEpoch: tournamentEpoch,
+          accountEpoch: accountEpoch,
+        ) ||
+        id != seriesId) {
       return false;
     }
     if (!_accepted(view, const {200}, degradedOnFailure: localReady)) {
@@ -4041,13 +4378,19 @@ final class TournamentController extends ChangeNotifier {
     final state = view['state'];
     if (state is Map) {
       try {
-        snapshot = parseRankedBoardState(state, allowCelestial: TournamentCelestialConfig.enabled);
-        if (snapshot.celestial != null && snapshot.celestial!.stateHash != view['stateHash']) {
+        snapshot = parseRankedBoardState(
+          state,
+          allowCelestial: TournamentCelestialConfig.enabled,
+        );
+        if (snapshot.celestial != null &&
+            snapshot.celestial!.stateHash != view['stateHash']) {
           snapshot = null;
         }
       } catch (_) {}
     }
-    if (state is Map && state['contract'] == kCelestialRankedRules && snapshot == null) {
+    if (state is Map &&
+        state['contract'] == kCelestialRankedRules &&
+        snapshot == null) {
       _rankedEnvelope = null;
       _rankedPublicBoard = null;
       session.returnToMenu();
