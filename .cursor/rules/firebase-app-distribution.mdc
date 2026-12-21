@@ -1,0 +1,13 @@
+---
+description: Owner-only Firebase App Distribution and Jira-based staging release notes (PZD-70)
+alwaysApply: true
+---
+
+# Firebase App Distribution — ALTIN KURAL
+
+- Owner (Gökhan) açıkça paket çıkılmasını istemedikçe Firebase App Distribution'a iOS veya Android paketi yükleme.
+- CI PASS, PR merge, Jira Done, backend staging deploy, feature branch push ve version branch push dağıtım onayı değildir.
+- Firebase dağıtımı açık owner onayıyla manuel tetiklenir. Önceki paket onayı sonraki paket için geçerli değildir.
+- Bu kuralı ihlal edecek workflow, script veya komut çalıştırma. Signed IPA/APK üretmek veya `workflow_dispatch` etmek owner istemeden yapılmaz.
+- Release notes `docs/releases/<version>.json` dosyasından, ilgili build commit'inden üretilir. Canlı Jira API veya yeni Jira secret ekleme.
+- Bir geliştirmeyi pakete gerçekten dahil ettiğinde release manifest'i güncelle. Tamamlanmamış işi, backlog işini veya önceki release işini gerekçesiz listeleme.

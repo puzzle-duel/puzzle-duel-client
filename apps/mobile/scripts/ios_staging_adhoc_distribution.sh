@@ -318,7 +318,7 @@ PY
 echo "== verify exported staging IPA =="
 verify_staging_ipa "$IPA"
 
-NOTES="${PZD_RELEASE_NOTES:-$(python3 "$ROOT/scripts/pzd_staging_release_notes.py" --version "$MARKETING_VERSION" --build "$BUILD_NUMBER" --platform Staging)}"
+NOTES="${PZD_RELEASE_NOTES:-$(python3 "$ROOT/scripts/pzd_staging_release_notes.py" --version "$MARKETING_VERSION" --build "$BUILD_NUMBER" --platform ios)}"
 
 echo "IPA ready: $IPA"
 echo "Release notes: $NOTES"

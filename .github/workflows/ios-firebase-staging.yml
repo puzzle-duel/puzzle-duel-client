@@ -41,10 +41,12 @@ jobs:
           set -euo pipefail
           flutter pub get --enforce-lockfile
           python3 scripts/test_pzd_staging_version.py
+          python3 scripts/test_pzd_release_notes.py
           flutter analyze
           flutter test test/app/ios_environment_isolation_test.dart test/advertising/pzd_ad_foundation_test.dart
           MARKETING_VERSION="$(python3 scripts/pzd_pubspec_marketing_version.py)"
-          test "$MARKETING_VERSION" = "0.0.8"
+          test "$MARKETING_VERSION" = "0.0.9"
+          python3 scripts/pzd_staging_release_notes.py --version "$MARKETING_VERSION" --build 1 --platform ios
           flutter build ios --release --no-codesign --flavor staging \
             --build-name="$MARKETING_VERSION" \
             --build-number=1 \
