@@ -80,12 +80,11 @@ PZD_ADHOC_PROVISIONING_PROFILE=/absolute/path/staging-adhoc.mobileprovision \
 # Distribute only after explicit owner approval:
 PZD_OWNER_DISTRIBUTE=1 \
 PZD_FIREBASE_TESTER_GROUP='<group>' \
-PZD_RELEASE_NOTES="$(python3 scripts/pzd_staging_release_notes.py --version 0.0.8 --build <n> --platform Staging)" \
 PZD_ADHOC_PROVISIONING_PROFILE=/absolute/path/staging-adhoc.mobileprovision \
   bash scripts/ios_staging_adhoc_distribution.sh --distribute
 ```
 
-The script refuses upload unless `PZD_OWNER_DISTRIBUTE=1`. Marketing version is read only from `apps/mobile/pubspec.yaml` (`0.0.8`). Signed distribution allocates `CFBundleVersion` as `max(Firebase iOS buildVersion) + 1`; a marketing version change does not reset the counter. Parallel workflows, other branches and reruns share the global concurrency group `pzd-ios-firebase-staging-distribute` and re-query Firebase so they cannot reuse or decrease a build number. Flutter `--build-name` / `--build-number` and Xcode archive `FLUTTER_BUILD_NAME` / `FLUTTER_BUILD_NUMBER` / `MARKETING_VERSION` / `CURRENT_PROJECT_VERSION` stay aligned. Before upload the script verifies the IPA Bundle ID, staging Firebase App ID, compiled staging backend origin, compiled Google test ad units, Sign in with Apple entitlement, Google OAuth URL scheme, Ad Hoc profile (`get-task-allow=false`, Team ID, Bundle ID, ProvisionedDevices, expiration), Apple Distribution code signature, staging sample AdMob App ID, `CFBundleShortVersionString` and `CFBundleVersion`. A production Bundle ID or legacy Firebase App ID cannot be uploaded. Missing Distribution certificate or Ad Hoc profile is reported as BLOCKED; existing certificates are never revoked.
+The script refuses upload unless `PZD_OWNER_DISTRIBUTE=1`. Marketing version is read only from `apps/mobile/pubspec.yaml` (`0.0.9`). Release notes come from `docs/releases/<version>.json` at the build commit; see `docs/staging/PZD-70-JIRA-RELEASE-NOTES.md`. Signed distribution allocates `CFBundleVersion` as `max(Firebase iOS buildVersion) + 1`; a marketing version change does not reset the counter. Parallel workflows, other branches and reruns share the global concurrency group `pzd-ios-firebase-staging-distribute` and re-query Firebase so they cannot reuse or decrease a build number. Flutter `--build-name` / `--build-number` and Xcode archive `FLUTTER_BUILD_NAME` / `FLUTTER_BUILD_NUMBER` / `MARKETING_VERSION` / `CURRENT_PROJECT_VERSION` stay aligned. Before upload the script verifies the IPA Bundle ID, staging Firebase App ID, compiled staging backend origin, compiled Google test ad units, Sign in with Apple entitlement, Google OAuth URL scheme, Ad Hoc profile (`get-task-allow=false`, Team ID, Bundle ID, ProvisionedDevices, expiration), Apple Distribution code signature, staging sample AdMob App ID, `CFBundleShortVersionString` and `CFBundleVersion`. A production Bundle ID or legacy Firebase App ID cannot be uploaded. Missing Distribution certificate or Ad Hoc profile is reported as BLOCKED; existing certificates are never revoked.
 
 ## Tester UDID / profile refresh runbook
 
@@ -103,9 +102,11 @@ The script refuses upload unless `PZD_OWNER_DISTRIBUTE=1`. Marketing version is 
 Owner UAT dağıtımı `workflow_dispatch` ile yapılır. PR push’ları tester dağıtımı yapmaz.
 
 1. GitHub → Actions → **PZD-69 iOS Firebase staging distribution** → Run workflow.
-2. Branch: `feature/PZD-69-ios-env-apple-distribution` (veya sonraki onaylı ref).
+2. Branch: `version/<marketing version>`. Feature-branch preview notes are not distribution authority.
 3. Tester group: `internal-testers`.
-4. Alternatif: **PZD-52 Native Firebase and release verification** → `distribute_ios_owner_uat=true`.
+4. `owner_approved_distribute=true` for this package only.
+5. Alternatif: **PZD-52 Native Firebase and release verification** → `distribute_ios_owner_uat=true` and `owner_approved_distribute=true`.
+6. Do not re-run a previous approved workflow to publish another package.
 
 Environment: `pzd-ios-staging`. Firebase App ID: `1:450107669068:ios:86859a85eb442fc77052e9`.
 
@@ -119,7 +120,7 @@ Eksik secret varsa job `BLOCKED` olur ve Firebase upload yapılmaz. IPA doğrula
 
 Firebase App Distribution grubu `internal-testers` `puzzle-duel-staging` içinde mevcut olmalıdır. Grup yoksa paket yüklenebilir, ancak tester dağıtımı HTTP 404 ile durur. Diğer gruplara otomatik düşülmez. Release notes `version`, `build`, `sha` ve `branch` içerir.
 
-Android staging dağıtımı aynı pubspec marketing version `0.0.8` değerini kullanır ve `versionCode` değerini Firebase Android `max(buildVersion) + 1` olarak ayırır. `pzd-android-staging` environment yalnızca `version/*` branch’lerine açıktır; feature branch’ten Android signed distribute çalışmaz.
+Android staging dağıtımı aynı pubspec marketing version değerini kullanır ve `versionCode` değerini Firebase Android `max(buildVersion) + 1` olarak ayırır. PZD-70 sonrası Android Firebase yüklemesi `version/**` push ile başlamaz; owner `workflow_dispatch` ve `owner_approved_distribute=true` gerekir. `pzd-android-staging` environment ref kısıtı değişmedi.
 
 2026-12-21 versioning IPA: SHA `ee0b187e217fba16d38fa28a982d175fdc143d15`, distribution run https://github.com/puzzle-duel/puzzle-duel-client/actions/runs/50806730383. Signed IPA verified as `0.0.8 (2)` and uploaded as Firebase release `4d25hvbhggel0`. Group distribute to `internal-testers` succeeded. Physical iPhone UAT is still required before PZD-69 PASS.
 

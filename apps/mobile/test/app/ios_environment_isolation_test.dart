@@ -7,10 +7,11 @@ void main() {
       ? Directory.current
       : Directory('apps/mobile');
 
-  test('pubspec marketing version is the 0.0.8 source of truth', () {
+  test('pubspec marketing version is the 0.0.9 source of truth', () {
     final pubspec = File('${root.path}/pubspec.yaml').readAsStringSync();
-    expect(pubspec, contains('version: 0.0.8+1'));
+    expect(pubspec, contains('version: 0.0.9+1'));
     expect(pubspec.contains('version: 0.0.1+1'), isFalse);
+    expect(pubspec.contains('version: 0.0.8+1'), isFalse);
   });
 
   test('staging Firebase plist matches the staging Bundle ID and App ID', () {
@@ -91,13 +92,42 @@ void main() {
     expect(workflow, contains('PZD_IOS_DISTRIBUTION_P12_BASE64'));
     expect(workflow, contains('PZD_IOS_STAGING_ADHOC_PROFILE_BASE64'));
     expect(workflow, contains('PZD_FIREBASE_SERVICE_ACCOUNT_JSON'));
-    expect(workflow, contains("github.event_name == 'workflow_dispatch'"));
+    expect(workflow, contains('owner_approved_distribute'));
+    expect(
+      workflow,
+      contains(
+        "github.event_name == 'workflow_dispatch' && github.event.inputs.owner_approved_distribute == 'true' && github.run_attempt == 1",
+      ),
+    );
     expect(workflow, contains('1:450107669068:ios:86859a85eb442fc77052e9'));
     expect(workflow, contains('pzd-ios-firebase-staging-distribute'));
     expect(workflow.contains('pzd-owner-uat'), isFalse);
     expect(
       workflow.contains("if: github.event_name == 'push'"),
       isFalse,
+    );
+    expect(workflow, contains('pzd_staging_release_notes.py'));
+    expect(workflow, contains('--platform ios'));
+  });
+
+  test('Android Firebase distribution requires owner workflow_dispatch', () {
+    final workflow = File(
+      '${root.path}/../../.github/workflows/android-firebase-staging.yml',
+    ).readAsStringSync();
+    expect(workflow, contains('workflow_dispatch'));
+    expect(workflow, contains('owner_approved_distribute'));
+    expect(workflow, contains('PZD_OWNER_DISTRIBUTE'));
+    expect(
+      workflow.contains(
+        "if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/version/')",
+      ),
+      isFalse,
+    );
+    expect(
+      workflow,
+      contains(
+        "github.event_name == 'workflow_dispatch' && github.event.inputs.owner_approved_distribute == 'true' && github.run_attempt == 1",
+      ),
     );
   });
 

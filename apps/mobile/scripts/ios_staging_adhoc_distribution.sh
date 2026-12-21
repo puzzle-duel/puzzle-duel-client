@@ -24,6 +24,10 @@ if [ "${1:-}" = "--distribute" ] && [ "${PZD_OWNER_DISTRIBUTE:-0}" != "1" ]; the
   echo "Refusing upload/distribute without explicit owner action PZD_OWNER_DISTRIBUTE=1" >&2
   exit 2
 fi
+if [ "${1:-}" = "--distribute" ] && [ -n "${GITHUB_RUN_ATTEMPT:-}" ] && [ "${GITHUB_RUN_ATTEMPT}" != "1" ]; then
+  echo "Refusing distribution rerun; previous owner approval cannot authorize a new package" >&2
+  exit 2
+fi
 
 CI_KEYCHAIN=""
 PROFILE_UUID=""
@@ -318,7 +322,15 @@ PY
 echo "== verify exported staging IPA =="
 verify_staging_ipa "$IPA"
 
-NOTES="${PZD_RELEASE_NOTES:-$(python3 "$ROOT/scripts/pzd_staging_release_notes.py" --version "$MARKETING_VERSION" --build "$BUILD_NUMBER" --platform Staging)}"
+if [ -n "${PZD_RELEASE_NOTES:-}" ]; then
+  echo "Refusing manual release notes override; notes must come from the verified commit manifest" >&2
+  exit 1
+fi
+NOTES_MODE="preview"
+if [ "${1:-}" = "--distribute" ]; then
+  NOTES_MODE="distribute"
+fi
+NOTES="$(python3 "$ROOT/scripts/pzd_staging_release_notes.py" --version "$MARKETING_VERSION" --build "$BUILD_NUMBER" --platform ios --mode "$NOTES_MODE")"
 
 echo "IPA ready: $IPA"
 echo "Release notes: $NOTES"

@@ -5,6 +5,7 @@ on:
     branches: ["main", "version/**"]
     paths:
       - "apps/mobile/**"
+      - "docs/releases/**"
       - ".github/workflows/pzd52-native-firebase.yml"
       - ".github/workflows/android-firebase-staging.yml"
       - ".github/workflows/ios-firebase-staging.yml"
@@ -15,6 +16,14 @@ on:
       distribute_ios_owner_uat:
         description: "Distribute a signed staging IPA to internal-testers. Default is verify only."
         required: false
+        default: "false"
+        type: choice
+        options:
+          - "false"
+          - "true"
+      owner_approved_distribute:
+        description: "Owner Gökhan must set true for this package only. Push, CI PASS, merge and Jira Done are not approval."
+        required: true
         default: "false"
         type: choice
         options:
@@ -106,7 +115,6 @@ jobs:
           flutter pub get --enforce-lockfile
           printf "\npzdStagingFirebase=true\n" >> android/gradle.properties
           MARKETING_VERSION="$(python3 scripts/pzd_pubspec_marketing_version.py)"
-          test "$MARKETING_VERSION" = "0.0.8"
           flutter build apk --release \
             --build-name="$MARKETING_VERSION" \
             --build-number=1 \
@@ -131,7 +139,7 @@ jobs:
           }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: pzd-0.0.8-android-staging
+          name: pzd-android-staging
           path: apps/mobile/build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
           retention-days: 3
@@ -185,7 +193,6 @@ jobs:
           set -euo pipefail
           flutter pub get --enforce-lockfile
           MARKETING_VERSION="$(python3 scripts/pzd_pubspec_marketing_version.py)"
-          test "$MARKETING_VERSION" = "0.0.8"
           flutter build ios --release --no-codesign --flavor staging \
             --build-name="$MARKETING_VERSION" \
             --build-number=1 \
@@ -252,7 +259,7 @@ jobs:
 
   ios-distribute-owner-uat:
     needs: ios-staging
-    if: github.event_name == 'workflow_dispatch' && github.event.inputs.distribute_ios_owner_uat == 'true'
+    if: github.event_name == 'workflow_dispatch' && github.event.inputs.distribute_ios_owner_uat == 'true' && github.event.inputs.owner_approved_distribute == 'true' && github.run_attempt == 1
     runs-on: macos-15
     timeout-minutes: 70
     environment: pzd-ios-staging
@@ -260,6 +267,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ github.ref }}
+          fetch-depth: 0
       - uses: subosito/flutter-action@fd55f4c5af5b953cc57a2be44cb082c8f6635e8e # v2.21.0
         with:
           flutter-version: "3.50.0"

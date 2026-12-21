@@ -19,9 +19,9 @@ import pzd_staging_release_notes as notes  # noqa: E402
 
 
 class StagingVersionTests(unittest.TestCase):
-    def test_pubspec_marketing_version_is_0_0_8(self) -> None:
+    def test_pubspec_marketing_version_is_0_0_9(self) -> None:
         version, fallback = marketing.read_pubspec_version()
-        self.assertEqual(version, "0.0.8")
+        self.assertEqual(version, "0.0.9")
         self.assertTrue(fallback.isdigit())
 
     def test_next_build_is_one_when_firebase_is_empty(self) -> None:
@@ -61,25 +61,34 @@ class StagingVersionTests(unittest.TestCase):
             self.assertEqual(output.strip(), "3")
 
     def test_release_notes_include_version_build_sha_and_branch(self) -> None:
+        sha = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=str(REPO), text=True).strip()
         output = subprocess.check_output(
             [
                 sys.executable,
                 str(ROOT / "pzd_staging_release_notes.py"),
                 "--version",
-                "0.0.8",
+                "0.0.9",
                 "--build",
                 "3",
                 "--sha",
-                "abc123",
+                sha,
                 "--branch",
-                "feature/PZD-69-ios-env-apple-distribution",
+                "feature/PZD-70-jira-release-notes",
+                "--platform",
+                "ios",
+                "--manifest",
+                str(REPO / "docs/releases/0.0.9.json"),
+                "--mode",
+                "preview",
             ],
+            cwd=str(REPO),
             text=True,
         )
-        self.assertIn("version=0.0.8", output)
+        self.assertIn("version=0.0.9", output)
         self.assertIn("build=3", output)
-        self.assertIn("sha=abc123", output)
-        self.assertIn("branch=feature/PZD-69-ios-env-apple-distribution", output)
+        self.assertIn(f"sha={sha}", output)
+        self.assertIn("branch=feature/PZD-70-jira-release-notes", output)
+        self.assertIn("Test Edilecek Yenilikler", output)
 
     def test_distribution_scripts_and_workflows_use_central_versioning(self) -> None:
         ios_script = (ROOT / "ios_staging_adhoc_distribution.sh").read_text(encoding="utf-8")
@@ -102,6 +111,11 @@ class StagingVersionTests(unittest.TestCase):
         self.assertIn("pzd_verify_android_apk_version.sh", android_workflow)
         self.assertNotIn("pzd-owner-uat", ios_workflow)
         self.assertNotIn("0.0.1+1", (ROOT.parent / "pubspec.yaml").read_text(encoding="utf-8"))
+        self.assertIn("owner_approved_distribute", android_workflow)
+        self.assertNotIn(
+            "if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/version/')",
+            android_workflow,
+        )
 
 
 if __name__ == "__main__":

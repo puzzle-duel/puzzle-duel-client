@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "version": "0.0.9",
+  "previousVersion": "0.0.8",
+  "previousReleaseCommit": "043fb3ac117bf543e1202f7cf3f17c4a869e889a",
+  "items": [
+    {
+      "jiraId": "PZD-70",
+      "titleTr": "Jira bazlı staging release notes ve owner onaylı Firebase dağıtımı",
+      "testerCheckTr": "Yeni paketin release notes alanında version, build, sha, branch ve Test Edilecek Yenilikler listesinin göründüğünü; listede yalnızca bu sürüme gerçekten dahil işlerin Türkçe yer aldığını doğrula.",
+      "scope": "client",
+      "platforms": ["ios", "android"],
+      "included": true,
+      "backendStagingReady": true,
+      "commit": "18432cc39f0883b6cb566bd16fca3ebc2bdf1f2b",
+      "backendStagingCommit": "",
+      "backendStagingEvidence": "",
+      "relistReason": ""
+    }
+  ]
+}

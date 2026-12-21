@@ -69,6 +69,15 @@ Binding detail: `docs/architecture/PZD-54-ACCOUNT-ISOLATION-AND-NOTIFICATIONS.md
 
 **Mandatory before PZD-64 or any frame, badge, backdrop, board, piece, combo, animation or game-feel change:** read [`docs/design/PREMIUM_FRAME_AND_GAMEPLAY_DESIGN_RULE.md`](docs/design/PREMIUM_FRAME_AND_GAMEPLAY_DESIGN_RULE.md), the Artwork V2 manifest and final geometry. Production uses owner-approved exact PNGs: Profile Hero 253/104, compact 36, shared earned badge frame family with unchanged centers/thresholds, single static celestial backdrop for non-gameplay. Older frame candidates/Option A production dimensions are historical only. Preserve normal piece identity and board/tray geometry; resolve yellow octagon vs current hexagon with owner before changing it. PZD-64 style sheets and actual-size visual evidence require owner approval before final new artwork wiring; no gameplay/economy changes inferred from this design rule.
 
+## GOLDEN RULES — Firebase App Distribution (PZD-70)
+Binding detail: [`docs/releases/README.md`](docs/releases/README.md) and [`docs/staging/PZD-70-JIRA-RELEASE-NOTES.md`](docs/staging/PZD-70-JIRA-RELEASE-NOTES.md). Cursor rule: `.cursor/rules/firebase-app-distribution.mdc`.
+
+1. Owner (Gökhan) açıkça paket çıkılmasını istemedikçe Firebase App Distribution'a iOS veya Android paketi yüklenmeyecek.
+2. CI PASS dağıtım onayı değildir. PR merge edilmesi dağıtım onayı değildir. Jira task'ının Done olması dağıtım onayı değildir. Backend staging deploy edilmesi mobil paket dağıtım onayı değildir.
+3. Feature branch veya version branch push işlemi kendiliğinden Firebase dağıtımı başlatmamalı. Firebase dağıtımı açık owner onayıyla manuel tetiklenmeli.
+4. Önceden verilen bir dağıtım onayı sonraki paketler için geçerli sayılmamalı.
+5. Release notes, ilgili build'in doğrulanmış Git commit'indeki `docs/releases/<version>.json` manifestinden üretilir. Mobil dağıtım canlı Jira API erişimine veya yeni bir Jira secret'ına bağlanmaz.
+
 ## GOLDEN RULES — Badge Evolution & Prestige (PZD-56)
 Binding visual contract: [`docs/design/BADGE_EVOLUTION_DESIGN_RULE.md`](docs/design/BADGE_EVOLUTION_DESIGN_RULE.md). Cursor rule: `.cursor/rules/badge-evolution-design.mdc`.
 

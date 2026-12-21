@@ -7,9 +7,23 @@ on:
       - ".github/workflows/android-firebase-staging.yml"
       - "apps/mobile/**"
       - "packages/puzzle_duel_rules/**"
+      - "docs/releases/**"
   push:
     branches: ["version/**"]
   workflow_dispatch:
+    inputs:
+      tester_group:
+        description: "Firebase App Distribution group. Staging distribution uses internal-testers."
+        required: true
+        default: "internal-testers"
+      owner_approved_distribute:
+        description: "Owner Gökhan must set true for this package only. Push, CI PASS, merge and Jira Done are not approval."
+        required: true
+        default: "false"
+        type: choice
+        options:
+          - "false"
+          - "true"
 
 permissions:
   contents: read
@@ -24,6 +38,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
       - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165 # v4.7.1
         with:
           distribution: temurin
@@ -43,8 +59,9 @@ jobs:
         run: |
           set -euo pipefail
           python3 scripts/test_pzd_staging_version.py
+          python3 scripts/test_pzd_release_notes.py
           MARKETING_VERSION="$(python3 scripts/pzd_pubspec_marketing_version.py)"
-          test "$MARKETING_VERSION" = "0.0.8"
+          python3 scripts/pzd_staging_release_notes.py --version "$MARKETING_VERSION" --build 1 --platform android --mode preview
           flutter build apk --debug --no-pub \
             --build-name="$MARKETING_VERSION" \
             --build-number=1
@@ -55,12 +72,14 @@ jobs:
 
   distribute:
     needs: verify
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/version/')
+    if: github.event_name == 'workflow_dispatch' && github.event.inputs.owner_approved_distribute == 'true' && github.run_attempt == 1
     runs-on: ubuntu-latest
     timeout-minutes: 45
     environment: pzd-android-staging
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
       - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165 # v4.7.1
         with:
           distribution: temurin
@@ -101,7 +120,6 @@ jobs:
           flutter pub get --enforce-lockfile
           printf '\npzdStagingFirebase=true\n' >> android/gradle.properties
           MARKETING_VERSION="$(python3 scripts/pzd_pubspec_marketing_version.py)"
-          test "$MARKETING_VERSION" = "0.0.8"
           BUILD_NUMBER="$(python3 scripts/pzd_next_staging_build_number.py --app "$FIREBASE_APP_ID")"
           echo "PZD_STAGING_MARKETING_VERSION=$MARKETING_VERSION" >> "$GITHUB_ENV"
           echo "PZD_STAGING_BUILD_NUMBER=$BUILD_NUMBER" >> "$GITHUB_ENV"
@@ -135,9 +153,11 @@ jobs:
         env:
           GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/firebase-service-account.json
           FIREBASE_APP_ID: ${{ secrets.PZD_FIREBASE_ANDROID_APP_ID }}
-          FIREBASE_TESTER_GROUP: internal-testers
+          FIREBASE_TESTER_GROUP: ${{ github.event.inputs.tester_group || 'internal-testers' }}
+          PZD_OWNER_DISTRIBUTE: "1"
         run: |
           set -euo pipefail
+          test "${PZD_OWNER_DISTRIBUTE:-0}" = "1"
           test "$FIREBASE_TESTER_GROUP" = "internal-testers"
           test -n "${PZD_STAGING_MARKETING_VERSION:-}"
           test -n "${PZD_STAGING_BUILD_NUMBER:-}"
@@ -148,7 +168,8 @@ jobs:
           NOTES="$(python3 apps/mobile/scripts/pzd_staging_release_notes.py \
             --version "$PZD_STAGING_MARKETING_VERSION" \
             --build "$PZD_STAGING_BUILD_NUMBER" \
-            --platform staging)"
+            --platform android \
+            --mode distribute)"
           npm install --global firebase-tools@14
           firebase appdistribution:distribute apps/mobile/build/app/outputs/flutter-apk/app-release.apk \
             --app "$FIREBASE_APP_ID" \

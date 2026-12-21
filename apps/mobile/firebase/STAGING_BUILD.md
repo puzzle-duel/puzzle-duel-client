@@ -18,7 +18,7 @@ ORG_GRADLE_PROJECT_pzdStagingFirebase=true flutter build apk --release \
 
 The Android Google Services Gradle plugin is applied only when the Gradle property `pzdStagingFirebase=true`. The `android/app/google-services.json` file is inert otherwise.
 
-Marketing version comes only from `apps/mobile/pubspec.yaml` (`0.0.8`). Signed staging distribution allocates a platform-specific monotonic build number / `versionCode` as `max(Firebase buildVersion) + 1`. Marketing version changes do not reset that counter.
+Marketing version comes only from `apps/mobile/pubspec.yaml` (`0.0.9`). Signed staging distribution allocates a platform-specific monotonic build number / `versionCode` as `max(Firebase buildVersion) + 1`. Marketing version changes do not reset that counter. Release notes are generated from `docs/releases/<version>.json` at the build commit.
 
 ## iOS staging (unsigned CI build)
 
@@ -54,6 +54,6 @@ Omit the define (or set `false`) to preserve RC wait-for-POST behavior. Practice
 
 ## iOS staging App Distribution (PZD-69)
 
-Signed Ad Hoc IPA and Firebase upload run only from manual `workflow_dispatch` on `.github/workflows/ios-firebase-staging.yml` or PZD-52 with `distribute_ios_owner_uat=true`. PR builds stay unsigned and do not distribute. Tester group is `internal-testers`. Before upload the IPA `CFBundleShortVersionString` must match pubspec `0.0.8` and `CFBundleVersion` must match the allocated monotonic build number.
+Signed Ad Hoc IPA and Firebase upload run only from manual `workflow_dispatch` with `owner_approved_distribute=true` on `.github/workflows/ios-firebase-staging.yml`, or PZD-52 with both `distribute_ios_owner_uat=true` and `owner_approved_distribute=true`. Android upload runs only from manual `workflow_dispatch` with `owner_approved_distribute=true`. PR builds, feature-branch notes, `version/**` pushes, CI PASS, merge, Jira Done and workflow reruns do not distribute. Tester group is `internal-testers`. Before upload the IPA `CFBundleShortVersionString` must match the pubspec marketing version and `CFBundleVersion` must match the allocated monotonic build number. Owner approval for one package does not approve the next package. See `docs/staging/PZD-70-JIRA-RELEASE-NOTES.md`.
 
 **NOT YET VERIFIED:** Physical-device ingestion, symbolication, and Firebase App Distribution. Do not mark PZD-52 Done before these gates.
