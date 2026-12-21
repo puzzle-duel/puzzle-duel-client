@@ -253,7 +253,6 @@ final class TournamentController extends ChangeNotifier {
   Map<String, Object?> results = const {};
   Map<String, Object?> leaderboard = const {};
   Map<String, Object?> leagueStandings = const {};
-  Map<String, Object?> leagueToday = const {};
   Map<String, Object?> leagueSummit = const {};
   bool leagueSummitInFlight = false;
   String? nextCursor;
@@ -726,7 +725,6 @@ final class TournamentController extends ChangeNotifier {
     results = const {};
     leaderboard = const {};
     leagueStandings = const {};
-    leagueToday = const {};
     leagueSummit = const {};
     leagueSummitInFlight = false;
     locallyBlockedPublicIds.clear();
@@ -2010,8 +2008,12 @@ final class TournamentController extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> openDaily() =>
-      _runLeaderboardOpen(() => _openLeaderboard(weekly: false));
+  Future<void> openDaily() {
+    if (adaptiveLeagueFeatureEnabled()) {
+      return openWeekly(fromHome: true);
+    }
+    return _runLeaderboardOpen(() => _openLeaderboard(weekly: false));
+  }
 
   /// [fromHome] selects WEEKLY / ALL and the server's current week, which is
   /// the first week in the canonical visible-week list.
@@ -2021,6 +2023,9 @@ final class TournamentController extends ChangeNotifier {
       );
 
   Future<void> setCategory(String next) {
+    if (adaptiveLeagueFeatureEnabled()) {
+      return Future<void>.value();
+    }
     return _runLeaderboardOpen(() async {
       category = next;
       await _openLeaderboard(
@@ -4328,8 +4333,6 @@ final class TournamentController extends ChangeNotifier {
     _cancelPendingResolutionNav();
     if (adaptiveLeagueFeatureEnabled()) {
       await _openLeagueBoard(
-        weekly: weekly,
-        fromHome: fromHome,
         preserveReturn: preserveReturn,
         stillCurrent: stillCurrent,
         abandonIfCurrent: abandonIfCurrent,
@@ -4416,21 +4419,19 @@ final class TournamentController extends ChangeNotifier {
   }
 
   Future<void> _openLeagueBoard({
-    required bool weekly,
-    required bool fromHome,
     required bool preserveReturn,
     required bool Function() stillCurrent,
     required void Function() abandonIfCurrent,
   }) async {
+    category = 'ALL';
     final opened = preserveReturn
         ? TournamentRoute(
-            place: weekly ? TournamentPlace.weekly : TournamentPlace.daily,
+            place: TournamentPlace.weekly,
             leaderboardReturn: route.leaderboardReturn ?? TournamentPlace.home,
           )
-        : route.open(weekly ? TournamentPlace.weekly : TournamentPlace.daily);
+        : route.open(TournamentPlace.weekly);
     route = opened;
     leagueStandings = const {};
-    leagueToday = const {};
     leagueSummit = const {};
     leagueSummitInFlight = false;
     busy = true;
@@ -4456,14 +4457,6 @@ final class TournamentController extends ChangeNotifier {
       return;
     }
     leagueStandings = standings.map;
-    final today = await api.get('/v1/tournament/league/today?date=${_today()}');
-    if (!stillCurrent()) {
-      abandonIfCurrent();
-      return;
-    }
-    if (_accepted(today, const {200}, degradedOnFailure: true)) {
-      leagueToday = today.map;
-    }
     weeklyFinal = standings.map['state'] == 'FINAL';
     tournamentNoticeCode = null;
     busy = false;

@@ -11,10 +11,10 @@ import 'package:puzzle_duel_mobile/tournament/public_profile.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_controller.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_copy.dart';
 
-enum _LeagueBoardTab { standings, today, summit }
+enum _LeagueBoardTab { standings, summit }
 
-/// PZD-71 Lig Sıralaması + Bugünün Performansları + Zirve.
-/// Does not call the global leaderboard path.
+/// PZD-71 Lig Sıralaması + Zirve.
+/// Does not call the global, daily, or category leaderboard paths.
 final class LeagueLeaderboardView extends StatefulWidget {
   const LeagueLeaderboardView({
     super.key,
@@ -41,7 +41,6 @@ final class _LeagueLeaderboardViewState extends State<LeagueLeaderboardView> {
       builder: (context, _) {
         final copy = TournamentCopy.of(context);
         final standings = controller.leagueStandings;
-        final today = controller.leagueToday;
         final summit = controller.leagueSummit;
         final membership = standings['membership'];
         final rows = [
@@ -49,11 +48,6 @@ final class _LeagueLeaderboardViewState extends State<LeagueLeaderboardView> {
               in standings['rows'] is List
                   ? standings['rows'] as List
                   : const [])
-            if (row is Map) row,
-        ];
-        final todayRows = [
-          for (final row
-              in today['rows'] is List ? today['rows'] as List : const [])
             if (row is Map) row,
         ];
         final summitRows = [
@@ -104,13 +98,6 @@ final class _LeagueLeaderboardViewState extends State<LeagueLeaderboardView> {
                           selected: _tab == _LeagueBoardTab.standings,
                           onTap: () =>
                               setState(() => _tab = _LeagueBoardTab.standings),
-                        ),
-                        _TabChip(
-                          key: const Key('league-tab-today'),
-                          label: copy.leagueToday,
-                          selected: _tab == _LeagueBoardTab.today,
-                          onTap: () =>
-                              setState(() => _tab = _LeagueBoardTab.today),
                         ),
                         _TabChip(
                           key: const Key('league-tab-summit'),
@@ -220,25 +207,6 @@ final class _LeagueLeaderboardViewState extends State<LeagueLeaderboardView> {
                               key: const Key('league-final-outcome'),
                             ),
                           ],
-                        ],
-                        if (_tab == _LeagueBoardTab.today) ...[
-                          if (todayRows.isEmpty)
-                            Padding(
-                              padding: const EdgeInsets.only(top: 24),
-                              child: Text(
-                                copy.emptyBoard,
-                                key: const Key('league-today-empty'),
-                              ),
-                            ),
-                          for (final row in todayRows)
-                            _LeagueRow(
-                              rank: row['displayPosition'],
-                              score: row['score'],
-                              self: row['self'] == true,
-                              copy: copy,
-                              name: row['nickname']?.toString(),
-                              onTime: row['onTimeAwarded'] == true,
-                            ),
                         ],
                         if (_tab == _LeagueBoardTab.summit) ...[
                           Text(
@@ -366,7 +334,6 @@ final class _LeagueRow extends StatelessWidget {
     required this.score,
     required this.self,
     required this.copy,
-    this.onTime = false,
     this.name,
     this.zone,
   });
@@ -375,7 +342,6 @@ final class _LeagueRow extends StatelessWidget {
   final Object? score;
   final bool self;
   final TournamentCopy copy;
-  final bool onTime;
   final String? name;
   final String? zone;
 
@@ -419,11 +385,6 @@ final class _LeagueRow extends StatelessWidget {
           if (zone != null && zone!.isNotEmpty)
             Text(
               copy.leagueZone(zone!),
-              style: const TextStyle(color: GameTokens.textSecondary),
-            ),
-          if (onTime)
-            Text(
-              copy.leagueOnTime,
               style: const TextStyle(color: GameTokens.textSecondary),
             ),
           const SizedBox(width: 8),

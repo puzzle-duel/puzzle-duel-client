@@ -11,7 +11,7 @@ import 'package:puzzle_duel_mobile/tournament/uat_api.dart';
 import '../tournament/tournament_command_test.dart' show ScriptedUatApi;
 
 void main() {
-  testWidgets('league board has standings, today and summit tabs', (
+  testWidgets('league board has standings and summit tabs only', (
     tester,
   ) async {
     final dir = Directory.systemTemp.createTempSync('pzd71-league-view');
@@ -42,11 +42,6 @@ void main() {
         {'rank': 1, 'score': 10, 'self': true, 'nickname': 'Ada'},
       ],
     };
-    controller.leagueToday = {
-      'rows': [
-        {'displayPosition': 1, 'score': 4, 'self': true, 'onTimeAwarded': true},
-      ],
-    };
     controller.leagueSummit = {
       'state': 'OPEN',
       'summit': {'leagueId': 'silver', 'division': 0},
@@ -72,14 +67,11 @@ void main() {
     await tester.pump();
 
     expect(find.byKey(const Key('league-tab-standings')), findsOneWidget);
-    expect(find.byKey(const Key('league-tab-today')), findsOneWidget);
     expect(find.byKey(const Key('league-tab-summit')), findsOneWidget);
+    expect(find.byKey(const Key('league-tab-today')), findsNothing);
+    expect(find.text('Bugünün Performansları'), findsNothing);
     expect(find.byKey(const Key('league-self-row')), findsOneWidget);
     expect(find.text('Terfi bölgesi'), findsNothing);
-
-    await tester.tap(find.byKey(const Key('league-tab-today')));
-    await tester.pump();
-    expect(find.text('Zamanında'), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('league-tab-summit')));
     await tester.pump();
@@ -89,7 +81,12 @@ void main() {
     expect(find.text('Terfi bölgesi'), findsNothing);
     expect(find.text('Düşüş bölgesi'), findsNothing);
     expect(
-      requested.where((path) => path.contains('/v1/tournament/leaderboards/')),
+      requested.where(
+        (path) =>
+            path.contains('/v1/tournament/leaderboards/') ||
+            path.contains('/v1/tournament/league/today') ||
+            path.contains('category='),
+      ),
       isEmpty,
     );
   });

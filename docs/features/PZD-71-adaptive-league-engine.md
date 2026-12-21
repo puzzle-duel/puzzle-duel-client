@@ -34,8 +34,12 @@ does not reassign a week that already has members or scores.
 
 ## Observability
 
-New routes: `GET /v1/tournament/league/standings`, `GET /v1/tournament/league/today`,
-`GET /v1/tournament/league/summit`.
+Leaderboard V2 has two tabs only: Lig Sıralaması and Zirve.
+The new client flow does not request daily, category, or `league/today` boards.
+Legacy daily/category/On-Time APIs remain for old clients.
+
+New routes: `GET /v1/tournament/league/standings`, `GET /v1/tournament/league/summit`.
+`GET /v1/tournament/league/today` stays available for legacy compatibility and is unused by Leaderboard V2.
 Log routes: `league_standings`, `league_today`, `league_summit`. Fail-closed codes include
 `LEAGUE_DISABLED`, `LEAGUE_SEASON_MISSING`, `PROJECTION_TAMPERED`.
 League GET never calls the global F2-C leaderboard path and never replays gameplay.
