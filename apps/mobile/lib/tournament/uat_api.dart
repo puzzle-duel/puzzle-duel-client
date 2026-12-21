@@ -206,6 +206,11 @@ class UatApi {
     'ADVANCE_NOT_ELIGIBLE',
     'IDEMPOTENCY_PAYLOAD_CONFLICT',
     'NO_NEXT_ORDINAL',
+    'LEAGUE_DISABLED',
+    'LEAGUE_SEASON_MISSING',
+    'PROJECTION_TAMPERED',
+    'WEEK_NOT_FINAL',
+    'LOTTERY_COMMITMENT_MISMATCH',
   };
 
   Future<UatHttpResult> get(String path, {String? traceId}) =>
@@ -636,6 +641,11 @@ class UatApi {
           'ADVANCE_NOT_ELIGIBLE',
           'IDEMPOTENCY_PAYLOAD_CONFLICT',
           'NO_NEXT_ORDINAL',
+          'LEAGUE_DISABLED',
+          'LEAGUE_SEASON_MISSING',
+          'PROJECTION_TAMPERED',
+          'WEEK_NOT_FINAL',
+          'LOTTERY_COMMITMENT_MISMATCH',
         }.contains(code)
         ? code
         : null;

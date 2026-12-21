@@ -6,6 +6,8 @@ import 'package:puzzle_duel_mobile/badges/presentation/badge_medallion.dart';
 import 'package:puzzle_duel_mobile/theme/game_tokens.dart';
 import 'package:puzzle_duel_mobile/progression/presentation/profile_frame.dart';
 import 'package:puzzle_duel_mobile/progression/presentation/profile_level_chip.dart';
+import 'package:puzzle_duel_mobile/league/league_frame.dart';
+import 'package:puzzle_duel_mobile/tournament/provider_photo.dart';
 import 'package:puzzle_duel_mobile/tournament/public_profile.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_copy.dart';
 
@@ -24,6 +26,9 @@ final class ProfileHero extends StatelessWidget {
     this.progressionEnabled,
     this.publicProgression,
     this.privateProgression,
+    this.leagueId,
+    this.leagueDivision = 0,
+    this.leagueEnabled,
   });
 
   final String nickname;
@@ -45,6 +50,9 @@ final class ProfileHero extends StatelessWidget {
 
   /// Signed-in own profile — may include XP progress when server supplies it.
   final PrivateProgression? privateProgression;
+  final String? leagueId;
+  final int leagueDivision;
+  final bool? leagueEnabled;
 
   @override
   Widget build(BuildContext context) {
@@ -55,11 +63,26 @@ final class ProfileHero extends StatelessWidget {
     final own = privateProgression;
     final pub = publicProgression ?? own?.asPublic;
     final showProgression = progressionOn && pub != null;
+    final leagueOn = leagueEnabled ?? adaptiveLeagueFramesEnabled();
+    final presented = presentationFrameTier(
+      leagueEnabled: leagueOn,
+      verified: verified,
+      leagueId: leagueId,
+      levelTier: pub?.frameTier,
+    );
+    final hideOrnament = leagueOn && leagueHidesOrnament(leagueId);
     return Column(
       key: const Key('profile-hero'),
       children: [
         const SizedBox(height: 12),
-        if (showProgression)
+        if (hideOrnament)
+          ProviderPhoto(
+            key: const Key('profile-hero-photo-frame'),
+            photoUrl: photoUrl,
+            size: ProfileFrame.profilePhotoSize,
+            semanticLabel: copy.providerPhotoLabel,
+          )
+        else if (showProgression && presented != null)
           // Option C 253 square contains full PNG ornaments (no paint overflow).
           // Modest pad + larger nickname gap keep crowns clear of chrome/name.
           Padding(
@@ -68,7 +91,7 @@ final class ProfileHero extends StatelessWidget {
               frameKey: const Key('profile-hero-photo-frame'),
               photoUrl: photoUrl,
               semanticLabel: copy.providerPhotoLabel,
-              frameTier: pub.frameTier,
+              frameTier: presented,
               layout: ProfileFrameLayout.profile,
             ),
           )
@@ -93,7 +116,13 @@ final class ProfileHero extends StatelessWidget {
           ProfileLevelChip(level: pub.level, maxWidth: 140),
           const SizedBox(height: 4),
           Text(
-            copy.profileFramePrestigeName(pub.frameTier),
+            leagueOn
+                ? leagueTierLabel(
+                    leagueId: leagueId ?? 'iron',
+                    division: leagueDivision,
+                    turkish: copy.isTurkish,
+                  )
+                : copy.profileFramePrestigeName(pub.frameTier),
             key: const Key('profile-hero-prestige-label'),
             textAlign: TextAlign.center,
             style: const TextStyle(
@@ -121,7 +150,9 @@ final class ProfileHero extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           Text(
-            copy.profileXpRemaining(own.xpRequiredForNextLevel - own.xpIntoLevel),
+            copy.profileXpRemaining(
+              own.xpRequiredForNextLevel - own.xpIntoLevel,
+            ),
             key: const Key('profile-hero-xp-remaining'),
             textAlign: TextAlign.center,
             style: const TextStyle(color: GameTokens.textSecondary),

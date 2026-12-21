@@ -32,6 +32,7 @@ import 'package:puzzle_duel_mobile/tournament/personal_records_repository.dart';
 import 'package:puzzle_duel_mobile/tournament/practice_store.dart';
 import 'package:puzzle_duel_mobile/tournament/ranked_rules.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_home_snapshot.dart';
+import 'package:puzzle_duel_mobile/league/adaptive_league_config.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_copy.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_nav.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_request_policy.dart';
@@ -251,6 +252,8 @@ final class TournamentController extends ChangeNotifier {
   Map<String, Object?> board = const {};
   Map<String, Object?> results = const {};
   Map<String, Object?> leaderboard = const {};
+  Map<String, Object?> leagueStandings = const {};
+  Map<String, Object?> leagueToday = const {};
   String? nextCursor;
   String? seriesId;
   String category = 'ALL';
@@ -720,6 +723,8 @@ final class TournamentController extends ChangeNotifier {
     board = const {};
     results = const {};
     leaderboard = const {};
+    leagueStandings = const {};
+    leagueToday = const {};
     locallyBlockedPublicIds.clear();
     ProviderPhoto.clearImageCache();
     nextCursor = null;
@@ -4317,6 +4322,16 @@ final class TournamentController extends ChangeNotifier {
     }
 
     _cancelPendingResolutionNav();
+    if (adaptiveLeagueFeatureEnabled()) {
+      await _openLeagueBoard(
+        weekly: weekly,
+        fromHome: fromHome,
+        preserveReturn: preserveReturn,
+        stillCurrent: stillCurrent,
+        abandonIfCurrent: abandonIfCurrent,
+      );
+      return;
+    }
     if (fromHome) category = 'ALL';
     final opened = preserveReturn
         ? TournamentRoute(
@@ -4396,8 +4411,62 @@ final class TournamentController extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> _openLeagueBoard({
+    required bool weekly,
+    required bool fromHome,
+    required bool preserveReturn,
+    required bool Function() stillCurrent,
+    required void Function() abandonIfCurrent,
+  }) async {
+    final opened = preserveReturn
+        ? TournamentRoute(
+            place: weekly ? TournamentPlace.weekly : TournamentPlace.daily,
+            leaderboardReturn: route.leaderboardReturn ?? TournamentPlace.home,
+          )
+        : route.open(weekly ? TournamentPlace.weekly : TournamentPlace.daily);
+    route = opened;
+    leagueStandings = const {};
+    leagueToday = const {};
+    busy = true;
+    errorCode = null;
+    notifyListeners();
+
+    final verified = sessionAuth?.cachedAccess?.isVerified == true;
+    if (!verified) {
+      busy = false;
+      errorCode = 'RANKED_AUTH_REQUIRED';
+      notifyListeners();
+      return;
+    }
+
+    final standings = await api.get('/v1/tournament/league/standings');
+    if (!stillCurrent()) {
+      abandonIfCurrent();
+      return;
+    }
+    if (!_accepted(standings, const {200}, degradedOnFailure: true)) {
+      busy = false;
+      notifyListeners();
+      return;
+    }
+    leagueStandings = standings.map;
+    final today = await api.get('/v1/tournament/league/today?date=${_today()}');
+    if (!stillCurrent()) {
+      abandonIfCurrent();
+      return;
+    }
+    if (_accepted(today, const {200}, degradedOnFailure: true)) {
+      leagueToday = today.map;
+    }
+    weeklyFinal = standings.map['state'] == 'FINAL';
+    tournamentNoticeCode = null;
+    busy = false;
+    notifyListeners();
+  }
+
   /// Appends the next server page. It does not invent rows.
   Future<void> loadMoreLeaderboard() async {
+    if (adaptiveLeagueFeatureEnabled()) return;
     final cursor = nextCursor;
     if (cursor == null || busy) return;
     final request = ++_leaderboardRequest;

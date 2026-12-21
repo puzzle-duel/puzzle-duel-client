@@ -32,6 +32,10 @@ import 'package:puzzle_duel_mobile/tournament/guest_auth.dart';
 import 'package:puzzle_duel_mobile/tournament/guest_session_recovery.dart';
 import 'package:puzzle_duel_mobile/tournament/local_settings.dart';
 import 'package:puzzle_duel_mobile/tournament/app_state_directory.dart';
+import 'package:puzzle_duel_mobile/league/adaptive_league_config.dart';
+import 'package:puzzle_duel_mobile/league/league_frame.dart';
+import 'package:puzzle_duel_mobile/progression/domain/profile_frame_tier.dart';
+import 'package:puzzle_duel_mobile/tournament/league_leaderboard_view.dart';
 import 'package:puzzle_duel_mobile/tournament/player_profile_screen.dart';
 import 'package:puzzle_duel_mobile/tournament/public_player_profile_screen.dart';
 import 'package:puzzle_duel_mobile/tournament/public_profile.dart';
@@ -667,6 +671,8 @@ final class _TournamentShell extends StatelessWidget {
       TournamentPlace.daily || TournamentPlace.weekly =>
         controller.route.leaderboardReturn == TournamentPlace.home
             ? _HomeScreen(controller: controller, crashReporter: crashReporter)
+            : adaptiveLeagueFeatureEnabled()
+            ? LeagueLeaderboardView(controller: controller)
             : TournamentLeaderboardView(
                 controller: controller,
                 onOpenPlayer: ({required self, publicId}) =>
@@ -825,17 +831,22 @@ void _openLeaderboardFromHome(
           settings: const RouteSettings(name: 'leaderboard'),
           builder: (context) => ListenableBuilder(
             listenable: controller,
-            builder: (context, _) => TournamentLeaderboardView(
-              controller: controller,
-              onClose: () => Navigator.of(context).pop(),
-              onOpenPlayer: ({required self, publicId}) =>
-                  _openLeaderboardPlayer(
-                    context,
-                    controller,
-                    self: self,
-                    publicId: publicId,
+            builder: (context, _) => adaptiveLeagueFeatureEnabled()
+                ? LeagueLeaderboardView(
+                    controller: controller,
+                    onClose: () => Navigator.of(context).pop(),
+                  )
+                : TournamentLeaderboardView(
+                    controller: controller,
+                    onClose: () => Navigator.of(context).pop(),
+                    onOpenPlayer: ({required self, publicId}) =>
+                        _openLeaderboardPlayer(
+                          context,
+                          controller,
+                          self: self,
+                          publicId: publicId,
+                        ),
                   ),
-            ),
           ),
         ),
       )
@@ -2111,17 +2122,31 @@ final class _RankedBoardSlotState extends State<_RankedBoardSlot> {
   @override
   Widget build(BuildContext context) {
     final epoch = widget.controller.accountStateEpoch;
-    final tier = resolvePracticeBoardFrame(
-      verified: widget.controller.sessionAuth?.cachedAccess?.isVerified == true,
-      progressionEnabled: playerProgressionFeatureEnabled(),
-      cacheMatchesAccount: PublicProfileCache.instance.epoch == epoch,
-      tier: PublicProfileCache.instance.tierForEpoch(epoch),
-    );
+    final verified =
+        widget.controller.sessionAuth?.cachedAccess?.isVerified == true;
+    final leagueOn = adaptiveLeagueFeatureEnabled();
+    final tier = leagueOn
+        ? (presentationFrameTier(
+                leagueEnabled: true,
+                verified: verified,
+                leagueId: PublicProfileCache.instance.own?.leagueId,
+                levelTier: PublicProfileCache.instance.tierForEpoch(epoch),
+              ) ??
+              ProfileFrameTier.neutral)
+        : resolvePracticeBoardFrame(
+            verified: verified,
+            progressionEnabled: playerProgressionFeatureEnabled(),
+            cacheMatchesAccount: PublicProfileCache.instance.epoch == epoch,
+            tier: PublicProfileCache.instance.tierForEpoch(epoch),
+          );
     return ListenableBuilder(
       listenable: widget.controller.session,
       builder: (context, _) => CelestialPlayBoard(
         session: widget.controller.session,
         tier: tier,
+        hideLeagueFrame:
+            verified &&
+            PublicProfileCache.instance.hidesLeagueOrnamentForEpoch(epoch),
         celestialFeedback: widget.controller.rankedCelestial,
         comboLocaleTurkish: widget.turkish,
         boardKey: widget.boardKey,

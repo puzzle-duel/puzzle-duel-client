@@ -1,0 +1,45 @@
+# PZD-71 — Adaptive League Engine / Leaderboard V2 / Career Profile V2
+
+Jira: https://puzzle-duel-app.atlassian.net/browse/PZD-71  
+Target: `version/0.0.9`  
+Flag: `PZD_ADAPTIVE_LEAGUE_ENABLED` default **OFF** on client and backend.
+
+## Contract
+
+Jira PZD-71 is the product contract. Level/XP stay independent of league.
+Weekly UTC tournament calendar, Monday 00:00 cutoff, Monday 01:00 grace, and
+trusted F2-C FINAL are unchanged. League movement happens only after FINAL.
+
+## Lottery / remainder design
+
+- Display rank remains shared-score competition rank.
+- Equal-score quota cuts use a season CSPRNG seed commitment at season open and
+  reveal at FINAL. Duration, early play, and playerId are not competitive
+  tie-breakers.
+- Group quotas use Hamilton allocation by eligible group population, then
+  deterministic remainder redistribution.
+
+## Hiçlik capacity
+
+- Quota `floor(N/10000)` is pinned for the next season from finalized N.
+- Promotion only from the top Infinity tier.
+- If incumbents exceed a later smaller quota, the current week stays frozen,
+  inbound promotion stops, and the engine approaches the quota by normal
+  relegation. No mass demotion and no silent seat deletion.
+
+## Delayed FINAL
+
+If week W is not FINAL when week W+1 starts, W+1 keeps W memberships. Settlement
+does not reassign a week that already has members or scores.
+
+## Observability
+
+New routes: `GET /v1/tournament/league/standings`, `GET /v1/tournament/league/today`.
+Log routes: `league_standings`, `league_today`. Fail-closed codes include
+`LEAGUE_DISABLED`, `LEAGUE_SEASON_MISSING`, `PROJECTION_TAMPERED`.
+League GET never calls the global F2-C leaderboard path and never replays gameplay.
+
+## Out of scope
+
+PZD-26 account deletion. Live migration apply, flag ON, merge, deploy, Firebase
+distribution.

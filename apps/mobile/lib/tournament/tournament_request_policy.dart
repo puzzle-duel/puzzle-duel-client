@@ -81,7 +81,9 @@ bool isAccountAuthenticatedPath(String path) {
       _moderationResolvePath.hasMatch(pathname) ||
       _avatarReviewPath.hasMatch(pathname) ||
       _publicPlayerPath.hasMatch(pathname) ||
-      pathname == '/v1/tournament/calendar';
+      pathname == '/v1/tournament/calendar' ||
+      pathname == '/v1/tournament/league/standings' ||
+      pathname == '/v1/tournament/league/today';
 }
 
 final _publicPlayerPath = RegExp(

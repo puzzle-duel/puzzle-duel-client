@@ -757,6 +757,25 @@ final class TournamentCopy {
       pick('Retry the same move', 'Aynı hamleyi yeniden dene');
   String get idle => pick('Time to move', 'Hamle süresi');
   String get leaderboard => pick('Leaderboard', 'Sıralama');
+  String get leagueStandings => pick('League standings', 'Lig Sıralaması');
+  String get leagueToday =>
+      pick("Today's performances", 'Bugünün Performansları');
+  String get leagueProvisional =>
+      pick('Weekly ranking is provisional.', 'Haftalık sıralama geçicidir.');
+  String get leagueFinal => pick('Week finalized.', 'Hafta kesinleşti.');
+  String get leagueOnTime => pick('On time', 'Zamanında');
+  String leagueZone(String zone) => switch (zone) {
+    'promote' => pick('Promotion zone', 'Terfi bölgesi'),
+    'relegate' => pick('Relegation zone', 'Düşüş bölgesi'),
+    _ => pick('Safe zone', 'Ligde kalma'),
+  };
+  String leagueTimeLeft(String weekEndUtc) =>
+      pick('Week ends $weekEndUtc UTC', 'Hafta bitişi $weekEndUtc UTC');
+  String leagueFinalOutcome(String kind) => switch (kind) {
+    'promote' => pick('Promoted', 'Terfi'),
+    'relegate' || 'inactivity_relegate' => pick('Relegated', 'Düşüş'),
+    _ => pick('Stayed in league', 'Ligde kaldı'),
+  };
   String get practice => pick('Practice', 'Pratik Yap');
   String get practiceTitle => pick('Practice', 'Pratik Yap');
   String get practiceBlurb => pick(
