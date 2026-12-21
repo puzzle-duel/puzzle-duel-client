@@ -66,7 +66,7 @@ final class ProfileHero extends StatelessWidget {
     final leagueOn = leagueEnabled ?? adaptiveLeagueFramesEnabled();
     final presented = presentationFrameTier(
       leagueEnabled: leagueOn,
-      verified: verified,
+      verified: verified || publicProgression != null || leagueId != null,
       leagueId: leagueId,
       levelTier: pub?.frameTier,
     );

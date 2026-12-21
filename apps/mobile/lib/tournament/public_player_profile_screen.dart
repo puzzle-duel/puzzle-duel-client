@@ -400,7 +400,6 @@ final class _PublicPlayerProfileScreenState
                         publicProgression: profile.progression,
                         leagueId: profile.leagueId,
                         leagueDivision: profile.leagueDivision,
-                        verified: true,
                       ),
                       const SizedBox(height: 24),
                       Text(
