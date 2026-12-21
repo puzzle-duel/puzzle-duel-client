@@ -61,6 +61,8 @@ Native identity-token verification does **not** require a Services ID, web callb
 
 Apple nonce: `sign_in_with_apple` 6.1.4 copies the Dart nonce into the native request unchanged. The staging client sends SHA-256 hex of the server challenge nonce to Apple and keeps the raw nonce on `POST /v1/auth/providers/continue`. Backend Apple verification still requires the hashed claim; raw nonce is rejected. Google nonce behavior is unchanged.
 
+2026-12-21 nonce-fix IPA: SHA `e734103fb3094605ddea6b62e507a5af7a41d40c`, distribution run https://github.com/puzzle-duel/puzzle-duel-client/actions/runs/50790764738. Signed IPA verified and uploaded as Firebase release `0uheklvr4u5q8`. Group distribute to `pzd-owner-uat` remains HTTP 404 until that alias exists in `puzzle-duel-staging`. Other groups are not used.
+
 2026-12-21 owner-approved staging deploy: backend `version/0.0.8` SHA `5e207739a2463ffa9cd4ec5d28436e3736df3f32`, CD https://github.com/puzzle-duel/puzzle-duel-backend/actions/runs/50781251469. Live Apple `POST /v1/auth/providers/challenge` HTTP 201; Inspector https://github.com/puzzle-duel/puzzle-duel-backend/actions/runs/50781607181 recorded `AUTH_CHALLENGE_ISSUED`. Production Bundle ID remains rejected. Physical iPhone Apple Login UAT is still required before PZD-69 PASS. Do not take a new iOS build for this backend fix; retry Sign in with Apple on the already installed **Puzzle Duel Staging** app.
 
 ## Account deletion / Apple token revocation — production release gate
