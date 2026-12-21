@@ -7,6 +7,12 @@ void main() {
       ? Directory.current
       : Directory('apps/mobile');
 
+  test('pubspec marketing version is the 0.0.8 source of truth', () {
+    final pubspec = File('${root.path}/pubspec.yaml').readAsStringSync();
+    expect(pubspec, contains('version: 0.0.8+1'));
+    expect(pubspec.contains('version: 0.0.1+1'), isFalse);
+  });
+
   test('staging Firebase plist matches the staging Bundle ID and App ID', () {
     final plist = File('${root.path}/firebase/staging/GoogleService-Info.plist')
         .readAsStringSync();
@@ -63,7 +69,10 @@ void main() {
       expect(script, contains('pzd_verify_staging_compiled_config.sh'));
       expect(script, contains('PZD_IOS_CI_SIGNING'));
       expect(script, contains('Apple Distribution'));
-      expect(script, contains('pzd-owner-uat'));
+      expect(script, contains('internal-testers'));
+      expect(script, contains('pzd_next_staging_build_number.py'));
+      expect(script, contains('CFBundleShortVersionString'));
+      expect(script, contains('CFBundleVersion'));
       expect(script, contains('Release-staging.xcconfig'));
       expect(
         script.contains('CODE_SIGN_IDENTITY[sdk=iphoneos*]'),
@@ -78,13 +87,14 @@ void main() {
     ).readAsStringSync();
     expect(workflow, contains('workflow_dispatch'));
     expect(workflow, contains('pzd-ios-staging'));
-    expect(workflow, contains('pzd-owner-uat'));
+    expect(workflow, contains('internal-testers'));
     expect(workflow, contains('PZD_IOS_DISTRIBUTION_P12_BASE64'));
     expect(workflow, contains('PZD_IOS_STAGING_ADHOC_PROFILE_BASE64'));
     expect(workflow, contains('PZD_FIREBASE_SERVICE_ACCOUNT_JSON'));
     expect(workflow, contains("github.event_name == 'workflow_dispatch'"));
     expect(workflow, contains('1:450107669068:ios:86859a85eb442fc77052e9'));
-    expect(workflow, contains('pzd-owner-uat'));
+    expect(workflow, contains('pzd-ios-firebase-staging-distribute'));
+    expect(workflow.contains('pzd-owner-uat'), isFalse);
     expect(
       workflow.contains("if: github.event_name == 'push'"),
       isFalse,
@@ -104,6 +114,9 @@ void main() {
     expect(script, contains('Release-staging-iphoneos/Runner.app'));
     expect(script, contains('flutter install --release --flavor staging'));
     expect(script, contains('pzd_verify_staging_compiled_config.sh'));
+    expect(script, contains('pzd_pubspec_marketing_version.py'));
+    expect(script, contains('--build-name='));
+    expect(script, contains('--build-number='));
     expect(
       script.contains('flutter install --release -d "\$DEVICE_ID"'),
       isFalse,

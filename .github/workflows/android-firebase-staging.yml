@@ -41,7 +41,17 @@ jobs:
       - name: Compile Android native device-signing bridge (no distribution)
         working-directory: apps/mobile
         run: |
-          flutter build apk --debug --no-pub
+          set -euo pipefail
+          python3 scripts/test_pzd_staging_version.py
+          MARKETING_VERSION="$(python3 scripts/pzd_pubspec_marketing_version.py)"
+          test "$MARKETING_VERSION" = "0.0.8"
+          flutter build apk --debug --no-pub \
+            --build-name="$MARKETING_VERSION" \
+            --build-number=1
+          bash scripts/pzd_verify_android_apk_version.sh \
+            build/app/outputs/flutter-apk/app-debug.apk \
+            "$MARKETING_VERSION" \
+            1
 
   distribute:
     needs: verify
@@ -84,18 +94,28 @@ jobs:
           PZD_ANDROID_KEY_ALIAS: ${{ secrets.PZD_ANDROID_KEY_ALIAS }}
           PZD_ANDROID_STORE_PASSWORD: ${{ secrets.PZD_ANDROID_STORE_PASSWORD }}
           PZD_ANDROID_KEY_PASSWORD: ${{ secrets.PZD_ANDROID_KEY_PASSWORD }}
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/firebase-service-account.json
+          FIREBASE_APP_ID: ${{ secrets.PZD_FIREBASE_ANDROID_APP_ID }}
         run: |
           set -euo pipefail
           flutter pub get --enforce-lockfile
           printf '\npzdStagingFirebase=true\n' >> android/gradle.properties
+          MARKETING_VERSION="$(python3 scripts/pzd_pubspec_marketing_version.py)"
+          test "$MARKETING_VERSION" = "0.0.8"
+          BUILD_NUMBER="$(python3 scripts/pzd_next_staging_build_number.py --app "$FIREBASE_APP_ID")"
+          echo "PZD_STAGING_MARKETING_VERSION=$MARKETING_VERSION" >> "$GITHUB_ENV"
+          echo "PZD_STAGING_BUILD_NUMBER=$BUILD_NUMBER" >> "$GITHUB_ENV"
           # Flutter bootstraps the ignored Gradle wrapper during its first build.
           flutter build apk --release \
+            --build-name="$MARKETING_VERSION" \
+            --build-number="$BUILD_NUMBER" \
             --dart-define=PZD_ENV=staging \
             --dart-define=PZD_FIREBASE_CONFIGURED=true \
             --dart-define=PZD_DIAGNOSTIC_ENV=staging \
             --dart-define=PZD_STAGING_DIAGNOSTICS=true
           APK=build/app/outputs/flutter-apk/app-release.apk
           test -s "$APK"
+          bash scripts/pzd_verify_android_apk_version.sh "$APK" "$MARKETING_VERSION" "$BUILD_NUMBER"
           # Require the native Google Services generation task to be present and valid.
           (cd android && bash ./gradlew :app:processReleaseGoogleServices --no-daemon --console=plain)
           # Verify the *packaged APK resources*, not AGP's version-dependent intermediate
@@ -115,15 +135,25 @@ jobs:
         env:
           GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/firebase-service-account.json
           FIREBASE_APP_ID: ${{ secrets.PZD_FIREBASE_ANDROID_APP_ID }}
-          FIREBASE_TESTER_GROUP: ${{ vars.PZD_FIREBASE_ANDROID_TESTER_GROUP }}
+          FIREBASE_TESTER_GROUP: internal-testers
         run: |
           set -euo pipefail
-          test -n "$FIREBASE_TESTER_GROUP"
+          test "$FIREBASE_TESTER_GROUP" = "internal-testers"
+          test -n "${PZD_STAGING_MARKETING_VERSION:-}"
+          test -n "${PZD_STAGING_BUILD_NUMBER:-}"
+          bash apps/mobile/scripts/pzd_verify_android_apk_version.sh \
+            apps/mobile/build/app/outputs/flutter-apk/app-release.apk \
+            "$PZD_STAGING_MARKETING_VERSION" \
+            "$PZD_STAGING_BUILD_NUMBER"
+          NOTES="$(python3 apps/mobile/scripts/pzd_staging_release_notes.py \
+            --version "$PZD_STAGING_MARKETING_VERSION" \
+            --build "$PZD_STAGING_BUILD_NUMBER" \
+            --platform staging)"
           npm install --global firebase-tools@14
           firebase appdistribution:distribute apps/mobile/build/app/outputs/flutter-apk/app-release.apk \
             --app "$FIREBASE_APP_ID" \
             --groups "$FIREBASE_TESTER_GROUP" \
-            --release-notes "Puzzle Duel staging ${GITHUB_SHA}"
+            --release-notes "$NOTES"
       - name: Clean ephemeral credentials
         if: always()
         run: rm -f "$RUNNER_TEMP/pzd-staging.jks" "$RUNNER_TEMP/firebase-service-account.json"

@@ -10,15 +10,15 @@ on:
   workflow_dispatch:
     inputs:
       tester_group:
-        description: "Firebase App Distribution group. First UAT is pzd-owner-uat only."
+        description: "Firebase App Distribution group. Staging distribution uses internal-testers."
         required: true
-        default: "pzd-owner-uat"
+        default: "internal-testers"
 
 permissions:
   contents: read
 
 concurrency:
-  group: pzd-ios-firebase-staging-${{ github.ref }}
+  group: pzd-ios-firebase-staging-distribute
   cancel-in-progress: false
 
 jobs:
@@ -40,9 +40,14 @@ jobs:
         run: |
           set -euo pipefail
           flutter pub get --enforce-lockfile
+          python3 scripts/test_pzd_staging_version.py
           flutter analyze
           flutter test test/app/ios_environment_isolation_test.dart test/advertising/pzd_ad_foundation_test.dart
+          MARKETING_VERSION="$(python3 scripts/pzd_pubspec_marketing_version.py)"
+          test "$MARKETING_VERSION" = "0.0.8"
           flutter build ios --release --no-codesign --flavor staging \
+            --build-name="$MARKETING_VERSION" \
+            --build-number=1 \
             --dart-define=PZD_APP_ENV=staging \
             --dart-define=PZD_STAGING_BASE_URL=https://84-13-66-211.sslip.io \
             --dart-define=PZD_FIREBASE_CONFIGURED=true \
@@ -59,9 +64,12 @@ jobs:
           APP=build/ios/Release-staging-iphoneos/Runner.app
           test -d "$APP" || APP=build/ios/iphoneos/Runner.app
           /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist" | grep -qx app.puzzleduel.puzzleDuelMobile.staging
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Info.plist" | grep -qx "$MARKETING_VERSION"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Info.plist" | grep -qx 1
           bash ios/scripts/pzd_verify_staging_compiled_config.sh "$APP"
           grep -q 'PZD_IOS_CI_SIGNING' scripts/ios_staging_release_build.sh
-          grep -q 'pzd-owner-uat' ../../.github/workflows/ios-firebase-staging.yml
+          grep -q 'internal-testers' ../../.github/workflows/ios-firebase-staging.yml
+          grep -q 'pzd_next_staging_build_number.py' scripts/ios_staging_adhoc_distribution.sh
           test "$PZD_FIREBASE_IOS_APP_ID" = "1:450107669068:ios:86859a85eb442fc77052e9"
 
   distribute:
@@ -102,15 +110,14 @@ jobs:
         env:
           PZD_IOS_CI_SIGNING: "1"
           PZD_OWNER_DISTRIBUTE: "1"
-          PZD_FIREBASE_TESTER_GROUP: ${{ github.event.inputs.tester_group || 'pzd-owner-uat' }}
+          PZD_FIREBASE_TESTER_GROUP: ${{ github.event.inputs.tester_group || 'internal-testers' }}
           PZD_IOS_DISTRIBUTION_P12_BASE64: ${{ secrets.PZD_IOS_DISTRIBUTION_P12_BASE64 }}
           PZD_IOS_DISTRIBUTION_P12_PASSWORD: ${{ secrets.PZD_IOS_DISTRIBUTION_P12_PASSWORD }}
           PZD_IOS_STAGING_ADHOC_PROFILE_BASE64: ${{ secrets.PZD_IOS_STAGING_ADHOC_PROFILE_BASE64 }}
           GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/firebase-service-account.json
-          PZD_RELEASE_NOTES: "Puzzle Duel Staging ${{ github.sha }}"
         run: |
           set -euo pipefail
-          test "$PZD_FIREBASE_TESTER_GROUP" = "pzd-owner-uat"
+          test "$PZD_FIREBASE_TESTER_GROUP" = "internal-testers"
           npm install --global firebase-tools@14
           bash scripts/ios_staging_adhoc_distribution.sh --distribute
       - name: Clean ephemeral signing material

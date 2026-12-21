@@ -44,6 +44,17 @@ test "$GOOGLE_IOS_CLIENT_ID" = "450107669068-b0l835r1cv1mfga7h3ovdd1hjte0tfse.ap
 echo "== flutter pub get =="
 flutter pub get --enforce-lockfile
 
+echo "== resolve staging marketing version and build number =="
+MARKETING_VERSION="${PZD_STAGING_MARKETING_VERSION:-$(python3 "$ROOT/scripts/pzd_pubspec_marketing_version.py")}"
+PUBSPEC_MARKETING="$(python3 "$ROOT/scripts/pzd_pubspec_marketing_version.py")"
+test "$MARKETING_VERSION" = "$PUBSPEC_MARKETING" || {
+  echo "marketing version $MARKETING_VERSION does not match pubspec $PUBSPEC_MARKETING" >&2
+  exit 1
+}
+BUILD_NUMBER="${PZD_STAGING_BUILD_NUMBER:-$(python3 "$ROOT/scripts/pzd_pubspec_marketing_version.py" --fallback-build)}"
+test -n "$MARKETING_VERSION" && test -n "$BUILD_NUMBER"
+echo "staging version=$MARKETING_VERSION build=$BUILD_NUMBER"
+
 echo "== iOS staging flavor release compile =="
 # Last successful physical UAT recipe:
 # Combo Friendly / Dynamic Fun / Celestial Feedback default ON on staging.
@@ -57,6 +68,8 @@ if [ "${PZD_IOS_CI_SIGNING:-0}" = "1" ]; then
   echo "CI signing mode: compile without Apple Development certificate"
 fi
 flutter build ios "${BUILD_ARGS[@]}" \
+  --build-name="$MARKETING_VERSION" \
+  --build-number="$BUILD_NUMBER" \
   --dart-define=PZD_APP_ENV=staging \
   --dart-define=PZD_STAGING_BASE_URL="$PZD_STAGING_BASE_URL" \
   --dart-define=PZD_FIREBASE_CONFIGURED=true \
@@ -103,6 +116,16 @@ test "$FIREBASE_APP" = "1:450107669068:ios:86859a85eb442fc77052e9"
 test "$FIREBASE_APP" != "1:450107669068:ios:9ad1bc000cda2b217052e9"
 /usr/libexec/PlistBuddy -c 'Print :GADApplicationIdentifier' "$APP/Info.plist" | grep -qx 'ca-app-pub-3940256099942544~1458002511'
 /usr/libexec/PlistBuddy -c 'Print :PZDAppEnvironment' "$APP/Info.plist" | grep -qx staging
+BUILT_VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Info.plist")"
+BUILT_BUILD="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Info.plist")"
+test "$BUILT_VERSION" = "$MARKETING_VERSION" || {
+  echo "Runner.app CFBundleShortVersionString $BUILT_VERSION does not match $MARKETING_VERSION" >&2
+  exit 1
+}
+test "$BUILT_BUILD" = "$BUILD_NUMBER" || {
+  echo "Runner.app CFBundleVersion $BUILT_BUILD does not match $BUILD_NUMBER" >&2
+  exit 1
+}
 bash "$ROOT/ios/scripts/pzd_verify_staging_compiled_config.sh" "$APP"
 
 echo "Built $APP"

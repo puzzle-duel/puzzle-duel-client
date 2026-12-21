@@ -13,7 +13,7 @@ on:
   workflow_dispatch:
     inputs:
       distribute_ios_owner_uat:
-        description: "Distribute a signed staging IPA to pzd-owner-uat. Default is verify only."
+        description: "Distribute a signed staging IPA to internal-testers. Default is verify only."
         required: false
         default: "false"
         type: choice
@@ -105,10 +105,18 @@ jobs:
           set -euo pipefail
           flutter pub get --enforce-lockfile
           printf "\npzdStagingFirebase=true\n" >> android/gradle.properties
+          MARKETING_VERSION="$(python3 scripts/pzd_pubspec_marketing_version.py)"
+          test "$MARKETING_VERSION" = "0.0.8"
           flutter build apk --release \
+            --build-name="$MARKETING_VERSION" \
+            --build-number=1 \
             --dart-define=PZD_FIREBASE_CONFIGURED=true \
             --dart-define=PZD_DIAGNOSTIC_ENV=staging \
             --dart-define=PZD_STAGING_DIAGNOSTICS=true
+          bash scripts/pzd_verify_android_apk_version.sh \
+            build/app/outputs/flutter-apk/app-release.apk \
+            "$MARKETING_VERSION" \
+            1
           # AGP/Flutter can move generated outputs between versions; inspect the generated resources.
           mapfile -t RESOURCES < <(find build -type f \( -path '*/generated/res/google-services/*/values/values.xml' -o -path '*/generated/res/process*GoogleServices/values/values.xml' \) -print)
           if [ "${#RESOURCES[@]}" -eq 0 ]; then
@@ -123,7 +131,7 @@ jobs:
           }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: pzd-0.0.1-android-staging
+          name: pzd-0.0.8-android-staging
           path: apps/mobile/build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
           retention-days: 3
@@ -176,7 +184,11 @@ jobs:
         run: |
           set -euo pipefail
           flutter pub get --enforce-lockfile
+          MARKETING_VERSION="$(python3 scripts/pzd_pubspec_marketing_version.py)"
+          test "$MARKETING_VERSION" = "0.0.8"
           flutter build ios --release --no-codesign --flavor staging \
+            --build-name="$MARKETING_VERSION" \
+            --build-number=1 \
             --dart-define=PZD_APP_ENV=staging \
             --dart-define=PZD_STAGING_BASE_URL=https://84-13-66-211.sslip.io \
             --dart-define=PZD_FIREBASE_CONFIGURED=true \
@@ -196,6 +208,8 @@ jobs:
           /usr/libexec/PlistBuddy -c 'Print :GOOGLE_APP_ID' "$APP/GoogleService-Info.plist" | grep -qx 1:450107669068:ios:86859a85eb442fc77052e9
           /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist" | grep -qx app.puzzleduel.puzzleDuelMobile.staging
           /usr/libexec/PlistBuddy -c 'Print :CFBundleDisplayName' "$APP/Info.plist" | grep -qx 'Puzzle Duel Staging'
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Info.plist" | grep -qx "$MARKETING_VERSION"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Info.plist" | grep -qx 1
           /usr/libexec/PlistBuddy -c 'Print :CFBundleURLTypes' "$APP/Info.plist" | grep -q '450107669068-b0l835r1cv1mfga7h3ovdd1hjte0tfse'
           /usr/libexec/PlistBuddy -c 'Print :GADApplicationIdentifier' "$APP/Info.plist" | grep -qx 'ca-app-pub-3940256099942544~1458002511'
           test "$(/usr/libexec/PlistBuddy -c 'Print :GOOGLE_APP_ID' "$APP/GoogleService-Info.plist")" != '1:450107669068:ios:9ad1bc000cda2b217052e9'
@@ -276,14 +290,14 @@ jobs:
         env:
           PZD_IOS_CI_SIGNING: "1"
           PZD_OWNER_DISTRIBUTE: "1"
-          PZD_FIREBASE_TESTER_GROUP: pzd-owner-uat
+          PZD_FIREBASE_TESTER_GROUP: internal-testers
           PZD_IOS_DISTRIBUTION_P12_BASE64: ${{ secrets.PZD_IOS_DISTRIBUTION_P12_BASE64 }}
           PZD_IOS_DISTRIBUTION_P12_PASSWORD: ${{ secrets.PZD_IOS_DISTRIBUTION_P12_PASSWORD }}
           PZD_IOS_STAGING_ADHOC_PROFILE_BASE64: ${{ secrets.PZD_IOS_STAGING_ADHOC_PROFILE_BASE64 }}
           GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/firebase-service-account.json
-          PZD_RELEASE_NOTES: "Puzzle Duel Staging ${{ github.sha }}"
         run: |
           set -euo pipefail
+          test "$PZD_FIREBASE_TESTER_GROUP" = "internal-testers"
           npm install --global firebase-tools@14
           bash scripts/ios_staging_adhoc_distribution.sh --distribute
       - name: Clean ephemeral signing material

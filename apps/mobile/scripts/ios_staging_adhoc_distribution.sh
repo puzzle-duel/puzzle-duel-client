@@ -117,6 +117,22 @@ test "$FIREBASE_APP_ID" != "$LEGACY_FIREBASE_APP_ID"
 /usr/libexec/PlistBuddy -c 'Print :GOOGLE_APP_ID' "$ROOT/firebase/staging/GoogleService-Info.plist" | grep -qx "$FIREBASE_APP_ID"
 /usr/libexec/PlistBuddy -c 'Print :BUNDLE_ID' "$ROOT/firebase/staging/GoogleService-Info.plist" | grep -qx "$STAGING_BUNDLE"
 
+echo "== allocate monotonic staging version =="
+MARKETING_VERSION="$(python3 "$ROOT/scripts/pzd_pubspec_marketing_version.py")"
+if [ "${1:-}" = "--distribute" ] || [ -n "${GOOGLE_APPLICATION_CREDENTIALS:-}" ]; then
+  if [ -z "${GOOGLE_APPLICATION_CREDENTIALS:-}" ] || [ ! -s "${GOOGLE_APPLICATION_CREDENTIALS}" ]; then
+    echo "BLOCKED: Firebase credentials are required to allocate a monotonic staging build number" >&2
+    exit 3
+  fi
+  BUILD_NUMBER="$(python3 "$ROOT/scripts/pzd_next_staging_build_number.py" --app "$FIREBASE_APP_ID")"
+else
+  BUILD_NUMBER="${PZD_STAGING_BUILD_NUMBER:-$(python3 "$ROOT/scripts/pzd_pubspec_marketing_version.py" --fallback-build)}"
+  echo "Firebase credentials absent; using local fallback build $BUILD_NUMBER for export-only"
+fi
+export PZD_STAGING_MARKETING_VERSION="$MARKETING_VERSION"
+export PZD_STAGING_BUILD_NUMBER="$BUILD_NUMBER"
+echo "allocated staging version=$MARKETING_VERSION build=$BUILD_NUMBER"
+
 bash "$ROOT/scripts/ios_staging_release_build.sh"
 
 ARCHIVE="$EXPORT_DIR/PuzzleDuelStaging.xcarchive"
@@ -133,6 +149,12 @@ ARCHIVE_ARGS=(
   -destination 'generic/platform=iOS'
   DEVELOPMENT_TEAM="$TEAM_ID"
 )
+ARCHIVE_ARGS+=(
+  FLUTTER_BUILD_NAME="$MARKETING_VERSION"
+  FLUTTER_BUILD_NUMBER="$BUILD_NUMBER"
+  MARKETING_VERSION="$MARKETING_VERSION"
+  CURRENT_PROJECT_VERSION="$BUILD_NUMBER"
+)
 if [ "${PZD_IOS_CI_SIGNING:-0}" = "1" ]; then
   # Apply Manual Distribution signing only to Runner. A global
   # provisioning profile breaks SPM/CocoaPods targets, and a
@@ -144,6 +166,10 @@ CODE_SIGN_STYLE = Manual
 CODE_SIGN_IDENTITY = Apple Distribution
 PROVISIONING_PROFILE_SPECIFIER = $PROFILE_NAME
 DEVELOPMENT_TEAM = $TEAM_ID
+FLUTTER_BUILD_NAME = $MARKETING_VERSION
+FLUTTER_BUILD_NUMBER = $BUILD_NUMBER
+MARKETING_VERSION = $MARKETING_VERSION
+CURRENT_PROJECT_VERSION = $BUILD_NUMBER
 EOF
   ARCHIVE_ARGS+=(
     CODE_SIGN_STYLE=Manual
@@ -204,6 +230,8 @@ verify_staging_ipa() {
   test "$display" = "Puzzle Duel Staging" || { echo "IPA display name mismatch: $display" >&2; rm -rf "$work"; exit 1; }
   test "$env_name" = "staging" || { echo "IPA backend environment is not staging: $env_name" >&2; rm -rf "$work"; exit 1; }
   test -n "$version" && test -n "$build" || { echo "IPA version/build missing" >&2; rm -rf "$work"; exit 1; }
+  test "$version" = "$MARKETING_VERSION" || { echo "IPA CFBundleShortVersionString $version does not match $MARKETING_VERSION" >&2; rm -rf "$work"; exit 1; }
+  test "$build" = "$BUILD_NUMBER" || { echo "IPA CFBundleVersion $build does not match $BUILD_NUMBER" >&2; rm -rf "$work"; exit 1; }
   test "$admob" = "$STAGING_ADMOB_APP_ID" || { echo "IPA AdMob App ID is not the staging sample ID: $admob" >&2; rm -rf "$work"; exit 1; }
   test "$admob" != "$PRODUCTION_ADMOB_APP_ID" || { echo "IPA contains production AdMob App ID" >&2; rm -rf "$work"; exit 1; }
 
@@ -290,9 +318,7 @@ PY
 echo "== verify exported staging IPA =="
 verify_staging_ipa "$IPA"
 
-SHA="$(git -C "$ROOT/../.." rev-parse HEAD)"
-VERSION="$(awk '/^version:/ {print $2}' pubspec.yaml)"
-NOTES="${PZD_RELEASE_NOTES:-Puzzle Duel Staging ${VERSION} sha=${SHA}}"
+NOTES="${PZD_RELEASE_NOTES:-$(python3 "$ROOT/scripts/pzd_staging_release_notes.py" --version "$MARKETING_VERSION" --build "$BUILD_NUMBER" --platform Staging)}"
 
 echo "IPA ready: $IPA"
 echo "Release notes: $NOTES"
@@ -303,8 +329,8 @@ if [ "${1:-}" != "--distribute" ]; then
 fi
 
 test -n "$TESTER_GROUP" || { echo "PZD_FIREBASE_TESTER_GROUP is required for distribute" >&2; exit 1; }
-if [ "${PZD_IOS_CI_SIGNING:-0}" = "1" ] && [ "$TESTER_GROUP" != "pzd-owner-uat" ]; then
-  echo "CI distribution is limited to pzd-owner-uat" >&2
+if [ "${PZD_IOS_CI_SIGNING:-0}" = "1" ] && [ "$TESTER_GROUP" != "internal-testers" ]; then
+  echo "CI distribution is limited to internal-testers" >&2
   exit 1
 fi
 command -v firebase >/dev/null || { echo "firebase CLI missing" >&2; exit 1; }

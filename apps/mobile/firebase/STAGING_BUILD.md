@@ -18,6 +18,8 @@ ORG_GRADLE_PROJECT_pzdStagingFirebase=true flutter build apk --release \
 
 The Android Google Services Gradle plugin is applied only when the Gradle property `pzdStagingFirebase=true`. The `android/app/google-services.json` file is inert otherwise.
 
+Marketing version comes only from `apps/mobile/pubspec.yaml` (`0.0.8`). Signed staging distribution allocates a platform-specific monotonic build number / `versionCode` as `max(Firebase buildVersion) + 1`. Marketing version changes do not reset that counter.
+
 ## iOS staging (unsigned CI build)
 
 From `apps/mobile` on macOS:
@@ -52,6 +54,6 @@ Omit the define (or set `false`) to preserve RC wait-for-POST behavior. Practice
 
 ## iOS staging App Distribution (PZD-69)
 
-Signed Ad Hoc IPA and Firebase upload run only from manual `workflow_dispatch` on `.github/workflows/ios-firebase-staging.yml` or PZD-52 with `distribute_ios_owner_uat=true`. PR builds stay unsigned and do not distribute. First group is `pzd-owner-uat`.
+Signed Ad Hoc IPA and Firebase upload run only from manual `workflow_dispatch` on `.github/workflows/ios-firebase-staging.yml` or PZD-52 with `distribute_ios_owner_uat=true`. PR builds stay unsigned and do not distribute. Tester group is `internal-testers`. Before upload the IPA `CFBundleShortVersionString` must match pubspec `0.0.8` and `CFBundleVersion` must match the allocated monotonic build number.
 
 **NOT YET VERIFIED:** Physical-device ingestion, symbolication, and Firebase App Distribution. Do not mark PZD-52 Done before these gates.
