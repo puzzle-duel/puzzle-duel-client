@@ -16,7 +16,7 @@
 | Backend runtime | Node 26, `pzd-staging.service` |
 | Backend listener | **`127.0.0.1:8787` on Oracle only**, not from Mac/iPhone |
 | Database | PostgreSQL 18 / isolated DB `pzd_staging` |
-| Auto CD | Backend `version/**` push via `puzzle-duel-backend/.github/workflows/staging-cd.yml` |
+| Auto CD | Backend `version/**` push via `puzzle-duel-backend/.github/workflows/staging-cd.yml`. Current staging release: `version/0.0.8`. PZD-69 Apple audience `PZD_STAGING_APPLE_AUDIENCES=app.puzzleduel.puzzleDuelMobile.staging` is enabled by authorized CD; production Bundle ID is rejected. |
 | iOS local build | Physical iPhone ID `00008160-001C5C993E80000A` |
 | iOS branch | `puzzle-duel-client/version/0.0.2` |
 | iOS launch entrypoint | `apps/mobile/lib/main.dart` → `TournamentUatApp` exclusively |

@@ -49,7 +49,7 @@ The staging release script pins the last successful physical UAT gameplay flags:
 
 Launch **Puzzle Duel Staging** from the home screen. The older production-bundle install remains a separate icon.
 
-## Backend Apple audience (owner, after approved deploy)
+## Backend Apple audience (staging)
 
 ```text
 PZD_STAGING_APPLE_AUDIENCES=app.puzzleduel.puzzleDuelMobile.staging
@@ -58,6 +58,10 @@ PZD_STAGING_APPLE_AUDIENCES=app.puzzleduel.puzzleDuelMobile.staging
 Do not include the production Bundle ID. Empty audiences keep Apple fail-closed (`PROVIDER_CONFIG_MISSING` / HTTP 503 `AUTH_UNAVAILABLE`). Google audiences stay unchanged.
 
 Native identity-token verification does **not** require a Services ID, web callback, or Apple private key.
+
+Apple nonce: `sign_in_with_apple` 6.1.4 copies the Dart nonce into the native request unchanged. The staging client sends SHA-256 hex of the server challenge nonce to Apple and keeps the raw nonce on `POST /v1/auth/providers/continue`. Backend Apple verification still requires the hashed claim; raw nonce is rejected. Google nonce behavior is unchanged.
+
+2026-12-21 owner-approved staging deploy: backend `version/0.0.8` SHA `5e207739a2463ffa9cd4ec5d28436e3736df3f32`, CD https://github.com/puzzle-duel/puzzle-duel-backend/actions/runs/50781251469. Live Apple `POST /v1/auth/providers/challenge` HTTP 201; Inspector https://github.com/puzzle-duel/puzzle-duel-backend/actions/runs/50781607181 recorded `AUTH_CHALLENGE_ISSUED`. Production Bundle ID remains rejected. Physical iPhone Apple Login UAT is still required before PZD-69 PASS. Do not take a new iOS build for this backend fix; retry Sign in with Apple on the already installed **Puzzle Duel Staging** app.
 
 ## Account deletion / Apple token revocation — production release gate
 
@@ -111,7 +115,9 @@ Gerekli environment secrets:
 
 Eksik secret varsa job `BLOCKED` olur ve Firebase upload yapılmaz. IPA doğrulaması başarısızsa upload yapılmaz.
 
-`PZD_FIREBASE_SERVICE_ACCOUNT_JSON` şu an yalnızca `pzd-android-staging` environment’ında durur. GitHub secret değerini geri okuyamaz; aynı yetkili credential `pzd-ios-staging` üzerine kopyalanmadan iOS dağıtımı BLOCKED kalır. Kopyalama GitHub UI’dan yapılır; değer sohbete, loga veya Git’e yazılmaz.
+Firebase App Distribution grubu `pzd-owner-uat` `puzzle-duel-staging` içinde mevcut olmalıdır. Grup yoksa IPA yüklenebilir, ancak tester dağıtımı HTTP 404 ile durur. Diğer gruplara otomatik düşülmez.
+
+`PZD_FIREBASE_SERVICE_ACCOUNT_JSON` `pzd-ios-staging` environment’ında mevcuttur. Secret değeri loglanmaz ve Git’e yazılmaz.
 
 ## Current Mac signing observation (2026-12-20 evening)
 

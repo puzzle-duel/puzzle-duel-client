@@ -26,7 +26,7 @@ Backend contract: merged PZD-26 @ `be7a510` — see backend `docs/staging/PZD-26
 | `google_sign_in` 6.x | **No** portable `nonce` parameter — **implementation blocker** for real Google |
 | `google_sign_in` 7.x + `google_sign_in_ios` 6.4.0 + GoogleSignIn 10.1.0 | **Source-verified** end-to-end into AppAuth `nonce` query param (see `PZD-27-GOOGLE-NONCE-SOURCE-TRACE.md`) |
 | Client adapter | First challenge: `initialize(nonce:)`; later challenges: `GoogleSignInPlatform.init` overwrites plugin `_nonce` before `authenticate` |
-| Apple | `SignInWithApple.getAppleIDCredential(nonce:)` — SDK embeds SHA-256 digest (backend verifies) |
+| Apple | `sign_in_with_apple` 6.1.4 forwards the Dart nonce unchanged into `ASAuthorizationOpenIDRequest.nonce`. Client sends SHA-256 hex of the raw challenge nonce to Apple; continue/login/link still post the raw nonce. Backend verifies the hashed claim. |
 | Config blockers | Missing `PZD_GOOGLE_SERVER_CLIENT_ID` / iOS client ID / Apple capability → `PROVIDER_CONFIG_MISSING` / fail-closed — distinct from SDK capability |
 | Physical-device signed claim | **NOT_RUN** until staging schema/audiences + owner UAT |
 
