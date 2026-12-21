@@ -7,12 +7,21 @@ on:
       - ".github/workflows/ios-firebase-staging.yml"
       - ".github/workflows/pzd52-native-firebase.yml"
       - "apps/mobile/**"
+      - "docs/releases/**"
   workflow_dispatch:
     inputs:
       tester_group:
         description: "Firebase App Distribution group. Staging distribution uses internal-testers."
         required: true
         default: "internal-testers"
+      owner_approved_distribute:
+        description: "Owner Gökhan must set true for this package only. Push, CI PASS, merge and Jira Done are not approval."
+        required: true
+        default: "false"
+        type: choice
+        options:
+          - "false"
+          - "true"
 
 permissions:
   contents: read
@@ -27,6 +36,8 @@ jobs:
     timeout-minutes: 55
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
       - uses: subosito/flutter-action@fd55f4c5af5b953cc57a2be44cb082c8f6635e8e # v2.21.0
         with:
           flutter-version: "3.50.0"
@@ -45,8 +56,8 @@ jobs:
           flutter analyze
           flutter test test/app/ios_environment_isolation_test.dart test/advertising/pzd_ad_foundation_test.dart
           MARKETING_VERSION="$(python3 scripts/pzd_pubspec_marketing_version.py)"
-          test "$MARKETING_VERSION" = "0.0.9"
-          python3 scripts/pzd_staging_release_notes.py --version "$MARKETING_VERSION" --build 1 --platform ios
+          python3 -c 'import re,sys; raise SystemExit(0 if re.fullmatch(r"[0-9]+\\.[0-9]+\\.[0-9]+", sys.argv[1]) else 1)' "$MARKETING_VERSION"
+          python3 scripts/pzd_staging_release_notes.py --version "$MARKETING_VERSION" --build 1 --platform ios --mode preview
           flutter build ios --release --no-codesign --flavor staging \
             --build-name="$MARKETING_VERSION" \
             --build-number=1 \
@@ -76,12 +87,14 @@ jobs:
 
   distribute:
     needs: verify
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && github.event.inputs.owner_approved_distribute == 'true' && github.run_attempt == 1
     runs-on: macos-15
     timeout-minutes: 70
     environment: pzd-ios-staging
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
       - uses: subosito/flutter-action@fd55f4c5af5b953cc57a2be44cb082c8f6635e8e # v2.21.0
         with:
           flutter-version: "3.50.0"

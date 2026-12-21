@@ -31,6 +31,7 @@ def load_or_create(version: str) -> dict:
             "schemaVersion": 1,
             "version": version,
             "previousVersion": previous,
+            "previousReleaseCommit": "",
             "items": [],
         }
     return notes.parse_manifest(path.read_text(encoding="utf-8"), version)
@@ -45,6 +46,9 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--platforms", default="ios,android")
     parser.add_argument("--included", action="store_true")
     parser.add_argument("--backend-staging-ready", action="store_true")
+    parser.add_argument("--backend-staging-commit", default="")
+    parser.add_argument("--backend-staging-evidence", default="")
+    parser.add_argument("--relist-reason", default="")
     parser.add_argument("--commit", default="")
     parser.add_argument("--replace", action="store_true")
     args = parser.parse_args(argv[1:])
@@ -61,7 +65,12 @@ def main(argv: list[str]) -> int:
         "included": bool(args.included),
         "backendStagingReady": bool(args.backend_staging_ready) or args.scope == "client",
         "commit": args.commit.strip(),
+        "backendStagingCommit": args.backend_staging_commit.strip(),
+        "backendStagingEvidence": args.backend_staging_evidence.strip(),
+        "relistReason": args.relist_reason.strip(),
     }
+    if item["included"] and not item["commit"]:
+        raise SystemExit("included items require --commit")
     existing = [entry["jiraId"] for entry in payload["items"]]
     if item["jiraId"] in existing and not args.replace:
         raise SystemExit(f"duplicate Jira ID: {item['jiraId']}")

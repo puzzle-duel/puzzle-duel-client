@@ -8,6 +8,7 @@ on:
     paths:
       - "apps/mobile/**"
       - "packages/puzzle_duel_rules/**"
+      - "docs/releases/**"
       - ".github/workflows/flutter-mobile.yml"
   # PZD-55: stacked feature PRs base on other feature branches; allow SHA verification
   # without retargeting away from the dependency PR.

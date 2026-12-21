@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import pathlib
 import subprocess
 import sys
@@ -18,15 +19,23 @@ import pzd_staging_release_notes as notes  # noqa: E402
 
 HEAD_SHA = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=str(REPO), text=True).strip()
 BRANCH = "feature/PZD-70-jira-release-notes"
+PREVIOUS_RELEASE_COMMIT = "043fb3ac117bf543e1202f7cf3f17c4a869e889a"
+PZD70_COMMIT = "18432cc39f0883b6cb566bd16fca3ebc2bdf1f2b"
 
 
-def write_manifest(path: pathlib.Path, items: list[dict], version: str = "0.0.9") -> None:
+def write_manifest(
+    path: pathlib.Path,
+    items: list[dict],
+    version: str = "0.0.9",
+    previous_release_commit: str = PREVIOUS_RELEASE_COMMIT,
+) -> None:
     path.write_text(
         json.dumps(
             {
                 "schemaVersion": 1,
                 "version": version,
                 "previousVersion": "0.0.8",
+                "previousReleaseCommit": previous_release_commit,
                 "items": items,
             },
             ensure_ascii=False,
@@ -46,7 +55,10 @@ def sample_item(**overrides: object) -> dict:
         "platforms": ["ios", "android"],
         "included": True,
         "backendStagingReady": True,
-        "commit": "",
+        "commit": PZD70_COMMIT,
+        "backendStagingCommit": "",
+        "backendStagingEvidence": "",
+        "relistReason": "",
     }
     item.update(overrides)
     return item
@@ -57,29 +69,50 @@ def notes_section(output: str) -> str:
     return output.split(marker, 1)[1] if marker in output else output
 
 
-def run_notes(manifest: pathlib.Path, platform: str = "ios", version: str | None = None) -> subprocess.CompletedProcess[str]:
+def run_notes(
+    manifest: pathlib.Path,
+    platform: str = "ios",
+    version: str | None = None,
+    extra: list[str] | None = None,
+    env: dict[str, str] | None = None,
+) -> subprocess.CompletedProcess[str]:
     marketing_version = version or marketing.read_pubspec_version()[0]
+    command = [
+        sys.executable,
+        str(ROOT / "pzd_staging_release_notes.py"),
+        "--version",
+        marketing_version,
+        "--build",
+        "3",
+        "--sha",
+        HEAD_SHA,
+        "--branch",
+        BRANCH,
+        "--platform",
+        platform,
+        "--manifest",
+        str(manifest),
+        "--mode",
+        "preview",
+    ]
+    if extra:
+        command.extend(extra)
+    merged = os.environ.copy()
+    if env:
+        merged.update(env)
     return subprocess.run(
-        [
-            sys.executable,
-            str(ROOT / "pzd_staging_release_notes.py"),
-            "--version",
-            marketing_version,
-            "--build",
-            "3",
-            "--sha",
-            HEAD_SHA,
-            "--branch",
-            BRANCH,
-            "--platform",
-            platform,
-            "--manifest",
-            str(manifest),
-        ],
+        command,
         cwd=str(REPO),
         text=True,
         capture_output=True,
+        env=merged,
     )
+
+
+def init_temp_repo(repo: pathlib.Path) -> None:
+    subprocess.check_call(["git", "init"], cwd=str(repo), stdout=subprocess.DEVNULL)
+    subprocess.check_call(["git", "config", "user.email", "pzd@example.test"], cwd=str(repo))
+    subprocess.check_call(["git", "config", "user.name", "PZD Test"], cwd=str(repo))
 
 
 class ReleaseNotesTests(unittest.TestCase):
@@ -279,18 +312,59 @@ class ReleaseNotesTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertNotIn("PZD-90", notes_section(result.stdout))
 
+    def test_backend_ready_without_staging_evidence_fails_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            manifest = pathlib.Path(tmp) / "backend-ready.json"
+            write_manifest(
+                manifest,
+                [
+                    sample_item(
+                        jiraId="PZD-90",
+                        titleTr="Backend düzeltmesi",
+                        testerCheckTr="Staging ortamında doğrula.",
+                        scope="backend",
+                        backendStagingReady=True,
+                    )
+                ],
+            )
+            result = run_notes(manifest)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("backend staging evidence", result.stderr + result.stdout)
+
+    def test_backend_item_with_staging_evidence_is_listed(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            manifest = pathlib.Path(tmp) / "backend-evidence.json"
+            write_manifest(
+                manifest,
+                [
+                    sample_item(
+                        jiraId="PZD-90",
+                        titleTr="Backend düzeltmesi",
+                        testerCheckTr="Staging ortamında doğrula.",
+                        scope="backend",
+                        backendStagingReady=True,
+                        backendStagingCommit=PZD70_COMMIT,
+                        backendStagingEvidence="staging CD recorded for this backend SHA",
+                    )
+                ],
+            )
+            result = run_notes(manifest)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("PZD-90 —", result.stdout)
+
     def test_excluded_and_previous_release_items_are_omitted(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             manifest = pathlib.Path(tmp) / "excluded.json"
             write_manifest(
                 manifest,
                 [
-                    sample_item(included=False, titleTr="Henüz dahil değil"),
+                    sample_item(included=False, titleTr="Henüz dahil değil", commit=""),
                     sample_item(
                         jiraId="PZD-69",
                         titleTr="Önceki release işi",
                         testerCheckTr="Bu madde 0.0.9 listesinde olmamalı.",
-                        included=False,
+                        included=True,
+                        commit=PREVIOUS_RELEASE_COMMIT,
                     ),
                 ],
             )
@@ -298,6 +372,80 @@ class ReleaseNotesTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertNotIn("PZD-70", notes_section(result.stdout))
             self.assertNotIn("PZD-69", notes_section(result.stdout))
+
+    def test_included_flag_without_commit_fails_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            manifest = pathlib.Path(tmp) / "no-commit.json"
+            write_manifest(manifest, [sample_item(commit="")])
+            result = run_notes(manifest)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("require a commit SHA", result.stderr + result.stdout)
+
+    def test_main_only_commit_is_omitted_from_build_notes(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = pathlib.Path(tmp)
+            init_temp_repo(repo)
+            (repo / "apps/mobile").mkdir(parents=True)
+            (repo / "docs/releases").mkdir(parents=True)
+            version = marketing.read_pubspec_version()[0]
+            (repo / "apps/mobile/pubspec.yaml").write_text(f"version: {version}+1\n", encoding="utf-8")
+            (repo / "README").write_text("baseline\n", encoding="utf-8")
+            subprocess.check_call(["git", "add", "."], cwd=str(repo))
+            subprocess.check_call(["git", "commit", "-m", "baseline"], cwd=str(repo), stdout=subprocess.DEVNULL)
+            baseline = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=str(repo), text=True).strip()
+            subprocess.check_call(["git", "checkout", "-b", "feature/release"], cwd=str(repo), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            write_manifest(
+                repo / "docs/releases" / f"{version}.json",
+                [sample_item(commit=baseline)],
+                version=version,
+                previous_release_commit=baseline,
+            )
+            subprocess.check_call(["git", "add", "."], cwd=str(repo))
+            subprocess.check_call(["git", "commit", "-m", "release item"], cwd=str(repo), stdout=subprocess.DEVNULL)
+            release_sha = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=str(repo), text=True).strip()
+            subprocess.check_call(["git", "checkout", "-b", "main-only", baseline], cwd=str(repo), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            (repo / "main-only.txt").write_text("main only\n", encoding="utf-8")
+            subprocess.check_call(["git", "add", "."], cwd=str(repo))
+            subprocess.check_call(["git", "commit", "-m", "main only"], cwd=str(repo), stdout=subprocess.DEVNULL)
+            main_only = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=str(repo), text=True).strip()
+            write_manifest(
+                repo / "preview.json",
+                [
+                    sample_item(
+                        jiraId="PZD-91",
+                        titleTr="Yalnız main işi",
+                        testerCheckTr="Bu madde release notlarında olmamalı.",
+                        commit=main_only,
+                    )
+                ],
+                version=version,
+                previous_release_commit=baseline,
+            )
+            result = subprocess.run(
+                [
+                    sys.executable,
+                    str(ROOT / "pzd_staging_release_notes.py"),
+                    "--version",
+                    version,
+                    "--build",
+                    "3",
+                    "--sha",
+                    release_sha,
+                    "--branch",
+                    "feature/release",
+                    "--platform",
+                    "ios",
+                    "--manifest",
+                    str(repo / "preview.json"),
+                    "--repo",
+                    str(repo),
+                ],
+                cwd=str(repo),
+                text=True,
+                capture_output=True,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertNotIn("PZD-91", notes_section(result.stdout))
 
     def test_short_sha_is_rejected(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -327,20 +475,33 @@ class ReleaseNotesTests(unittest.TestCase):
     def test_notes_are_read_from_the_verified_commit(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             repo = pathlib.Path(tmp)
-            subprocess.check_call(["git", "init"], cwd=str(repo), stdout=subprocess.DEVNULL)
-            subprocess.check_call(["git", "config", "user.email", "pzd@example.test"], cwd=str(repo))
-            subprocess.check_call(["git", "config", "user.name", "PZD Test"], cwd=str(repo))
+            init_temp_repo(repo)
             (repo / "apps/mobile").mkdir(parents=True)
             (repo / "docs/releases").mkdir(parents=True)
             version = marketing.read_pubspec_version()[0]
             (repo / "apps/mobile/pubspec.yaml").write_text(f"version: {version}+1\n", encoding="utf-8")
-            write_manifest(repo / "docs/releases" / f"{version}.json", [sample_item()])
+            (repo / "README").write_text("baseline\n", encoding="utf-8")
+            subprocess.check_call(["git", "add", "."], cwd=str(repo))
+            subprocess.check_call(["git", "commit", "-m", "baseline"], cwd=str(repo), stdout=subprocess.DEVNULL)
+            baseline = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=str(repo), text=True).strip()
+            (repo / "feature.txt").write_text("included work\n", encoding="utf-8")
+            subprocess.check_call(["git", "add", "."], cwd=str(repo))
+            subprocess.check_call(["git", "commit", "-m", "feature"], cwd=str(repo), stdout=subprocess.DEVNULL)
+            feature = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=str(repo), text=True).strip()
+            write_manifest(
+                repo / "docs/releases" / f"{version}.json",
+                [sample_item(commit=feature)],
+                version=version,
+                previous_release_commit=baseline,
+            )
             subprocess.check_call(["git", "add", "."], cwd=str(repo))
             subprocess.check_call(["git", "commit", "-m", "manifest"], cwd=str(repo), stdout=subprocess.DEVNULL)
             sha = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=str(repo), text=True).strip()
             write_manifest(
                 repo / "docs/releases" / f"{version}.json",
-                [sample_item(titleTr="Çalışma kopyası değişti")],
+                [sample_item(titleTr="Çalışma kopyası değişti", commit=feature)],
+                version=version,
+                previous_release_commit=baseline,
             )
             result = subprocess.run(
                 [
@@ -375,6 +536,138 @@ class ReleaseNotesTests(unittest.TestCase):
         self.assertEqual(len(ids), len(set(ids)))
         self.assertIn("PZD-70", ids)
         self.assertNotIn("PZD-26", ids)
+        pzd70 = next(item for item in payload["items"] if item["jiraId"] == "PZD-70")
+        self.assertEqual(pzd70["commit"], PZD70_COMMIT)
+        self.assertTrue(notes.is_ancestor(PZD70_COMMIT, HEAD_SHA, REPO))
+        self.assertTrue(notes.is_ancestor(payload["previousReleaseCommit"], HEAD_SHA, REPO))
+
+    def test_distribution_rejects_manifest_override_and_feature_branch(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            manifest = pathlib.Path(tmp) / "override.json"
+            write_manifest(manifest, [sample_item()])
+            override = subprocess.run(
+                [
+                    sys.executable,
+                    str(ROOT / "pzd_staging_release_notes.py"),
+                    "--version",
+                    marketing.read_pubspec_version()[0],
+                    "--build",
+                    "3",
+                    "--sha",
+                    HEAD_SHA,
+                    "--branch",
+                    BRANCH,
+                    "--platform",
+                    "ios",
+                    "--manifest",
+                    str(manifest),
+                    "--mode",
+                    "distribute",
+                ],
+                cwd=str(REPO),
+                text=True,
+                capture_output=True,
+            )
+            self.assertNotEqual(override.returncode, 0)
+            self.assertIn("cannot override the release manifest", override.stderr + override.stdout)
+            feature = subprocess.run(
+                [
+                    sys.executable,
+                    str(ROOT / "pzd_staging_release_notes.py"),
+                    "--version",
+                    marketing.read_pubspec_version()[0],
+                    "--build",
+                    "3",
+                    "--sha",
+                    HEAD_SHA,
+                    "--branch",
+                    BRANCH,
+                    "--platform",
+                    "ios",
+                    "--mode",
+                    "distribute",
+                ],
+                cwd=str(REPO),
+                text=True,
+                capture_output=True,
+            )
+            self.assertNotEqual(feature.returncode, 0)
+            self.assertIn("distribution requires branch", feature.stderr + feature.stdout)
+
+    def test_distribution_rejects_sha_head_mismatch_and_notes_override(self) -> None:
+        mismatch = subprocess.run(
+            [
+                sys.executable,
+                str(ROOT / "pzd_staging_release_notes.py"),
+                "--version",
+                marketing.read_pubspec_version()[0],
+                "--build",
+                "3",
+                "--sha",
+                PZD70_COMMIT,
+                "--branch",
+                "version/0.0.9",
+                "--platform",
+                "ios",
+                "--mode",
+                "distribute",
+            ],
+            cwd=str(REPO),
+            text=True,
+            capture_output=True,
+        )
+        self.assertNotEqual(mismatch.returncode, 0)
+        self.assertIn("does not match checkout HEAD", mismatch.stderr + mismatch.stdout)
+        notes_override = subprocess.run(
+            [
+                sys.executable,
+                str(ROOT / "pzd_staging_release_notes.py"),
+                "--version",
+                marketing.read_pubspec_version()[0],
+                "--build",
+                "3",
+                "--sha",
+                HEAD_SHA,
+                "--branch",
+                "version/0.0.9",
+                "--platform",
+                "ios",
+                "--mode",
+                "distribute",
+            ],
+            cwd=str(REPO),
+            text=True,
+            capture_output=True,
+            env={**os.environ, "PZD_RELEASE_NOTES": "manual notes"},
+        )
+        self.assertNotEqual(notes_override.returncode, 0)
+        self.assertIn("cannot override release notes", notes_override.stderr + notes_override.stdout)
+
+    def test_distribution_rerun_cannot_reuse_approval(self) -> None:
+        result = subprocess.run(
+            [
+                sys.executable,
+                str(ROOT / "pzd_staging_release_notes.py"),
+                "--version",
+                marketing.read_pubspec_version()[0],
+                "--build",
+                "3",
+                "--sha",
+                HEAD_SHA,
+                "--branch",
+                "version/0.0.9",
+                "--platform",
+                "ios",
+                "--mode",
+                "distribute",
+            ],
+            cwd=str(REPO),
+            text=True,
+            capture_output=True,
+            env={**os.environ, "GITHUB_RUN_ATTEMPT": "2"},
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("cannot be reused by rerunning", result.stderr + result.stdout)
 
     def test_android_distribution_is_not_triggered_by_push(self) -> None:
         workflow = (REPO / ".github/workflows/android-firebase-staging.yml").read_text(encoding="utf-8")
@@ -382,12 +675,22 @@ class ReleaseNotesTests(unittest.TestCase):
         self.assertIn("owner_approved_distribute", workflow)
         self.assertNotIn("if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/version/')", workflow)
         self.assertIn("github.event_name == 'workflow_dispatch'", workflow)
+        self.assertIn("github.run_attempt == 1", workflow)
         self.assertIn("PZD_OWNER_DISTRIBUTE", workflow)
+        self.assertIn("docs/releases/**", workflow)
+        self.assertNotIn('test "$MARKETING_VERSION" = "0.0.9"', workflow)
+        self.assertIn("--mode distribute", workflow)
 
-    def test_ios_distribution_stays_dispatch_only(self) -> None:
+    def test_ios_distribution_requires_owner_approval(self) -> None:
         workflow = (REPO / ".github/workflows/ios-firebase-staging.yml").read_text(encoding="utf-8")
-        self.assertIn("if: github.event_name == 'workflow_dispatch'", workflow)
+        self.assertIn("owner_approved_distribute", workflow)
+        self.assertIn(
+            "if: github.event_name == 'workflow_dispatch' && github.event.inputs.owner_approved_distribute == 'true' && github.run_attempt == 1",
+            workflow,
+        )
         self.assertNotIn("if: github.event_name == 'push'", workflow)
+        self.assertIn("docs/releases/**", workflow)
+        self.assertNotIn('test "$MARKETING_VERSION" = "0.0.9"', workflow)
 
     def test_production_jobs_do_not_distribute(self) -> None:
         pzd52 = (REPO / ".github/workflows/pzd52-native-firebase.yml").read_text(encoding="utf-8")
@@ -398,6 +701,75 @@ class ReleaseNotesTests(unittest.TestCase):
         self.assertNotIn("appdistribution:distribute", production_android)
         self.assertNotIn("appdistribution:distribute", production_ios)
         self.assertIn("distribute_ios_owner_uat == 'true'", pzd52)
+        self.assertIn("owner_approved_distribute == 'true'", pzd52)
+        self.assertIn("github.run_attempt == 1", pzd52)
+        self.assertIn("docs/releases/**", pzd52)
+        self.assertNotIn('test "$MARKETING_VERSION" = "0.0.9"', pzd52)
+        self.assertNotIn("pzd-0.0.9-android-staging", pzd52)
+
+    def test_distribution_mode_accepts_matching_version_branch(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = pathlib.Path(tmp)
+            init_temp_repo(repo)
+            (repo / "apps/mobile").mkdir(parents=True)
+            (repo / "docs/releases").mkdir(parents=True)
+            version = marketing.read_pubspec_version()[0]
+            (repo / "apps/mobile/pubspec.yaml").write_text(f"version: {version}+1\n", encoding="utf-8")
+            (repo / "README").write_text("baseline\n", encoding="utf-8")
+            subprocess.check_call(["git", "add", "."], cwd=str(repo))
+            subprocess.check_call(["git", "commit", "-m", "baseline"], cwd=str(repo), stdout=subprocess.DEVNULL)
+            baseline = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=str(repo), text=True).strip()
+            (repo / "feature.txt").write_text("included work\n", encoding="utf-8")
+            subprocess.check_call(["git", "add", "."], cwd=str(repo))
+            subprocess.check_call(["git", "commit", "-m", "feature"], cwd=str(repo), stdout=subprocess.DEVNULL)
+            feature = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=str(repo), text=True).strip()
+            write_manifest(
+                repo / "docs/releases" / f"{version}.json",
+                [sample_item(commit=feature)],
+                version=version,
+                previous_release_commit=baseline,
+            )
+            subprocess.check_call(["git", "add", "."], cwd=str(repo))
+            subprocess.check_call(["git", "commit", "-m", "manifest"], cwd=str(repo), stdout=subprocess.DEVNULL)
+            subprocess.check_call(
+                ["git", "checkout", "-b", f"version/{version}"],
+                cwd=str(repo),
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+            sha = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=str(repo), text=True).strip()
+            result = subprocess.run(
+                [
+                    sys.executable,
+                    str(ROOT / "pzd_staging_release_notes.py"),
+                    "--version",
+                    version,
+                    "--build",
+                    "3",
+                    "--sha",
+                    sha,
+                    "--branch",
+                    f"version/{version}",
+                    "--platform",
+                    "ios",
+                    "--mode",
+                    "distribute",
+                    "--repo",
+                    str(repo),
+                ],
+                cwd=str(repo),
+                text=True,
+                capture_output=True,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("PZD-70 —", result.stdout)
+            self.assertIn(f"branch=version/{version}", result.stdout)
+
+    def test_distribution_script_rejects_manual_notes_override(self) -> None:
+        script = (ROOT / "ios_staging_adhoc_distribution.sh").read_text(encoding="utf-8")
+        self.assertIn("Refusing manual release notes override", script)
+        self.assertIn("--mode \"$NOTES_MODE\"", script)
+        self.assertIn("GITHUB_RUN_ATTEMPT", script)
 
 
 if __name__ == "__main__":

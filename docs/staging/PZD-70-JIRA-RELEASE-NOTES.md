@@ -40,6 +40,10 @@ PZD-70 — Jira bazlı staging release notes ve owner onaylı Firebase dağıtı
 
 The generator reads `docs/releases/<version>.json` from the verified build commit. It validates version, build, SHA and branch. Duplicate or invalid Jira IDs, a missing/invalid manifest, and a version mismatch fail closed.
 
+`included=true` is not sufficient. Each listed item needs a commit that is an ancestor of the build SHA and is not already in the previous-release baseline. Backend items also need recorded staging deployment evidence. Preview notes from a feature branch or PR merge ref are not distribution authority.
+
+Real distribution requires `--mode distribute`: build SHA must equal checkout HEAD, version and manifest must come from that commit, `--manifest` and `PZD_RELEASE_NOTES` overrides are rejected, and the branch must be `version/<marketing version>`.
+
 ## Manifest updates for later tasks
 
 Updating the manifest is part of the standard delivery of a development task, after the change is actually in the release tree:
@@ -51,6 +55,7 @@ python3 apps/mobile/scripts/pzd_update_release_manifest.py \
   --tester-check-tr "Testerın doğrulayacağı davranış" \
   --platforms ios,android \
   --scope client \
+  --commit <40-character-sha> \
   --included
 ```
 
@@ -60,9 +65,11 @@ Do not add unfinished work. Do not add a backend item as tester-visible until it
 
 Do not upload a package, invite testers, or dispatch a distribution workflow unless the owner explicitly requests that package.
 
-iOS: GitHub Actions → **PZD-69 iOS Firebase staging distribution** → Run workflow, or PZD-52 with `distribute_ios_owner_uat=true`.
+iOS: GitHub Actions → **PZD-69 iOS Firebase staging distribution** → Run workflow with `owner_approved_distribute=true`, or PZD-52 with `distribute_ios_owner_uat=true` and `owner_approved_distribute=true`.
 
 Android: GitHub Actions → **PZD-49 Android Firebase staging distribution** → Run workflow with `owner_approved_distribute=true`. A `version/**` push now runs verify only.
+
+Distribution jobs run only on the first workflow attempt. Re-running a previously approved workflow does not authorize a new package. Feature-branch and PR preview notes cannot distribute.
 
 `pzd-android-staging` remains limited to the refs allowed by that GitHub Environment. This task does not change organization settings.
 

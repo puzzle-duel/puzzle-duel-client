@@ -80,7 +80,6 @@ PZD_ADHOC_PROVISIONING_PROFILE=/absolute/path/staging-adhoc.mobileprovision \
 # Distribute only after explicit owner approval:
 PZD_OWNER_DISTRIBUTE=1 \
 PZD_FIREBASE_TESTER_GROUP='<group>' \
-PZD_RELEASE_NOTES="$(python3 scripts/pzd_staging_release_notes.py --version 0.0.9 --build <n> --platform ios)" \
 PZD_ADHOC_PROVISIONING_PROFILE=/absolute/path/staging-adhoc.mobileprovision \
   bash scripts/ios_staging_adhoc_distribution.sh --distribute
 ```
@@ -103,9 +102,11 @@ The script refuses upload unless `PZD_OWNER_DISTRIBUTE=1`. Marketing version is 
 Owner UAT dağıtımı `workflow_dispatch` ile yapılır. PR push’ları tester dağıtımı yapmaz.
 
 1. GitHub → Actions → **PZD-69 iOS Firebase staging distribution** → Run workflow.
-2. Branch: `feature/PZD-69-ios-env-apple-distribution` (veya sonraki onaylı ref).
+2. Branch: `version/<marketing version>`. Feature-branch preview notes are not distribution authority.
 3. Tester group: `internal-testers`.
-4. Alternatif: **PZD-52 Native Firebase and release verification** → `distribute_ios_owner_uat=true`.
+4. `owner_approved_distribute=true` for this package only.
+5. Alternatif: **PZD-52 Native Firebase and release verification** → `distribute_ios_owner_uat=true` and `owner_approved_distribute=true`.
+6. Do not re-run a previous approved workflow to publish another package.
 
 Environment: `pzd-ios-staging`. Firebase App ID: `1:450107669068:ios:86859a85eb442fc77052e9`.
 

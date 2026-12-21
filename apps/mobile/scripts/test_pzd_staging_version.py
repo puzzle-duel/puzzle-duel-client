@@ -78,6 +78,8 @@ class StagingVersionTests(unittest.TestCase):
                 "ios",
                 "--manifest",
                 str(REPO / "docs/releases/0.0.9.json"),
+                "--mode",
+                "preview",
             ],
             cwd=str(REPO),
             text=True,

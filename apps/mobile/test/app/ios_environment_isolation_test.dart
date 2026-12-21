@@ -92,7 +92,13 @@ void main() {
     expect(workflow, contains('PZD_IOS_DISTRIBUTION_P12_BASE64'));
     expect(workflow, contains('PZD_IOS_STAGING_ADHOC_PROFILE_BASE64'));
     expect(workflow, contains('PZD_FIREBASE_SERVICE_ACCOUNT_JSON'));
-    expect(workflow, contains("github.event_name == 'workflow_dispatch'"));
+    expect(workflow, contains('owner_approved_distribute'));
+    expect(
+      workflow,
+      contains(
+        "github.event_name == 'workflow_dispatch' && github.event.inputs.owner_approved_distribute == 'true' && github.run_attempt == 1",
+      ),
+    );
     expect(workflow, contains('1:450107669068:ios:86859a85eb442fc77052e9'));
     expect(workflow, contains('pzd-ios-firebase-staging-distribute'));
     expect(workflow.contains('pzd-owner-uat'), isFalse);
@@ -120,7 +126,7 @@ void main() {
     expect(
       workflow,
       contains(
-        "github.event_name == 'workflow_dispatch' && github.event.inputs.owner_approved_distribute == 'true'",
+        "github.event_name == 'workflow_dispatch' && github.event.inputs.owner_approved_distribute == 'true' && github.run_attempt == 1",
       ),
     );
   });
