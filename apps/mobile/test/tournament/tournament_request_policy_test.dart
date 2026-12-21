@@ -44,6 +44,10 @@ void main() {
       TournamentRequestPolicy.accountAuthenticated,
     );
     expect(
+      policyForTournamentRequest('GET', '/v1/tournament/league/summit'),
+      TournamentRequestPolicy.accountAuthenticated,
+    );
+    expect(
       policyForTournamentRequest('GET', '/v1/profile/me/badges'),
       TournamentRequestPolicy.accountAuthenticated,
     );

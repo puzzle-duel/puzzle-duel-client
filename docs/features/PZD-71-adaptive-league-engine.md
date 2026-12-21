@@ -34,10 +34,12 @@ does not reassign a week that already has members or scores.
 
 ## Observability
 
-New routes: `GET /v1/tournament/league/standings`, `GET /v1/tournament/league/today`.
-Log routes: `league_standings`, `league_today`. Fail-closed codes include
+New routes: `GET /v1/tournament/league/standings`, `GET /v1/tournament/league/today`,
+`GET /v1/tournament/league/summit`.
+Log routes: `league_standings`, `league_today`, `league_summit`. Fail-closed codes include
 `LEAGUE_DISABLED`, `LEAGUE_SEASON_MISSING`, `PROJECTION_TAMPERED`.
 League GET never calls the global F2-C leaderboard path and never replays gameplay.
+Zirve shows only the highest populated active tier; there is no league selector.
 
 ## Out of scope
 

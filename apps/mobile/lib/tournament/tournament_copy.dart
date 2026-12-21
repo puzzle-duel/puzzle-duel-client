@@ -760,6 +760,8 @@ final class TournamentCopy {
   String get leagueStandings => pick('League standings', 'Lig Sıralaması');
   String get leagueToday =>
       pick("Today's performances", 'Bugünün Performansları');
+  String get leagueSummit => pick('Summit', 'Zirve');
+  String get leagueLoadMore => pick('More', 'Daha fazla');
   String get leagueProvisional =>
       pick('Weekly ranking is provisional.', 'Haftalık sıralama geçicidir.');
   String get leagueFinal => pick('Week finalized.', 'Hafta kesinleşti.');

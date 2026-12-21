@@ -83,7 +83,8 @@ bool isAccountAuthenticatedPath(String path) {
       _publicPlayerPath.hasMatch(pathname) ||
       pathname == '/v1/tournament/calendar' ||
       pathname == '/v1/tournament/league/standings' ||
-      pathname == '/v1/tournament/league/today';
+      pathname == '/v1/tournament/league/today' ||
+      pathname == '/v1/tournament/league/summit';
 }
 
 final _publicPlayerPath = RegExp(

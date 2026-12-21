@@ -254,6 +254,8 @@ final class TournamentController extends ChangeNotifier {
   Map<String, Object?> leaderboard = const {};
   Map<String, Object?> leagueStandings = const {};
   Map<String, Object?> leagueToday = const {};
+  Map<String, Object?> leagueSummit = const {};
+  bool leagueSummitInFlight = false;
   String? nextCursor;
   String? seriesId;
   String category = 'ALL';
@@ -725,6 +727,8 @@ final class TournamentController extends ChangeNotifier {
     leaderboard = const {};
     leagueStandings = const {};
     leagueToday = const {};
+    leagueSummit = const {};
+    leagueSummitInFlight = false;
     locallyBlockedPublicIds.clear();
     ProviderPhoto.clearImageCache();
     nextCursor = null;
@@ -4427,6 +4431,8 @@ final class TournamentController extends ChangeNotifier {
     route = opened;
     leagueStandings = const {};
     leagueToday = const {};
+    leagueSummit = const {};
+    leagueSummitInFlight = false;
     busy = true;
     errorCode = null;
     notifyListeners();
@@ -4461,6 +4467,66 @@ final class TournamentController extends ChangeNotifier {
     weeklyFinal = standings.map['state'] == 'FINAL';
     tournamentNoticeCode = null;
     busy = false;
+    notifyListeners();
+  }
+
+  /// Lazy Zirve read. Does not accept a league/tier selector.
+  Future<void> loadLeagueSummit({
+    bool more = false,
+    bool refresh = false,
+  }) async {
+    if (!adaptiveLeagueFeatureEnabled()) return;
+    if (leagueSummitInFlight) return;
+    if (!more && !refresh && leagueSummit.isNotEmpty) return;
+    final verified = sessionAuth?.cachedAccess?.isVerified == true;
+    if (!verified) {
+      errorCode = 'RANKED_AUTH_REQUIRED';
+      notifyListeners();
+      return;
+    }
+    final cursor = more ? leagueSummit['nextCursor']?.toString() : null;
+    if (more && (cursor == null || cursor.isEmpty)) return;
+    final tournamentEpoch = _tournamentEpoch;
+    final accountEpoch = accountStateEpoch;
+    leagueSummitInFlight = true;
+    errorCode = null;
+    notifyListeners();
+    final path = cursor == null || cursor.isEmpty
+        ? '/v1/tournament/league/summit'
+        : '/v1/tournament/league/summit?cursor=${Uri.encodeQueryComponent(cursor)}';
+    final response = await api.get(path);
+    if (tournamentEpoch != _tournamentEpoch ||
+        accountEpoch != accountStateEpoch) {
+      leagueSummitInFlight = false;
+      return;
+    }
+    leagueSummitInFlight = false;
+    if (!_accepted(response, const {200}, degradedOnFailure: true)) {
+      notifyListeners();
+      return;
+    }
+    if (more) {
+      final previous = [
+        for (final row
+            in leagueSummit['rows'] is List
+                ? leagueSummit['rows'] as List
+                : const [])
+          if (row is Map) row,
+      ];
+      final incoming = [
+        for (final row
+            in response.map['rows'] is List
+                ? response.map['rows'] as List
+                : const [])
+          if (row is Map) row,
+      ];
+      leagueSummit = {
+        ...response.map,
+        'rows': [...previous, ...incoming],
+      };
+    } else {
+      leagueSummit = response.map;
+    }
     notifyListeners();
   }
 
