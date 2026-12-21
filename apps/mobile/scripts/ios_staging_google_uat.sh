@@ -47,20 +47,17 @@ echo "==> release build + install on $DEVICE_ID"
 # Oracle staging currently has PZD_STAGING_GUEST_RETRY_ENABLED unset/off.
 # Do not pass --dart-define=PZD_GUEST_RETRY_ENABLED=true until that server
 # flag is confirmed true — mismatched retry enables REFRESH_REPLAY risk.
-PZD_STAGING_FIREBASE=1 flutter build ios --release \
-  --dart-define=PZD_STAGING_BASE_URL="$STAGING_ORIGIN" \
-  --dart-define=PZD_FIREBASE_CONFIGURED=true \
-  --dart-define=PZD_DIAGNOSTIC_ENV=staging \
-  --dart-define=PZD_STAGING_DIAGNOSTICS=true \
-  --dart-define=PZD_GOOGLE_SERVER_CLIENT_ID="$GOOGLE_SERVER_CLIENT_ID" \
-  --dart-define=PZD_GOOGLE_IOS_CLIENT_ID="$GOOGLE_IOS_CLIENT_ID"
+PZD_STAGING_BASE_URL="$STAGING_ORIGIN" \
+PZD_GOOGLE_SERVER_CLIENT_ID="$GOOGLE_SERVER_CLIENT_ID" \
+PZD_GOOGLE_IOS_CLIENT_ID="$GOOGLE_IOS_CLIENT_ID" \
+  bash scripts/ios_staging_release_build.sh
 
-flutter install --release -d "$DEVICE_ID"
+flutter install --release --flavor staging -d "$DEVICE_ID"
 
 cat <<EOF
 
 Installed release build on $DEVICE_ID.
-1. Launch Puzzle Duel from the iPhone home screen (detach from flutter run).
+1. Launch Puzzle Duel Staging from the iPhone home screen (detach from flutter run). The previous production-bundle install stays a separate app.
 2. Confirm guest Practice works without login.
 3. Open official tournament → Google Sign-In → registered Google test account.
 4. Confirm player_id preserved, tournament resumes once, kill/relaunch keeps session.

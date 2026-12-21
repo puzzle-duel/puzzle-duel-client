@@ -7,9 +7,19 @@ on:
       - "apps/mobile/**"
       - ".github/workflows/pzd52-native-firebase.yml"
       - ".github/workflows/android-firebase-staging.yml"
+      - ".github/workflows/ios-firebase-staging.yml"
   push:
     branches: ["version/**"]
   workflow_dispatch:
+    inputs:
+      distribute_ios_owner_uat:
+        description: "Distribute a signed staging IPA to internal-testers. Default is verify only."
+        required: false
+        default: "false"
+        type: choice
+        options:
+          - "false"
+          - "true"
 
 permissions:
   contents: read
@@ -95,10 +105,18 @@ jobs:
           set -euo pipefail
           flutter pub get --enforce-lockfile
           printf "\npzdStagingFirebase=true\n" >> android/gradle.properties
+          MARKETING_VERSION="$(python3 scripts/pzd_pubspec_marketing_version.py)"
+          test "$MARKETING_VERSION" = "0.0.8"
           flutter build apk --release \
+            --build-name="$MARKETING_VERSION" \
+            --build-number=1 \
             --dart-define=PZD_FIREBASE_CONFIGURED=true \
             --dart-define=PZD_DIAGNOSTIC_ENV=staging \
             --dart-define=PZD_STAGING_DIAGNOSTICS=true
+          bash scripts/pzd_verify_android_apk_version.sh \
+            build/app/outputs/flutter-apk/app-release.apk \
+            "$MARKETING_VERSION" \
+            1
           # AGP/Flutter can move generated outputs between versions; inspect the generated resources.
           mapfile -t RESOURCES < <(find build -type f \( -path '*/generated/res/google-services/*/values/values.xml' -o -path '*/generated/res/process*GoogleServices/values/values.xml' \) -print)
           if [ "${#RESOURCES[@]}" -eq 0 ]; then
@@ -113,7 +131,7 @@ jobs:
           }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: pzd-0.0.1-android-staging
+          name: pzd-0.0.8-android-staging
           path: apps/mobile/build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
           retention-days: 3
@@ -166,14 +184,40 @@ jobs:
         run: |
           set -euo pipefail
           flutter pub get --enforce-lockfile
-          flutter build ios --release --no-codesign \
+          MARKETING_VERSION="$(python3 scripts/pzd_pubspec_marketing_version.py)"
+          test "$MARKETING_VERSION" = "0.0.8"
+          flutter build ios --release --no-codesign --flavor staging \
+            --build-name="$MARKETING_VERSION" \
+            --build-number=1 \
+            --dart-define=PZD_APP_ENV=staging \
+            --dart-define=PZD_STAGING_BASE_URL=https://84-13-66-211.sslip.io \
             --dart-define=PZD_FIREBASE_CONFIGURED=true \
             --dart-define=PZD_DIAGNOSTIC_ENV=staging \
-            --dart-define=PZD_STAGING_DIAGNOSTICS=true
+            --dart-define=PZD_STAGING_DIAGNOSTICS=true \
+            --dart-define=PZD_PRACTICE_COMBO_FRIENDLY_ENABLED=true \
+            --dart-define=PZD_PRACTICE_DYNAMIC_FUN_ENABLED=true \
+            --dart-define=PZD_PRACTICE_CELESTIAL_FEEDBACK=true \
+            --dart-define=PZD_PRACTICE_CELESTIAL_FLOW_ENABLED=true \
+            --dart-define=PZD_TOURNAMENT_CELESTIAL_FLOW_ENABLED=true \
+            --dart-define=PZD_TEST_ADS=true
           APP=build/ios/iphoneos/Runner.app
+          test -d "$APP" || APP=build/ios/Release-staging-iphoneos/Runner.app
           test -s "$APP/GoogleService-Info.plist"
           /usr/libexec/PlistBuddy -c 'Print :PROJECT_ID' "$APP/GoogleService-Info.plist" | grep -qx puzzle-duel-staging
-          /usr/libexec/PlistBuddy -c 'Print :BUNDLE_ID' "$APP/GoogleService-Info.plist" | grep -qx app.puzzleduel.puzzleDuelMobile
+          /usr/libexec/PlistBuddy -c 'Print :BUNDLE_ID' "$APP/GoogleService-Info.plist" | grep -qx app.puzzleduel.puzzleDuelMobile.staging
+          /usr/libexec/PlistBuddy -c 'Print :GOOGLE_APP_ID' "$APP/GoogleService-Info.plist" | grep -qx 1:450107669068:ios:86859a85eb442fc77052e9
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist" | grep -qx app.puzzleduel.puzzleDuelMobile.staging
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleDisplayName' "$APP/Info.plist" | grep -qx 'Puzzle Duel Staging'
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Info.plist" | grep -qx "$MARKETING_VERSION"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Info.plist" | grep -qx 1
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleURLTypes' "$APP/Info.plist" | grep -q '450107669068-b0l835r1cv1mfga7h3ovdd1hjte0tfse'
+          /usr/libexec/PlistBuddy -c 'Print :GADApplicationIdentifier' "$APP/Info.plist" | grep -qx 'ca-app-pub-3940256099942544~1458002511'
+          test "$(/usr/libexec/PlistBuddy -c 'Print :GOOGLE_APP_ID' "$APP/GoogleService-Info.plist")" != '1:450107669068:ios:9ad1bc000cda2b217052e9'
+          grep -q 'com.apple.developer.applesignin' ios/Runner/Runner.entitlements
+          bash ios/scripts/pzd_verify_staging_compiled_config.sh "$APP"
+          grep -q 'PZD_PRACTICE_CELESTIAL_FLOW_ENABLED=true' scripts/ios_staging_release_build.sh
+          grep -q 'flutter install --release --flavor staging' scripts/ios_staging_release_build.sh
+          grep -q 'Release-staging-iphoneos/Runner.app' scripts/ios_staging_release_build.sh
 
   ios-production:
     needs: flutter-quality
@@ -194,5 +238,78 @@ jobs:
         run: |
           set -euo pipefail
           flutter pub get --enforce-lockfile
-          flutter build ios --release --no-codesign
-          test ! -e build/ios/iphoneos/Runner.app/GoogleService-Info.plist
+          flutter build ios --release --no-codesign --flavor production \
+            --dart-define=PZD_APP_ENV=production
+          APP=build/ios/iphoneos/Runner.app
+          test -d "$APP" || APP=build/ios/Release-production-iphoneos/Runner.app
+          test ! -e "$APP/GoogleService-Info.plist"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist" | grep -qx app.puzzleduel.puzzleDuelMobile
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleDisplayName' "$APP/Info.plist" | grep -qx 'Puzzle Duel'
+          /usr/libexec/PlistBuddy -c 'Print :GADApplicationIdentifier' "$APP/Info.plist" | grep -qx 'ca-app-pub-2182941611607413~3570781475'
+          if /usr/libexec/PlistBuddy -c 'Print :CFBundleURLTypes' "$APP/Info.plist" >/dev/null 2>&1; then
+            ! /usr/libexec/PlistBuddy -c 'Print :CFBundleURLTypes' "$APP/Info.plist" | grep -q '450107669068-b0l835r1cv1mfga7h3ovdd1hjte0tfse'
+          fi
+
+  ios-distribute-owner-uat:
+    needs: ios-staging
+    if: github.event_name == 'workflow_dispatch' && github.event.inputs.distribute_ios_owner_uat == 'true'
+    runs-on: macos-15
+    timeout-minutes: 70
+    environment: pzd-ios-staging
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.ref }}
+      - uses: subosito/flutter-action@fd55f4c5af5b953cc57a2be44cb082c8f6635e8e # v2.21.0
+        with:
+          flutter-version: "3.50.0"
+          channel: stable
+          cache: true
+      - name: Validate required secrets without printing values
+        env:
+          P12_BASE64: ${{ secrets.PZD_IOS_DISTRIBUTION_P12_BASE64 }}
+          P12_PASSWORD: ${{ secrets.PZD_IOS_DISTRIBUTION_P12_PASSWORD }}
+          PROFILE_BASE64: ${{ secrets.PZD_IOS_STAGING_ADHOC_PROFILE_BASE64 }}
+          FIREBASE_CREDENTIALS: ${{ secrets.PZD_FIREBASE_SERVICE_ACCOUNT_JSON }}
+        run: |
+          set -euo pipefail
+          missing=0
+          if [ -z "$P12_BASE64" ]; then echo "BLOCKED: PZD_IOS_DISTRIBUTION_P12_BASE64 is missing"; missing=1; fi
+          if [ -z "$P12_PASSWORD" ]; then echo "BLOCKED: PZD_IOS_DISTRIBUTION_P12_PASSWORD is missing"; missing=1; fi
+          if [ -z "$PROFILE_BASE64" ]; then echo "BLOCKED: PZD_IOS_STAGING_ADHOC_PROFILE_BASE64 is missing"; missing=1; fi
+          if [ -z "$FIREBASE_CREDENTIALS" ]; then echo "BLOCKED: PZD_FIREBASE_SERVICE_ACCOUNT_JSON is missing from pzd-ios-staging"; missing=1; fi
+          if [ "$missing" = 1 ]; then
+            echo "BLOCKED: iOS staging distribution secrets are incomplete. No upload attempted."
+            exit 3
+          fi
+          umask 077
+          printf '%s' "$FIREBASE_CREDENTIALS" > "$RUNNER_TEMP/firebase-service-account.json"
+          test -s "$RUNNER_TEMP/firebase-service-account.json"
+      - name: Build, verify and distribute signed staging IPA
+        working-directory: apps/mobile
+        env:
+          PZD_IOS_CI_SIGNING: "1"
+          PZD_OWNER_DISTRIBUTE: "1"
+          PZD_FIREBASE_TESTER_GROUP: internal-testers
+          PZD_IOS_DISTRIBUTION_P12_BASE64: ${{ secrets.PZD_IOS_DISTRIBUTION_P12_BASE64 }}
+          PZD_IOS_DISTRIBUTION_P12_PASSWORD: ${{ secrets.PZD_IOS_DISTRIBUTION_P12_PASSWORD }}
+          PZD_IOS_STAGING_ADHOC_PROFILE_BASE64: ${{ secrets.PZD_IOS_STAGING_ADHOC_PROFILE_BASE64 }}
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/firebase-service-account.json
+        run: |
+          set -euo pipefail
+          test "$PZD_FIREBASE_TESTER_GROUP" = "internal-testers"
+          npm install --global firebase-tools@14
+          bash scripts/ios_staging_adhoc_distribution.sh --distribute
+      - name: Clean ephemeral signing material
+        if: always()
+        run: |
+          set +e
+          security delete-keychain "$RUNNER_TEMP/pzd-ios-signing.keychain-db" >/dev/null 2>&1
+          if [ -f "$RUNNER_TEMP/pzd-ios-staging-adhoc.mobileprovision" ]; then
+            PROFILE_UUID="$(python3 -c 'import plistlib,subprocess,sys; print(plistlib.loads(subprocess.check_output(["security","cms","-D","-i",sys.argv[1]]))["UUID"])' "$RUNNER_TEMP/pzd-ios-staging-adhoc.mobileprovision")"
+            rm -f "$HOME/Library/MobileDevice/Provisioning Profiles/${PROFILE_UUID}.mobileprovision" \
+              "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles/${PROFILE_UUID}.mobileprovision"
+          fi
+          rm -f "$RUNNER_TEMP/pzd-ios-distribution.p12" \
+            "$RUNNER_TEMP/pzd-ios-staging-adhoc.mobileprovision" \
+            "$RUNNER_TEMP/firebase-service-account.json"

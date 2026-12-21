@@ -18,19 +18,22 @@ ORG_GRADLE_PROJECT_pzdStagingFirebase=true flutter build apk --release \
 
 The Android Google Services Gradle plugin is applied only when the Gradle property `pzdStagingFirebase=true`. The `android/app/google-services.json` file is inert otherwise.
 
+Marketing version comes only from `apps/mobile/pubspec.yaml` (`0.0.8`). Signed staging distribution allocates a platform-specific monotonic build number / `versionCode` as `max(Firebase buildVersion) + 1`. Marketing version changes do not reset that counter.
+
 ## iOS staging (unsigned CI build)
 
 From `apps/mobile` on macOS:
 
 ```sh
 flutter pub get --enforce-lockfile
-PZD_STAGING_FIREBASE=1 flutter build ios --release --no-codesign \
+flutter build ios --release --no-codesign --flavor staging \
+  --dart-define=PZD_APP_ENV=staging \
   --dart-define=PZD_FIREBASE_CONFIGURED=true \
   --dart-define=PZD_DIAGNOSTIC_ENV=staging \
   --dart-define=PZD_STAGING_DIAGNOSTICS=true
 ```
 
-The Runner Xcode build phase copies the staging `GoogleService-Info.plist` into the app bundle only when `PZD_STAGING_FIREBASE=1`; otherwise it removes any stale copy. The Firebase iOS bundle ID must match the Runner target's `PRODUCT_BUNDLE_IDENTIFIER`.
+The staging flavor Bundle ID is `app.puzzleduel.puzzleDuelMobile.staging`. The Runner Xcode build phase copies `firebase/staging/GoogleService-Info.plist` only for that Bundle ID and verifies `GOOGLE_APP_ID` `1:450107669068:ios:86859a85eb442fc77052e9`. The legacy App ID `1:450107669068:ios:9ad1bc000cda2b217052e9` must not be copied into a staging build. Production flavor `production` uses Bundle ID `app.puzzleduel.puzzleDuelMobile` and must not embed the staging plist. Production Firebase stays fail-closed until a separate production Firebase project exists. Staging AdMob uses Google sample App ID `ca-app-pub-3940256099942544~1458002511`. Android builds stay unflavored.
 
 ## Optional: Tournament client prediction (PZD-57)
 
@@ -48,5 +51,9 @@ Omit the define (or set `false`) to preserve RC wait-for-POST behavior. Practice
 2. Android staging and production release APKs build; staging resources are present only in staging.
 3. iOS staging and production builds succeed; staging plist is present only in staging.
 4. Staging App Distribution, device UAT, Crashlytics ingestion, and symbolication are verified separately.
+
+## iOS staging App Distribution (PZD-69)
+
+Signed Ad Hoc IPA and Firebase upload run only from manual `workflow_dispatch` on `.github/workflows/ios-firebase-staging.yml` or PZD-52 with `distribute_ios_owner_uat=true`. PR builds stay unsigned and do not distribute. Tester group is `internal-testers`. Before upload the IPA `CFBundleShortVersionString` must match pubspec `0.0.8` and `CFBundleVersion` must match the allocated monotonic build number.
 
 **NOT YET VERIFIED:** Physical-device ingestion, symbolication, and Firebase App Distribution. Do not mark PZD-52 Done before these gates.

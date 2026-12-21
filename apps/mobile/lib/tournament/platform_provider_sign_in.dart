@@ -1,5 +1,8 @@
+import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:google_sign_in_platform_interface/google_sign_in_platform_interface.dart';
@@ -10,21 +13,35 @@ import 'package:sign_in_with_apple/sign_in_with_apple.dart';
 /// `--dart-define`. Never embeds secrets. Firebase Auth is not used.
 ///
 /// Google uses `google_sign_in` 7.x so the backend-issued challenge [nonce] is
-/// passed into the native ID-token request (InitParameters.nonce). Apple uses
-/// `sign_in_with_apple` which forwards the raw nonce; the Apple SDK embeds the
-/// SHA-256 digest in the identity token claim (PZD-26 verifier).
+/// passed into the native ID-token request (InitParameters.nonce). Apple
+/// `sign_in_with_apple` 6.1.4 forwards the Dart nonce unchanged into
+/// `ASAuthorizationOpenIDRequest.nonce`; Apple copies that value into the
+/// identity token. Backend PZD-26 verifies SHA-256 of the raw challenge nonce,
+/// so this adapter sends the hex digest to Apple and the coordinator keeps the
+/// raw nonce for continue/login/link.
 final class PlatformProviderSignIn implements ProviderSignInPort {
   PlatformProviderSignIn({
     String? googleServerClientId,
     String? googleIosClientId,
-  })  : _googleServerClientId = googleServerClientId ??
-            const String.fromEnvironment('PZD_GOOGLE_SERVER_CLIENT_ID'),
-        _googleIosClientId = googleIosClientId ??
-            const String.fromEnvironment('PZD_GOOGLE_IOS_CLIENT_ID');
+  }) : _googleServerClientId =
+           googleServerClientId ??
+           const String.fromEnvironment('PZD_GOOGLE_SERVER_CLIENT_ID'),
+       _googleIosClientId =
+           googleIosClientId ??
+           const String.fromEnvironment('PZD_GOOGLE_IOS_CLIENT_ID');
 
   final String _googleServerClientId;
   final String _googleIosClientId;
   var _googleBaseInitialized = false;
+
+  /// SHA-256 hex of the server challenge nonce for the Apple authorization
+  /// request. Never log [rawChallengeNonce] or the digest.
+  static String appleAuthorizationNonce(String rawChallengeNonce) {
+    if (rawChallengeNonce.isEmpty) {
+      throw const ProviderSignInException('INVALID_PROVIDER_CHALLENGE');
+    }
+    return sha256.convert(utf8.encode(rawChallengeNonce)).toString();
+  }
 
   @override
   Future<ProviderAssertion> signIn({
@@ -62,8 +79,11 @@ final class PlatformProviderSignIn implements ProviderSignInPort {
           AppleIDAuthorizationScopes.email,
           AppleIDAuthorizationScopes.fullName,
         ],
-        nonce: nonce,
-      );
+        nonce: appleAuthorizationNonce(nonce),
+      ).timeout(const Duration(seconds: 90));
+      // Apple may omit email/name after the first authorization, and Hide My
+      // Email is a private relay address. Identity is the backend-verified
+      // subject in the identity token; never treat email as an account key.
       final token = credential.identityToken;
       if (token == null || token.isEmpty) {
         throw const ProviderSignInException('INVALID_PROVIDER_ASSERTION');
@@ -71,6 +91,11 @@ final class PlatformProviderSignIn implements ProviderSignInPort {
       return ProviderAssertion(
         provider: AuthProviderKind.apple,
         idToken: token,
+      );
+    } on TimeoutException {
+      throw const ProviderSignInException(
+        'PROVIDER_SIGN_IN_UNAVAILABLE',
+        cancelReason: ProviderSignInCancelReason.failed,
       );
     } on SignInWithAppleAuthorizationException catch (error) {
       if (error.code == AuthorizationErrorCode.canceled) {
@@ -82,6 +107,11 @@ final class PlatformProviderSignIn implements ProviderSignInPort {
       throw const ProviderSignInException(
         'PROVIDER_SIGN_IN_UNAVAILABLE',
         cancelReason: ProviderSignInCancelReason.failed,
+      );
+    } on SignInWithAppleNotSupportedException {
+      throw const ProviderSignInException(
+        'PROVIDER_SIGN_IN_UNAVAILABLE',
+        cancelReason: ProviderSignInCancelReason.unavailable,
       );
     }
   }

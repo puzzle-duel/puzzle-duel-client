@@ -37,10 +37,18 @@ publisher `ca-app-pub-2182941611607413`.
 | Interstitial (/) | 8555194046 | 2149567799 |
 
 Tournament Results mapping confirmed from owner-provided AdMob creation screenshots (iOS App ID ~3570781475, Android App ID ~9118621627, 2026-11-29). Other Android mapping follows creation order; verify with owner before activation.
-Native manifests currently use Google's demo App IDs on every build while
-production activation is locked. This deliberately avoids real App IDs in
-unknown/debug/staging and even the currently disabled production build.
-A separate reviewed production native configuration is required before activation.
+iOS `GADApplicationIdentifier` is flavor-specific:
+- Staging (`app.puzzleduel.puzzleDuelMobile.staging`): Google sample App ID
+  `ca-app-pub-3940256099942544~1458002511` plus the demo unit IDs above.
+  Debug, profile and release staging builds never request production ads.
+  Testers do not need manual AdMob test-device registration.
+- Production (`app.puzzleduel.puzzleDuelMobile`): owner App ID
+  `ca-app-pub-2182941611607413~3570781475`. Production unit IDs stay in
+  `PzdAdConfiguration.productionIosUnits`. Runtime serving remains locked;
+  Remote Config and missing config cannot fall back to those production IDs.
+
+Android manifests stay on Google's demo App ID
+`ca-app-pub-3940256099942544~3347511713`. Android is unflavored.
 
 ## Frequency
 

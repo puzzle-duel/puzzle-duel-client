@@ -16,7 +16,8 @@
 | Backend runtime | Node 26, `pzd-staging.service` |
 | Backend listener | **`127.0.0.1:8787` on Oracle only**, not from Mac/iPhone |
 | Database | PostgreSQL 18 / isolated DB `pzd_staging` |
-| Auto CD | Backend `version/**` push via `puzzle-duel-backend/.github/workflows/staging-cd.yml` |
+| Auto CD | Backend `version/**` push via `puzzle-duel-backend/.github/workflows/staging-cd.yml`. Current staging release: `version/0.0.8`. PZD-69 Apple audience `PZD_STAGING_APPLE_AUDIENCES=app.puzzleduel.puzzleDuelMobile.staging` is enabled by authorized CD; production Bundle ID is rejected. |
+| Client marketing version | `apps/mobile/pubspec.yaml` is the single source; current value `0.0.8`. Signed staging build numbers / Android `versionCode` are allocated as Firebase `max(buildVersion) + 1` and do not reset when the marketing version changes. |
 | iOS local build | Physical iPhone ID `00008160-001C5C993E80000A` |
 | iOS branch | `puzzle-duel-client/version/0.0.2` |
 | iOS launch entrypoint | `apps/mobile/lib/main.dart` → `TournamentUatApp` exclusively |
@@ -105,16 +106,14 @@ test "$(curl -sS -o /dev/null -w '%{http_code}' --connect-timeout 5 --max-time 1
 flutter pub get --enforce-lockfile
 
 # Compile and sign LOCALLY on the Mac (do not use --no-codesign).
-PZD_STAGING_FIREBASE=1 flutter build ios --release \
-  --dart-define=PZD_STAGING_BASE_URL="$PZD_STAGING_BASE_URL" \
-  --dart-define=PZD_FIREBASE_CONFIGURED=true \
-  --dart-define=PZD_DIAGNOSTIC_ENV=staging \
-  --dart-define=PZD_STAGING_DIAGNOSTICS=true \
-  --dart-define=PZD_GOOGLE_SERVER_CLIENT_ID=450107669068-a4l8vrgas78rqdm8aou7kvnhsldkafbi.apps.googleusercontent.com \
-  --dart-define=PZD_GOOGLE_IOS_CLIENT_ID=450107669068-b0l835r1cv1mfga7h3ovdd1hjte0tfse.apps.googleusercontent.com
+# Staging flavor installs as Puzzle Duel Staging
+# (Bundle ID app.puzzleduel.puzzleDuelMobile.staging) beside any previous
+# production-bundle install. Do not uninstall the existing app.
+bash scripts/ios_staging_release_build.sh --install
 
-# Install the prebuilt release app; do NOT use flutter run for persistent device UAT.
-flutter install --release -d 00008160-001C5C993E80000A
+# Equivalent two-step method; do NOT use flutter run for persistent device UAT.
+# bash scripts/ios_staging_release_build.sh
+# flutter install --release --flavor staging -d 00008160-001C5C993E80000A
 ```
 
 Google Sign-In staging helper (fails closed unless provider challenge returns 201):

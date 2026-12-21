@@ -27,24 +27,16 @@ echo "== flutter pub get =="
 flutter pub get --enforce-lockfile
 
 echo "== signed iOS release build (local) =="
-PZD_STAGING_FIREBASE=1 flutter build ios --release \
-  --dart-define=PZD_STAGING_BASE_URL="$PZD_STAGING_BASE_URL" \
-  --dart-define=PZD_FIREBASE_CONFIGURED=true \
-  --dart-define=PZD_DIAGNOSTIC_ENV=staging \
-  --dart-define=PZD_STAGING_DIAGNOSTICS=true \
-  --dart-define=PZD_PUBLIC_PROFILE_ENABLED=true \
-  --dart-define=PZD_PLAYER_PROGRESSION_ENABLED=true \
-  --dart-define=PZD_GOOGLE_SERVER_CLIENT_ID=450107669068-a4l8vrgas78rqdm8aou7kvnhsldkafbi.apps.googleusercontent.com \
-  --dart-define=PZD_GOOGLE_IOS_CLIENT_ID=450107669068-b0l835r1cv1mfga7h3ovdd1hjte0tfse.apps.googleusercontent.com
+bash scripts/ios_staging_release_build.sh
 
 echo "== install release over existing app =="
 echo "Device: $DEVICE_ID (unlock + cable/LAN Developer Mode required)"
-flutter install --release -d "$DEVICE_ID"
+flutter install --release --flavor staging -d "$DEVICE_ID"
 
 cat <<'EOF'
 
 == Manual UAT checklist (NOT automatic) ==
-1. Launch Puzzle Duel from the iPhone home screen (detach Mac terminal).
+1. Launch Puzzle Duel Staging from the iPhone home screen (detach Mac terminal). The previous production-bundle install stays a separate app.
 2. Guest: Settings → Log Gönder (UAT) visible → tap → expect HTTP 201 + reportId.
 3. Run backend workflow "PZD Staging Unified Request Log Inspector" with that reportId.
 4. Capture a recent x-request-id / requestId and correlate in the same Inspector.
