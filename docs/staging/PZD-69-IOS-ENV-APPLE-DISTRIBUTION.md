@@ -121,6 +121,8 @@ Firebase App Distribution grubu `internal-testers` `puzzle-duel-staging` içinde
 
 Android staging dağıtımı aynı pubspec marketing version `0.0.8` değerini kullanır ve `versionCode` değerini Firebase Android `max(buildVersion) + 1` olarak ayırır. `pzd-android-staging` environment yalnızca `version/*` branch’lerine açıktır; feature branch’ten Android signed distribute çalışmaz.
 
+2026-12-21 versioning IPA: SHA `ee0b187e217fba16d38fa28a982d175fdc143d15`, distribution run https://github.com/puzzle-duel/puzzle-duel-client/actions/runs/50806730383. Signed IPA verified as `0.0.8 (2)` and uploaded as Firebase release `4d25hvbhggel0`. Group distribute to `internal-testers` succeeded. Physical iPhone UAT is still required before PZD-69 PASS.
+
 `PZD_FIREBASE_SERVICE_ACCOUNT_JSON` `pzd-ios-staging` environment’ında mevcuttur. Secret değeri loglanmaz ve Git’e yazılmaz.
 
 ## Current Mac signing observation (2026-12-20 evening)
