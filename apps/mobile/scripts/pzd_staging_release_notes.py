@@ -107,11 +107,12 @@ def resolve_sha(explicit: str, repo: pathlib.Path) -> str:
 
 
 def resolve_branch(explicit: str, repo: pathlib.Path) -> str:
-    branch = (
-        explicit
-        or os.environ.get("GITHUB_REF_NAME")
-        or git_output(["rev-parse", "--abbrev-ref", "HEAD"], repo)
-    ).strip()
+    if explicit:
+        return explicit.strip()
+    git_branch = git_output(["rev-parse", "--abbrev-ref", "HEAD"], repo)
+    if git_branch and git_branch != "HEAD":
+        return git_branch
+    branch = (os.environ.get("GITHUB_REF_NAME") or os.environ.get("GITHUB_HEAD_REF") or git_branch).strip()
     if branch == "HEAD":
         branch = (os.environ.get("GITHUB_HEAD_REF") or "").strip()
     return branch

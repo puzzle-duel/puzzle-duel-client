@@ -115,6 +115,20 @@ def init_temp_repo(repo: pathlib.Path) -> None:
     subprocess.check_call(["git", "config", "user.name", "PZD Test"], cwd=str(repo))
 
 
+def isolated_env(**overrides: str) -> dict[str, str]:
+    env = os.environ.copy()
+    for key in (
+        "GITHUB_SHA",
+        "GITHUB_REF_NAME",
+        "GITHUB_HEAD_REF",
+        "GITHUB_RUN_ATTEMPT",
+        "PZD_RELEASE_NOTES",
+    ):
+        env.pop(key, None)
+    env.update(overrides)
+    return env
+
+
 class ReleaseNotesTests(unittest.TestCase):
     def test_single_jira_task_release(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -443,6 +457,7 @@ class ReleaseNotesTests(unittest.TestCase):
                 cwd=str(repo),
                 text=True,
                 capture_output=True,
+                env=isolated_env(),
             )
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertNotIn("PZD-91", notes_section(result.stdout))
@@ -523,6 +538,7 @@ class ReleaseNotesTests(unittest.TestCase):
                 cwd=str(repo),
                 text=True,
                 capture_output=True,
+                env=isolated_env(),
             )
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn("Jira bazlı staging release notes", result.stdout)
@@ -567,6 +583,7 @@ class ReleaseNotesTests(unittest.TestCase):
                 cwd=str(REPO),
                 text=True,
                 capture_output=True,
+                env=isolated_env(),
             )
             self.assertNotEqual(override.returncode, 0)
             self.assertIn("cannot override the release manifest", override.stderr + override.stdout)
@@ -590,6 +607,7 @@ class ReleaseNotesTests(unittest.TestCase):
                 cwd=str(REPO),
                 text=True,
                 capture_output=True,
+                env=isolated_env(),
             )
             self.assertNotEqual(feature.returncode, 0)
             self.assertIn("distribution requires branch", feature.stderr + feature.stdout)
@@ -615,6 +633,7 @@ class ReleaseNotesTests(unittest.TestCase):
             cwd=str(REPO),
             text=True,
             capture_output=True,
+            env=isolated_env(),
         )
         self.assertNotEqual(mismatch.returncode, 0)
         self.assertIn("does not match checkout HEAD", mismatch.stderr + mismatch.stdout)
@@ -638,7 +657,7 @@ class ReleaseNotesTests(unittest.TestCase):
             cwd=str(REPO),
             text=True,
             capture_output=True,
-            env={**os.environ, "PZD_RELEASE_NOTES": "manual notes"},
+            env=isolated_env(PZD_RELEASE_NOTES="manual notes"),
         )
         self.assertNotEqual(notes_override.returncode, 0)
         self.assertIn("cannot override release notes", notes_override.stderr + notes_override.stdout)
@@ -664,7 +683,7 @@ class ReleaseNotesTests(unittest.TestCase):
             cwd=str(REPO),
             text=True,
             capture_output=True,
-            env={**os.environ, "GITHUB_RUN_ATTEMPT": "2"},
+            env=isolated_env(GITHUB_RUN_ATTEMPT="2"),
         )
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("cannot be reused by rerunning", result.stderr + result.stdout)
@@ -760,6 +779,7 @@ class ReleaseNotesTests(unittest.TestCase):
                 cwd=str(repo),
                 text=True,
                 capture_output=True,
+                env=isolated_env(),
             )
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn("PZD-70 —", result.stdout)

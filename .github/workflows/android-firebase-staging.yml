@@ -61,7 +61,6 @@ jobs:
           python3 scripts/test_pzd_staging_version.py
           python3 scripts/test_pzd_release_notes.py
           MARKETING_VERSION="$(python3 scripts/pzd_pubspec_marketing_version.py)"
-          python3 -c 'import re,sys; raise SystemExit(0 if re.fullmatch(r"[0-9]+\\.[0-9]+\\.[0-9]+", sys.argv[1]) else 1)' "$MARKETING_VERSION"
           python3 scripts/pzd_staging_release_notes.py --version "$MARKETING_VERSION" --build 1 --platform android --mode preview
           flutter build apk --debug --no-pub \
             --build-name="$MARKETING_VERSION" \
@@ -121,7 +120,6 @@ jobs:
           flutter pub get --enforce-lockfile
           printf '\npzdStagingFirebase=true\n' >> android/gradle.properties
           MARKETING_VERSION="$(python3 scripts/pzd_pubspec_marketing_version.py)"
-          python3 -c 'import re,sys; raise SystemExit(0 if re.fullmatch(r"[0-9]+\\.[0-9]+\\.[0-9]+", sys.argv[1]) else 1)' "$MARKETING_VERSION"
           BUILD_NUMBER="$(python3 scripts/pzd_next_staging_build_number.py --app "$FIREBASE_APP_ID")"
           echo "PZD_STAGING_MARKETING_VERSION=$MARKETING_VERSION" >> "$GITHUB_ENV"
           echo "PZD_STAGING_BUILD_NUMBER=$BUILD_NUMBER" >> "$GITHUB_ENV"

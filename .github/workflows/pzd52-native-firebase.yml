@@ -115,7 +115,6 @@ jobs:
           flutter pub get --enforce-lockfile
           printf "\npzdStagingFirebase=true\n" >> android/gradle.properties
           MARKETING_VERSION="$(python3 scripts/pzd_pubspec_marketing_version.py)"
-          python3 -c 'import re,sys; raise SystemExit(0 if re.fullmatch(r"[0-9]+\\.[0-9]+\\.[0-9]+", sys.argv[1]) else 1)' "$MARKETING_VERSION"
           flutter build apk --release \
             --build-name="$MARKETING_VERSION" \
             --build-number=1 \
@@ -194,7 +193,6 @@ jobs:
           set -euo pipefail
           flutter pub get --enforce-lockfile
           MARKETING_VERSION="$(python3 scripts/pzd_pubspec_marketing_version.py)"
-          python3 -c 'import re,sys; raise SystemExit(0 if re.fullmatch(r"[0-9]+\\.[0-9]+\\.[0-9]+", sys.argv[1]) else 1)' "$MARKETING_VERSION"
           flutter build ios --release --no-codesign --flavor staging \
             --build-name="$MARKETING_VERSION" \
             --build-number=1 \

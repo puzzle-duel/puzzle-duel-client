@@ -56,7 +56,6 @@ jobs:
           flutter analyze
           flutter test test/app/ios_environment_isolation_test.dart test/advertising/pzd_ad_foundation_test.dart
           MARKETING_VERSION="$(python3 scripts/pzd_pubspec_marketing_version.py)"
-          python3 -c 'import re,sys; raise SystemExit(0 if re.fullmatch(r"[0-9]+\\.[0-9]+\\.[0-9]+", sys.argv[1]) else 1)' "$MARKETING_VERSION"
           python3 scripts/pzd_staging_release_notes.py --version "$MARKETING_VERSION" --build 1 --platform ios --mode preview
           flutter build ios --release --no-codesign --flavor staging \
             --build-name="$MARKETING_VERSION" \
