@@ -45,6 +45,19 @@ Log routes: `league_standings`, `league_today`, `league_summit`. Fail-closed cod
 League GET never calls the global F2-C leaderboard path and never replays gameplay.
 Zirve shows only the highest populated active tier; there is no league selector.
 
+## iOS staging UAT opt-in
+
+`apps/mobile/scripts/ios_staging_release_build.sh` keeps
+`PZD_ADAPTIVE_LEAGUE_ENABLED` default OFF. Staging-only opt-in:
+
+```sh
+PZD_ADAPTIVE_LEAGUE_ENABLED=true bash scripts/ios_staging_release_build.sh --install
+```
+
+CI signing refuses the opt-in. Production and Firebase distribution stay unchanged.
+Do not enable the client flag before the matching backend source is deployed and
+the owner opens the runtime flag.
+
 ## Out of scope
 
 PZD-26 account deletion. Live migration apply, flag ON, merge, deploy, Firebase

@@ -147,6 +147,14 @@ void main() {
     expect(script, contains('pzd_pubspec_marketing_version.py'));
     expect(script, contains('--build-name='));
     expect(script, contains('--build-number='));
+    expect(script, contains('PZD_ADAPTIVE_LEAGUE_ENABLED default OFF'));
+    expect(script, contains('--dart-define=PZD_ADAPTIVE_LEAGUE_ENABLED=true'));
+    expect(script, contains('refusing PZD_ADAPTIVE_LEAGUE_ENABLED during CI signing'));
+    expect(script, contains('bash scripts/ios_staging_release_build.sh --install'));
+    expect(
+      script.contains('--dart-define=PZD_ADAPTIVE_LEAGUE_ENABLED=false'),
+      isFalse,
+    );
     expect(
       script.contains('flutter install --release -d "\$DEVICE_ID"'),
       isFalse,

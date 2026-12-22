@@ -67,6 +67,18 @@ if [ "${PZD_IOS_CI_SIGNING:-0}" = "1" ]; then
   BUILD_ARGS+=(--no-codesign)
   echo "CI signing mode: compile without Apple Development certificate"
 fi
+# Staging-only opt-in. Default OFF. CI signing and Firebase distribution stay OFF.
+LEAGUE_DEFINE=()
+if [ "${PZD_ADAPTIVE_LEAGUE_ENABLED:-false}" = "true" ]; then
+  if [ "${PZD_IOS_CI_SIGNING:-0}" = "1" ]; then
+    echo "refusing PZD_ADAPTIVE_LEAGUE_ENABLED during CI signing" >&2
+    exit 1
+  fi
+  LEAGUE_DEFINE=(--dart-define=PZD_ADAPTIVE_LEAGUE_ENABLED=true)
+  echo "staging-only adaptive league opt-in"
+else
+  echo "PZD_ADAPTIVE_LEAGUE_ENABLED default OFF"
+fi
 flutter build ios "${BUILD_ARGS[@]}" \
   --build-name="$MARKETING_VERSION" \
   --build-number="$BUILD_NUMBER" \
@@ -84,7 +96,8 @@ flutter build ios "${BUILD_ARGS[@]}" \
   --dart-define=PZD_TOURNAMENT_CELESTIAL_FLOW_ENABLED=true \
   --dart-define=PZD_GOOGLE_SERVER_CLIENT_ID="$GOOGLE_SERVER_CLIENT_ID" \
   --dart-define=PZD_GOOGLE_IOS_CLIENT_ID="$GOOGLE_IOS_CLIENT_ID" \
-  --dart-define=PZD_TEST_ADS=true
+  --dart-define=PZD_TEST_ADS=true \
+  "${LEAGUE_DEFINE[@]}"
 
 # Prefer the flavor-specific product. build/ios/iphoneos/Runner.app can be a
 # leftover production package from an earlier unflavored or production build.
