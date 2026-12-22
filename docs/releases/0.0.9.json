@@ -35,6 +35,22 @@
       "backendStagingCommit": "c2161f94684e6fffcd80aba27775c9921e6c41dc",
       "backendStagingEvidence": "staging CD 51023550406 healthy c2161f94684e6fffcd80aba27775c9921e6c41dc; flag configured; activation preflight 51019178011 bootstrap 51019340706 reconcile 51019449602 post-flag reconcile 51023791075 post-flag preflight 51023884799; healthz 200; unauth league 401; guest league 403",
       "relistReason": ""
+    },
+    {
+      "jiraId": "PZD-73",
+      "titleTr": "Lig sıralaması görünümü ve herkese açık profil önizlemesi",
+      "testerCheckTr": "Doğrulanmış hesapla Lig Sıralaması ve Zirve satırına dokun; salt okunur profilde lig/zirve sırası, haftalık puan ve kayıtlı rozet vitrini sırasını gör. Misafir hesapta profil önizlemesinin kapalı kaldığını doğrula.",
+      "scope": "client+backend",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "included": true,
+      "backendStagingReady": true,
+      "commit": "0c0486e7772c3a89dc61b36c8c412e4528c2e15b",
+      "backendStagingCommit": "8088b4dfbd48a0610d73e9f47d57cb6da6aae715",
+      "backendStagingEvidence": "staging CD 51086946578 healthy 8088b4dfbd48a0610d73e9f47d57cb6da6aae715; healthz 200; unauth league/profile 401; guest league/profile 403 RANKED_AUTH_REQUIRED; Inspector 51087455887 GET league_standings 403 RANKED_AUTH_REQUIRED; verified competition/zone/showcase NOT_RUN",
+      "relistReason": ""
     }
   ]
 }
