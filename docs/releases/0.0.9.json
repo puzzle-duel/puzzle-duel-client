@@ -9,12 +9,31 @@
       "titleTr": "Jira bazlı staging release notes ve owner onaylı Firebase dağıtımı",
       "testerCheckTr": "Yeni paketin release notes alanında version, build, sha, branch ve Test Edilecek Yenilikler listesinin göründüğünü; listede yalnızca bu sürüme gerçekten dahil işlerin Türkçe yer aldığını doğrula.",
       "scope": "client",
-      "platforms": ["ios", "android"],
+      "platforms": [
+        "ios",
+        "android"
+      ],
       "included": true,
       "backendStagingReady": true,
       "commit": "18432cc39f0883b6cb566bd16fca3ebc2bdf1f2b",
       "backendStagingCommit": "",
       "backendStagingEvidence": "",
+      "relistReason": ""
+    },
+    {
+      "jiraId": "PZD-71",
+      "titleTr": "Haftalık lig sistemi, Lig Sıralaması ve Zirve",
+      "testerCheckTr": "Doğrulanmış hesapla Lig Sıralaması ve Zirve sekmelerini aç; kendi lig grubunu, haftalık puanı ve lig çerçevesini gör. Misafir hesapta lig sıralamasının kapalı kaldığını doğrula.",
+      "scope": "client+backend",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "included": true,
+      "backendStagingReady": true,
+      "commit": "58a6d9fe970048572eb2f2aa34e07fd910a2ef6e",
+      "backendStagingCommit": "c2161f94684e6fffcd80aba27775c9921e6c41dc",
+      "backendStagingEvidence": "staging CD 51023550406 healthy c2161f94684e6fffcd80aba27775c9921e6c41dc; flag configured; activation preflight 51019178011 bootstrap 51019340706 reconcile 51019449602 post-flag reconcile 51023791075 post-flag preflight 51023884799; healthz 200; unauth league 401; guest league 403",
       "relistReason": ""
     }
   ]
