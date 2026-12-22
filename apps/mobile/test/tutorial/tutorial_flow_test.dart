@@ -241,4 +241,153 @@ void main() {
     expect(en.tutorialReadyTitle, 'You’re ready!');
     expect(en.tutorialStartPractice, 'Start Practice');
   });
+
+  testWidgets('three guided moves complete on the real board', (tester) async {
+    TutorialLaunchPolicy.debugAutoPresentOverride = true;
+    final directory = Directory.systemTemp.createTempSync('pzd74-play');
+    addTearDown(() {
+      if (directory.existsSync()) directory.deleteSync(recursive: true);
+    });
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final flutterErrors = <FlutterErrorDetails>[];
+    final previousOnError = FlutterError.onError;
+    FlutterError.onError = (details) {
+      flutterErrors.add(details);
+      previousOnError?.call(details);
+    };
+    addTearDown(() {
+      FlutterError.onError = previousOnError;
+    });
+
+    await tester.pumpWidget(
+      TournamentUatApp(
+        config: const UatConfig(
+          baseUrl: 'http://127.0.0.1:9',
+          bearer: 'Bearer test',
+          playerLabel: 'Guest',
+        ),
+        api: _SilentApi(),
+        stateDirectory: directory,
+        locale: const Locale('tr'),
+        haptics: const SilentTournamentHaptics(),
+      ),
+    );
+    await _pumpFrames(tester);
+    expect(find.text('Aşağıdaki yeşil taşı seç.'), findsOneWidget);
+    expect(find.byKey(const Key('play-board')), findsOneWidget);
+
+    Future<({List<String> headlines, bool rowEntry, bool lightning})>
+    playGuidedMove(TutorialFixture fixture) async {
+      await tester.tap(
+        find.byKey(ValueKey('offer-slot-${fixture.offerIndex}')),
+      );
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      await tester.tap(
+        find.byKey(
+          ValueKey('board-ink-${fixture.tap.row}-${fixture.tap.column}'),
+        ),
+      );
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+
+      final headlines = <String>[];
+      var rowEntry = false;
+      var lightning = false;
+      var settled = false;
+      for (var i = 0; i < 240; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+        expect(tester.takeException(), isNull);
+        for (final headline in const [
+          'BRAVO!',
+          'HARİKA!',
+          'EFSANE!',
+          'İNANILMAZ!',
+        ]) {
+          if (find.text(headline).evaluate().isNotEmpty &&
+              (headlines.isEmpty || headlines.last != headline)) {
+            headlines.add(headline);
+          }
+        }
+        if (find
+                .byKey(const ValueKey('celestial-queue-flight-1'))
+                .evaluate()
+                .isNotEmpty ||
+            find
+                .byKey(const ValueKey('celestial-queue-flight-new'))
+                .evaluate()
+                .isNotEmpty) {
+          rowEntry = true;
+        }
+        if (find
+            .byKey(const Key('celestial-combo-atmosphere'))
+            .evaluate()
+            .isNotEmpty) {
+          lightning = true;
+        }
+        if (find
+            .byKey(const Key('tutorial-ready-title'))
+            .evaluate()
+            .isNotEmpty) {
+          settled = true;
+          break;
+        }
+        if (find.byKey(const Key('tutorial-prompt')).evaluate().isNotEmpty &&
+            find.byKey(const Key('play-board')).evaluate().isNotEmpty &&
+            find
+                .byKey(ValueKey('offer-slot-${fixture.offerIndex}'))
+                .evaluate()
+                .isNotEmpty) {
+          final prompt = tester
+              .widget<Text>(find.byKey(const Key('tutorial-prompt')))
+              .data;
+          final nextReady =
+              fixture.id == kTutorialMove1.id &&
+              prompt == 'Aşağıdaki yeşil taşı seç.' &&
+              find.text('BRAVO!').evaluate().isEmpty;
+          final finaleReady =
+              fixture.id == kTutorialMove2.id &&
+              prompt == 'Final için altın taşı seç.';
+          if ((nextReady && rowEntry) || finaleReady) {
+            settled = true;
+            break;
+          }
+        }
+      }
+      expect(settled, isTrue, reason: '${fixture.id} did not finish resolving');
+      return (headlines: headlines, rowEntry: rowEntry, lightning: lightning);
+    }
+
+    final move1 = await playGuidedMove(kTutorialMove1);
+    expect(move1.headlines, isEmpty);
+    expect(move1.rowEntry, isTrue);
+
+    final move2 = await playGuidedMove(kTutorialMove2);
+    expect(move2.headlines, ['BRAVO!']);
+    expect(move2.rowEntry, isTrue);
+    expect(find.text('Final için altın taşı seç.'), findsOneWidget);
+
+    final move3 = await playGuidedMove(kTutorialMove3);
+    expect(move3.headlines, ['BRAVO!', 'HARİKA!', 'EFSANE!', 'İNANILMAZ!']);
+    expect(move3.rowEntry, isTrue);
+    expect(move3.lightning, isTrue);
+    expect(find.byKey(const Key('tutorial-ready-title')), findsOneWidget);
+    expect(find.text('Hazırsın!'), findsOneWidget);
+    expect(
+      find.text('Taşları eşleştir, combo yap ve yeni fırsatları keşfet.'),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.byKey(const Key('tutorial-start-practice')));
+    await _pumpFrames(tester);
+    expect(tester.takeException(), isNull);
+    expect(find.byKey(const Key('practice-title')), findsOneWidget);
+    expect(find.byKey(const Key('tutorial-ready-title')), findsNothing);
+    expect(TutorialStore.forDirectory(directory).load().completed, isTrue);
+    expect(flutterErrors, isEmpty);
+  });
 }

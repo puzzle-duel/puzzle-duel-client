@@ -41,6 +41,7 @@
 ## Tests
 - First/subsequent launch, splash routing, skip/complete persistence, settings replay.
 - Guest/verified, offline, three legal engine fixtures including real 2× and 5× combo.
+- Three-move widget playthrough on the real board: legal moves, BRAVO!/HARİKA!/EFSANE!/İNANILMAZ!, Celestial Flow row entry, ready screen, Practice CTA, no Flutter framework exception.
 - Combo feedback parity, Practice CTA, isolation of XP/records/badges/league/ads.
 - Rapid tap / single-flight, background/resume, Reduced Motion, TR/EN, small screen.
 - Log Gönder settings entry remains present.
