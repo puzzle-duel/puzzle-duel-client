@@ -1,6 +1,6 @@
 # PZD-74 — Interactive Gameplay Tutorial
 
-**Status:** Owner-approved design, implementation in progress.  
+**Status:** Implemented on `feature/PZD-74-75-tutorial-celestial-splash`. Physical iPhone UAT, Log Gönder HTTP 201 + reportId, and Inspector correlation remain NOT_RUN.  
 **Date:** 2026-12-23.  
 **Target:** client `version/0.0.9`.  
 **Jira:** [PZD-74](https://puzzle-duel-app.atlassian.net/browse/PZD-74).  
