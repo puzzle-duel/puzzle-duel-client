@@ -42,6 +42,12 @@ void main() {
       'state': 'OPEN',
       'weekStart': '2026-12-21',
       'membership': {'leagueId': 'iron', 'division': 0},
+      'self': {
+        'rank': 1,
+        'score': 10,
+        'self': true,
+        'playerId': 'internal-self',
+      },
       'rows': [
         {
           'rank': 1,
@@ -49,6 +55,9 @@ void main() {
           'self': true,
           'nickname': 'Ada',
           'publicId': '11111111-1111-4111-8111-111111111111',
+          'level': 7,
+          'frameTier': 'iron',
+          'zone': 'promote',
         },
       ],
     };
@@ -83,7 +92,17 @@ void main() {
     expect(find.byKey(const Key('league-tab-today')), findsNothing);
     expect(find.text('Bugünün Performansları'), findsNothing);
     expect(find.byKey(const Key('league-self-row')), findsOneWidget);
-    expect(find.text('Terfi bölgesi'), findsNothing);
+    expect(find.byKey(const Key('league-self-card')), findsOneWidget);
+    expect(find.text('Ada'), findsNothing);
+    expect(find.text('SENİN SIRAN'), findsWidgets);
+    expect(find.text('internal-self'), findsNothing);
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('league-self-card')),
+        matching: find.text('Terfi bölgesi'),
+      ),
+      findsOneWidget,
+    );
     expect(find.byType(LeaguePlayerRow), findsWidgets);
 
     final titleBefore = tester.getTopLeft(
@@ -302,6 +321,63 @@ void main() {
     expect(
       find.byKey(const Key('public-profile-preview-sheet')),
       findsOneWidget,
+    );
+  });
+
+  testWidgets('guest tap does not open a public profile preview', (
+    tester,
+  ) async {
+    final dir = Directory.systemTemp.createTempSync('pzd73-league-guest');
+    addTearDown(() {
+      if (dir.existsSync()) dir.deleteSync(recursive: true);
+    });
+    const bea = '22222222-2222-4222-8222-222222222222';
+    final controller = TournamentController(
+      config: const UatConfig(
+        baseUrl: 'https://staging.puzzle-duel.app',
+        bearer: 'Bearer test',
+        playerLabel: 'Guest',
+      ),
+      api: ScriptedUatApi(
+        (method, path, body) async =>
+            const UatHttpResult(404, {'error': 'NOT_FOUND'}),
+      ),
+      stateDirectory: dir,
+      identity: PracticeIdentityStore(dir),
+      haptics: const SilentTournamentHaptics(),
+    );
+    addTearDown(controller.dispose);
+    controller.leagueStandings = {
+      'state': 'OPEN',
+      'membership': {'leagueId': 'iron', 'division': 0},
+      'rows': [
+        {
+          'rank': 2,
+          'score': 8,
+          'self': false,
+          'nickname': 'Bea',
+          'publicId': bea,
+        },
+      ],
+    };
+    await tester.pumpWidget(
+      MaterialApp(
+        home: TournamentLocale(
+          locale: const Locale('tr'),
+          child: LeagueLeaderboardView(
+            controller: controller,
+            publicProfileEnabled: true,
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.tap(find.text('Bea'));
+    await tester.pump();
+    expect(find.byKey(const Key('public-profile-preview-sheet')), findsNothing);
+    expect(
+      controller.appFeedback?.message,
+      'Herkese açık profiller doğrulanmış hesapta açılır.',
     );
   });
 }

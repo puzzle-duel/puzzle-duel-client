@@ -59,10 +59,10 @@ final class _LeagueLeaderboardViewState extends State<LeagueLeaderboardView> {
     Map<String, Object?> payload,
     List<Map<dynamic, dynamic>> rows,
   ) {
-    if (payload['self'] is Map) return payload['self'] as Map;
     for (final row in rows) {
       if (row['self'] == true) return row;
     }
+    if (payload['self'] is Map) return payload['self'] as Map;
     return null;
   }
 

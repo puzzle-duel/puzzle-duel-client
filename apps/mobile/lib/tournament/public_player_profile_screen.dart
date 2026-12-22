@@ -404,6 +404,11 @@ final class _PublicPlayerProfileScreenState
                         onShowcaseBadgeTap: (badge) =>
                             showPublicShowcaseBadgeDetail(context, badge, copy),
                       ),
+                      const SizedBox(height: 16),
+                      PublicProfileCompetitionBlock(
+                        profile: profile,
+                        copy: copy,
+                      ),
                       const SizedBox(height: 24),
                       Text(
                         copy.verifiedRecords,

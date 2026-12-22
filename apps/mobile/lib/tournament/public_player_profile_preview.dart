@@ -337,7 +337,7 @@ final class _PublicPlayerProfilePreviewState
                           showPublicShowcaseBadgeDetail(context, badge, copy),
                     ),
                     const SizedBox(height: 16),
-                    _CompetitionBlock(profile: profile, copy: copy),
+                    PublicProfileCompetitionBlock(profile: profile, copy: copy),
                     const SizedBox(height: 16),
                     Text(
                       copy.verifiedRecords,
@@ -370,8 +370,12 @@ final class _PublicPlayerProfilePreviewState
   }
 }
 
-final class _CompetitionBlock extends StatelessWidget {
-  const _CompetitionBlock({required this.profile, required this.copy});
+final class PublicProfileCompetitionBlock extends StatelessWidget {
+  const PublicProfileCompetitionBlock({
+    super.key,
+    required this.profile,
+    required this.copy,
+  });
 
   final PublicPlayerProfile profile;
   final TournamentCopy copy;
