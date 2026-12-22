@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:puzzle_duel_mobile/league/adaptive_league_config.dart';
 import 'package:puzzle_duel_mobile/tournament/guest_auth.dart';
 import 'package:puzzle_duel_mobile/tournament/league_leaderboard_view.dart';
 import 'package:puzzle_duel_mobile/tournament/league_player_row.dart';
@@ -13,7 +14,54 @@ import 'package:puzzle_duel_mobile/tournament/uat_api.dart';
 
 import '../tournament/tournament_command_test.dart' show ScriptedUatApi;
 
+Map<String, Object?> _player({
+  required int rank,
+  required String nickname,
+  required bool self,
+  int? score,
+  String? publicId,
+  String leagueId = 'iron',
+  String? zone,
+}) {
+  return {
+    'rank': rank,
+    'score': score ?? (100 - rank),
+    'self': self,
+    'nickname': nickname,
+    'publicId':
+        publicId ??
+        '00000000-0000-4000-8000-${rank.toString().padLeft(12, '0')}',
+    'leagueId': leagueId,
+    'level': 4,
+    'frameTier': 'iron',
+    'zone': ?zone,
+  };
+}
+
+TournamentController _controller({
+  required Directory dir,
+  required ScriptedUatApi api,
+  GuestAuthClient? session,
+}) {
+  return TournamentController(
+    config: const UatConfig(
+      baseUrl: 'https://staging.puzzle-duel.app',
+      bearer: 'Bearer test',
+      playerLabel: 'Verified',
+    ),
+    api: api,
+    stateDirectory: dir,
+    identity: PracticeIdentityStore(dir),
+    sessionAuth: session,
+    haptics: const SilentTournamentHaptics(),
+  );
+}
+
 void main() {
+  tearDown(() {
+    debugAdaptiveLeagueEnabledOverride = null;
+  });
+
   testWidgets('league board has standings and summit tabs only', (
     tester,
   ) async {
@@ -92,13 +140,14 @@ void main() {
     expect(find.byKey(const Key('league-tab-today')), findsNothing);
     expect(find.text('Bugünün Performansları'), findsNothing);
     expect(find.byKey(const Key('league-self-row')), findsOneWidget);
-    expect(find.byKey(const Key('league-self-card')), findsOneWidget);
-    expect(find.text('Ada'), findsNothing);
-    expect(find.text('SENİN SIRAN'), findsWidgets);
+    expect(find.byKey(const Key('league-self-card')), findsNothing);
+    expect(find.text('Ada'), findsOneWidget);
+    expect(find.text('Sen'), findsOneWidget);
+    expect(find.text('SENİN SIRAN'), findsNothing);
     expect(find.text('internal-self'), findsNothing);
     expect(
       find.descendant(
-        of: find.byKey(const Key('league-self-card')),
+        of: find.byKey(const Key('league-self-row')),
         matching: find.text('Terfi bölgesi'),
       ),
       findsOneWidget,
@@ -380,6 +429,288 @@ void main() {
       'Herkese açık profiller doğrulanmış hesapta açılır.',
     );
   });
+
+  testWidgets('one-player league shows self once in rank order with nickname', (
+    tester,
+  ) async {
+    final dir = Directory.systemTemp.createTempSync('pzd73-league-one');
+    addTearDown(() {
+      if (dir.existsSync()) dir.deleteSync(recursive: true);
+    });
+    final requested = <String>[];
+    final controller = _controller(
+      dir: dir,
+      api: ScriptedUatApi((method, path, body) async {
+        requested.add(path);
+        return const UatHttpResult(404, {'error': 'NOT_FOUND'});
+      }),
+    );
+    addTearDown(controller.dispose);
+    controller.leagueStandings = {
+      'state': 'OPEN',
+      'membership': {'leagueId': 'iron', 'division': 0},
+      'self': _player(rank: 1, nickname: 'Ada', self: true, zone: 'stay'),
+      'rows': [_player(rank: 1, nickname: 'Ada', self: true, zone: 'stay')],
+    };
+    await tester.pumpWidget(
+      MaterialApp(
+        home: TournamentLocale(
+          locale: const Locale('tr'),
+          child: LeagueLeaderboardView(controller: controller),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.byKey(const Key('league-self-card')), findsNothing);
+    expect(find.byKey(const Key('league-self-row')), findsOneWidget);
+    expect(find.text('Ada'), findsOneWidget);
+    expect(find.text('Sen'), findsOneWidget);
+    expect(find.text('#1'), findsOneWidget);
+    expect(find.byType(LeaguePlayerRow), findsOneWidget);
+    expect(requested, isEmpty);
+  });
+
+  testWidgets(
+    'eight-player league keeps self in actual rank without a pin card',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 1600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final dir = Directory.systemTemp.createTempSync('pzd73-league-eight');
+      addTearDown(() {
+        if (dir.existsSync()) dir.deleteSync(recursive: true);
+      });
+      final names = ['Bea', 'Cem', 'Deniz', 'Ece', 'Ada', 'Fay', 'Gul', 'Hale'];
+      final rows = [
+        for (var i = 0; i < names.length; i++)
+          _player(
+            rank: i + 1,
+            nickname: names[i],
+            self: names[i] == 'Ada',
+            zone: i < 4 ? 'promote' : 'relegate',
+          ),
+      ];
+      final controller = _controller(
+        dir: dir,
+        api: ScriptedUatApi(
+          (method, path, body) async =>
+              const UatHttpResult(404, {'error': 'NOT_FOUND'}),
+        ),
+      );
+      addTearDown(controller.dispose);
+      controller.leagueStandings = {
+        'state': 'OPEN',
+        'membership': {'leagueId': 'iron', 'division': 0},
+        'self': rows[4],
+        'rows': rows,
+      };
+      controller.leagueSummit = {
+        'state': 'OPEN',
+        'summit': {'leagueId': 'iron', 'division': 0},
+        'rows': rows,
+      };
+      await tester.pumpWidget(
+        MaterialApp(
+          home: TournamentLocale(
+            locale: const Locale('tr'),
+            child: LeagueLeaderboardView(controller: controller),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(find.byKey(const Key('league-self-card')), findsNothing);
+      expect(find.text('Ada'), findsOneWidget);
+      expect(find.text('Sen'), findsOneWidget);
+      expect(find.text('#5'), findsOneWidget);
+      expect(find.byType(LeaguePlayerRow), findsNWidgets(8));
+      expect(tester.takeException(), isNull);
+      final adaTop = tester.getTopLeft(find.text('Ada')).dy;
+      expect(adaTop, greaterThan(tester.getTopLeft(find.text('Ece')).dy));
+      expect(adaTop, lessThan(tester.getTopLeft(find.text('Fay')).dy));
+      final standingsScore = tester.getTopRight(find.text('95').first);
+
+      await tester.tap(find.byKey(const Key('league-tab-summit')));
+      await tester.pump();
+      expect(find.byKey(const Key('league-summit-self-card')), findsNothing);
+      expect(find.byKey(const Key('league-summit-self-row')), findsOneWidget);
+      expect(find.text('Ada'), findsOneWidget);
+      expect(find.text('Sen'), findsOneWidget);
+      expect(find.byType(LeaguePlayerRow), findsNWidgets(8));
+      final summitScore = tester.getTopRight(find.text('95').first);
+      expect((summitScore.dx - standingsScore.dx).abs(), lessThan(1.0));
+    },
+  );
+
+  testWidgets('summit pagination pins self only while off the visible page', (
+    tester,
+  ) async {
+    debugAdaptiveLeagueEnabledOverride = true;
+    final dir = Directory.systemTemp.createTempSync('pzd73-league-page');
+    addTearDown(() {
+      if (dir.existsSync()) dir.deleteSync(recursive: true);
+    });
+    final requested = <String>[];
+    final page1 = [
+      for (var i = 1; i <= 3; i++)
+        _player(rank: i, nickname: 'P$i', self: false, leagueId: 'silver'),
+    ];
+    final self = _player(
+      rank: 4,
+      nickname: 'Ada',
+      self: true,
+      leagueId: 'silver',
+    );
+    final session = GuestAuthClient(
+      origin: 'https://staging.puzzle-duel.app',
+      credentials: _MemStore(),
+    );
+    session.debugSeedAccess(
+      GuestAccess.parse(
+        accessToken: _jwt(
+          sub: '11111111-1111-4111-8111-111111111111',
+          accountType: 'verified',
+        ),
+        expiresAt: DateTime.now().toUtc().add(const Duration(hours: 1)),
+      ),
+    );
+    final controller = _controller(
+      dir: dir,
+      session: session,
+      api: ScriptedUatApi((method, path, body) async {
+        requested.add(path);
+        if (path.startsWith('/v1/tournament/league/summit?cursor=')) {
+          return UatHttpResult(200, {
+            'state': 'OPEN',
+            'weekStart': '2026-12-21',
+            'summit': {'leagueId': 'silver', 'division': 0},
+            'rows': [self],
+          });
+        }
+        return const UatHttpResult(404, {'error': 'NOT_FOUND'});
+      }),
+    );
+    addTearDown(controller.dispose);
+    controller.leagueStandings = {
+      'state': 'OPEN',
+      'membership': {'leagueId': 'iron', 'division': 0},
+      'rows': [_player(rank: 1, nickname: 'Zed', self: true)],
+    };
+    controller.leagueSummit = {
+      'state': 'OPEN',
+      'weekStart': '2026-12-21',
+      'summit': {'leagueId': 'silver', 'division': 0},
+      'self': self,
+      'rows': page1,
+      'nextCursor': 'page-2',
+    };
+    await tester.pumpWidget(
+      MaterialApp(
+        home: TournamentLocale(
+          locale: const Locale('tr'),
+          child: LeagueLeaderboardView(controller: controller),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('league-tab-summit')));
+    await tester.pump();
+    expect(find.byKey(const Key('league-summit-self-card')), findsOneWidget);
+    expect(find.byKey(const Key('league-summit-self-row')), findsNothing);
+    expect(find.text('Ada'), findsOneWidget);
+    expect(find.text('Sen'), findsWidgets);
+    expect(find.text('P1'), findsOneWidget);
+    expect(find.text('P3'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('league-summit-more')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(
+      requested.where((path) => path.contains('/v1/tournament/league/summit')),
+      isNotEmpty,
+    );
+    expect(
+      requested.where(
+        (path) =>
+            path.contains('/v1/players/') ||
+            path.contains('/v1/tournament/leaderboards/') ||
+            path.contains('/v1/tournament/league/today'),
+      ),
+      isEmpty,
+    );
+    expect(find.byKey(const Key('league-summit-self-card')), findsNothing);
+    expect(find.byKey(const Key('league-summit-self-row')), findsOneWidget);
+    expect(find.text('Ada'), findsOneWidget);
+    expect(find.text('#4'), findsOneWidget);
+    expect(find.text('P1'), findsOneWidget);
+  });
+
+  testWidgets(
+    'summit does not insert a league-only self into the summit list',
+    (tester) async {
+      debugAdaptiveLeagueEnabledOverride = true;
+      final dir = Directory.systemTemp.createTempSync('pzd73-summit-outsider');
+      addTearDown(() {
+        if (dir.existsSync()) dir.deleteSync(recursive: true);
+      });
+      final requested = <String>[];
+      final controller = _controller(
+        dir: dir,
+        api: ScriptedUatApi((method, path, body) async {
+          requested.add(path);
+          return const UatHttpResult(404, {'error': 'NOT_FOUND'});
+        }),
+      );
+      addTearDown(controller.dispose);
+      controller.leagueStandings = {
+        'state': 'OPEN',
+        'membership': {'leagueId': 'iron', 'division': 0},
+        'self': _player(rank: 2, nickname: 'Ada', self: true, leagueId: 'iron'),
+        'rows': [
+          _player(rank: 1, nickname: 'Zed', self: false, leagueId: 'iron'),
+          _player(rank: 2, nickname: 'Ada', self: true, leagueId: 'iron'),
+        ],
+      };
+      controller.leagueSummit = {
+        'state': 'OPEN',
+        'weekStart': '2026-12-21',
+        'summit': {'leagueId': 'silver', 'division': 0},
+        'self': _player(rank: 2, nickname: 'Ada', self: true, leagueId: 'iron'),
+        'rows': [
+          _player(rank: 1, nickname: 'Bea', self: false, leagueId: 'silver'),
+          _player(rank: 2, nickname: 'Cem', self: false, leagueId: 'silver'),
+        ],
+      };
+      await tester.pumpWidget(
+        MaterialApp(
+          home: TournamentLocale(
+            locale: const Locale('tr'),
+            child: LeagueLeaderboardView(controller: controller),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('league-tab-summit')));
+      await tester.pump();
+      expect(find.text('Bea'), findsOneWidget);
+      expect(find.text('Cem'), findsOneWidget);
+      expect(find.text('Ada'), findsNothing);
+      expect(find.text('Sen'), findsNothing);
+      expect(find.byKey(const Key('league-summit-self-card')), findsOneWidget);
+      expect(find.byKey(const Key('league-summit-self-row')), findsNothing);
+      expect(find.text('Bu Zirve sayfasında sıran yok.'), findsOneWidget);
+      expect(find.byType(LeaguePlayerRow), findsNWidgets(2));
+      expect(
+        requested.where(
+          (path) =>
+              path.contains('/v1/players/') ||
+              path.contains('/v1/tournament/league/standings') ||
+              path.contains('/v1/tournament/leaderboards/'),
+        ),
+        isEmpty,
+      );
+    },
+  );
 }
 
 String _jwt({required String sub, required String accountType}) {

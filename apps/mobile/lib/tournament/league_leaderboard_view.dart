@@ -66,6 +66,31 @@ final class _LeagueLeaderboardViewState extends State<LeagueLeaderboardView> {
     return null;
   }
 
+  bool _selfOnPage(List<Map<dynamic, dynamic>> rows) {
+    return rows.any((row) => row['self'] == true);
+  }
+
+  /// Summit pin uses only the summit payload. A league-only self row is not
+  /// copied onto Zirve, and this path issues no extra request.
+  Map<dynamic, dynamic>? _summitSelfRow(
+    Map<String, Object?> payload,
+    List<Map<dynamic, dynamic>> rows,
+  ) {
+    final self = _selfRow(payload, rows);
+    if (self == null || _selfOnPage(rows)) return self;
+    final summit = payload['summit'];
+    final summitLeague = summit is Map ? summit['leagueId']?.toString() : null;
+    final selfLeague = self['leagueId']?.toString();
+    if (summitLeague != null &&
+        summitLeague.isNotEmpty &&
+        selfLeague != null &&
+        selfLeague.isNotEmpty &&
+        selfLeague != summitLeague) {
+      return null;
+    }
+    return self;
+  }
+
   Future<void> _openPlayer(Map<dynamic, dynamic> row) async {
     if (_previewOpen || _openingPublicId != null) return;
     final copy = TournamentCopy.of(context);
@@ -138,7 +163,7 @@ final class _LeagueLeaderboardViewState extends State<LeagueLeaderboardView> {
         final summitLoading = controller.leagueSummitInFlight;
         final summitMeta = summit['summit'];
         final standingsSelf = _selfRow(standings, rows);
-        final summitSelf = _selfRow(summit, summitRows);
+        final summitSelf = _summitSelfRow(summit, summitRows);
         return Scaffold(
           backgroundColor: GameTokens.bgDeep,
           body: ArcadeBackdrop(
@@ -227,6 +252,7 @@ final class _LeagueLeaderboardViewState extends State<LeagueLeaderboardView> {
                                     : ''),
                           periodKey: const Key('league-week-end'),
                           self: standingsSelf,
+                          pinSelfCard: !_selfOnPage(rows),
                           selfKey: const Key('league-self-card'),
                           copy: copy,
                           error: controller.errorCode != null,
@@ -286,6 +312,7 @@ final class _LeagueLeaderboardViewState extends State<LeagueLeaderboardView> {
                               : '',
                           periodKey: const Key('league-summit-week'),
                           self: summitSelf,
+                          pinSelfCard: !_selfOnPage(summitRows),
                           selfKey: const Key('league-summit-self-card'),
                           selfFallback: copy.summitRankUnavailable,
                           copy: copy,
@@ -344,6 +371,7 @@ final class _SegmentBody extends StatelessWidget {
     required this.periodText,
     required this.periodKey,
     required this.self,
+    required this.pinSelfCard,
     required this.selfKey,
     required this.copy,
     required this.error,
@@ -371,6 +399,7 @@ final class _SegmentBody extends StatelessWidget {
   final String periodText;
   final Key periodKey;
   final Map<dynamic, dynamic>? self;
+  final bool pinSelfCard;
   final Key selfKey;
   final String? selfFallback;
   final TournamentCopy copy;
@@ -427,7 +456,7 @@ final class _SegmentBody extends StatelessWidget {
             ],
           ),
         ),
-        if (self != null)
+        if (pinSelfCard && self != null)
           KeyedSubtree(
             key: selfKey,
             child: LeaguePlayerRow(
@@ -437,7 +466,7 @@ final class _SegmentBody extends StatelessWidget {
               onOpen: () => onOpen(self!),
             ),
           )
-        else
+        else if (pinSelfCard)
           SizedBox(
             key: selfKey,
             height: 64,
