@@ -54,7 +54,7 @@ Zirve shows only the highest populated active tier; there is no league selector.
 PZD_ADAPTIVE_LEAGUE_ENABLED=true bash scripts/ios_staging_release_build.sh --install
 ```
 
-CI signing refuses the opt-in. Production and Firebase distribution stay unchanged.
+CI signing permits the opt-in only with the dedicated `ios-firebase-staging.yml` owner-approved first-attempt dispatch on `version/0.0.9` for `internal-testers` and `adaptive_league_enabled=true`. Production and ordinary CI remain OFF. The signed archive pins the validated staging Dart defines. A distribution requires the verified 0.0.9 manifest to include PZD-71 with backend staging readiness evidence; a flag-OFF package cannot list PZD-71. Do not submit until live preflight/bootstrap/reconcile and backend flag ON are verified.
 Do not enable the client flag before the matching backend source is deployed and
 the owner opens the runtime flag.
 

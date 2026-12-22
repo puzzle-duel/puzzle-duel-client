@@ -27,6 +27,8 @@ test "$PZD_STAGING_BASE_URL" = "https://84-13-66-211.sslip.io" || {
   exit 1
 }
 
+bash "$ROOT/scripts/pzd_ios_league_distribution_gate.sh"
+
 echo "== Trusted HTTPS /healthz preflight =="
 code="$(curl -sS -o /tmp/pzd-healthz.json -w '%{http_code}' --connect-timeout 5 --max-time 15 \
   "${PZD_STAGING_BASE_URL%/}/healthz")"
@@ -67,13 +69,9 @@ if [ "${PZD_IOS_CI_SIGNING:-0}" = "1" ]; then
   BUILD_ARGS+=(--no-codesign)
   echo "CI signing mode: compile without Apple Development certificate"
 fi
-# Staging-only opt-in. Default OFF. CI signing and Firebase distribution stay OFF.
+# Staging-only opt-in. Default OFF. CI signing requires the dedicated owner-approved dispatch gate.
 LEAGUE_DEFINE=()
 if [ "${PZD_ADAPTIVE_LEAGUE_ENABLED:-false}" = "true" ]; then
-  if [ "${PZD_IOS_CI_SIGNING:-0}" = "1" ]; then
-    echo "refusing PZD_ADAPTIVE_LEAGUE_ENABLED during CI signing" >&2
-    exit 1
-  fi
   LEAGUE_DEFINE=(--dart-define=PZD_ADAPTIVE_LEAGUE_ENABLED=true)
   echo "staging-only adaptive league opt-in"
 else
