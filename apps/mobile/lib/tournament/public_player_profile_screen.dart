@@ -9,6 +9,7 @@ import 'package:puzzle_duel_mobile/presentation/widgets/pzd_loading_button.dart'
 import 'package:puzzle_duel_mobile/progression/presentation/profile_frame.dart';
 import 'package:puzzle_duel_mobile/theme/game_tokens.dart';
 import 'package:puzzle_duel_mobile/tournament/profile_hero.dart';
+import 'package:puzzle_duel_mobile/tournament/public_player_profile_preview.dart';
 import 'package:puzzle_duel_mobile/tournament/public_profile.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_controller.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_copy.dart';
@@ -400,6 +401,8 @@ final class _PublicPlayerProfileScreenState
                         publicProgression: profile.progression,
                         leagueId: profile.leagueId,
                         leagueDivision: profile.leagueDivision,
+                        onShowcaseBadgeTap: (badge) =>
+                            showPublicShowcaseBadgeDetail(context, badge, copy),
                       ),
                       const SizedBox(height: 24),
                       Text(
