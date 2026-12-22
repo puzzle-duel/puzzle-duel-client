@@ -29,6 +29,7 @@ final class ProfileHero extends StatelessWidget {
     this.leagueId,
     this.leagueDivision = 0,
     this.leagueEnabled,
+    this.onShowcaseBadgeTap,
   });
 
   final String nickname;
@@ -53,6 +54,7 @@ final class ProfileHero extends StatelessWidget {
   final String? leagueId;
   final int leagueDivision;
   final bool? leagueEnabled;
+  final ValueChanged<PublicShowcaseBadge>? onShowcaseBadgeTap;
 
   @override
   Widget build(BuildContext context) {
@@ -197,17 +199,27 @@ final class ProfileHero extends StatelessWidget {
           ),
         ],
         const SizedBox(height: 20),
-        ProfileShowcase(showcase: showcase, emptyLabel: emptyShowcaseLabel),
+        ProfileShowcase(
+          showcase: showcase,
+          emptyLabel: emptyShowcaseLabel,
+          onBadgeTap: onShowcaseBadgeTap,
+        ),
       ],
     );
   }
 }
 
 final class ProfileShowcase extends StatelessWidget {
-  const ProfileShowcase({super.key, required this.showcase, this.emptyLabel});
+  const ProfileShowcase({
+    super.key,
+    required this.showcase,
+    this.emptyLabel,
+    this.onBadgeTap,
+  });
 
   final List<PublicShowcaseBadge> showcase;
   final String? emptyLabel;
+  final ValueChanged<PublicShowcaseBadge>? onBadgeTap;
 
   @override
   Widget build(BuildContext context) {
@@ -293,60 +305,66 @@ final class ProfileShowcase extends StatelessWidget {
                         width: slotWidth,
                         child: Semantics(
                           container: true,
+                          button: onBadgeTap != null,
                           label: _showcaseSemantics(copy, badge),
-                          child: ExcludeSemantics(
-                            child: Column(
-                              children: [
-                                BadgeMedallion(
-                                  badgeId: badge.badgeId,
-                                  prestige: badge.prestige,
-                                  earnedCount: badge.earnedCount,
-                                  prestigeLabel: copy.badgePrestigeName(
-                                    badge.prestige!,
+                          child: GestureDetector(
+                            onTap: onBadgeTap == null
+                                ? null
+                                : () => onBadgeTap!(badge),
+                            child: ExcludeSemantics(
+                              child: Column(
+                                children: [
+                                  BadgeMedallion(
+                                    badgeId: badge.badgeId,
+                                    prestige: badge.prestige,
+                                    earnedCount: badge.earnedCount,
+                                    prestigeLabel: copy.badgePrestigeName(
+                                      badge.prestige!,
+                                    ),
+                                    semanticLabel: _badgeName(
+                                      copy,
+                                      badge.badgeId,
+                                    ),
+                                    width: medalWidth,
+                                    showPrestigeLabel: false,
                                   ),
-                                  semanticLabel: _badgeName(
-                                    copy,
-                                    badge.badgeId,
+                                  Text(
+                                    _badgeName(copy, badge.badgeId),
+                                    textAlign: TextAlign.center,
+                                    softWrap: true,
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .labelMedium,
                                   ),
-                                  width: medalWidth,
-                                  showPrestigeLabel: false,
-                                ),
-                                Text(
-                                  _badgeName(copy, badge.badgeId),
-                                  textAlign: TextAlign.center,
-                                  softWrap: true,
-                                  style: Theme.of(context)
-                                      .textTheme
-                                      .labelMedium,
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  copy.badgePrestigeName(badge.prestige!),
-                                  textAlign: TextAlign.center,
-                                  softWrap: true,
-                                  style: const TextStyle(
-                                    color: GameTokens.textSecondary,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                                if (badge.presentation != 'tournament')
-                                  Padding(
-                                    padding: const EdgeInsets.only(top: 4),
-                                    child: Text(
-                                      badge.presentation == 'practice'
-                                          ? copy.profilePracticeBadge
-                                          : copy.profileActivityBadge,
-                                      textAlign: TextAlign.center,
-                                      softWrap: true,
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .labelSmall
-                                          ?.copyWith(
-                                            color: GameTokens.textSecondary,
-                                          ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    copy.badgePrestigeName(badge.prestige!),
+                                    textAlign: TextAlign.center,
+                                    softWrap: true,
+                                    style: const TextStyle(
+                                      color: GameTokens.textSecondary,
+                                      fontWeight: FontWeight.w700,
                                     ),
                                   ),
-                              ],
+                                  if (badge.presentation != 'tournament')
+                                    Padding(
+                                      padding: const EdgeInsets.only(top: 4),
+                                      child: Text(
+                                        badge.presentation == 'practice'
+                                            ? copy.profilePracticeBadge
+                                            : copy.profileActivityBadge,
+                                        textAlign: TextAlign.center,
+                                        softWrap: true,
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .labelSmall
+                                            ?.copyWith(
+                                              color: GameTokens.textSecondary,
+                                            ),
+                                      ),
+                                    ),
+                                ],
+                              ),
                             ),
                           ),
                         ),

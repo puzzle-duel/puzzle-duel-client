@@ -672,7 +672,10 @@ final class _TournamentShell extends StatelessWidget {
         controller.route.leaderboardReturn == TournamentPlace.home
             ? _HomeScreen(controller: controller, crashReporter: crashReporter)
             : adaptiveLeagueFeatureEnabled()
-            ? LeagueLeaderboardView(controller: controller)
+            ? LeagueLeaderboardView(
+                controller: controller,
+                onOpenOwnProfile: () => _openProfile(context, controller),
+              )
             : TournamentLeaderboardView(
                 controller: controller,
                 onOpenPlayer: ({required self, publicId}) =>
@@ -835,6 +838,7 @@ void _openLeaderboardFromHome(
                 ? LeagueLeaderboardView(
                     controller: controller,
                     onClose: () => Navigator.of(context).pop(),
+                    onOpenOwnProfile: () => _openProfile(context, controller),
                   )
                 : TournamentLeaderboardView(
                     controller: controller,

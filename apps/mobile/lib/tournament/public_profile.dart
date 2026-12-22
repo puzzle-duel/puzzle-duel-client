@@ -376,6 +376,37 @@ final class OwnPublicSettingsCoordinator {
   }
 }
 
+final class PublicLeagueCompetition {
+  const PublicLeagueCompetition({
+    required this.weekStart,
+    required this.state,
+    this.weeklyScore,
+    this.leagueRank,
+    this.summitRank,
+  });
+
+  final String weekStart;
+  final String state;
+  final int? weeklyScore;
+  final int? leagueRank;
+  final int? summitRank;
+}
+
+PublicLeagueCompetition? parsePublicLeagueCompetition(Object? raw) {
+  if (raw is! Map) return null;
+  final weekStart = raw['weekStart']?.toString() ?? '';
+  final state = raw['state']?.toString() ?? '';
+  if (weekStart.isEmpty || state.isEmpty) return null;
+  int? asInt(Object? value) => value is num ? value.toInt() : null;
+  return PublicLeagueCompetition(
+    weekStart: weekStart,
+    state: state,
+    weeklyScore: asInt(raw['weeklyScore']),
+    leagueRank: asInt(raw['leagueRank']),
+    summitRank: asInt(raw['summitRank']),
+  );
+}
+
 final class PublicPlayerProfile {
   const PublicPlayerProfile({
     required this.publicId,
@@ -386,6 +417,7 @@ final class PublicPlayerProfile {
     this.progression,
     this.leagueId,
     this.leagueDivision = 0,
+    this.competition,
   });
 
   final String publicId;
@@ -396,6 +428,7 @@ final class PublicPlayerProfile {
   final PublicProgression? progression;
   final String? leagueId;
   final int leagueDivision;
+  final PublicLeagueCompetition? competition;
 }
 
 List<PublicShowcaseBadge> _showcase(Object? raw) {
@@ -639,6 +672,7 @@ PublicPlayerProfile? parsePublicPlayerProfile(Object? json) {
     leagueDivision: json['league'] is Map
         ? ((json['league'] as Map)['division'] as num?)?.toInt() ?? 0
         : 0,
+    competition: parsePublicLeagueCompetition(json['competition']),
   );
 }
 

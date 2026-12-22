@@ -778,6 +778,17 @@ final class TournamentCopy {
     'relegate' || 'inactivity_relegate' => pick('Relegated', 'Düşüş'),
     _ => pick('Stayed in league', 'Ligde kaldı'),
   };
+  String get viewPlayerProfile =>
+      pick('View player profile', 'Oyuncu profilini görüntüle');
+  String get currentPlayerRank => pick('Your ranking', 'Senin sıran');
+  String get summitRankUnavailable =>
+      pick('Not ranked on this Summit page.', 'Bu Zirve sayfasında sıran yok.');
+  String get leagueRankLabel => pick('League rank', 'Lig sırası');
+  String get summitRankLabel => pick('Summit rank', 'Zirve sırası');
+  String get weeklyScoreLabel => pick('Weekly score', 'Haftalık skor');
+  String get competitionUnavailable =>
+      pick('Ranking unavailable.', 'Sıralama bilgisi yok.');
+  String get closeProfilePreview => pick('Close', 'Kapat');
   String get practice => pick('Practice', 'Pratik Yap');
   String get practiceTitle => pick('Practice', 'Pratik Yap');
   String get practiceBlurb => pick(
