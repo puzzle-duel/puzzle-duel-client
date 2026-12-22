@@ -312,6 +312,8 @@ final class _OwnPublicIdentityCardState extends State<OwnPublicIdentityCard>
           verified: true,
           onPreview: _openPreview,
           privateProgression: settings.progression,
+          leagueId: settings.leagueId,
+          leagueDivision: settings.leagueDivision,
         ),
         if (limited)
           Padding(

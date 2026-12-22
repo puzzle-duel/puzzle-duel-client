@@ -29,6 +29,12 @@ if [ "${1:-}" = "--distribute" ] && [ -n "${GITHUB_RUN_ATTEMPT:-}" ] && [ "${GIT
   exit 2
 fi
 
+if [ "${1:-}" = "--distribute" ] && [ "${PZD_ADAPTIVE_LEAGUE_ENABLED:-false}" = "true" ] && [ "${PZD_IOS_CI_SIGNING:-0}" != "1" ]; then
+  echo "league distribution requires the dedicated owner-approved iOS workflow" >&2
+  exit 2
+fi
+bash "$ROOT/scripts/pzd_ios_league_distribution_gate.sh"
+
 CI_KEYCHAIN=""
 PROFILE_UUID=""
 CI_XCCONFIG="$ROOT/ios/Flutter/Release-staging.xcconfig"
@@ -137,6 +143,28 @@ export PZD_STAGING_MARKETING_VERSION="$MARKETING_VERSION"
 export PZD_STAGING_BUILD_NUMBER="$BUILD_NUMBER"
 echo "allocated staging version=$MARKETING_VERSION build=$BUILD_NUMBER"
 
+if [ -n "${PZD_RELEASE_NOTES:-}" ]; then
+  echo "Refusing manual release notes override; notes must come from the verified commit manifest" >&2
+  exit 1
+fi
+NOTES_MODE="preview"
+if [ "${1:-}" = "--distribute" ]; then
+  NOTES_MODE="distribute"
+fi
+NOTES="$(python3 "$ROOT/scripts/pzd_staging_release_notes.py" --version "$MARKETING_VERSION" --build "$BUILD_NUMBER" --platform ios --mode "$NOTES_MODE")"
+
+if [ "$NOTES_MODE" = "distribute" ]; then
+  # The verified commit manifest must match the actual opt-in and backend
+  # readiness evidence. Do not advertise league on a flag-OFF build.
+  if [ "${PZD_ADAPTIVE_LEAGUE_ENABLED:-false}" = "true" ]; then
+    printf '%s\n' "$NOTES" | grep -q '^PZD-71 — ' || {
+      echo "BLOCKED: PZD-71 verified staging release note missing" >&2; exit 1;
+    }
+  elif printf '%s\n' "$NOTES" | grep -q '^PZD-71 — '; then
+    echo "BLOCKED: release notes include PZD-71 but league flag is OFF" >&2; exit 1
+  fi
+fi
+
 bash "$ROOT/scripts/ios_staging_release_build.sh"
 
 ARCHIVE="$EXPORT_DIR/PuzzleDuelStaging.xcarchive"
@@ -159,6 +187,26 @@ ARCHIVE_ARGS+=(
   MARKETING_VERSION="$MARKETING_VERSION"
   CURRENT_PROJECT_VERSION="$BUILD_NUMBER"
 )
+if [ "${PZD_ADAPTIVE_LEAGUE_ENABLED:-false}" = "true" ]; then
+  # Pin the same validated Flutter defines for the second (Xcode archive)
+  # compile rather than relying on an incidental cached build configuration.
+  LEAGUE_DART_DEFINES="$(python3 - "$ROOT/ios/Flutter/Generated.xcconfig" <<'PY'
+import base64, pathlib, sys
+lines = pathlib.Path(sys.argv[1]).read_text().splitlines()
+values = [line.split("=", 1)[1] for line in lines if line.startswith("DART_DEFINES=")]
+if len(values) != 1:
+    raise SystemExit("Missing or ambiguous generated DART_DEFINES")
+defines = [base64.b64decode(value, validate=True).decode() for value in values[0].split(",")]
+for required in ("PZD_ADAPTIVE_LEAGUE_ENABLED=true", "PZD_APP_ENV=staging", "PZD_STAGING_BASE_URL=https://84-13-66-211.sslip.io"):
+    key = required.split("=", 1)[0]
+    if [value for value in defines if value.split("=", 1)[0] == key] != [required]:
+        raise SystemExit("Missing or conflicting archive define: " + key)
+print(values[0])
+PY
+)"
+  ARCHIVE_ARGS+=("DART_DEFINES=$LEAGUE_DART_DEFINES")
+  echo "staging league archive defines verified"
+fi
 if [ "${PZD_IOS_CI_SIGNING:-0}" = "1" ]; then
   # Apply Manual Distribution signing only to Runner. A global
   # provisioning profile breaks SPM/CocoaPods targets, and a
@@ -321,16 +369,6 @@ PY
 
 echo "== verify exported staging IPA =="
 verify_staging_ipa "$IPA"
-
-if [ -n "${PZD_RELEASE_NOTES:-}" ]; then
-  echo "Refusing manual release notes override; notes must come from the verified commit manifest" >&2
-  exit 1
-fi
-NOTES_MODE="preview"
-if [ "${1:-}" = "--distribute" ]; then
-  NOTES_MODE="distribute"
-fi
-NOTES="$(python3 "$ROOT/scripts/pzd_staging_release_notes.py" --version "$MARKETING_VERSION" --build "$BUILD_NUMBER" --platform ios --mode "$NOTES_MODE")"
 
 echo "IPA ready: $IPA"
 echo "Release notes: $NOTES"

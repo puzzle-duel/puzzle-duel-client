@@ -398,6 +398,8 @@ final class _PublicPlayerProfileScreenState
                             ? copy.previewShowcaseHidden
                             : null,
                         publicProgression: profile.progression,
+                        leagueId: profile.leagueId,
+                        leagueDivision: profile.leagueDivision,
                       ),
                       const SizedBox(height: 24),
                       Text(

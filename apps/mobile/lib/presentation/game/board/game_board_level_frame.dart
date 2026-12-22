@@ -85,6 +85,7 @@ final class CelestialPlayBoard extends StatefulWidget {
     super.key,
     required this.session,
     required this.tier,
+    this.hideLeagueFrame = false,
     this.celestialFeedback,
     this.comboLocaleTurkish = false,
     this.cornerLegalPreview = true,
@@ -95,6 +96,7 @@ final class CelestialPlayBoard extends StatefulWidget {
 
   final GameSession session;
   final ProfileFrameTier tier;
+  final bool hideLeagueFrame;
   final Gameplay2PracticeFeedbackController? celestialFeedback;
   final bool comboLocaleTurkish;
   final bool cornerLegalPreview;
@@ -172,16 +174,17 @@ final class _CelestialPlayBoardState extends State<CelestialPlayBoard> {
                     rowEntryBus: _bus,
                     boardSide: side,
                   ),
-                  Positioned(
-                    left: -outset,
-                    top: -outset,
-                    width: overlay,
-                    height: overlay,
-                    child: GameBoardLevelFrame(
-                      key: const Key('level-board-frame'),
-                      tier: tier,
+                  if (!widget.hideLeagueFrame)
+                    Positioned(
+                      left: -outset,
+                      top: -outset,
+                      width: overlay,
+                      height: overlay,
+                      child: GameBoardLevelFrame(
+                        key: const Key('level-board-frame'),
+                        tier: tier,
+                      ),
                     ),
-                  ),
                 ],
               ),
             );

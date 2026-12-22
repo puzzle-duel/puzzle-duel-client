@@ -27,6 +27,8 @@ test "$PZD_STAGING_BASE_URL" = "https://84-13-66-211.sslip.io" || {
   exit 1
 }
 
+bash "$ROOT/scripts/pzd_ios_league_distribution_gate.sh"
+
 echo "== Trusted HTTPS /healthz preflight =="
 code="$(curl -sS -o /tmp/pzd-healthz.json -w '%{http_code}' --connect-timeout 5 --max-time 15 \
   "${PZD_STAGING_BASE_URL%/}/healthz")"
@@ -67,6 +69,14 @@ if [ "${PZD_IOS_CI_SIGNING:-0}" = "1" ]; then
   BUILD_ARGS+=(--no-codesign)
   echo "CI signing mode: compile without Apple Development certificate"
 fi
+# Staging-only opt-in. Default OFF. CI signing requires the dedicated owner-approved dispatch gate.
+LEAGUE_DEFINE=()
+if [ "${PZD_ADAPTIVE_LEAGUE_ENABLED:-false}" = "true" ]; then
+  LEAGUE_DEFINE=(--dart-define=PZD_ADAPTIVE_LEAGUE_ENABLED=true)
+  echo "staging-only adaptive league opt-in"
+else
+  echo "PZD_ADAPTIVE_LEAGUE_ENABLED default OFF"
+fi
 flutter build ios "${BUILD_ARGS[@]}" \
   --build-name="$MARKETING_VERSION" \
   --build-number="$BUILD_NUMBER" \
@@ -84,7 +94,8 @@ flutter build ios "${BUILD_ARGS[@]}" \
   --dart-define=PZD_TOURNAMENT_CELESTIAL_FLOW_ENABLED=true \
   --dart-define=PZD_GOOGLE_SERVER_CLIENT_ID="$GOOGLE_SERVER_CLIENT_ID" \
   --dart-define=PZD_GOOGLE_IOS_CLIENT_ID="$GOOGLE_IOS_CLIENT_ID" \
-  --dart-define=PZD_TEST_ADS=true
+  --dart-define=PZD_TEST_ADS=true \
+  "${LEAGUE_DEFINE[@]}"
 
 # Prefer the flavor-specific product. build/ios/iphoneos/Runner.app can be a
 # leftover production package from an earlier unflavored or production build.

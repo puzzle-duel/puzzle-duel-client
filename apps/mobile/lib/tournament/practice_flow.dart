@@ -19,6 +19,7 @@ import 'package:puzzle_duel_mobile/presentation/gameplay2/celestial_motion.dart'
 import 'package:puzzle_duel_mobile/presentation/gameplay2/score_flight_overlay.dart';
 import 'package:puzzle_duel_mobile/progression/domain/profile_frame_tier.dart';
 import 'package:puzzle_duel_mobile/presentation/game/offer_tray.dart';
+import 'package:puzzle_duel_mobile/league/league_frame.dart';
 import 'package:puzzle_duel_mobile/tournament/public_profile.dart';
 import 'package:puzzle_duel_mobile/presentation/gameplay2/gameplay2_practice_feedback.dart';
 import 'package:puzzle_duel_mobile/presentation/gameplay2/practice_celestial_feedback_config.dart';
@@ -147,12 +148,30 @@ final class _PracticeFlowState extends State<PracticeFlow>
     final epoch = widget.controller.accountStateEpoch;
     final verified =
         widget.controller.sessionAuth?.cachedAccess?.isVerified == true;
+    if (adaptiveLeagueFramesEnabled()) {
+      return presentationFrameTier(
+            leagueEnabled: true,
+            verified: verified,
+            leagueId: PublicProfileCache.instance.own?.leagueId,
+            levelTier: PublicProfileCache.instance.tierForEpoch(epoch),
+          ) ??
+          ProfileFrameTier.neutral;
+    }
     return resolvePracticeBoardFrame(
       verified: verified,
       progressionEnabled: playerProgressionFeatureEnabled(),
       cacheMatchesAccount: PublicProfileCache.instance.epoch == epoch,
       tier: PublicProfileCache.instance.tierForEpoch(epoch),
     );
+  }
+
+  bool _hidePracticeLeagueFrame() {
+    final verified =
+        widget.controller.sessionAuth?.cachedAccess?.isVerified == true;
+    return verified &&
+        PublicProfileCache.instance.hidesLeagueOrnamentForEpoch(
+          widget.controller.accountStateEpoch,
+        );
   }
 
   void _onSession() {
@@ -646,6 +665,7 @@ final class _PracticeFlowState extends State<PracticeFlow>
         haptics: widget.controller.haptics,
         celestialFeedback: _celestialFeedback,
         frameTier: _practiceFrameTier(),
+        hideLeagueFrame: _hidePracticeLeagueFrame(),
         boardKey: _boardKey,
         scoreKey: _scoreKey,
         onLeave: _leave,
@@ -828,6 +848,7 @@ final class _PracticePlay extends StatelessWidget {
     required this.onLeave,
     required this.onChangeDifficulty,
     required this.frameTier,
+    this.hideLeagueFrame = false,
     this.celestialFeedback,
     required this.boardKey,
     required this.scoreKey,
@@ -842,6 +863,7 @@ final class _PracticePlay extends StatelessWidget {
   final Future<void> Function() onLeave;
   final Future<void> Function() onChangeDifficulty;
   final ProfileFrameTier frameTier;
+  final bool hideLeagueFrame;
 
   @override
   Widget build(BuildContext context) {
@@ -946,6 +968,7 @@ final class _PracticePlay extends StatelessWidget {
                         child: CelestialPlayBoard(
                           session: session,
                           tier: frameTier,
+                          hideLeagueFrame: hideLeagueFrame,
                           celestialFeedback: celestialFeedback,
                           comboLocaleTurkish: copy.isTurkish,
                           boardKey: boardKey,

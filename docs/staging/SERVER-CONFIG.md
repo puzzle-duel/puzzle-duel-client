@@ -111,6 +111,9 @@ flutter pub get --enforce-lockfile
 # production-bundle install. Do not uninstall the existing app.
 bash scripts/ios_staging_release_build.sh --install
 
+# PZD-71 league UAT only, after owner-approved backend deploy. Default remains OFF.
+# PZD_ADAPTIVE_LEAGUE_ENABLED=true bash scripts/ios_staging_release_build.sh --install
+
 # Equivalent two-step method; do NOT use flutter run for persistent device UAT.
 # bash scripts/ios_staging_release_build.sh
 # flutter install --release --flavor staging -d 00008160-001C5C993E80000A
