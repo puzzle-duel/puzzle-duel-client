@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:puzzle_duel_mobile/presentation/gameplay2/celestial_combo_atmosphere.dart';
 import 'package:puzzle_duel_mobile/presentation/gameplay2/celestial_motion.dart';
@@ -97,9 +98,22 @@ final class _CelestialComboAtmosphereOverlayState
     if (!mounted || !_dismissing || status != AnimationStatus.completed) {
       return;
     }
-    setState(() {
+    _setStateSafely(() {
       _cue = null;
       _dismissing = false;
+    });
+  }
+
+  void _setStateSafely(VoidCallback update) {
+    if (!mounted) return;
+    final phase = SchedulerBinding.instance.schedulerPhase;
+    if (phase == SchedulerPhase.idle ||
+        phase == SchedulerPhase.postFrameCallbacks) {
+      setState(update);
+      return;
+    }
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      if (mounted) setState(update);
     });
   }
 
@@ -111,7 +125,7 @@ final class _CelestialComboAtmosphereOverlayState
       return;
     }
     if (!_dismissing && next.serial == _cue?.serial) return;
-    setState(() {
+    _setStateSafely(() {
       _dismissing = false;
       _cue = next;
     });
@@ -131,7 +145,7 @@ final class _CelestialComboAtmosphereOverlayState
 
   void _beginDismiss() {
     if (_cue == null || _dismissing) return;
-    setState(() => _dismissing = true);
+    _setStateSafely(() => _dismissing = true);
     _clock.duration = const Duration(
       milliseconds: CelestialMotion.atmosphereFadeOutMs,
     );

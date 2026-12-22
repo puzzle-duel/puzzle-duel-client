@@ -15,6 +15,7 @@ import 'package:puzzle_duel_mobile/theme/game_tokens.dart';
 import 'package:puzzle_duel_mobile/tournament/guest_session_recovery.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_controller.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_copy.dart';
+import 'package:puzzle_duel_mobile/tutorial/tutorial_flow.dart';
 
 /// Sound and haptics. This does not add gameplay settings.
 final class TournamentSettingsScreen extends StatefulWidget {
@@ -66,6 +67,14 @@ final class _TournamentSettingsScreenState
                         style: Theme.of(context).textTheme.headlineSmall,
                       ),
                     ],
+                  ),
+                  const SizedBox(height: 12),
+                  ListTile(
+                    key: const Key('settings-how-to-play'),
+                    leading: const Icon(Icons.school_outlined),
+                    title: Text(copy.tutorialHowToPlay),
+                    subtitle: Text(copy.tutorialHowToPlayBody),
+                    onTap: () => openHowToPlayTutorial(context, controller),
                   ),
                   const SizedBox(height: 12),
                   _SettingSwitch(

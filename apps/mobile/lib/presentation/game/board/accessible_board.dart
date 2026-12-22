@@ -31,6 +31,7 @@ final class AccessibleBoard extends StatefulWidget {
     this.decorativeBorder = true,
     this.rowEntryBus,
     this.boardSide = 0,
+    this.guidedTap,
   });
 
   final GameSession session;
@@ -63,6 +64,9 @@ final class AccessibleBoard extends StatefulWidget {
 
   /// Outer board edge. Zero falls back to the grid plus [CelestialMotion.gridPadding].
   final double boardSide;
+
+  /// Tutorial-only Dual Line LED focus. When set, only this legal tap glows.
+  final Coordinate? guidedTap;
 
   @override
   State<AccessibleBoard> createState() => _AccessibleBoardState();
@@ -251,6 +255,10 @@ final class _AccessibleBoardState extends State<AccessibleBoard> {
             legalCells.add(Coordinate(row: row, column: column));
           }
         }
+      }
+      final guided = widget.guidedTap;
+      if (guided != null) {
+        legalCells.removeWhere((cell) => cell != guided);
       }
     }
     final led = widget.cornerLegalPreview

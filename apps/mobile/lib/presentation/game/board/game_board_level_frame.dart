@@ -8,6 +8,7 @@ import 'package:puzzle_duel_mobile/application/game_session.dart';
 import 'package:puzzle_duel_mobile/presentation/game/board/accessible_board.dart';
 import 'package:puzzle_duel_mobile/presentation/gameplay2/gameplay2_practice_feedback.dart';
 import 'package:puzzle_duel_mobile/progression/domain/profile_frame_tier.dart';
+import 'package:puzzle_duel_rules/puzzle_duel_rules.dart';
 
 /// Practice board ornament. The grid size is decided before this paints.
 ///
@@ -92,6 +93,7 @@ final class CelestialPlayBoard extends StatefulWidget {
     this.boardKey,
     this.padding = const EdgeInsets.all(8),
     this.maxWidthFraction,
+    this.guidedTap,
   });
 
   final GameSession session;
@@ -109,6 +111,9 @@ final class CelestialPlayBoard extends StatefulWidget {
   /// When set, the square board side is also capped at this fraction of the
   /// current screen width. Practice leaves this null and keeps prior sizing.
   final double? maxWidthFraction;
+
+  /// Tutorial Dual Line LED target. Practice leaves this null.
+  final Coordinate? guidedTap;
 
   @override
   State<CelestialPlayBoard> createState() => _CelestialPlayBoardState();
@@ -173,6 +178,7 @@ final class _CelestialPlayBoardState extends State<CelestialPlayBoard> {
                     comboLocaleTurkish: comboLocaleTurkish,
                     rowEntryBus: _bus,
                     boardSide: side,
+                    guidedTap: widget.guidedTap,
                   ),
                   if (!widget.hideLeagueFrame)
                     Positioned(

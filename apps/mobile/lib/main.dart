@@ -15,6 +15,8 @@ import 'package:puzzle_duel_mobile/tournament/guest_secure_store.dart';
 import 'package:puzzle_duel_mobile/tournament/guest_session_recovery.dart';
 import 'package:puzzle_duel_mobile/tournament/platform_provider_sign_in.dart';
 import 'package:puzzle_duel_mobile/tournament/provider_auth.dart';
+import 'package:puzzle_duel_mobile/presentation/startup/celestial_fusion_splash.dart';
+import 'package:puzzle_duel_mobile/theme/game_tokens.dart';
 import 'package:puzzle_duel_mobile/tournament/uat_api.dart';
 
 Future<void> main() async {
@@ -27,6 +29,7 @@ Future<void> main() async {
     crashReporter = await FirebaseDiagnostics.initialize();
   } on Exception {
     // Never strand the device on a loading screen if native Firebase fails.
+    await CelestialFusionSplashGate.instance.finishForHandoff();
     runApp(const StagingStartupErrorScreen('FIREBASE_STARTUP_UNAVAILABLE'));
     return;
   }
@@ -64,11 +67,13 @@ Future<void> main() async {
   // Never route to the legacy offline difficulty menu, even with missing flags.
   final isolationError = AppEnvironmentGuard.validateStartupFromBuild();
   if (isolationError != null) {
+    await CelestialFusionSplashGate.instance.finishForHandoff();
     runApp(StagingStartupErrorScreen(isolationError));
     return;
   }
   const staging = String.fromEnvironment('PZD_STAGING_BASE_URL');
   if (staging.isEmpty) {
+    await CelestialFusionSplashGate.instance.finishForHandoff();
     runApp(const StagingStartupErrorScreen('STAGING_BASE_URL_MISSING'));
     return;
   }
@@ -95,6 +100,7 @@ Future<void> main() async {
           (await auth.authenticate(allowGuestCreate: false)).accessToken;
       try {
         final access = await auth.authenticate();
+        await CelestialFusionSplashGate.instance.finishForHandoff();
         await runTournamentUatApp(
           UatConfig(
             baseUrl: staging,
@@ -115,6 +121,7 @@ Future<void> main() async {
         );
       } on GuestAuthException catch (error) {
         if (!GuestSessionRecovery.isRecoverableStartup(error.code)) {
+          await CelestialFusionSplashGate.instance.finishForHandoff();
           runApp(StagingStartupErrorScreen(error.code));
           return;
         }
@@ -135,6 +142,7 @@ Future<void> main() async {
         final bindingHint = recovery.expectedPlayerId == null
             ? null
             : 'staging-guest:${recovery.expectedPlayerId}';
+        await CelestialFusionSplashGate.instance.finishForHandoff();
         await runTournamentUatApp(
           UatConfig(
             baseUrl: staging,
@@ -156,15 +164,18 @@ Future<void> main() async {
       }
     } on GuestAuthException catch (error) {
       // A guest identity must never be replaced by an offline session.
+      await CelestialFusionSplashGate.instance.finishForHandoff();
       runApp(StagingStartupErrorScreen(error.code));
     } on Exception {
       // Never show raw exceptions, URLs, tokens, or response bodies.
+      await CelestialFusionSplashGate.instance.finishForHandoff();
       runApp(
         const StagingStartupErrorScreen('STAGING_CONFIGURATION_UNAVAILABLE'),
       );
     }
     return;
   }
+  await CelestialFusionSplashGate.instance.finishForHandoff();
   runApp(const StagingStartupErrorScreen('STAGING_CONFIGURATION_UNAVAILABLE'));
 }
 
@@ -177,17 +188,14 @@ final class StagingStartupLoadingScreen extends StatelessWidget {
     return MaterialApp(
       title: 'Puzzle Duel',
       debugShowCheckedModeBanner: false,
-      home: Scaffold(
-        body: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const CircularProgressIndicator(),
-              const SizedBox(height: 16),
-              const Text('Connecting to tournament…'),
-            ],
-          ),
-        ),
+      theme: ThemeData(
+        brightness: Brightness.dark,
+        scaffoldBackgroundColor: GameTokens.bgDeep,
+        canvasColor: GameTokens.bgDeep,
+      ),
+      home: const Scaffold(
+        backgroundColor: GameTokens.bgDeep,
+        body: CelestialFusionSplash(),
       ),
     );
   }

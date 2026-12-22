@@ -50,6 +50,8 @@ import 'package:puzzle_duel_mobile/tournament/tournament_settings.dart';
 import 'package:puzzle_duel_mobile/tournament/uat_api.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_copy.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_nav.dart';
+import 'package:puzzle_duel_mobile/tutorial/tutorial_flow.dart';
+import 'package:puzzle_duel_mobile/tutorial/tutorial_store.dart';
 import 'package:puzzle_duel_mobile/tournament/weekly_tournament_calendar.dart';
 import 'package:puzzle_duel_mobile/tournament/weekly_tournament_overview.dart';
 import 'package:puzzle_duel_rules/puzzle_duel_rules.dart';
@@ -126,6 +128,7 @@ final class _TournamentUatAppState extends State<TournamentUatApp>
   final GlobalKey<NavigatorState> _navKey = GlobalKey<NavigatorState>();
   TournamentController? _controller;
   String? _bootError;
+  var _showTutorial = false;
 
   @override
   void initState() {
@@ -185,7 +188,16 @@ final class _TournamentUatAppState extends State<TournamentUatApp>
         controller.dispose();
         return;
       }
-      setState(() => _controller = controller);
+      final presentTutorial = TutorialLaunchPolicy.shouldAutoPresent(directory);
+      setState(() {
+        _controller = controller;
+        _showTutorial = presentTutorial;
+      });
+      if (presentTutorial) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          _presentFirstLaunchTutorial(controller);
+        });
+      }
       // Ranked refresh never gates Practice / Profile entry.
       // Startup: silent info banners; failures still surface as red/offline.
       // Recovery boot skips claim/writer HTTP entirely inside loadDay.
@@ -211,6 +223,26 @@ final class _TournamentUatAppState extends State<TournamentUatApp>
     } catch (error) {
       if (mounted) setState(() => _bootError = error.toString());
     }
+  }
+
+  void _presentFirstLaunchTutorial(TournamentController controller) {
+    if (!mounted || !_showTutorial) return;
+    final navContext = _navKey.currentContext;
+    if (navContext == null) return;
+    _showTutorial = false;
+    Navigator.of(navContext).push(
+      tournamentPageRoute<void>(
+        settings: const RouteSettings(name: 'tutorial'),
+        builder: (tutorialContext) => TutorialFlow(
+          controller: controller,
+          onSkip: () => Navigator.pop(tutorialContext),
+          onStartPractice: () {
+            Navigator.pop(tutorialContext);
+            _openPractice(navContext, controller);
+          },
+        ),
+      ),
+    );
   }
 
   Future<void> _presentRankedAuth(TournamentController controller) async {

@@ -1,6 +1,7 @@
 import 'dart:ui';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:puzzle_duel_mobile/application/animation_script.dart';
 import 'package:puzzle_duel_mobile/presentation/gameplay2/celestial_flow_queue.dart';
 import 'package:puzzle_duel_rules/puzzle_duel_rules.dart';
@@ -80,7 +81,16 @@ final class CelestialRowEntryBus extends ChangeNotifier {
   void publish(CelestialRowEntryPose next) {
     if (_disposed) return;
     pose = next;
-    notifyListeners();
+    final phase = SchedulerBinding.instance.schedulerPhase;
+    if (phase == SchedulerPhase.idle ||
+        phase == SchedulerPhase.postFrameCallbacks) {
+      notifyListeners();
+      return;
+    }
+    // playScript can start reduced-motion flow from didUpdateWidget.
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      if (!_disposed) notifyListeners();
+    });
   }
 
   @override
