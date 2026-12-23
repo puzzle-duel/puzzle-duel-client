@@ -3,5 +3,22 @@
   "version": "0.0.10",
   "previousVersion": "0.0.9",
   "previousReleaseCommit": "63176507f3abecb3f1691fe95d8ad68884a55883",
-  "items": []
+  "items": [
+    {
+      "jiraId": "PZD-78",
+      "titleTr": "UI Fast Track: splash süresi, lig/zirve satırları, Home kararlılığı ve bulut geçişi",
+      "testerCheckTr": "Soğuk açılışta splash en az 2 saniye kalsın; ardından mor bulutlar ekranı kapayıp Home kararlı geldikten sonra dağılsın. Lig satırlarında Sen/Sv olmasın, kendi adın altın sarısı olsun, terfi yeşil ok ve düşme kırmızı ok görünsün. Zirve 1-2-3 altın/gümüş/bronz, 4-10 mor olsun. Home ilk karede yarım turnuva kartı sıçramasın.",
+      "scope": "client",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "included": true,
+      "backendStagingReady": true,
+      "commit": "ff9c908c07a0430db935ca6be8ed887d33d947f2",
+      "backendStagingCommit": "",
+      "backendStagingEvidence": "",
+      "relistReason": ""
+    }
+  ]
 }
