@@ -9,7 +9,7 @@ GameState startBoard() {
     'rulesVersion': 'core-001.v2',
     'boardSize': 5,
     'moveLimit': 8,
-    'blocked': const [],
+    'blocked': const <List<int>>[],
     'cells': [
       [
         p(Shape.triangle, Direction.right).toJson(),
