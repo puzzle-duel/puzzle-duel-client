@@ -7,7 +7,7 @@
     {
       "jiraId": "PZD-78",
       "titleTr": "UI Fast Track: splash süresi, lig/zirve satırları, Home kararlılığı ve bulut geçişi",
-      "testerCheckTr": "Soğuk açılışta logo oluşumu yaklaşık 1.1 saniye, toplam splash 1.5 saniye kalsın. Ağ gecikirse logo uzamasın; mor bulutlar kapanınca arkada beklensin. Siyah frame olmasın. Bulutlar girip ters yönde dağılsın. Lig satırlarında ayrı sol çizgi olmasın, vurgu yuvarlak kenarda olsun. Kendi adın altın sarısı ve kalın kalsın. Zirve 1-2-3 altın/gümüş/bronz, 4-10 mor olsun.",
+      "testerCheckTr": "Soğuk açılışta logo oluşumu yaklaşık 1.1 saniye, toplam splash 1.5 saniye kalsın. Ağ gecikirse logo uzamasın; dört ayrı mor bulut kütlesi köşelerden girip ekranı kapatsın, dikdörtgen kenar görünmesin. Kapalı bulutların arkasında beklensin, siyah frame olmasın. Bulutlar geldikleri yöne dağılsın. Lig satırlarında ayrı sol çizgi olmasın, vurgu yuvarlak kenarda olsun. Kendi adın altın sarısı ve kalın kalsın. Zirve 1-2-3 altın/gümüş/bronz, 4-10 mor olsun.",
       "scope": "client",
       "platforms": [
         "ios",
@@ -15,7 +15,7 @@
       ],
       "included": true,
       "backendStagingReady": true,
-      "commit": "ff9c908c07a0430db935ca6be8ed887d33d947f2",
+      "commit": "d94576672931dad3d08267dd0723415b61324e10",
       "backendStagingCommit": "",
       "backendStagingEvidence": "",
       "relistReason": ""
