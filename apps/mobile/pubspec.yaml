@@ -64,6 +64,7 @@ flutter:
     - assets/branding/app_icon_master_1024.png
     - assets/branding/share_logo_transparent.png
     - assets/branding/celestial_clouds.webp
+    - assets/branding/midnight_violet_cloudscape.png
     - assets/level_frames/
     - assets/game_board_frames/
 

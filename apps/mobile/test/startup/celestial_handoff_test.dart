@@ -45,8 +45,15 @@ void main() {
     );
     await tester.pump();
     expect(find.byKey(const Key('celestial-cloud-flow')), findsOneWidget);
+    expect(
+      midnightVioletCloudscapeAsset,
+      'assets/branding/midnight_violet_cloudscape.png',
+    );
     await tester.pump(
       CelestialCloudFlow.travel + const Duration(milliseconds: 50),
+    );
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 80)),
     );
     await tester.pump();
     expect(covered, isTrue);
@@ -72,6 +79,9 @@ void main() {
     await tester.pump(
       CelestialCloudFlow.reducedTravel + const Duration(milliseconds: 50),
     );
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 80)),
+    );
     await tester.pump();
     expect(covered, isTrue);
   });
@@ -94,6 +104,7 @@ void main() {
     await tester.pump(
       CelestialCloudFlow.travel + const Duration(milliseconds: 50),
     );
+    await tester.pump();
     await tester.pump();
     expect(find.byKey(const Key('celestial-cloud-flow')), findsNothing);
     expect(find.byKey(const Key('home-under-clouds')), findsOneWidget);

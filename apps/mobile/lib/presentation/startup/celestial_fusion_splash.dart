@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
+import 'package:puzzle_duel_mobile/presentation/startup/celestial_cloud_flow.dart';
 import 'package:puzzle_duel_mobile/presentation/widgets/arcade_backdrop.dart';
 import 'package:puzzle_duel_mobile/presentation/widgets/premium/premium_piece_renderer.dart';
 import 'package:puzzle_duel_mobile/theme/game_tokens.dart';
@@ -87,6 +88,9 @@ final class _CelestialFusionSplashState extends State<CelestialFusionSplash>
       if (!mounted) return;
       unawaited(
         precacheImage(const AssetImage(ArcadeBackdrop.cloudAssetPath), context),
+      );
+      unawaited(
+        precacheImage(const AssetImage(midnightVioletCloudscapeAsset), context),
       );
     });
     if (widget.holdCompleted) {
