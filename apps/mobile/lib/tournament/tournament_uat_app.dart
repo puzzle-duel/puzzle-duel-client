@@ -1640,15 +1640,11 @@ final class _DailyCard extends StatelessWidget {
           _ when day?.original == false => copy.alreadyClaimed,
           _ => copy.readyBody,
         };
-    final progressLine = guestMode
+    final progressLine = guestMode || overview == null
         ? null
-        : overview == null
-        ? ' '
         : copy.weeklyProgressLabel(completedDayCount, 7);
-    final pastLine = guestMode
+    final pastLine = guestMode || playablePastDayCount <= 0
         ? null
-        : playablePastDayCount <= 0
-        ? ' '
         : copy.playablePastChallenges(playablePastDayCount);
     final pipCompleted = guestMode ? 0 : (selectedBoardCount ?? 0);
     final showPips = !guestMode;
@@ -1709,19 +1705,15 @@ final class _DailyCard extends StatelessWidget {
                     style: const TextStyle(color: GameTokens.textSecondary),
                   ),
                 ],
-                const SizedBox(height: 14),
-                SizedBox(
-                  key: const Key('home-calendar-slot'),
-                  height: 148,
-                  child: overview == null
-                      ? const SizedBox.expand()
-                      : WeeklyTournamentCalendar(
-                          overview: overview!,
-                          selectedDate: selectedDate,
-                          onSelect: onSelectDay,
-                          accountScoped: overview!.accountScoped,
-                        ),
-                ),
+                if (overview != null) ...[
+                  const SizedBox(height: 14),
+                  WeeklyTournamentCalendar(
+                    overview: overview!,
+                    selectedDate: selectedDate,
+                    onSelect: onSelectDay,
+                    accountScoped: overview!.accountScoped,
+                  ),
+                ],
                 if (showPips) ...[
                   const SizedBox(height: 14),
                   _Pips(
