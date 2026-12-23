@@ -9,6 +9,7 @@ import 'package:puzzle_duel_mobile/tournament/uat_api.dart';
 import 'package:puzzle_duel_rules/puzzle_duel_rules.dart';
 
 import 'tournament_command_test.dart' show ScriptedUatApi;
+import 'package:puzzle_duel_mobile/tutorial/tutorial_store.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -34,6 +35,7 @@ void main() {
       final directory = Directory.systemTemp.createTempSync(
         'pzd42-practice-budget',
       );
+      TutorialStore.forDirectory(directory).markCompleted();
       await _pumpHome(tester, api, directory);
 
       await tester.tap(find.byKey(const Key('practice')));
@@ -81,6 +83,7 @@ void main() {
       final directory = Directory.systemTemp.createTempSync(
         'pzd42-practice-play',
       );
+      TutorialStore.forDirectory(directory).markCompleted();
       await _pumpHome(tester, api, directory);
       expect(find.byKey(const Key('practice')), findsOneWidget);
 
@@ -222,6 +225,7 @@ void main() {
       final directory = Directory.systemTemp.createTempSync(
         'pzd42-practice-leave',
       );
+      TutorialStore.forDirectory(directory).markCompleted();
       await _pumpHome(tester, api, directory);
       await tester.tap(find.byKey(const Key('practice')));
       await _pumpFrames(tester);

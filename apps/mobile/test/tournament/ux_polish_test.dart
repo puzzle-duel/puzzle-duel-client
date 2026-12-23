@@ -12,6 +12,7 @@ import 'package:puzzle_duel_mobile/tournament/uat_api.dart';
 import 'package:puzzle_duel_rules/puzzle_duel_rules.dart';
 
 import 'tournament_command_test.dart' show ScriptedUatApi;
+import 'package:puzzle_duel_mobile/tutorial/tutorial_store.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -20,6 +21,7 @@ void main() {
     tester,
   ) async {
     final directory = Directory.systemTemp.createTempSync('pzd43-ux-offline');
+    TutorialStore.forDirectory(directory).markCompleted();
     addTearDown(() {
       if (directory.existsSync()) directory.deleteSync(recursive: true);
     });
@@ -39,6 +41,7 @@ void main() {
 
   testWidgets('success status fades away under normal motion', (tester) async {
     final directory = Directory.systemTemp.createTempSync('pzd43-ux-success');
+    TutorialStore.forDirectory(directory).markCompleted();
     addTearDown(() {
       if (directory.existsSync()) directory.deleteSync(recursive: true);
     });
@@ -99,6 +102,7 @@ void main() {
           .clearAccessibilityFeaturesTestValue();
     });
     final directory = Directory.systemTemp.createTempSync('pzd43-ux-motion');
+    TutorialStore.forDirectory(directory).markCompleted();
     addTearDown(() {
       if (directory.existsSync()) directory.deleteSync(recursive: true);
     });
@@ -117,6 +121,7 @@ void main() {
     tester,
   ) async {
     final directory = Directory.systemTemp.createTempSync('pzd43-ux-lb');
+    TutorialStore.forDirectory(directory).markCompleted();
     addTearDown(() {
       if (directory.existsSync()) directory.deleteSync(recursive: true);
     });
@@ -141,6 +146,7 @@ void main() {
 
   testWidgets('system back pops pushed leaderboard to home', (tester) async {
     final directory = Directory.systemTemp.createTempSync('pzd43-ux-sysback');
+    TutorialStore.forDirectory(directory).markCompleted();
     addTearDown(() {
       if (directory.existsSync()) directory.deleteSync(recursive: true);
     });
@@ -161,6 +167,7 @@ void main() {
 
   testWidgets('practice picker shows title beside back arrow', (tester) async {
     final directory = Directory.systemTemp.createTempSync('pzd43-ux-practice');
+    TutorialStore.forDirectory(directory).markCompleted();
     addTearDown(() {
       if (directory.existsSync()) directory.deleteSync(recursive: true);
     });
@@ -183,6 +190,7 @@ void main() {
 
   testWidgets('active practice leave still asks before popping', (tester) async {
     final directory = Directory.systemTemp.createTempSync('pzd43-ux-leave');
+    TutorialStore.forDirectory(directory).markCompleted();
     addTearDown(() {
       if (directory.existsSync()) directory.deleteSync(recursive: true);
     });
@@ -226,6 +234,7 @@ void main() {
     tester,
   ) async {
     final directory = Directory.systemTemp.createTempSync('pzd43-ux-locale');
+    TutorialStore.forDirectory(directory).markCompleted();
     addTearDown(() {
       if (directory.existsSync()) directory.deleteSync(recursive: true);
     });
@@ -383,6 +392,7 @@ void main() {
     tester,
   ) async {
     final directory = Directory.systemTemp.createTempSync('pzd43-ux-navstab');
+    TutorialStore.forDirectory(directory).markCompleted();
     addTearDown(() {
       if (directory.existsSync()) directory.deleteSync(recursive: true);
     });

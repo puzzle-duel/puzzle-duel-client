@@ -12,6 +12,7 @@ import 'package:puzzle_duel_mobile/tournament/uat_api.dart';
 
 import 'guest_refresh_durability_test.dart' show FakeGuestStore;
 import 'tournament_command_test.dart' show ScriptedUatApi;
+import 'package:puzzle_duel_mobile/tutorial/tutorial_store.dart';
 
 String _jwt({
   required String playerId,
@@ -294,6 +295,7 @@ void main() {
   test('reconcile failure keeps Practice open and ranked gated', () async {
     final directory =
         Directory.systemTemp.createTempSync('pzd27-vault-reconcile-fail');
+    TutorialStore.forDirectory(directory).markCompleted();
     addTearDown(() {
       if (directory.existsSync()) directory.deleteSync(recursive: true);
     });
@@ -557,6 +559,7 @@ void main() {
       (tester) async {
     final directory =
         Directory.systemTemp.createTempSync('pzd27-vault-practice-ui');
+    TutorialStore.forDirectory(directory).markCompleted();
     addTearDown(() {
       if (directory.existsSync()) directory.deleteSync(recursive: true);
     });

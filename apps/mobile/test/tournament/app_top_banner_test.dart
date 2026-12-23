@@ -8,6 +8,7 @@ import 'package:puzzle_duel_mobile/tournament/tournament_uat_app.dart';
 import 'package:puzzle_duel_mobile/tournament/uat_api.dart';
 
 import 'tournament_command_test.dart' show ScriptedUatApi;
+import 'package:puzzle_duel_mobile/tutorial/tutorial_store.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -30,6 +31,7 @@ void main() {
     tester,
   ) async {
     final directory = Directory.systemTemp.createTempSync('pzd54-n01');
+    TutorialStore.forDirectory(directory).markCompleted();
     addTearDown(() {
       if (directory.existsSync()) directory.deleteSync(recursive: true);
     });
@@ -57,6 +59,7 @@ void main() {
     tester,
   ) async {
     final directory = Directory.systemTemp.createTempSync('pzd54-n03');
+    TutorialStore.forDirectory(directory).markCompleted();
     addTearDown(() {
       if (directory.existsSync()) directory.deleteSync(recursive: true);
     });
@@ -84,6 +87,7 @@ void main() {
 
   testWidgets('N04 auto-dismiss after hold duration', (tester) async {
     final directory = Directory.systemTemp.createTempSync('pzd54-n04');
+    TutorialStore.forDirectory(directory).markCompleted();
     addTearDown(() {
       if (directory.existsSync()) directory.deleteSync(recursive: true);
     });
@@ -114,6 +118,7 @@ void main() {
     tester,
   ) async {
     final directory = Directory.systemTemp.createTempSync('pzd54-n05');
+    TutorialStore.forDirectory(directory).markCompleted();
     addTearDown(() {
       if (directory.existsSync()) directory.deleteSync(recursive: true);
     });
@@ -139,6 +144,7 @@ void main() {
 
   testWidgets('N07 insufficient drag snaps back', (tester) async {
     final directory = Directory.systemTemp.createTempSync('pzd54-n07');
+    TutorialStore.forDirectory(directory).markCompleted();
     addTearDown(() {
       if (directory.existsSync()) directory.deleteSync(recursive: true);
     });
@@ -161,6 +167,7 @@ void main() {
 
   testWidgets('N08 downward drag does not dismiss', (tester) async {
     final directory = Directory.systemTemp.createTempSync('pzd54-n08');
+    TutorialStore.forDirectory(directory).markCompleted();
     addTearDown(() {
       if (directory.existsSync()) directory.deleteSync(recursive: true);
     });
@@ -182,6 +189,7 @@ void main() {
 
   testWidgets('N10 old timer cannot dismiss newer banner', (tester) async {
     final directory = Directory.systemTemp.createTempSync('pzd54-n10');
+    TutorialStore.forDirectory(directory).markCompleted();
     addTearDown(() {
       if (directory.existsSync()) directory.deleteSync(recursive: true);
     });
@@ -217,6 +225,7 @@ void main() {
     tester,
   ) async {
     final directory = Directory.systemTemp.createTempSync('pzd54-n14');
+    TutorialStore.forDirectory(directory).markCompleted();
     addTearDown(() {
       if (directory.existsSync()) directory.deleteSync(recursive: true);
     });
@@ -242,6 +251,7 @@ void main() {
     'N18 RANKED_AUTH notice suppressed; logout info uses Top Banner',
     (tester) async {
       final directory = Directory.systemTemp.createTempSync('pzd54-n18');
+      TutorialStore.forDirectory(directory).markCompleted();
       addTearDown(() {
         if (directory.existsSync()) directory.deleteSync(recursive: true);
       });
@@ -270,6 +280,7 @@ void main() {
     'N19 identical successive app feedback presents again (generation identity)',
     (tester) async {
       final directory = Directory.systemTemp.createTempSync('pzd54-n19');
+      TutorialStore.forDirectory(directory).markCompleted();
       addTearDown(() {
         if (directory.existsSync()) directory.deleteSync(recursive: true);
       });
@@ -315,6 +326,7 @@ void main() {
     tester,
   ) async {
     final directory = Directory.systemTemp.createTempSync('pzd54-n20');
+    TutorialStore.forDirectory(directory).markCompleted();
     addTearDown(() {
       if (directory.existsSync()) directory.deleteSync(recursive: true);
     });
@@ -349,6 +361,7 @@ void main() {
     tester,
   ) async {
     final directory = Directory.systemTemp.createTempSync('pzd54-n21');
+    TutorialStore.forDirectory(directory).markCompleted();
     addTearDown(() {
       if (directory.existsSync()) directory.deleteSync(recursive: true);
     });
@@ -371,6 +384,7 @@ void main() {
     tester,
   ) async {
     final directory = Directory.systemTemp.createTempSync('pzd54-n22');
+    TutorialStore.forDirectory(directory).markCompleted();
     addTearDown(() {
       if (directory.existsSync()) directory.deleteSync(recursive: true);
     });
@@ -411,6 +425,7 @@ void main() {
     tester,
   ) async {
     final directory = Directory.systemTemp.createTempSync('pzd54-n23');
+    TutorialStore.forDirectory(directory).markCompleted();
     addTearDown(() {
       if (directory.existsSync()) directory.deleteSync(recursive: true);
     });
@@ -453,6 +468,7 @@ void main() {
     tester,
   ) async {
     final directory = Directory.systemTemp.createTempSync('pzd54-n24');
+    TutorialStore.forDirectory(directory).markCompleted();
     addTearDown(() {
       if (directory.existsSync()) directory.deleteSync(recursive: true);
     });
@@ -489,6 +505,7 @@ void main() {
     tester,
   ) async {
     final directory = Directory.systemTemp.createTempSync('pzd54-n25');
+    TutorialStore.forDirectory(directory).markCompleted();
     addTearDown(() {
       if (directory.existsSync()) directory.deleteSync(recursive: true);
     });
@@ -517,6 +534,7 @@ void main() {
     'N26 tournament notice kept during sync schedules dismiss when sync ends',
     (tester) async {
       final directory = Directory.systemTemp.createTempSync('pzd54-n26');
+      TutorialStore.forDirectory(directory).markCompleted();
       addTearDown(() {
         if (directory.existsSync()) directory.deleteSync(recursive: true);
       });

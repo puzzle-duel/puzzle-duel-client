@@ -8,6 +8,7 @@ import 'package:puzzle_duel_mobile/tournament/tournament_uat_app.dart';
 import 'package:puzzle_duel_mobile/tournament/uat_api.dart';
 
 import 'tournament_command_test.dart' show ScriptedUatApi;
+import 'package:puzzle_duel_mobile/tutorial/tutorial_store.dart';
 
 Map<String, Object?> _okCalendar() {
   const dates = [
@@ -53,6 +54,7 @@ Future<TournamentController> _pumpHome(
   Locale locale = const Locale('tr'),
 }) async {
   final dir = Directory.systemTemp.createTempSync('pzd55-cal-err');
+  TutorialStore.forDirectory(dir).markCompleted();
   addTearDown(() {
     if (dir.existsSync()) dir.deleteSync(recursive: true);
   });

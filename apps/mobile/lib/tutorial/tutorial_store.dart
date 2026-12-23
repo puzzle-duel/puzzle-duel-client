@@ -20,6 +20,7 @@ final class TutorialStore {
       return TutorialRecord(
         completed: raw['completed'] == true,
         skipped: raw['skipped'] == true,
+        started: raw['started'] == true,
       );
     } catch (_) {
       return const TutorialRecord();
@@ -29,41 +30,77 @@ final class TutorialStore {
   void save(TutorialRecord record) {
     file.parent.createSync(recursive: true);
     file.writeAsStringSync(
-      jsonEncode({'completed': record.completed, 'skipped': record.skipped}),
+      jsonEncode({
+        'completed': record.completed,
+        'skipped': record.skipped,
+        'started': record.started,
+      }),
     );
   }
 
-  void markCompleted() => save(const TutorialRecord(completed: true));
+  void markStarted() {
+    final current = load();
+    if (current.seen) return;
+    save(
+      TutorialRecord(
+        completed: current.completed,
+        skipped: current.skipped,
+        started: true,
+      ),
+    );
+  }
+
+  void markCompleted() =>
+      save(const TutorialRecord(completed: true, started: true));
 
   void markSkipped() {
     final current = load();
-    save(TutorialRecord(completed: current.completed, skipped: true));
+    save(
+      TutorialRecord(
+        completed: current.completed,
+        skipped: true,
+        started: true,
+      ),
+    );
   }
 }
 
 final class TutorialRecord {
-  const TutorialRecord({this.completed = false, this.skipped = false});
+  const TutorialRecord({
+    this.completed = false,
+    this.skipped = false,
+    this.started = false,
+  });
 
   final bool completed;
   final bool skipped;
+  final bool started;
 
   bool get seen => completed || skipped;
 }
 
 /// First-launch policy. Existing installs with prior local evidence are not
-/// forced through tutorial. Widget tests skip auto-present unless opted in.
+/// forced through tutorial. Incomplete tutorials restart from the beginning.
 abstract final class TutorialLaunchPolicy {
   @visibleForTesting
   static bool? debugAutoPresentOverride;
 
+  /// Evaluate and persist install-local tutorial state before bootstrap writes.
+  static bool prepareAndShouldPresent(Directory directory) {
+    final present = shouldAutoPresent(directory);
+    if (present) {
+      TutorialStore.forDirectory(directory).markStarted();
+    }
+    return present;
+  }
+
   static bool shouldAutoPresent(Directory directory) {
     final override = debugAutoPresentOverride;
     if (override != null) return override;
-    if (Platform.environment.containsKey('FLUTTER_TEST')) return false;
     final store = TutorialStore.forDirectory(directory);
     if (store.file.existsSync()) return !store.load().seen;
     if (_hasPriorInstallEvidence(directory)) {
-      store.save(const TutorialRecord(completed: true));
+      store.save(const TutorialRecord(completed: true, started: true));
       return false;
     }
     return true;
@@ -76,6 +113,7 @@ abstract final class TutorialLaunchPolicy {
       final name = entity.uri.pathSegments.isEmpty
           ? entity.path
           : entity.uri.pathSegments.last;
+      if (name == 'pzd-tutorial.json') continue;
       if (name.startsWith('practice') ||
           name.contains('identity') ||
           name.startsWith('pzd-practice') ||

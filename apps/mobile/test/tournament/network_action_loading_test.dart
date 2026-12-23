@@ -7,6 +7,7 @@ import 'package:puzzle_duel_mobile/tournament/tournament_uat_app.dart';
 import 'package:puzzle_duel_mobile/tournament/uat_api.dart';
 
 import 'tournament_command_test.dart' show ScriptedUatApi;
+import 'package:puzzle_duel_mobile/tutorial/tutorial_store.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -15,6 +16,7 @@ void main() {
     'home leaderboard shows loading and ignores ten rapid taps while deferred',
     (tester) async {
       final directory = Directory.systemTemp.createTempSync('pzd67-lb-load');
+      TutorialStore.forDirectory(directory).markCompleted();
       addTearDown(() {
         if (directory.existsSync()) directory.deleteSync(recursive: true);
       });

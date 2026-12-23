@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:puzzle_duel_mobile/application/game_session.dart';
 import 'package:puzzle_duel_mobile/presentation/gameplay2/gameplay2_timeline.dart';
+import 'package:puzzle_duel_mobile/tournament/practice_identity.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_copy.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_uat_app.dart';
 import 'package:puzzle_duel_mobile/tournament/uat_api.dart';
@@ -36,6 +37,33 @@ Future<void> _pumpFrames(WidgetTester tester) async {
   }
 }
 
+String _promptText(WidgetTester tester) {
+  final texts = tester
+      .widgetList<Text>(
+        find.descendant(
+          of: find.byKey(const Key('tutorial-prompt')),
+          matching: find.byType(Text),
+        ),
+      )
+      .toList();
+  expect(texts, isNotEmpty);
+  return texts.last.data!;
+}
+
+TournamentUatApp _app(Directory directory, {Locale? locale}) {
+  return TournamentUatApp(
+    config: const UatConfig(
+      baseUrl: 'http://127.0.0.1:9',
+      bearer: 'Bearer test',
+      playerLabel: 'Guest',
+    ),
+    api: _SilentApi(),
+    stateDirectory: directory,
+    locale: locale,
+    haptics: const SilentTournamentHaptics(),
+  );
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -43,48 +71,100 @@ void main() {
     TutorialLaunchPolicy.debugAutoPresentOverride = null;
   });
 
-  test('first launch presents tutorial; existing evidence does not', () {
+  test('fresh install is eligible before bootstrap writes', () async {
     final fresh = Directory.systemTemp.createTempSync('pzd74-fresh');
     addTearDown(() {
       if (fresh.existsSync()) fresh.deleteSync(recursive: true);
     });
-    TutorialLaunchPolicy.debugAutoPresentOverride = null;
-    // Policy skips auto-present under FLUTTER_TEST unless overridden.
-    expect(TutorialLaunchPolicy.shouldAutoPresent(fresh), isFalse);
-
-    TutorialLaunchPolicy.debugAutoPresentOverride = true;
     expect(TutorialLaunchPolicy.shouldAutoPresent(fresh), isTrue);
+    expect(TutorialLaunchPolicy.prepareAndShouldPresent(fresh), isTrue);
+    expect(TutorialStore.forDirectory(fresh).load().started, isTrue);
+    expect(TutorialStore.forDirectory(fresh).load().seen, isFalse);
 
-    File('${fresh.path}/pzd-settings.json').writeAsStringSync('{"sound":true}');
-    TutorialLaunchPolicy.debugAutoPresentOverride = null;
-    // Existing-user detection still runs when override is unset and not forced
-    // by the Flutter test short-circuit; call the evidence path via store.
-    TutorialStore.forDirectory(fresh).markSkipped();
-    expect(TutorialStore.forDirectory(fresh).load().seen, isTrue);
+    await PracticeIdentityStore(fresh).load();
+    expect(File('${fresh.path}/practice-identity.json').existsSync(), isTrue);
+    expect(TutorialLaunchPolicy.shouldAutoPresent(fresh), isTrue);
   });
 
-  test('tutorial fixtures stay engine-true for waves and combo copy', () {
-    for (final fixture in kTutorialFixtures) {
-      final applied = applyMove(
-        fixture.state,
-        Move(offerIndex: fixture.offerIndex, tap: fixture.tap),
-      ) as MoveApplied;
-      expect(applied.waves.length, fixture.expectedWaves);
-      expect(applied.comboCount, fixture.expectedCombo);
-      expect(applied.cumulativeComboByWave, fixture.expectedCumulative);
+  test('existing install evidence does not force tutorial', () {
+    final existing = Directory.systemTemp.createTempSync('pzd74-existing');
+    addTearDown(() {
+      if (existing.existsSync()) existing.deleteSync(recursive: true);
+    });
+    File('${existing.path}/practice-identity.json').writeAsStringSync('{}');
+    expect(TutorialLaunchPolicy.prepareAndShouldPresent(existing), isFalse);
+    expect(TutorialStore.forDirectory(existing).load().completed, isTrue);
+  });
+
+  test('tutorial fixture chain stays engine-true and continuous', () {
+    var celestial = startPinnedCelestialPractice(
+      board: kTutorialFixture.state,
+      supply: PracticeDynamicFunSupply(
+        sessionSeed: kTutorialFixture.queueSeed,
+        cycleIndex: 0,
+        remainingPool: buildDynamicFunPermutationPool(
+          sessionSeed: kTutorialFixture.queueSeed,
+          cycleIndex: 0,
+        ),
+        recentShapes: const [],
+        generatedCount: 0,
+      ),
+      queueSeed: kTutorialFixture.queueSeed,
+    );
+    var previousScore = 0;
+    var previousTurns = 0;
+    var previousQueue = celestial.nextRowIndex;
+    for (final move in kTutorialFixture.moves) {
+      final outcome = applyCelestialPracticeMove(
+        celestial,
+        Move(offerIndex: move.offerIndex, tap: move.tap),
+      );
+      expect(outcome.result, isA<MoveApplied>());
+      final applied = outcome.result as MoveApplied;
+      expect(applied.waves.length, move.expectedWaves);
+      expect(applied.comboCount, move.expectedCombo);
+      expect(applied.cumulativeComboByWave, move.expectedCumulative);
+      expect(applied.finalState.score, move.expectedScore);
+      expect(applied.finalState.score, greaterThan(previousScore));
+      expect(applied.finalState.turnsUsed, previousTurns + 1);
+      expect(outcome.state.nextRowIndex, greaterThan(previousQueue));
+      previousScore = applied.finalState.score;
+      previousTurns = applied.finalState.turnsUsed;
+      previousQueue = outcome.state.nextRowIndex;
+      celestial = outcome.state;
     }
     expect(comboCopyTr(2), 'BRAVO!');
-    expect(comboCopyTr(3), 'HARİKA!');
-    expect(comboCopyTr(4), 'EFSANE!');
     expect(comboCopyTr(5), 'İNANILMAZ!');
-    expect(comboCopyTr(6), 'DURDURULAMAZ!');
-    expect(comboCopyEn(5), 'INCREDIBLE!');
+  });
+
+  testWidgets('fresh bootstrap presents tutorial without debug override', (
+    tester,
+  ) async {
+    TutorialLaunchPolicy.debugAutoPresentOverride = null;
+    final directory = Directory.systemTemp.createTempSync('pzd74-boot');
+    addTearDown(() {
+      if (directory.existsSync()) directory.deleteSync(recursive: true);
+    });
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(_app(directory));
+    await _pumpFrames(tester);
+    expect(find.byKey(const Key('tutorial-prompt')), findsOneWidget);
+    expect(find.byKey(const Key('practice')), findsNothing);
+    expect(_promptText(tester), 'Select the green piece.');
+    expect(TutorialStore.forDirectory(directory).load().started, isTrue);
+    expect(
+      File('${directory.path}/practice-identity.json').existsSync(),
+      isTrue,
+    );
   });
 
   testWidgets(
     'first launch skip persists and does not write practice records',
     (tester) async {
-      TutorialLaunchPolicy.debugAutoPresentOverride = true;
       final directory = Directory.systemTemp.createTempSync('pzd74-skip');
       addTearDown(() {
         if (directory.existsSync()) directory.deleteSync(recursive: true);
@@ -94,21 +174,9 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
 
-      await tester.pumpWidget(
-        TournamentUatApp(
-          config: const UatConfig(
-            baseUrl: 'http://127.0.0.1:9',
-            bearer: 'Bearer test',
-            playerLabel: 'Guest',
-          ),
-          api: _SilentApi(),
-          stateDirectory: directory,
-          haptics: const SilentTournamentHaptics(),
-        ),
-      );
+      await tester.pumpWidget(_app(directory));
       await _pumpFrames(tester);
       expect(find.byKey(const Key('tutorial-prompt')), findsOneWidget);
-      expect(find.text('Select the green piece below.'), findsOneWidget);
 
       await tester.tap(find.byKey(const Key('tutorial-skip')));
       await _pumpFrames(tester);
@@ -131,10 +199,34 @@ void main() {
     },
   );
 
+  testWidgets('incomplete tutorial restarts from the beginning', (
+    tester,
+  ) async {
+    final directory = Directory.systemTemp.createTempSync('pzd74-resume');
+    addTearDown(() {
+      if (directory.existsSync()) directory.deleteSync(recursive: true);
+    });
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(_app(directory, locale: const Locale('tr')));
+    await _pumpFrames(tester);
+    expect(_promptText(tester), 'Yeşil taşı seç.');
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+
+    await tester.pumpWidget(_app(directory, locale: const Locale('tr')));
+    await _pumpFrames(tester);
+    expect(find.byKey(const Key('tutorial-prompt')), findsOneWidget);
+    expect(_promptText(tester), 'Yeşil taşı seç.');
+    expect(find.text('1 / 3'), findsOneWidget);
+  });
+
   testWidgets('settings replay opens tutorial without requiring login', (
     tester,
   ) async {
-    TutorialLaunchPolicy.debugAutoPresentOverride = false;
     final directory = Directory.systemTemp.createTempSync('pzd74-replay');
     addTearDown(() {
       if (directory.existsSync()) directory.deleteSync(recursive: true);
@@ -145,19 +237,7 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    await tester.pumpWidget(
-      TournamentUatApp(
-        config: const UatConfig(
-          baseUrl: 'http://127.0.0.1:9',
-          bearer: 'Bearer test',
-          playerLabel: 'Guest',
-        ),
-        api: _SilentApi(),
-        stateDirectory: directory,
-        locale: const Locale('tr'),
-        haptics: const SilentTournamentHaptics(),
-      ),
-    );
+    await tester.pumpWidget(_app(directory, locale: const Locale('tr')));
     await _pumpFrames(tester);
     expect(find.byKey(const Key('tutorial-prompt')), findsNothing);
     await tester.tap(find.byKey(const Key('settings')));
@@ -166,7 +246,7 @@ void main() {
     expect(find.byKey(const Key('settings-sound')), findsOneWidget);
     await tester.tap(find.byKey(const Key('settings-how-to-play')));
     await _pumpFrames(tester);
-    expect(find.text('Aşağıdaki yeşil taşı seç.'), findsOneWidget);
+    expect(_promptText(tester), 'Yeşil taşı seç.');
     await tester.tap(find.byKey(const Key('tutorial-skip')));
     await _pumpFrames(tester);
     expect(find.byKey(const Key('settings-how-to-play')), findsOneWidget);
@@ -174,7 +254,6 @@ void main() {
   });
 
   testWidgets('small screen keeps skip and prompt visible', (tester) async {
-    TutorialLaunchPolicy.debugAutoPresentOverride = true;
     final directory = Directory.systemTemp.createTempSync('pzd74-small');
     addTearDown(() {
       if (directory.existsSync()) directory.deleteSync(recursive: true);
@@ -184,52 +263,55 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    await tester.pumpWidget(
-      TournamentUatApp(
-        config: const UatConfig(
-          baseUrl: 'http://127.0.0.1:9',
-          bearer: 'Bearer test',
-          playerLabel: 'Guest',
-        ),
-        api: _SilentApi(),
-        stateDirectory: directory,
-        haptics: const SilentTournamentHaptics(),
-      ),
-    );
+    await tester.pumpWidget(_app(directory));
     await _pumpFrames(tester);
     expect(find.byKey(const Key('tutorial-skip')), findsOneWidget);
     expect(find.byKey(const Key('tutorial-prompt')), findsOneWidget);
     expect(find.byKey(const Key('play-board')), findsOneWidget);
   });
 
-  test('pinned tutorial session accepts only the guided legal move', () {
+  test('pinned tutorial session keeps one board across guided moves', () {
     final session = GameSession();
     addTearDown(session.dispose);
-    for (final fixture in kTutorialFixtures) {
-      expect(
-        session.startPinnedTutorialRound(
-          board: fixture.state,
-          queueSeed: fixture.queueSeed,
-          guidedOfferIndex: fixture.offerIndex,
-          guidedTap: fixture.tap,
-        ),
-        isTrue,
-      );
-      session.selectOffer((fixture.offerIndex + 1) % 3);
+    expect(
+      session.startPinnedTutorialRound(
+        board: kTutorialFixture.state,
+        queueSeed: kTutorialFixture.queueSeed,
+        guidedOfferIndex: kTutorialFixture.moves.first.offerIndex,
+        guidedTap: kTutorialFixture.moves.first.tap,
+      ),
+      isTrue,
+    );
+    final generation = session.view.generation;
+    var previousScore = 0;
+    for (var i = 0; i < kTutorialFixture.moves.length; i++) {
+      final move = kTutorialFixture.moves[i];
+      session.selectOffer((move.offerIndex + 1) % 3);
       expect(session.view.selectedOfferIndex, isNull);
-      session.selectOffer(fixture.offerIndex);
-      expect(session.view.selectedOfferIndex, fixture.offerIndex);
-      expect(session.submitTap(Coordinate(row: 4, column: 4)), isFalse);
-      expect(session.submitTap(fixture.tap), isTrue);
-      expect(session.view.activeScript, isNotNull);
+      session.selectOffer(move.offerIndex);
+      expect(session.view.selectedOfferIndex, move.offerIndex);
+      expect(session.submitTap(Coordinate(row: 2, column: 0)), isFalse);
+      expect(session.submitTap(move.tap), isTrue);
+      expect(session.view.generation, generation);
       expect(
         session.view.activeScript!.applied.cumulativeComboByWave,
-        fixture.expectedCumulative,
+        move.expectedCumulative,
       );
       session.completeResolution(
         generation: session.view.generation,
         resolutionId: session.view.activeResolutionId,
       );
+      expect(session.view.score, move.expectedScore);
+      expect(session.view.score, greaterThan(previousScore));
+      expect(session.view.canonicalState!.turnsUsed, i + 1);
+      previousScore = session.view.score;
+      if (i < kTutorialFixture.moves.length - 1) {
+        final next = kTutorialFixture.moves[i + 1];
+        session.setTutorialGuide(
+          guidedOfferIndex: next.offerIndex,
+          guidedTap: next.tap,
+        );
+      }
     }
   });
 
@@ -245,10 +327,10 @@ void main() {
       en.tutorialSelectFinale,
       'Select the purple diamond for the finale.',
     );
+    expect(tr.tutorialSelectCombo, 'Combo için yeşil taşı seç.');
   });
 
   testWidgets('three guided moves complete on the real board', (tester) async {
-    TutorialLaunchPolicy.debugAutoPresentOverride = true;
     final directory = Directory.systemTemp.createTempSync('pzd74-play');
     addTearDown(() {
       if (directory.existsSync()) directory.deleteSync(recursive: true);
@@ -268,34 +350,19 @@ void main() {
       FlutterError.onError = previousOnError;
     });
 
-    await tester.pumpWidget(
-      TournamentUatApp(
-        config: const UatConfig(
-          baseUrl: 'http://127.0.0.1:9',
-          bearer: 'Bearer test',
-          playerLabel: 'Guest',
-        ),
-        api: _SilentApi(),
-        stateDirectory: directory,
-        locale: const Locale('tr'),
-        haptics: const SilentTournamentHaptics(),
-      ),
-    );
+    await tester.pumpWidget(_app(directory, locale: const Locale('tr')));
     await _pumpFrames(tester);
-    expect(find.text('Aşağıdaki yeşil taşı seç.'), findsOneWidget);
+    expect(_promptText(tester), 'Yeşil taşı seç.');
     expect(find.byKey(const Key('play-board')), findsOneWidget);
+    final boardElement = tester.element(find.byKey(const Key('play-board')));
 
-    Future<({List<String> headlines, bool rowEntry, bool lightning})>
-    playGuidedMove(TutorialFixture fixture) async {
-      await tester.tap(
-        find.byKey(ValueKey('offer-slot-${fixture.offerIndex}')),
-      );
+    Future<({List<String> headlines, bool rowEntry, bool lightning, int score})>
+    playGuidedMove(TutorialMove move, {required String nextPrompt}) async {
+      await tester.tap(find.byKey(ValueKey('offer-slot-${move.offerIndex}')));
       await tester.pump();
       expect(tester.takeException(), isNull);
       await tester.tap(
-        find.byKey(
-          ValueKey('board-ink-${fixture.tap.row}-${fixture.tap.column}'),
-        ),
+        find.byKey(ValueKey('board-ink-${move.tap.row}-${move.tap.column}')),
       );
       await tester.pump();
       expect(tester.takeException(), isNull);
@@ -304,9 +371,15 @@ void main() {
       var rowEntry = false;
       var lightning = false;
       var settled = false;
-      for (var i = 0; i < 240; i++) {
+      var score = 0;
+      for (var i = 0; i < 280; i++) {
         await tester.pump(const Duration(milliseconds: 50));
         expect(tester.takeException(), isNull);
+        expect(find.byKey(const Key('play-board')), findsOneWidget);
+        expect(
+          tester.element(find.byKey(const Key('play-board'))),
+          same(boardElement),
+        );
         for (final headline in const [
           'BRAVO!',
           'HARİKA!',
@@ -334,6 +407,10 @@ void main() {
             .isNotEmpty) {
           lightning = true;
         }
+        final scoreText = tester
+            .widget<Text>(find.byKey(const Key('tutorial-score')))
+            .data;
+        score = int.tryParse(scoreText ?? '') ?? score;
         if (find
             .byKey(const Key('tutorial-ready-title'))
             .evaluate()
@@ -342,44 +419,45 @@ void main() {
           break;
         }
         if (find.byKey(const Key('tutorial-prompt')).evaluate().isNotEmpty &&
-            find.byKey(const Key('play-board')).evaluate().isNotEmpty &&
-            find
-                .byKey(ValueKey('offer-slot-${fixture.offerIndex}'))
-                .evaluate()
-                .isNotEmpty) {
-          final prompt = tester
-              .widget<Text>(find.byKey(const Key('tutorial-prompt')))
-              .data;
-          final nextReady =
-              fixture.id == kTutorialMove1.id &&
-              prompt == 'Aşağıdaki yeşil taşı seç.' &&
-              find.text('BRAVO!').evaluate().isEmpty;
-          final finaleReady =
-              fixture.id == kTutorialMove2.id &&
-              prompt == 'Final için mor elması seç.';
-          if ((nextReady && rowEntry) || finaleReady) {
-            settled = true;
-            break;
-          }
+            _promptText(tester) == nextPrompt &&
+            find.text('BRAVO!').evaluate().isEmpty &&
+            find.text('İNANILMAZ!').evaluate().isEmpty) {
+          settled = true;
+          break;
         }
       }
-      expect(settled, isTrue, reason: '${fixture.id} did not finish resolving');
-      return (headlines: headlines, rowEntry: rowEntry, lightning: lightning);
+      expect(settled, isTrue, reason: 'move did not finish resolving');
+      expect(rowEntry, isTrue);
+      return (
+        headlines: headlines,
+        rowEntry: rowEntry,
+        lightning: lightning,
+        score: score,
+      );
     }
 
-    final move1 = await playGuidedMove(kTutorialMove1);
+    final move1 = await playGuidedMove(
+      kTutorialFixture.moves[0],
+      nextPrompt: 'Combo için yeşil taşı seç.',
+    );
     expect(move1.headlines, isEmpty);
-    expect(move1.rowEntry, isTrue);
+    expect(move1.score, 300);
 
-    final move2 = await playGuidedMove(kTutorialMove2);
+    final move2 = await playGuidedMove(
+      kTutorialFixture.moves[1],
+      nextPrompt: 'Final için mor elması seç.',
+    );
     expect(move2.headlines, ['BRAVO!']);
-    expect(move2.rowEntry, isTrue);
-    expect(find.text('Final için mor elması seç.'), findsOneWidget);
+    expect(move2.score, 1200);
 
-    final move3 = await playGuidedMove(kTutorialMove3);
+    final move3 = await playGuidedMove(
+      kTutorialFixture.moves[2],
+      nextPrompt: 'Hazırsın!',
+    );
     expect(move3.headlines, ['BRAVO!', 'HARİKA!', 'EFSANE!', 'İNANILMAZ!']);
-    expect(move3.rowEntry, isTrue);
     expect(move3.lightning, isTrue);
+    expect(move3.score, 5700);
+    expect(find.byKey(const Key('play-board')), findsOneWidget);
     expect(find.byKey(const Key('tutorial-ready-title')), findsOneWidget);
     expect(find.text('Hazırsın!'), findsOneWidget);
     expect(

@@ -11,6 +11,7 @@ import 'package:puzzle_duel_mobile/tournament/uat_api.dart';
 import 'package:puzzle_duel_mobile/tournament/weekly_tournament_overview.dart';
 
 import 'tournament_command_test.dart' show ScriptedUatApi;
+import 'package:puzzle_duel_mobile/tutorial/tutorial_store.dart';
 
 Map<String, Object?> _calendar({
   required bool accountScoped,
@@ -83,6 +84,7 @@ Future<TournamentController> _pumpHome(
   Locale? locale,
 }) async {
   final dir = Directory.systemTemp.createTempSync('pzd55-sel-iso');
+  TutorialStore.forDirectory(dir).markCompleted();
   addTearDown(() {
     if (dir.existsSync()) dir.deleteSync(recursive: true);
   });
