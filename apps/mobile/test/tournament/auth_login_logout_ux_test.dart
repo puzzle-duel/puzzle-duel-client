@@ -14,6 +14,7 @@ import 'package:puzzle_duel_mobile/tournament/tournament_uat_app.dart';
 import 'package:puzzle_duel_mobile/tournament/uat_api.dart';
 
 import 'tournament_command_test.dart' show ScriptedUatApi;
+import 'package:puzzle_duel_mobile/tutorial/tutorial_store.dart';
 
 String _jwt({
   required String sub,
@@ -854,6 +855,7 @@ Future<_Harness> _pumpApp(
   final directory = Directory.systemTemp.createTempSync(
     'pzd27-login-logout-ux',
   );
+  TutorialStore.forDirectory(directory).markCompleted();
   addTearDown(() => directory.deleteSync(recursive: true));
 
   const guestId = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';

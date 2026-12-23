@@ -4,19 +4,54 @@ import 'package:test/test.dart';
 Piece p(Shape shape, Direction direction) =>
     Piece(shape: shape, direction: direction);
 
-GameState board({
-  required List<List<Piece?>> cells,
-  required List<Piece> offers,
-}) {
+GameState startBoard() {
   return parseInitialGameState({
     'rulesVersion': 'core-001.v2',
     'boardSize': 5,
     'moveLimit': 8,
     'blocked': const [],
     'cells': [
-      for (final row in cells) [for (final piece in row) piece?.toJson()],
+      [
+        p(Shape.triangle, Direction.right).toJson(),
+        p(Shape.diamond, Direction.down).toJson(),
+        p(Shape.circle, Direction.left).toJson(),
+        p(Shape.triangle, Direction.up).toJson(),
+        p(Shape.circle, Direction.right).toJson(),
+      ],
+      [
+        null,
+        p(Shape.triangle, Direction.up).toJson(),
+        p(Shape.triangle, Direction.down).toJson(),
+        p(Shape.circle, Direction.up).toJson(),
+        p(Shape.diamond, Direction.down).toJson(),
+      ],
+      [
+        null,
+        null,
+        p(Shape.circle, Direction.up).toJson(),
+        p(Shape.circle, Direction.up).toJson(),
+        null,
+      ],
+      [
+        p(Shape.diamond, Direction.left).toJson(),
+        p(Shape.diamond, Direction.left).toJson(),
+        null,
+        null,
+        p(Shape.diamond, Direction.left).toJson(),
+      ],
+      [
+        p(Shape.circle, Direction.down).toJson(),
+        p(Shape.circle, Direction.down).toJson(),
+        null,
+        p(Shape.triangle, Direction.right).toJson(),
+        null,
+      ],
     ],
-    'offers': [for (final offer in offers) offer.toJson()],
+    'offers': [
+      p(Shape.circle, Direction.down).toJson(),
+      p(Shape.circle, Direction.up).toJson(),
+      p(Shape.diamond, Direction.up).toJson(),
+    ],
     'futurePieces': [
       for (var i = 0; i < 7; i++)
         p(Shape.values[i % 3], Direction.values[i % 4]).toJson(),
@@ -48,153 +83,46 @@ void expectSequential(MoveApplied applied, List<int> cumulative) {
 }
 
 void main() {
-  final move1 = board(
-    cells: [
-      [
-        p(Shape.circle, Direction.left),
-        p(Shape.circle, Direction.left),
-        null,
-        null,
-        null,
-      ],
-      [null, null, null, null, null],
-      [null, null, null, null, null],
-      [null, null, null, null, null],
-      [null, null, null, null, null],
-    ],
-    offers: [
-      p(Shape.circle, Direction.up),
-      p(Shape.diamond, Direction.down),
-      p(Shape.triangle, Direction.left),
-    ],
-  );
-  final move2 = board(
-    cells: [
-      [
-        p(Shape.circle, Direction.left),
-        p(Shape.circle, Direction.left),
-        null,
-        null,
-        null,
-      ],
-      [null, null, null, null, null],
-      [null, null, null, null, null],
-      [null, null, null, null, null],
-      [
-        p(Shape.diamond, Direction.down),
-        p(Shape.diamond, Direction.down),
-        null,
-        p(Shape.diamond, Direction.left),
-        null,
-      ],
-    ],
-    offers: [
-      p(Shape.circle, Direction.up),
-      p(Shape.diamond, Direction.down),
-      p(Shape.triangle, Direction.left),
-    ],
-  );
-  final move3 = board(
-    cells: [
-      [
-        p(Shape.circle, Direction.right),
-        p(Shape.diamond, Direction.right),
-        null,
-        p(Shape.diamond, Direction.down),
-        p(Shape.diamond, Direction.left),
-      ],
-      [
-        p(Shape.circle, Direction.up),
-        p(Shape.circle, Direction.right),
-        null,
-        null,
-        null,
-      ],
-      [
-        p(Shape.diamond, Direction.up),
-        p(Shape.diamond, Direction.up),
-        null,
-        p(Shape.triangle, Direction.up),
-        p(Shape.circle, Direction.up),
-      ],
-      [
-        p(Shape.triangle, Direction.left),
-        p(Shape.triangle, Direction.down),
-        p(Shape.circle, Direction.up),
-        p(Shape.triangle, Direction.left),
-        p(Shape.circle, Direction.up),
-      ],
-      [
-        p(Shape.circle, Direction.right),
-        null,
-        p(Shape.circle, Direction.right),
-        p(Shape.circle, Direction.right),
-        null,
-      ],
-    ],
-    offers: [
-      p(Shape.triangle, Direction.down),
-      p(Shape.diamond, Direction.down),
-      p(Shape.triangle, Direction.left),
-    ],
-  );
+  const seed = 7;
+  final moves = [
+    Move(offerIndex: 0, tap: Coordinate(row: 4, column: 2)),
+    Move(offerIndex: 1, tap: Coordinate(row: 3, column: 1)),
+    Move(offerIndex: 1, tap: Coordinate(row: 0, column: 2)),
+  ];
 
-  test('tutorial move 1 is a real first match', () {
-    final applied = applyMove(
-      move1,
-      Move(offerIndex: 0, tap: Coordinate(row: 0, column: 2)),
-    ) as MoveApplied;
-    expectSequential(applied, const [1]);
-    expect(applied.scoreDelta, 300);
-  });
-
-  test('tutorial move 2 is a real two-wave combo', () {
-    final applied = applyMove(
-      move2,
-      Move(offerIndex: 0, tap: Coordinate(row: 0, column: 2)),
-    ) as MoveApplied;
-    expectSequential(applied, const [1, 2]);
-    expect(applied.waves[1].moved, isEmpty);
-    expect(applied.scoreDelta, 900);
-  });
-
-  test('tutorial move 3 is a real five-wave combo', () {
-    final applied = applyMove(
-      move3,
-      Move(offerIndex: 1, tap: Coordinate(row: 1, column: 2)),
-    ) as MoveApplied;
-    expectSequential(applied, const [1, 2, 3, 4, 5]);
-    expect(applied.scoreDelta, 4500);
-  });
-
-  test('celestial tutorial wraps keep combo and emit one row per combo', () {
-    final cases = [
-      (move1, Move(offerIndex: 0, tap: Coordinate(row: 0, column: 2)), 0, [1]),
-      (
-        move2,
-        Move(offerIndex: 0, tap: Coordinate(row: 0, column: 2)),
-        0,
-        [1, 2],
-      ),
-      (
-        move3,
-        Move(offerIndex: 1, tap: Coordinate(row: 1, column: 2)),
-        2,
-        [1, 2, 3, 4, 5],
-      ),
+  test('continuous tutorial chain is three legal celestial moves', () {
+    var state = startPinnedCelestialPractice(
+      board: startBoard(),
+      supply: supplyFor(seed),
+      queueSeed: seed,
+    );
+    final expected = [
+      [1],
+      [1, 2],
+      [1, 2, 3, 4, 5],
     ];
-    for (final entry in cases) {
-      final pinned = startPinnedCelestialPractice(
-        board: entry.$1,
-        supply: supplyFor(entry.$3),
-        queueSeed: entry.$3,
-      );
-      final outcome = applyCelestialPracticeMove(pinned, entry.$2);
+    final scores = [300, 1200, 5700];
+    for (var i = 0; i < moves.length; i++) {
+      final beforeScore = state.board.score;
+      final beforeTurns = state.board.turnsUsed;
+      final beforeQueue = state.nextRowIndex;
+      final outcome = applyCelestialPracticeMove(state, moves[i]);
       expect(outcome.result, isA<MoveApplied>());
       final applied = outcome.result as MoveApplied;
-      expect(outcome.seamWaves, isEmpty);
-      expect(outcome.flowSteps.length, entry.$4.last);
-      expectSequential(applied, entry.$4);
+      expectSequential(applied, expected[i]);
+      expect(applied.finalState.score, scores[i]);
+      expect(applied.finalState.score, greaterThan(beforeScore));
+      expect(applied.finalState.turnsUsed, beforeTurns + 1);
+      expect(outcome.state.nextRowIndex, greaterThan(beforeQueue));
+      if (i == 2) {
+        expect(
+          state.board.offers[moves[i].offerIndex].pieceOrNull?.shape,
+          Shape.diamond,
+        );
+      }
+      state = outcome.state;
     }
+    expect(state.board.turnsUsed, 3);
+    expect(state.board.score, 5700);
   });
 }

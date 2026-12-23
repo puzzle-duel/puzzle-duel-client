@@ -8,12 +8,14 @@ import 'package:puzzle_duel_mobile/tournament/tournament_uat_app.dart';
 import 'package:puzzle_duel_mobile/tournament/uat_api.dart';
 
 import 'tournament_command_test.dart' show ScriptedUatApi;
+import 'package:puzzle_duel_mobile/tutorial/tutorial_store.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   testWidgets('completed day stays on home and leaderboard back returns to results', (tester) async {
     final directory = Directory.systemTemp.createTempSync('pzd42-nav');
+    TutorialStore.forDirectory(directory).markCompleted();
     final now = DateTime.now().toUtc();
     final dayStart = DateTime.utc(now.year, now.month, now.day);
     final monday = dayStart.subtract(Duration(days: (dayStart.weekday + 6) % 7));
@@ -193,6 +195,7 @@ void main() {
 
   testWidgets('home layout holds on a narrow phone and in Turkish', (tester) async {
     final directory = Directory.systemTemp.createTempSync('pzd42-layout');
+    TutorialStore.forDirectory(directory).markCompleted();
     final api = ScriptedUatApi((method, path, body) async {
       if (method == 'POST' && path.endsWith('/session')) {
         return const UatHttpResult(201, {'sessionSecret': 'secret'});
@@ -255,6 +258,7 @@ void main() {
 
   testWidgets('home opens the current weekly board in All', (tester) async {
     final directory = Directory.systemTemp.createTempSync('pzd42-week');
+    TutorialStore.forDirectory(directory).markCompleted();
     final paths = <String>[];
     final api = ScriptedUatApi((method, path, body) async {
       paths.add(path);

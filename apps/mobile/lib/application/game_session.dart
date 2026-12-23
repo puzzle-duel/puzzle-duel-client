@@ -797,6 +797,16 @@ final class GameSession extends ChangeNotifier {
     }
   }
 
+  /// Updates the guided offer/tap without resetting board, score, or flow.
+  void setTutorialGuide({
+    required int guidedOfferIndex,
+    required Coordinate guidedTap,
+  }) {
+    _tutorialOfferIndex = guidedOfferIndex;
+    _tutorialTap = guidedTap;
+    notifyListeners();
+  }
+
   void clearTutorialGuide() {
     _tutorialOfferIndex = null;
     _tutorialTap = null;

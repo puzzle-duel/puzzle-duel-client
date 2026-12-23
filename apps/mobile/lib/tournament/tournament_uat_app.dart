@@ -148,6 +148,11 @@ final class _TournamentUatAppState extends State<TournamentUatApp>
     try {
       final directory =
           widget.stateDirectory ?? await AppStateDirectory.resolve();
+      // Eligibility must run before identity/settings writes. A fresh
+      // practice-identity.json would otherwise look like an existing install.
+      final presentTutorial = TutorialLaunchPolicy.prepareAndShouldPresent(
+        directory,
+      );
       final settings = LocalSettings.load(directory);
       final identity = PracticeIdentityStore(directory);
       await identity.load();
@@ -188,16 +193,10 @@ final class _TournamentUatAppState extends State<TournamentUatApp>
         controller.dispose();
         return;
       }
-      final presentTutorial = TutorialLaunchPolicy.shouldAutoPresent(directory);
       setState(() {
         _controller = controller;
         _showTutorial = presentTutorial;
       });
-      if (presentTutorial) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          _presentFirstLaunchTutorial(controller);
-        });
-      }
       // Ranked refresh never gates Practice / Profile entry.
       // Startup: silent info banners; failures still surface as red/offline.
       // Recovery boot skips claim/writer HTTP entirely inside loadDay.
@@ -225,24 +224,16 @@ final class _TournamentUatAppState extends State<TournamentUatApp>
     }
   }
 
-  void _presentFirstLaunchTutorial(TournamentController controller) {
-    if (!mounted || !_showTutorial) return;
-    final navContext = _navKey.currentContext;
-    if (navContext == null) return;
-    _showTutorial = false;
-    Navigator.of(navContext).push(
-      tournamentPageRoute<void>(
-        settings: const RouteSettings(name: 'tutorial'),
-        builder: (tutorialContext) => TutorialFlow(
-          controller: controller,
-          onSkip: () => Navigator.pop(tutorialContext),
-          onStartPractice: () {
-            Navigator.pop(tutorialContext);
-            _openPractice(navContext, controller);
-          },
-        ),
-      ),
-    );
+  void _finishFirstLaunchTutorial({required bool startPractice}) {
+    final controller = _controller;
+    if (!mounted || controller == null) return;
+    setState(() => _showTutorial = false);
+    if (!startPractice) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final navContext = _navKey.currentContext;
+      if (navContext == null || !navContext.mounted) return;
+      _openPractice(navContext, controller);
+    });
   }
 
   Future<void> _presentRankedAuth(TournamentController controller) async {
@@ -636,6 +627,13 @@ final class _TournamentUatAppState extends State<TournamentUatApp>
                         : 'Could not open local storage.\n$_bootError',
                   ),
                 ),
+              )
+            : _showTutorial
+            ? TutorialFlow(
+                controller: controller,
+                onSkip: () => _finishFirstLaunchTutorial(startPractice: false),
+                onStartPractice: () =>
+                    _finishFirstLaunchTutorial(startPractice: true),
               )
             : ListenableBuilder(
                 listenable: controller,

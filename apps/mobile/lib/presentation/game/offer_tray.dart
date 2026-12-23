@@ -13,6 +13,7 @@ final class OfferTray extends StatelessWidget {
     required this.onSelect,
     this.selectionLabel,
     this.translucentChrome = false,
+    this.guidedIndex,
   });
 
   /// Versioned tray slots (`OfferLive` / `OfferEmpty` / `OfferSpent`).
@@ -28,6 +29,9 @@ final class OfferTray extends StatelessWidget {
 
   /// Practice and Tournament play pass true and draw no shared outer tray.
   final bool translucentChrome;
+
+  /// Tutorial-only highlight for the piece the player should select.
+  final int? guidedIndex;
 
   @override
   Widget build(BuildContext context) {
@@ -45,6 +49,7 @@ final class OfferTray extends StatelessWidget {
                   index: i,
                   piece: offers[i].pieceOrNull,
                   selected: selectedIndex == i,
+                  guided: guidedIndex == i && selectedIndex == null,
                   enabled: enabled && offers[i].isSelectable,
                   onSelect: onSelect,
                   selectionLabel: selectionLabel,
@@ -84,6 +89,7 @@ final class _OfferSlot extends StatelessWidget {
     required this.index,
     required this.piece,
     required this.selected,
+    required this.guided,
     required this.enabled,
     required this.onSelect,
     required this.selectionLabel,
@@ -92,6 +98,7 @@ final class _OfferSlot extends StatelessWidget {
   final int index;
   final Piece? piece;
   final bool selected;
+  final bool guided;
   final bool enabled;
   final ValueChanged<int> onSelect;
   final String? selectionLabel;
@@ -135,13 +142,18 @@ final class _OfferSlot extends StatelessWidget {
               : GameTokens.bgMid.withValues(alpha: 0.7),
           borderRadius: BorderRadius.circular(GameTokens.radiusMd),
           border: Border.all(
-            width: selected ? 3 : 1.2,
-            color: selected ? GameTokens.accent : GameTokens.border,
+            width: selected || guided ? 3 : 1.2,
+            color: selected
+                ? GameTokens.accent
+                : guided
+                ? GameTokens.success
+                : GameTokens.border,
           ),
-          boxShadow: selected
+          boxShadow: selected || guided
               ? [
                   BoxShadow(
-                    color: GameTokens.accent.withValues(alpha: 0.4),
+                    color: (selected ? GameTokens.accent : GameTokens.success)
+                        .withValues(alpha: 0.4),
                     blurRadius: 14,
                     spreadRadius: 1,
                   ),

@@ -14,6 +14,7 @@ import 'package:puzzle_duel_mobile/tournament/uat_api.dart';
 
 import 'guest_refresh_durability_test.dart' show FakeGuestStore;
 import 'tournament_command_test.dart' show ScriptedUatApi;
+import 'package:puzzle_duel_mobile/tutorial/tutorial_store.dart';
 
 String _jwt({
   required String playerId,
@@ -118,6 +119,7 @@ void main() {
       () async {
     final directory =
         Directory.systemTemp.createTempSync('pzd27-recovery-success');
+    TutorialStore.forDirectory(directory).markCompleted();
     addTearDown(() {
       if (directory.existsSync()) directory.deleteSync(recursive: true);
     });
@@ -192,6 +194,7 @@ void main() {
       () async {
     final directory =
         Directory.systemTemp.createTempSync('pzd27-recovery-offline');
+    TutorialStore.forDirectory(directory).markCompleted();
     addTearDown(() {
       if (directory.existsSync()) directory.deleteSync(recursive: true);
     });
@@ -275,6 +278,7 @@ void main() {
   test('runtime revoked family uses captureSessionRecovery binding', () async {
     final directory =
         Directory.systemTemp.createTempSync('pzd27-recovery-runtime');
+    TutorialStore.forDirectory(directory).markCompleted();
     addTearDown(() {
       if (directory.existsSync()) directory.deleteSync(recursive: true);
     });
@@ -358,6 +362,7 @@ void main() {
   test('recovery boot keeps Practice and blocks ranked claim', () async {
     final directory =
         Directory.systemTemp.createTempSync('pzd27-guest-recovery-boot');
+    TutorialStore.forDirectory(directory).markCompleted();
     addTearDown(() {
       if (directory.existsSync()) directory.deleteSync(recursive: true);
     });
@@ -406,6 +411,7 @@ void main() {
       (tester) async {
     final directory =
         Directory.systemTemp.createTempSync('pzd27-guest-recovery-ui');
+    TutorialStore.forDirectory(directory).markCompleted();
     addTearDown(() {
       if (directory.existsSync()) directory.deleteSync(recursive: true);
     });
@@ -477,6 +483,7 @@ void main() {
       (tester) async {
     final directory =
         Directory.systemTemp.createTempSync('pzd27-new-guest-cancel');
+    TutorialStore.forDirectory(directory).markCompleted();
     addTearDown(() {
       if (directory.existsSync()) directory.deleteSync(recursive: true);
     });
@@ -525,6 +532,7 @@ void main() {
       (tester) async {
     final directory =
         Directory.systemTemp.createTempSync('pzd27-new-guest-confirm');
+    TutorialStore.forDirectory(directory).markCompleted();
     addTearDown(() {
       if (directory.existsSync()) directory.deleteSync(recursive: true);
     });
@@ -585,6 +593,7 @@ void main() {
       (tester) async {
     final directory =
         Directory.systemTemp.createTempSync('pzd27-new-guest-fail');
+    TutorialStore.forDirectory(directory).markCompleted();
     addTearDown(() {
       if (directory.existsSync()) directory.deleteSync(recursive: true);
     });
@@ -629,6 +638,7 @@ void main() {
   testWidgets('verified recovery hides new-guest action', (tester) async {
     final directory =
         Directory.systemTemp.createTempSync('pzd27-verified-no-new');
+    TutorialStore.forDirectory(directory).markCompleted();
     addTearDown(() {
       if (directory.existsSync()) directory.deleteSync(recursive: true);
     });
@@ -664,6 +674,7 @@ void main() {
   testWidgets('pending-link recovery hides new-guest action', (tester) async {
     final directory =
         Directory.systemTemp.createTempSync('pzd27-pending-no-new');
+    TutorialStore.forDirectory(directory).markCompleted();
     addTearDown(() {
       if (directory.existsSync()) directory.deleteSync(recursive: true);
     });
@@ -699,6 +710,7 @@ void main() {
   test('cleared mutable recovery ignores immutable startup seed', () async {
     final directory =
         Directory.systemTemp.createTempSync('pzd27-guest-recovery-clear');
+    TutorialStore.forDirectory(directory).markCompleted();
     addTearDown(() {
       if (directory.existsSync()) directory.deleteSync(recursive: true);
     });
@@ -770,6 +782,7 @@ void main() {
   test('loadDay revoked-family routes through enterSessionRecovery', () async {
     final directory =
         Directory.systemTemp.createTempSync('pzd27-loadday-revoked');
+    TutorialStore.forDirectory(directory).markCompleted();
     addTearDown(() {
       if (directory.existsSync()) directory.deleteSync(recursive: true);
     });
@@ -826,6 +839,7 @@ void main() {
   test('loadDay transient recovery keeps guest ranked gate', () async {
     final directory =
         Directory.systemTemp.createTempSync('pzd27-loadday-transient-guest');
+    TutorialStore.forDirectory(directory).markCompleted();
     addTearDown(() {
       if (directory.existsSync()) directory.deleteSync(recursive: true);
     });
@@ -892,6 +906,7 @@ void main() {
       () async {
     final directory =
         Directory.systemTemp.createTempSync('pzd27-loadday-transient-verified');
+    TutorialStore.forDirectory(directory).markCompleted();
     addTearDown(() {
       if (directory.existsSync()) directory.deleteSync(recursive: true);
     });
@@ -1000,6 +1015,7 @@ void main() {
   test('explicit new guest replaces vault atomically and gates ranked', () async {
     final directory =
         Directory.systemTemp.createTempSync('pzd27-explicit-new-guest');
+    TutorialStore.forDirectory(directory).markCompleted();
     addTearDown(() {
       if (directory.existsSync()) directory.deleteSync(recursive: true);
     });

@@ -11,6 +11,7 @@ import 'package:puzzle_duel_mobile/tournament/uat_api.dart';
 import 'package:puzzle_duel_rules/puzzle_duel_rules.dart';
 
 import '../tournament/tournament_command_test.dart' show ScriptedUatApi;
+import 'package:puzzle_duel_mobile/tutorial/tutorial_store.dart';
 
 /// Rendered UAT surfaces. Skipped on CI because Linux pixels differ.
 /// Regenerate: `flutter test test/visual/pzd42_surface_capture_test.dart --update-goldens`
@@ -239,13 +240,15 @@ Future<void> _pump(WidgetTester tester, ScriptedUatApi api) async {
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
+  final directory = Directory.systemTemp.createTempSync('pzd42-visual');
+  TutorialStore.forDirectory(directory).markCompleted();
   await tester.pumpWidget(
     RepaintBoundary(
       key: const Key('visual-root'),
       child: TournamentUatApp(
         config: const UatConfig(baseUrl: 'http://127.0.0.1', bearer: 'Bearer test', playerLabel: 'visual'),
         api: api,
-        stateDirectory: Directory.systemTemp.createTempSync('pzd42-visual'),
+        stateDirectory: directory,
         haptics: const SilentTournamentHaptics(),
       ),
     ),

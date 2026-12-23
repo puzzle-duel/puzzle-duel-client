@@ -1209,12 +1209,14 @@ final class TournamentCopy {
   String tutorialProgress(int step, int total) =>
       pick('$step / $total', '$step / $total');
   String get tutorialSelectGreen =>
-      pick('Select the green piece below.', 'Aşağıdaki yeşil taşı seç.');
+      pick('Select the green piece.', 'Yeşil taşı seç.');
   String get tutorialTapGlow =>
-      pick('Tap the glowing empty cell.', 'Parlayan boş hücreye dokun.');
+      pick('Tap the glowing cell.', 'Parlayan hücreye dokun.');
+  String get tutorialSelectCombo =>
+      pick('Select the green piece for a combo.', 'Combo için yeşil taşı seç.');
   String get tutorialWatchArrows => pick(
-    'Watch the arrows: the piece slides toward its landing cell.',
-    'Okları izle: taş hedef hücreye kayar.',
+    'Watch the arrows slide the piece home.',
+    'Oklar taşı hedefe kaydırır.',
   );
   String get tutorialSelectFinale => pick(
     'Select the purple diamond for the finale.',

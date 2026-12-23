@@ -1,47 +1,51 @@
 # PZD-74 — Interactive Gameplay Tutorial
 
-**Status:** Implemented on `feature/PZD-74-75-tutorial-celestial-splash`. Physical iPhone UAT, Log Gönder HTTP 201 + reportId, and Inspector correlation remain NOT_RUN.  
+**Status:** Seamless continuous-session rewrite on `feature/PZD-74-seamless-tutorial`. Physical iPhone UAT, Log Gönder HTTP 201 + reportId, and Inspector correlation remain NOT_RUN.  
 **Date:** 2026-12-23.  
 **Target:** client `version/0.0.9`.  
 **Jira:** [PZD-74](https://puzzle-duel-app.atlassian.net/browse/PZD-74).  
-**Sibling:** PZD-75 splash shares the same client branch/PR.
+**Sibling:** PZD-75 splash is owner-approved and is not modified by this rewrite.
 
 ## Approved design
 - Not a swipe onboarding carousel. The player learns on the real Practice board.
-- Three guided legal moves, target 30–45 seconds.
+- Three guided legal moves on **one** `GameSession`, **one** `CelestialPlayBoard`, and **one** deterministic start board.
 - Reuse `GameSession`, `CelestialPlayBoard`, offer tray, score HUD, Dual Line LED, `Gameplay2PracticeFeedbackController`, combo copy, audio, haptics, and Celestial Flow Z→Y row entry.
-- No parallel engine or renderer. No fake combo labels, hardcoded scores, or feedback independent of the engine result.
+- No parallel engine or renderer. No fake combo labels, hardcoded scores, fixture swap, or manual board mutation.
 - First match has no special combo headline. Move 2 is a real 2-wave `BRAVO!`. Move 3 is a real 5-wave finale: `BRAVO!` → `HARİKA!` → `EFSANE!` → `İNANILMAZ!` plus lightning. `DURDURULAMAZ!` (6+) stays unchanged.
+- Highlight only the piece to select and the legal target cell. Prompt copy stays short. Prompt changes use a short fade. The next prompt waits for move animation, score flight, combo headline hold, and Celestial row entry.
+- Completion stays on the same board: `Hazırsın!` / `Pratiğe başla` overlay. No separate empty completion screen.
 
-## Fixtures
-- Deterministic CORE-001 boards, validated with `applyMove` and, because tutorial uses Celestial Flow, with `applyCelestialPracticeMove`.
-- Tutorial celestial start uses `startPinnedCelestialPractice` so a fixture board can enter the existing flow envelope without generating a Practice E challenge. Match/score/flow rules stay the same.
-- Stage changes load the next fixture; they are not presented as a spontaneous mid-game board reset.
-- Move 1: circle-up tap `[0,2]`, waves 1, combo 1, cumulative `[1]`, score 300. Celestial seed 0, 1 row, no seam.
-- Move 2: fixture-10 cascade lifted to `core-001.v2`, tap `[0,2]`, waves 2, combo 2, cumulative `[1,2]`, score 900. Celestial seed 0, 2 rows, no seam.
-- Move 3: production search board, diamond-down offer 1 tap `[1,2]`, waves 5, combo 5, cumulative `[1,2,3,4,5]`, score 4500. Celestial seed 2, 5 rows, no seam.
+## Continuous fixture
+- Deterministic CORE-001 board, validated with `applyCelestialPracticeMove` as one chain. Each move continues from the previous engine result. Board, score, offers, and Celestial Flow queue are not reset.
+- Tutorial celestial start uses `startPinnedCelestialPractice` once. Later guides use `GameSession.setTutorialGuide` and do not call `startPinnedTutorialRound` again.
+- Celestial seed 7. Start offers: circle/down, circle/up, diamond/up.
+- Move 1: offer 0, tap `[4,2]`, waves 1, combo 1, cumulative `[1]`, score 300.
+- Move 2: offer 1, tap `[3,1]`, waves 2, combo 2, cumulative `[1,2]`, score 1200. `BRAVO!`.
+- Move 3: offer 1 purple diamond, tap `[0,2]`, waves 5, combo 5, cumulative `[1,2,3,4,5]`, score 5700. Sequential `BRAVO!` → `HARİKA!` → `EFSANE!` → `İNANILMAZ!`. Seam waves may occur; combo labels stay engine-true.
 
 ## First launch and replay
-- Cold start: splash → tutorial (first install) → existing home / Practice.
+- Cold start: splash → tutorial (first install) → Practice or Skip → home.
+- `TutorialLaunchPolicy.prepareAndShouldPresent` runs **before** `PracticeIdentityStore.load()` and other bootstrap writes. Fresh `practice-identity.json` is not treated as prior-install evidence.
+- Install-local `pzd-tutorial.json` records `started` / `skipped` / `completed`. Incomplete tutorial restarts from the beginning on next launch.
 - Existing installs with prior local evidence (`pzd-settings.json`, practice records, identity) are not forced into tutorial.
 - Skip and completion persist on device. Skip is not re-forced.
-- Settings gains “Nasıl Oynanır?” / “How to Play” replay. Replay does not change auth or live gameplay records.
-- No login required. Offline. No ads, XP, records, badges, tournament, league, or ad-counter writes.
-- Existing named-route navigation is reused (`tutorial`, then `practice`).
+- Settings keeps “Nasıl Oynanır?” / “How to Play” replay. Replay does not change auth or live gameplay records.
+- No login required. No home flash. No extra network dependency. Offline. No ads, XP, records, badges, tournament, league, or ad-counter writes.
 
 ## Isolation
 - Tutorial `GameSession` is in-memory only. `PracticeStore.append`, ad completion, badge ledger, and league projection are not called.
 - 60-second league projection lifecycle is untouched.
 - No backend, API, DB, or migration change.
+- PZD-75 splash files are unchanged.
 
 ## Observability
-- Named route `tutorial` emits the existing screen breadcrumb.
-- Settings Log Gönder remains visible and unchanged.
+- Named route `tutorial` emits the existing screen breadcrumb for settings replay. First-launch tutorial is the app home after splash/bootstrap and does not add a new `LogCode`.
+- Settings Log Gönder remains visible and unchanged. No new report field or allowlist change.
 
 ## Tests
-- First/subsequent launch, splash routing, skip/complete persistence, settings replay.
-- Guest/verified, offline, three legal engine fixtures including real 2× and 5× combo.
-- Three-move widget playthrough on the real board: legal moves, BRAVO!/HARİKA!/EFSANE!/İNANILMAZ!, Celestial Flow row entry, ready screen, Practice CTA, no Flutter framework exception.
-- Combo feedback parity, Practice CTA, isolation of XP/records/badges/league/ads.
-- Rapid tap / single-flight, background/resume, Reduced Motion, TR/EN, small screen.
-- Log Gönder settings entry remains present.
+- Real bootstrap fresh-install presentation without `debugAutoPresentOverride`.
+- Eligibility before identity write; existing-install evidence does not force tutorial.
+- Skip/complete persistence, incomplete restart, settings replay, small screen.
+- Continuous engine chain and pinned session continuity: cumulative score, real combo labels, no generation reset.
+- Three-move widget playthrough on the real board: same board element, cumulative score 300 → 1200 → 5700, BRAVO!/HARİKA!/EFSANE!/İNANILMAZ!, Celestial Flow row entry, same-board ready overlay, Practice CTA, no Flutter framework exception.
+- Splash, gameplay layout, auth, ads, league request, diagnostics policy, and Log Gönder helper regressions.

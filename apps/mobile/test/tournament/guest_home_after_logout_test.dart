@@ -10,6 +10,7 @@ import 'package:puzzle_duel_mobile/tournament/uat_api.dart';
 import 'package:puzzle_duel_mobile/tournament/weekly_tournament_overview.dart';
 
 import 'tournament_command_test.dart' show ScriptedUatApi;
+import 'package:puzzle_duel_mobile/tutorial/tutorial_store.dart';
 
 /// A01 / A19 — Guest Home must not paint previous verified tournament personal data.
 void main() {
@@ -33,6 +34,7 @@ void main() {
     'A01/A19 guest Home after logout shows invite CTA without prior score/progress',
     (tester) async {
       final directory = Directory.systemTemp.createTempSync('pzd54-guest-home');
+      TutorialStore.forDirectory(directory).markCompleted();
       addTearDown(() {
         if (directory.existsSync()) directory.deleteSync(recursive: true);
       });
