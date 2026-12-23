@@ -12,6 +12,7 @@ import 'package:puzzle_duel_mobile/tournament/tournament_uat_app.dart';
 import 'package:puzzle_duel_mobile/tournament/uat_api.dart';
 
 import 'tournament_command_test.dart' show ScriptedUatApi;
+import 'package:puzzle_duel_mobile/tutorial/tutorial_store.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -20,6 +21,7 @@ void main() {
     tester,
   ) async {
     final directory = Directory.systemTemp.createTempSync('pzd43-offline-boot');
+    TutorialStore.forDirectory(directory).markCompleted();
     addTearDown(() {
       if (directory.existsSync()) directory.deleteSync(recursive: true);
     });
@@ -39,6 +41,7 @@ void main() {
     tester,
   ) async {
     final directory = Directory.systemTemp.createTempSync('pzd43-timeout-home');
+    TutorialStore.forDirectory(directory).markCompleted();
     addTearDown(() {
       if (directory.existsSync()) directory.deleteSync(recursive: true);
     });
@@ -62,6 +65,7 @@ void main() {
     tester,
   ) async {
     final directory = Directory.systemTemp.createTempSync('pzd43-offline-play');
+    TutorialStore.forDirectory(directory).markCompleted();
     addTearDown(() {
       if (directory.existsSync()) directory.deleteSync(recursive: true);
     });
@@ -200,6 +204,7 @@ void main() {
           .clearAccessibilityFeaturesTestValue();
     });
     final directory = Directory.systemTemp.createTempSync('pzd43-restore-net');
+    TutorialStore.forDirectory(directory).markCompleted();
     addTearDown(() {
       if (directory.existsSync()) directory.deleteSync(recursive: true);
     });

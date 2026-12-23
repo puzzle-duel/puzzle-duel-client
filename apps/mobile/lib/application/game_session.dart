@@ -118,6 +118,8 @@ final class GameSession extends ChangeNotifier {
   CelestialPracticeState? _celestialPractice;
   CelestialRankedPublicBoard? _rankedCelestialBoard;
   int _visibleFlowSteps = 0;
+  int? _tutorialOfferIndex;
+  Coordinate? _tutorialTap;
   PendingRankedPlacement? _pendingRankedPlacement;
   int _flightHosts = 0;
   int _scoreEpoch = 0;
@@ -617,6 +619,8 @@ final class GameSession extends ChangeNotifier {
     _celestialPractice = null;
     _rankedCelestialBoard = null;
     _adaptiveVariant = null;
+    _tutorialOfferIndex = null;
+    _tutorialTap = null;
 
     if (practiceComboFriendly && practiceDynamicFun) {
       final dynamicFun = InteractionPerf.spanSync(
@@ -736,9 +740,82 @@ final class GameSession extends ChangeNotifier {
     }
   }
 
+  /// Pins a deterministic tutorial board onto the existing celestial Practice
+  /// envelope. Does not generate a Practice E challenge or write records.
+  bool startPinnedTutorialRound({
+    required GameState board,
+    required int queueSeed,
+    required int guidedOfferIndex,
+    required Coordinate guidedTap,
+  }) {
+    InteractionPerf.mark('session.startPinnedTutorialRound.begin');
+    _invalidateResolutions();
+    _generation += 1;
+    _profile = DifficultyProfile.easy;
+    _seed = queueSeed;
+    _selectedOffer = null;
+    _clearFeedback();
+    _dynamicFunSupply = null;
+    _celestialPractice = null;
+    _rankedCelestialBoard = null;
+    _adaptiveVariant = null;
+    _tutorialOfferIndex = guidedOfferIndex;
+    _tutorialTap = guidedTap;
+    try {
+      final supply = PracticeDynamicFunSupply(
+        sessionSeed: queueSeed,
+        cycleIndex: 0,
+        remainingPool: buildDynamicFunPermutationPool(
+          sessionSeed: queueSeed,
+          cycleIndex: 0,
+        ),
+        recentShapes: const [],
+        generatedCount: 0,
+      );
+      _celestialPractice = startPinnedCelestialPractice(
+        board: board,
+        supply: supply,
+        queueSeed: queueSeed,
+      );
+      _canonical = _celestialPractice!.board;
+      _dynamicFunSupply = supply;
+      _generationFailure = null;
+      _generatorVersionId = kCelestialPracticeGenerator;
+      _balanceLabel = kCelestialPracticeRules;
+      _phase = GameScreenPhase.playing;
+      notifyListeners();
+      InteractionPerf.mark('session.startPinnedTutorialRound.ready');
+      return true;
+    } on ArgumentError {
+      _canonical = null;
+      _celestialPractice = null;
+      _tutorialOfferIndex = null;
+      _tutorialTap = null;
+      _phase = GameScreenPhase.menu;
+      notifyListeners();
+      return false;
+    }
+  }
+
+  /// Updates the guided offer/tap without resetting board, score, or flow.
+  void setTutorialGuide({
+    required int guidedOfferIndex,
+    required Coordinate guidedTap,
+  }) {
+    _tutorialOfferIndex = guidedOfferIndex;
+    _tutorialTap = guidedTap;
+    notifyListeners();
+  }
+
+  void clearTutorialGuide() {
+    _tutorialOfferIndex = null;
+    _tutorialTap = null;
+  }
+
   void selectOffer(int index) {
     if (!view.acceptsInput) return;
     if (index < 0 || index > 2) return;
+    if (_tutorialOfferIndex != null && index != _tutorialOfferIndex) return;
     final offers = _canonical!.offers;
     // OfferEmpty (v2 null) and OfferSpent (v3) are not selectable.
     if (!offers[index].isSelectable) return;
@@ -751,6 +828,7 @@ final class GameSession extends ChangeNotifier {
   /// Single serialized move path. Returns false when the tap is ignored.
   bool submitTap(Coordinate tap) {
     if (!view.acceptsInput) return false;
+    if (_tutorialTap != null && tap != _tutorialTap) return false;
     if (_rankedCelestialBoard != null && onAuthoritativeTap == null) {
       return false;
     }

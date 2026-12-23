@@ -1,0 +1,456 @@
+import 'dart:async';
+
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:puzzle_duel_mobile/application/game_session.dart';
+import 'package:puzzle_duel_mobile/presentation/game/board/game_board_level_frame.dart';
+import 'package:puzzle_duel_mobile/presentation/game/offer_tray.dart';
+import 'package:puzzle_duel_mobile/presentation/gameplay2/celestial_combo_atmosphere_overlay.dart';
+import 'package:puzzle_duel_mobile/presentation/gameplay2/celestial_motion.dart';
+import 'package:puzzle_duel_mobile/presentation/gameplay2/gameplay2_practice_feedback.dart';
+import 'package:puzzle_duel_mobile/presentation/gameplay2/score_flight_overlay.dart';
+import 'package:puzzle_duel_mobile/presentation/widgets/arcade_backdrop.dart';
+import 'package:puzzle_duel_mobile/progression/domain/profile_frame_tier.dart';
+import 'package:puzzle_duel_mobile/theme/game_tokens.dart';
+import 'package:puzzle_duel_mobile/tournament/practice_flow.dart';
+import 'package:puzzle_duel_mobile/tournament/tournament_controller.dart';
+import 'package:puzzle_duel_mobile/tournament/tournament_copy.dart';
+import 'package:puzzle_duel_mobile/tournament/tournament_page_route.dart';
+import 'package:puzzle_duel_mobile/tutorial/tutorial_fixtures.dart';
+import 'package:puzzle_duel_mobile/tutorial/tutorial_store.dart';
+
+void openHowToPlayTutorial(
+  BuildContext context,
+  TournamentController controller,
+) {
+  Navigator.of(context).push(
+    tournamentPageRoute<void>(
+      settings: const RouteSettings(name: 'tutorial'),
+      builder: (tutorialContext) => TutorialFlow(
+        controller: controller,
+        onSkip: () => Navigator.pop(tutorialContext),
+        onStartPractice: () {
+          final nav = Navigator.of(tutorialContext);
+          nav.pop();
+          if (nav.canPop()) nav.pop();
+          nav.push(
+            tournamentPageRoute<void>(
+              settings: const RouteSettings(name: 'practice'),
+              builder: (_) => PracticeFlow(controller: controller),
+            ),
+          );
+        },
+      ),
+    ),
+  );
+}
+
+/// Real-board tutorial. Isolated from Practice records, ads, XP, and league.
+final class TutorialFlow extends StatefulWidget {
+  const TutorialFlow({
+    super.key,
+    required this.controller,
+    required this.onSkip,
+    required this.onStartPractice,
+  });
+
+  final TournamentController controller;
+  final VoidCallback onSkip;
+  final VoidCallback onStartPractice;
+
+  @override
+  State<TutorialFlow> createState() => _TutorialFlowState();
+}
+
+final class _TutorialFlowState extends State<TutorialFlow>
+    with WidgetsBindingObserver {
+  final GameSession _session = GameSession();
+  late final Gameplay2PracticeFeedbackController _feedback;
+  final GlobalKey _boardKey = GlobalKey(debugLabel: 'tutorial-board');
+  final GlobalKey _scoreKey = GlobalKey(debugLabel: 'tutorial-score');
+  var _stage = 0;
+  var _awaitingSelect = true;
+  var _finished = false;
+  var _exiting = false;
+  var _advanceScheduled = false;
+  var _rebuildScheduled = false;
+  var _guideReady = true;
+
+  TutorialMove get _move => kTutorialFixture.moves[_stage];
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _feedback = Gameplay2PracticeFeedbackController.forProductionPractice(
+      hapticsEnabled: widget.controller.settings.haptics,
+    );
+    _session.addListener(_onSession);
+    _feedback.addListener(_onSession);
+    _session.startPinnedTutorialRound(
+      board: kTutorialFixture.state,
+      queueSeed: kTutorialFixture.queueSeed,
+      guidedOfferIndex: kTutorialFixture.moves.first.offerIndex,
+      guidedTap: kTutorialFixture.moves.first.tap,
+    );
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    switch (state) {
+      case AppLifecycleState.paused:
+      case AppLifecycleState.hidden:
+      case AppLifecycleState.detached:
+        _feedback.enterBackground();
+        _session.reconcileScorePresentation();
+      case AppLifecycleState.resumed:
+        _feedback.leaveBackground();
+      case AppLifecycleState.inactive:
+        break;
+    }
+  }
+
+  bool get _presentationSettled {
+    final view = _session.view;
+    if (view.phase != GameScreenPhase.playing) return false;
+    if (view.canonicalState == null) return false;
+    if (view.presentationScore != view.score) return false;
+    if (view.scoreFlights.isNotEmpty && view.presentationScore != view.score) {
+      return false;
+    }
+    if (_feedback.comboCue != null) return false;
+    return true;
+  }
+
+  void _onSession() {
+    if (!mounted) return;
+    final view = _session.view;
+    if (view.selectedOfferIndex != null) {
+      _awaitingSelect = false;
+    }
+    final turnsUsed = view.canonicalState?.turnsUsed ?? 0;
+    if (turnsUsed == _stage + 1 && !_finished) {
+      _guideReady = false;
+    }
+    if (_presentationSettled &&
+        turnsUsed == _stage + 1 &&
+        !_finished &&
+        !_advanceScheduled) {
+      _advanceScheduled = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _advanceAfterMove();
+      });
+    }
+    _scheduleRebuild();
+  }
+
+  void _scheduleRebuild() {
+    if (_rebuildScheduled) return;
+    _rebuildScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _rebuildScheduled = false;
+      if (mounted) setState(() {});
+    });
+  }
+
+  void _advanceAfterMove() {
+    _advanceScheduled = false;
+    if (!_presentationSettled || _finished) return;
+    final turnsUsed = _session.view.canonicalState?.turnsUsed ?? 0;
+    if (turnsUsed != _stage + 1) return;
+    if (_stage >= kTutorialFixture.moves.length - 1) {
+      _session.clearTutorialGuide();
+      setState(() {
+        _finished = true;
+        _guideReady = false;
+      });
+      return;
+    }
+    final next = _stage + 1;
+    _session.setTutorialGuide(
+      guidedOfferIndex: kTutorialFixture.moves[next].offerIndex,
+      guidedTap: kTutorialFixture.moves[next].tap,
+    );
+    setState(() {
+      _stage = next;
+      _awaitingSelect = true;
+      _guideReady = true;
+    });
+  }
+
+  Future<void> _persistAndExit(
+    VoidCallback action, {
+    required bool skipped,
+  }) async {
+    if (_exiting) return;
+    _exiting = true;
+    final store = TutorialStore.forDirectory(widget.controller.stateDirectory);
+    if (skipped) {
+      store.markSkipped();
+    } else {
+      store.markCompleted();
+    }
+    action();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _session.removeListener(_onSession);
+    _feedback.removeListener(_onSession);
+    _session.dispose();
+    _feedback.dispose();
+    super.dispose();
+  }
+
+  String _prompt(TournamentCopy copy) {
+    if (_stage == 0) {
+      return _awaitingSelect ? copy.tutorialSelectGreen : copy.tutorialTapGlow;
+    }
+    if (_stage == 1) {
+      return _awaitingSelect
+          ? copy.tutorialSelectCombo
+          : copy.tutorialWatchArrows;
+    }
+    return _awaitingSelect ? copy.tutorialSelectFinale : copy.tutorialTapGlow;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final copy = TournamentCopy.of(context);
+    final view = _session.view;
+    final state = view.canonicalState;
+    if (state == null) {
+      return const Scaffold(
+        backgroundColor: GameTokens.bgDeep,
+        body: SizedBox.shrink(),
+      );
+    }
+    final turnsUsed = state.turnsUsed;
+    final guiding =
+        !_finished &&
+        _guideReady &&
+        _presentationSettled &&
+        turnsUsed == _stage;
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light.copyWith(
+        statusBarColor: const Color(0x00000000),
+        systemNavigationBarColor: const Color(0xFF070B14),
+        systemNavigationBarIconBrightness: Brightness.light,
+      ),
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        body: ArcadeBackdrop(
+          child: Stack(
+            children: [
+              SafeArea(
+                child: GameplayAtmosphereScaffold(
+                  navigationBar: SizedBox(
+                    height: 52,
+                    child: Row(
+                      children: [
+                        TextButton(
+                          key: const Key('tutorial-skip'),
+                          onPressed: _exiting
+                              ? null
+                              : () => unawaited(
+                                  _persistAndExit(widget.onSkip, skipped: true),
+                                ),
+                          child: Text(copy.tutorialSkip),
+                        ),
+                        Expanded(
+                          child: Text(
+                            copy.tutorialProgress(_stage + 1, 3),
+                            key: const Key('tutorial-progress'),
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w700,
+                              color: GameTokens.textSecondary,
+                            ),
+                          ),
+                        ),
+                        HudScoreReadout(
+                          key: _scoreKey,
+                          score: liveHudScore(
+                            seriesScore: null,
+                            canonical: view.score,
+                            presented: view.presentationScore,
+                          ),
+                          pulse: view.scorePulse,
+                          textKey: const Key('tutorial-score'),
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 22,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                      ],
+                    ),
+                  ),
+                  atmosphere: CelestialComboAtmosphereOverlay(
+                    source: _feedback,
+                    readCue: () => _feedback.atmosphereCue,
+                  ),
+                  child: Column(
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                        child: KeyedSubtree(
+                          key: const Key('tutorial-prompt'),
+                          child: AnimatedSwitcher(
+                            duration: const Duration(milliseconds: 220),
+                            switchInCurve: Curves.easeOut,
+                            switchOutCurve: Curves.easeIn,
+                            child: Text(
+                              _finished ? '' : _prompt(copy),
+                              key: ValueKey(
+                                'tutorial-prompt-${_finished ? 'ready' : '$_stage-$_awaitingSelect-$_guideReady'}',
+                              ),
+                              textAlign: TextAlign.center,
+                              style: Theme.of(context).textTheme.titleMedium
+                                  ?.copyWith(fontWeight: FontWeight.w700),
+                            ),
+                          ),
+                        ),
+                      ),
+                      Expanded(
+                        child: CelestialPlayBoard(
+                          session: _session,
+                          tier: ProfileFrameTier.neutral,
+                          hideLeagueFrame: true,
+                          celestialFeedback: _feedback,
+                          comboLocaleTurkish: copy.isTurkish,
+                          boardKey: _boardKey,
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                          guidedTap: guiding && view.selectedOfferIndex != null
+                              ? _move.tap
+                              : null,
+                        ),
+                      ),
+                      SizedBox(
+                        key: const Key('offer-tray-frame'),
+                        height: 132,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          child: OfferTray(
+                            offers: state.offers,
+                            selectedIndex: view.selectedOfferIndex,
+                            enabled: view.acceptsInput && !_finished,
+                            selectionLabel: copy.selectPiece,
+                            translucentChrome: true,
+                            guidedIndex: guiding && _awaitingSelect
+                                ? _move.offerIndex
+                                : null,
+                            onSelect: (index) {
+                              applyTraySelection(
+                                select: _session.selectOffer,
+                                readSelection: () =>
+                                    _session.view.selectedOfferIndex,
+                                feedback: _feedback,
+                                index: index,
+                              );
+                              widget.controller.haptics.selection();
+                            },
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              Positioned.fill(
+                child: ScoreFlightLayer(
+                  session: _session,
+                  boardKey: _boardKey,
+                  scoreKey: _scoreKey,
+                  turkish: copy.isTurkish,
+                ),
+              ),
+              if (_finished)
+                Positioned.fill(
+                  child: _TutorialReadyOverlay(
+                    copy: copy,
+                    onStartPractice: () => unawaited(
+                      _persistAndExit(widget.onStartPractice, skipped: false),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+final class _TutorialReadyOverlay extends StatelessWidget {
+  const _TutorialReadyOverlay({
+    required this.copy,
+    required this.onStartPractice,
+  });
+
+  final TournamentCopy copy;
+  final VoidCallback onStartPractice;
+
+  @override
+  Widget build(BuildContext context) {
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: const Duration(milliseconds: 280),
+      curve: Curves.easeOut,
+      builder: (context, value, child) {
+        return Opacity(
+          opacity: value,
+          child: Transform.translate(
+            offset: Offset(0, 16 * (1 - value)),
+            child: child,
+          ),
+        );
+      },
+      child: ColoredBox(
+        color: GameTokens.bgDeep.withValues(alpha: 0.55),
+        child: SafeArea(
+          child: Align(
+            alignment: Alignment.bottomCenter,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(24, 24, 24, 36),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: GameTokens.surfaceHigh.withValues(alpha: 0.94),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 22, 20, 20),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        copy.tutorialReadyTitle,
+                        key: const Key('tutorial-ready-title'),
+                        style: Theme.of(context).textTheme.headlineMedium
+                            ?.copyWith(fontWeight: FontWeight.w800),
+                      ),
+                      const SizedBox(height: 12),
+                      Text(
+                        copy.tutorialReadyBody,
+                        key: const Key('tutorial-ready-body'),
+                        textAlign: TextAlign.center,
+                      ),
+                      const SizedBox(height: 20),
+                      FilledButton(
+                        key: const Key('tutorial-start-practice'),
+                        onPressed: onStartPractice,
+                        child: Text(copy.tutorialStartPractice),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

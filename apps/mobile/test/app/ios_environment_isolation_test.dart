@@ -75,6 +75,9 @@ void main() {
       expect(script, contains('CFBundleShortVersionString'));
       expect(script, contains('CFBundleVersion'));
       expect(script, contains('Release-staging.xcconfig'));
+      expect(script, contains('pzd_ios_league_distribution_gate.sh'));
+      expect(script, contains('PZD-71 verified staging release note missing'));
+      expect(script, contains('staging league archive defines verified'));
       expect(
         script.contains('CODE_SIGN_IDENTITY[sdk=iphoneos*]'),
         isFalse,
@@ -93,6 +96,8 @@ void main() {
     expect(workflow, contains('PZD_IOS_STAGING_ADHOC_PROFILE_BASE64'));
     expect(workflow, contains('PZD_FIREBASE_SERVICE_ACCOUNT_JSON'));
     expect(workflow, contains('owner_approved_distribute'));
+    expect(workflow, contains('adaptive_league_enabled'));
+    expect(workflow, contains('pzd_ios_league_distribution_gate.sh'));
     expect(
       workflow,
       contains(
@@ -106,8 +111,22 @@ void main() {
       workflow.contains("if: github.event_name == 'push'"),
       isFalse,
     );
-    expect(workflow, contains('pzd_staging_release_notes.py'));
-    expect(workflow, contains('--platform ios'));
+    // PZD-76: both mutually exclusive paths run the shared preflight.
+    // Verify the actual command moved into the script, not a YAML comment.
+    expect(
+      workflow,
+      contains('pzd_ios_staging_ci_verify.sh --unsigned'),
+    );
+    expect(
+      workflow,
+      contains('pzd_ios_staging_ci_verify.sh --distribution-preflight'),
+    );
+    final preflight = File(
+      '${root.path}/../../.github/scripts/pzd_ios_staging_ci_verify.sh',
+    ).readAsStringSync();
+    expect(preflight, contains('pzd_staging_release_notes.py'));
+    expect(preflight, contains('--platform ios --mode preview'));
+    expect(preflight, contains('--platform ios --mode distribute'));
   });
 
   test('Android Firebase distribution requires owner workflow_dispatch', () {
@@ -147,6 +166,14 @@ void main() {
     expect(script, contains('pzd_pubspec_marketing_version.py'));
     expect(script, contains('--build-name='));
     expect(script, contains('--build-number='));
+    expect(script, contains('PZD_ADAPTIVE_LEAGUE_ENABLED default OFF'));
+    expect(script, contains('--dart-define=PZD_ADAPTIVE_LEAGUE_ENABLED=true'));
+    expect(script, contains('pzd_ios_league_distribution_gate.sh'));
+    expect(script, contains('bash scripts/ios_staging_release_build.sh --install'));
+    expect(
+      script.contains('--dart-define=PZD_ADAPTIVE_LEAGUE_ENABLED=false'),
+      isFalse,
+    );
     expect(
       script.contains('flutter install --release -d "\$DEVICE_ID"'),
       isFalse,

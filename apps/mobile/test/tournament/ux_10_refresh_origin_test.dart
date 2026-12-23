@@ -10,6 +10,7 @@ import 'package:puzzle_duel_mobile/tournament/tournament_uat_app.dart';
 import 'package:puzzle_duel_mobile/tournament/uat_api.dart';
 
 import 'tournament_command_test.dart' show ScriptedUatApi;
+import 'package:puzzle_duel_mobile/tutorial/tutorial_store.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -30,6 +31,7 @@ void main() {
 
   testWidgets('successful startup shows no informational banner', (tester) async {
     final directory = Directory.systemTemp.createTempSync('pzd43-ux10-ok');
+    TutorialStore.forDirectory(directory).markCompleted();
     addTearDown(() {
       if (directory.existsSync()) directory.deleteSync(recursive: true);
     });
@@ -44,6 +46,7 @@ void main() {
     tester,
   ) async {
     final directory = Directory.systemTemp.createTempSync('pzd43-ux10-sync');
+    TutorialStore.forDirectory(directory).markCompleted();
     addTearDown(() {
       if (directory.existsSync()) directory.deleteSync(recursive: true);
     });
@@ -64,6 +67,7 @@ void main() {
 
   testWidgets('startup failure shows red error then offline icon', (tester) async {
     final directory = Directory.systemTemp.createTempSync('pzd43-ux10-fail');
+    TutorialStore.forDirectory(directory).markCompleted();
     addTearDown(() {
       if (directory.existsSync()) directory.deleteSync(recursive: true);
     });
@@ -86,6 +90,7 @@ void main() {
     tester,
   ) async {
     final directory = Directory.systemTemp.createTempSync('pzd43-ux10-pull');
+    TutorialStore.forDirectory(directory).markCompleted();
     addTearDown(() {
       if (directory.existsSync()) directory.deleteSync(recursive: true);
     });
@@ -126,6 +131,7 @@ void main() {
 
   testWidgets('failed pull shows red error banner', (tester) async {
     final directory = Directory.systemTemp.createTempSync('pzd43-ux10-pull-err');
+    TutorialStore.forDirectory(directory).markCompleted();
     addTearDown(() {
       if (directory.existsSync()) directory.deleteSync(recursive: true);
     });
@@ -149,6 +155,7 @@ void main() {
     tester,
   ) async {
     final directory = Directory.systemTemp.createTempSync('pzd43-ux10-join');
+    TutorialStore.forDirectory(directory).markCompleted();
     addTearDown(() {
       if (directory.existsSync()) directory.deleteSync(recursive: true);
     });
@@ -190,6 +197,7 @@ void main() {
 
   test('refresh origin gates info banners', () async {
     final directory = Directory.systemTemp.createTempSync('pzd43-ux10-origin');
+    TutorialStore.forDirectory(directory).markCompleted();
     addTearDown(() {
       if (directory.existsSync()) directory.deleteSync(recursive: true);
     });

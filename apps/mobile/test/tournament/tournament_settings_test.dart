@@ -7,12 +7,14 @@ import 'package:puzzle_duel_mobile/tournament/tournament_uat_app.dart';
 import 'package:puzzle_duel_mobile/tournament/uat_api.dart';
 
 import 'tournament_command_test.dart' show ScriptedUatApi;
+import 'package:puzzle_duel_mobile/tutorial/tutorial_store.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   testWidgets('sound and haptics move to Settings and persist', (tester) async {
     final directory = Directory.systemTemp.createTempSync('pzd42-settings');
+    TutorialStore.forDirectory(directory).markCompleted();
     final api = ScriptedUatApi((method, path, body) async {
       if (method == 'POST' && path.endsWith('/session')) {
         return const UatHttpResult(201, {'sessionSecret': 'secret'});
@@ -102,6 +104,7 @@ void main() {
     'production diagnostic policy hides UAT diagnostics and studios',
     (tester) async {
       final directory = Directory.systemTemp.createTempSync('pzd69-settings');
+      TutorialStore.forDirectory(directory).markCompleted();
       final api = ScriptedUatApi((method, path, body) async {
         if (method == 'POST' && path.endsWith('/session')) {
           return const UatHttpResult(201, {'sessionSecret': 'secret'});

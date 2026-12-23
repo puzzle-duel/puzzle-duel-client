@@ -16,7 +16,7 @@
 | Backend runtime | Node 26, `pzd-staging.service` |
 | Backend listener | **`127.0.0.1:8787` on Oracle only**, not from Mac/iPhone |
 | Database | PostgreSQL 18 / isolated DB `pzd_staging` |
-| Auto CD | Backend `version/**` push via `puzzle-duel-backend/.github/workflows/staging-cd.yml`. Current staging release: `version/0.0.8`. PZD-69 Apple audience `PZD_STAGING_APPLE_AUDIENCES=app.puzzleduel.puzzleDuelMobile.staging` is enabled by authorized CD; production Bundle ID is rejected. |
+| Auto CD | Backend `version/**` push via `puzzle-duel-backend/.github/workflows/staging-cd.yml`. Current staging release: `version/0.0.9` @ `9dd4b4428714695bc0cd57c6cd9afe21c84320ac` (PZD-73 code from merge `8088b4dfbd48a0610d73e9f47d57cb6da6aae715`; CD 51153170386 healthy). PZD-69 Apple audience `PZD_STAGING_APPLE_AUDIENCES=app.puzzleduel.puzzleDuelMobile.staging` is enabled by authorized CD; production Bundle ID is rejected. Adaptive league flag remains ON. Latest owner-approved iOS staging package: `0.0.9 (5)`, client `e5232e5451f33963e7ed95f67a235490db0ec463`, Firebase release `463felcdahra0`. |
 | Client marketing version | `apps/mobile/pubspec.yaml` is the single source; current value `0.0.9`. Signed staging build numbers / Android `versionCode` are allocated as Firebase `max(buildVersion) + 1` and do not reset when the marketing version changes. Firebase App Distribution requires explicit owner approval for each package; see `docs/staging/PZD-70-JIRA-RELEASE-NOTES.md`. |
 | iOS local build | Physical iPhone ID `00008160-001C5C993E80000A` |
 | iOS branch | `puzzle-duel-client/version/0.0.2` |
@@ -111,6 +111,9 @@ flutter pub get --enforce-lockfile
 # production-bundle install. Do not uninstall the existing app.
 bash scripts/ios_staging_release_build.sh --install
 
+# PZD-71 league UAT only, after owner-approved backend deploy. Default remains OFF.
+# PZD_ADAPTIVE_LEAGUE_ENABLED=true bash scripts/ios_staging_release_build.sh --install
+
 # Equivalent two-step method; do NOT use flutter run for persistent device UAT.
 # bash scripts/ios_staging_release_build.sh
 # flutter install --release --flavor staging -d 00008160-001C5C993E80000A
@@ -181,6 +184,8 @@ The following client compile-time flags default to **OFF** and must be explicitl
 
 - `--dart-define=PZD_PUBLIC_PROFILE_ENABLED=true` — selects `OwnPublicIdentityCard` / shared `ProfileHero` and exposes the **Önizle** action for a verified account. Without it, `PlayerProfileScreen` falls back to the legacy `_ProfileHeader`; the public-profile preview is not shown.
 - `--dart-define=PZD_PLAYER_PROGRESSION_ENABLED=true` — enables parsing and presentation of progression data (level, XP and the currently wired production frame). Without it, `ProfileHero` uses the neutral photo surround and does not show level/XP.
+
+**PZD-73 (2026-12-22):** League Leaderboard and Summit share one layout skeleton and open a read-only public profile sheet from `GET /v1/players/{publicId}/profile`. Additive `competition` fields require the matching backend deploy. The current player stays in their real rank row with nickname and `Sen`. The pinned self card appears only when that player is outside the displayed page, and it uses the enriched standings row, not an unenriched `self` object. No new client env flag. Guest ranked/profile access stays closed. Public XP totals remain omitted.
 
 These are **client build flags only**. They do not activate or change the backend progression runtime flag, migration 0014, LIVE_SINCE, XP awards, or data. Before UAT, verify the current staging backend runtime through the authorized deployment/inspection workflow; do not rely on historical runtime state. Keep all OAuth, Firebase, HTTPS health-preflight, and diagnostic requirements above.
 

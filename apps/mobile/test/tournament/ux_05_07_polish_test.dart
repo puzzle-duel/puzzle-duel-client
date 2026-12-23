@@ -8,6 +8,7 @@ import 'package:puzzle_duel_mobile/tournament/uat_api.dart';
 import 'package:puzzle_duel_rules/puzzle_duel_rules.dart';
 
 import 'tournament_command_test.dart' show ScriptedUatApi;
+import 'package:puzzle_duel_mobile/tutorial/tutorial_store.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -30,6 +31,7 @@ void main() {
     tester,
   ) async {
     final directory = Directory.systemTemp.createTempSync('pzd43-ux05-shift');
+    TutorialStore.forDirectory(directory).markCompleted();
     addTearDown(() {
       if (directory.existsSync()) directory.deleteSync(recursive: true);
     });
@@ -103,6 +105,7 @@ void main() {
     tester,
   ) async {
     final directory = Directory.systemTemp.createTempSync('pzd43-ux06-resolve');
+    TutorialStore.forDirectory(directory).markCompleted();
     addTearDown(() {
       if (directory.existsSync()) directory.deleteSync(recursive: true);
     });
@@ -143,6 +146,7 @@ void main() {
 
   testWidgets('Change Difficulty from results opens picker', (tester) async {
     final directory = Directory.systemTemp.createTempSync('pzd43-ux07-diff');
+    TutorialStore.forDirectory(directory).markCompleted();
     addTearDown(() {
       if (directory.existsSync()) directory.deleteSync(recursive: true);
     });

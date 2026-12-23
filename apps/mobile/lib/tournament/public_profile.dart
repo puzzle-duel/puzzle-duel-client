@@ -4,6 +4,7 @@ import 'package:puzzle_duel_mobile/badges/domain/badge_prestige.dart';
 import 'package:puzzle_duel_mobile/progression/domain/profile_frame_tier.dart';
 import 'package:puzzle_duel_mobile/progression/domain/progression_math.dart';
 import 'package:puzzle_duel_mobile/progression/domain/progression_rule.dart';
+import 'package:puzzle_duel_mobile/league/league_frame.dart';
 import 'package:puzzle_duel_mobile/tournament/uat_api.dart';
 
 /// Public projection only — never includes XP totals or progress.
@@ -89,6 +90,8 @@ final class OwnPublicSettings {
     this.providerPhotoUrl,
     this.blockedPublicIds = const [],
     this.progression,
+    this.leagueId,
+    this.leagueDivision = 0,
   });
 
   OwnPublicSettings withProgression(PrivateProgression? progression) {
@@ -104,6 +107,8 @@ final class OwnPublicSettings {
       providerPhotoUrl: providerPhotoUrl,
       blockedPublicIds: blockedPublicIds,
       progression: progression,
+      leagueId: leagueId,
+      leagueDivision: leagueDivision,
     );
   }
 
@@ -118,6 +123,8 @@ final class OwnPublicSettings {
   final String? providerPhotoUrl;
   final List<String> blockedPublicIds;
   final PrivateProgression? progression;
+  final String? leagueId;
+  final int leagueDivision;
 }
 
 bool publicProfileFeatureEnabled({bool? override}) {
@@ -252,7 +259,20 @@ final class PublicProfileCache extends ChangeNotifier {
 
   ProfileFrameTier? tierForEpoch(int epoch) {
     if (this.epoch != epoch) return null;
+    if (adaptiveLeagueFramesEnabled()) {
+      return presentationFrameTier(
+        leagueEnabled: true,
+        verified: true,
+        leagueId: own?.leagueId,
+        levelTier: own?.progression?.frameTier ?? awardTier,
+      );
+    }
     return own?.progression?.frameTier ?? awardTier;
+  }
+
+  bool hidesLeagueOrnamentForEpoch(int epoch) {
+    if (this.epoch != epoch) return false;
+    return adaptiveLeagueFramesEnabled() && leagueHidesOrnament(own?.leagueId);
   }
 }
 
@@ -333,9 +353,9 @@ final class OwnPublicSettingsCoordinator {
           if (token != _token) return result;
           if (result.status == 200) {
             final parsed = parseOwnPublicSettings(
-          result.json,
-          progressionEnabled: progressionEnabled,
-        );
+              result.json,
+              progressionEnabled: progressionEnabled,
+            );
             if (parsed != null) {
               _failedEpoch = null;
               _failedResult = null;
@@ -356,6 +376,37 @@ final class OwnPublicSettingsCoordinator {
   }
 }
 
+final class PublicLeagueCompetition {
+  const PublicLeagueCompetition({
+    required this.weekStart,
+    required this.state,
+    this.weeklyScore,
+    this.leagueRank,
+    this.summitRank,
+  });
+
+  final String weekStart;
+  final String state;
+  final int? weeklyScore;
+  final int? leagueRank;
+  final int? summitRank;
+}
+
+PublicLeagueCompetition? parsePublicLeagueCompetition(Object? raw) {
+  if (raw is! Map) return null;
+  final weekStart = raw['weekStart']?.toString() ?? '';
+  final state = raw['state']?.toString() ?? '';
+  if (weekStart.isEmpty || state.isEmpty) return null;
+  int? asInt(Object? value) => value is num ? value.toInt() : null;
+  return PublicLeagueCompetition(
+    weekStart: weekStart,
+    state: state,
+    weeklyScore: asInt(raw['weeklyScore']),
+    leagueRank: asInt(raw['leagueRank']),
+    summitRank: asInt(raw['summitRank']),
+  );
+}
+
 final class PublicPlayerProfile {
   const PublicPlayerProfile({
     required this.publicId,
@@ -364,6 +415,9 @@ final class PublicPlayerProfile {
     required this.tournamentRecords,
     this.providerPhotoUrl,
     this.progression,
+    this.leagueId,
+    this.leagueDivision = 0,
+    this.competition,
   });
 
   final String publicId;
@@ -372,6 +426,9 @@ final class PublicPlayerProfile {
   final List<PublicShowcaseBadge> showcase;
   final List<PublicTournamentRecord> tournamentRecords;
   final PublicProgression? progression;
+  final String? leagueId;
+  final int leagueDivision;
+  final PublicLeagueCompetition? competition;
 }
 
 List<PublicShowcaseBadge> _showcase(Object? raw) {
@@ -566,6 +623,12 @@ OwnPublicSettings? parseOwnPublicSettings(
             raw: json['progression'],
           )
         : null,
+    leagueId: json['league'] is Map
+        ? (json['league'] as Map)['leagueId']?.toString()
+        : null,
+    leagueDivision: json['league'] is Map
+        ? ((json['league'] as Map)['division'] as num?)?.toInt() ?? 0
+        : 0,
   );
 }
 
@@ -603,6 +666,13 @@ PublicPlayerProfile? parsePublicPlayerProfile(Object? json) {
             raw: json['progression'],
           )
         : null,
+    leagueId: json['league'] is Map
+        ? (json['league'] as Map)['leagueId']?.toString()
+        : null,
+    leagueDivision: json['league'] is Map
+        ? ((json['league'] as Map)['division'] as num?)?.toInt() ?? 0
+        : 0,
+    competition: parsePublicLeagueCompetition(json['competition']),
   );
 }
 

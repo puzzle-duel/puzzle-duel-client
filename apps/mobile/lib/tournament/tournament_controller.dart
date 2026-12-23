@@ -32,6 +32,7 @@ import 'package:puzzle_duel_mobile/tournament/personal_records_repository.dart';
 import 'package:puzzle_duel_mobile/tournament/practice_store.dart';
 import 'package:puzzle_duel_mobile/tournament/ranked_rules.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_home_snapshot.dart';
+import 'package:puzzle_duel_mobile/league/adaptive_league_config.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_copy.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_nav.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_request_policy.dart';
@@ -251,6 +252,9 @@ final class TournamentController extends ChangeNotifier {
   Map<String, Object?> board = const {};
   Map<String, Object?> results = const {};
   Map<String, Object?> leaderboard = const {};
+  Map<String, Object?> leagueStandings = const {};
+  Map<String, Object?> leagueSummit = const {};
+  bool leagueSummitInFlight = false;
   String? nextCursor;
   String? seriesId;
   String category = 'ALL';
@@ -720,6 +724,9 @@ final class TournamentController extends ChangeNotifier {
     board = const {};
     results = const {};
     leaderboard = const {};
+    leagueStandings = const {};
+    leagueSummit = const {};
+    leagueSummitInFlight = false;
     locallyBlockedPublicIds.clear();
     ProviderPhoto.clearImageCache();
     nextCursor = null;
@@ -2001,8 +2008,12 @@ final class TournamentController extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> openDaily() =>
-      _runLeaderboardOpen(() => _openLeaderboard(weekly: false));
+  Future<void> openDaily() {
+    if (adaptiveLeagueFeatureEnabled()) {
+      return openWeekly(fromHome: true);
+    }
+    return _runLeaderboardOpen(() => _openLeaderboard(weekly: false));
+  }
 
   /// [fromHome] selects WEEKLY / ALL and the server's current week, which is
   /// the first week in the canonical visible-week list.
@@ -2012,6 +2023,9 @@ final class TournamentController extends ChangeNotifier {
       );
 
   Future<void> setCategory(String next) {
+    if (adaptiveLeagueFeatureEnabled()) {
+      return Future<void>.value();
+    }
     return _runLeaderboardOpen(() async {
       category = next;
       await _openLeaderboard(
@@ -4317,6 +4331,14 @@ final class TournamentController extends ChangeNotifier {
     }
 
     _cancelPendingResolutionNav();
+    if (adaptiveLeagueFeatureEnabled()) {
+      await _openLeagueBoard(
+        preserveReturn: preserveReturn,
+        stillCurrent: stillCurrent,
+        abandonIfCurrent: abandonIfCurrent,
+      );
+      return;
+    }
     if (fromHome) category = 'ALL';
     final opened = preserveReturn
         ? TournamentRoute(
@@ -4396,8 +4418,114 @@ final class TournamentController extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> _openLeagueBoard({
+    required bool preserveReturn,
+    required bool Function() stillCurrent,
+    required void Function() abandonIfCurrent,
+  }) async {
+    category = 'ALL';
+    final opened = preserveReturn
+        ? TournamentRoute(
+            place: TournamentPlace.weekly,
+            leaderboardReturn: route.leaderboardReturn ?? TournamentPlace.home,
+          )
+        : route.open(TournamentPlace.weekly);
+    route = opened;
+    leagueStandings = const {};
+    leagueSummit = const {};
+    leagueSummitInFlight = false;
+    busy = true;
+    errorCode = null;
+    notifyListeners();
+
+    final verified = sessionAuth?.cachedAccess?.isVerified == true;
+    if (!verified) {
+      busy = false;
+      errorCode = 'RANKED_AUTH_REQUIRED';
+      notifyListeners();
+      return;
+    }
+
+    final standings = await api.get('/v1/tournament/league/standings');
+    if (!stillCurrent()) {
+      abandonIfCurrent();
+      return;
+    }
+    if (!_accepted(standings, const {200}, degradedOnFailure: true)) {
+      busy = false;
+      notifyListeners();
+      return;
+    }
+    leagueStandings = standings.map;
+    weeklyFinal = standings.map['state'] == 'FINAL';
+    tournamentNoticeCode = null;
+    busy = false;
+    notifyListeners();
+  }
+
+  /// Lazy Zirve read. Does not accept a league/tier selector.
+  Future<void> loadLeagueSummit({
+    bool more = false,
+    bool refresh = false,
+  }) async {
+    if (!adaptiveLeagueFeatureEnabled()) return;
+    if (leagueSummitInFlight) return;
+    if (!more && !refresh && leagueSummit.isNotEmpty) return;
+    final verified = sessionAuth?.cachedAccess?.isVerified == true;
+    if (!verified) {
+      errorCode = 'RANKED_AUTH_REQUIRED';
+      notifyListeners();
+      return;
+    }
+    final cursor = more ? leagueSummit['nextCursor']?.toString() : null;
+    if (more && (cursor == null || cursor.isEmpty)) return;
+    final tournamentEpoch = _tournamentEpoch;
+    final accountEpoch = accountStateEpoch;
+    leagueSummitInFlight = true;
+    errorCode = null;
+    notifyListeners();
+    final path = cursor == null || cursor.isEmpty
+        ? '/v1/tournament/league/summit'
+        : '/v1/tournament/league/summit?cursor=${Uri.encodeQueryComponent(cursor)}';
+    final response = await api.get(path);
+    if (tournamentEpoch != _tournamentEpoch ||
+        accountEpoch != accountStateEpoch) {
+      leagueSummitInFlight = false;
+      return;
+    }
+    leagueSummitInFlight = false;
+    if (!_accepted(response, const {200}, degradedOnFailure: true)) {
+      notifyListeners();
+      return;
+    }
+    if (more) {
+      final previous = [
+        for (final row
+            in leagueSummit['rows'] is List
+                ? leagueSummit['rows'] as List
+                : const [])
+          if (row is Map) row,
+      ];
+      final incoming = [
+        for (final row
+            in response.map['rows'] is List
+                ? response.map['rows'] as List
+                : const [])
+          if (row is Map) row,
+      ];
+      leagueSummit = {
+        ...response.map,
+        'rows': [...previous, ...incoming],
+      };
+    } else {
+      leagueSummit = response.map;
+    }
+    notifyListeners();
+  }
+
   /// Appends the next server page. It does not invent rows.
   Future<void> loadMoreLeaderboard() async {
+    if (adaptiveLeagueFeatureEnabled()) return;
     final cursor = nextCursor;
     if (cursor == null || busy) return;
     final request = ++_leaderboardRequest;

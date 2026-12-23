@@ -32,6 +32,10 @@ import 'package:puzzle_duel_mobile/tournament/guest_auth.dart';
 import 'package:puzzle_duel_mobile/tournament/guest_session_recovery.dart';
 import 'package:puzzle_duel_mobile/tournament/local_settings.dart';
 import 'package:puzzle_duel_mobile/tournament/app_state_directory.dart';
+import 'package:puzzle_duel_mobile/league/adaptive_league_config.dart';
+import 'package:puzzle_duel_mobile/league/league_frame.dart';
+import 'package:puzzle_duel_mobile/progression/domain/profile_frame_tier.dart';
+import 'package:puzzle_duel_mobile/tournament/league_leaderboard_view.dart';
 import 'package:puzzle_duel_mobile/tournament/player_profile_screen.dart';
 import 'package:puzzle_duel_mobile/tournament/public_player_profile_screen.dart';
 import 'package:puzzle_duel_mobile/tournament/public_profile.dart';
@@ -46,6 +50,8 @@ import 'package:puzzle_duel_mobile/tournament/tournament_settings.dart';
 import 'package:puzzle_duel_mobile/tournament/uat_api.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_copy.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_nav.dart';
+import 'package:puzzle_duel_mobile/tutorial/tutorial_flow.dart';
+import 'package:puzzle_duel_mobile/tutorial/tutorial_store.dart';
 import 'package:puzzle_duel_mobile/tournament/weekly_tournament_calendar.dart';
 import 'package:puzzle_duel_mobile/tournament/weekly_tournament_overview.dart';
 import 'package:puzzle_duel_rules/puzzle_duel_rules.dart';
@@ -122,6 +128,7 @@ final class _TournamentUatAppState extends State<TournamentUatApp>
   final GlobalKey<NavigatorState> _navKey = GlobalKey<NavigatorState>();
   TournamentController? _controller;
   String? _bootError;
+  var _showTutorial = false;
 
   @override
   void initState() {
@@ -141,6 +148,11 @@ final class _TournamentUatAppState extends State<TournamentUatApp>
     try {
       final directory =
           widget.stateDirectory ?? await AppStateDirectory.resolve();
+      // Eligibility must run before identity/settings writes. A fresh
+      // practice-identity.json would otherwise look like an existing install.
+      final presentTutorial = TutorialLaunchPolicy.prepareAndShouldPresent(
+        directory,
+      );
       final settings = LocalSettings.load(directory);
       final identity = PracticeIdentityStore(directory);
       await identity.load();
@@ -181,7 +193,10 @@ final class _TournamentUatAppState extends State<TournamentUatApp>
         controller.dispose();
         return;
       }
-      setState(() => _controller = controller);
+      setState(() {
+        _controller = controller;
+        _showTutorial = presentTutorial;
+      });
       // Ranked refresh never gates Practice / Profile entry.
       // Startup: silent info banners; failures still surface as red/offline.
       // Recovery boot skips claim/writer HTTP entirely inside loadDay.
@@ -207,6 +222,18 @@ final class _TournamentUatAppState extends State<TournamentUatApp>
     } catch (error) {
       if (mounted) setState(() => _bootError = error.toString());
     }
+  }
+
+  void _finishFirstLaunchTutorial({required bool startPractice}) {
+    final controller = _controller;
+    if (!mounted || controller == null) return;
+    setState(() => _showTutorial = false);
+    if (!startPractice) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final navContext = _navKey.currentContext;
+      if (navContext == null || !navContext.mounted) return;
+      _openPractice(navContext, controller);
+    });
   }
 
   Future<void> _presentRankedAuth(TournamentController controller) async {
@@ -601,6 +628,13 @@ final class _TournamentUatAppState extends State<TournamentUatApp>
                   ),
                 ),
               )
+            : _showTutorial
+            ? TutorialFlow(
+                controller: controller,
+                onSkip: () => _finishFirstLaunchTutorial(startPractice: false),
+                onStartPractice: () =>
+                    _finishFirstLaunchTutorial(startPractice: true),
+              )
             : ListenableBuilder(
                 listenable: controller,
                 builder: (context, _) => _TournamentShell(
@@ -667,6 +701,11 @@ final class _TournamentShell extends StatelessWidget {
       TournamentPlace.daily || TournamentPlace.weekly =>
         controller.route.leaderboardReturn == TournamentPlace.home
             ? _HomeScreen(controller: controller, crashReporter: crashReporter)
+            : adaptiveLeagueFeatureEnabled()
+            ? LeagueLeaderboardView(
+                controller: controller,
+                onOpenOwnProfile: () => _openProfile(context, controller),
+              )
             : TournamentLeaderboardView(
                 controller: controller,
                 onOpenPlayer: ({required self, publicId}) =>
@@ -825,17 +864,23 @@ void _openLeaderboardFromHome(
           settings: const RouteSettings(name: 'leaderboard'),
           builder: (context) => ListenableBuilder(
             listenable: controller,
-            builder: (context, _) => TournamentLeaderboardView(
-              controller: controller,
-              onClose: () => Navigator.of(context).pop(),
-              onOpenPlayer: ({required self, publicId}) =>
-                  _openLeaderboardPlayer(
-                    context,
-                    controller,
-                    self: self,
-                    publicId: publicId,
+            builder: (context, _) => adaptiveLeagueFeatureEnabled()
+                ? LeagueLeaderboardView(
+                    controller: controller,
+                    onClose: () => Navigator.of(context).pop(),
+                    onOpenOwnProfile: () => _openProfile(context, controller),
+                  )
+                : TournamentLeaderboardView(
+                    controller: controller,
+                    onClose: () => Navigator.of(context).pop(),
+                    onOpenPlayer: ({required self, publicId}) =>
+                        _openLeaderboardPlayer(
+                          context,
+                          controller,
+                          self: self,
+                          publicId: publicId,
+                        ),
                   ),
-            ),
           ),
         ),
       )
@@ -2111,17 +2156,31 @@ final class _RankedBoardSlotState extends State<_RankedBoardSlot> {
   @override
   Widget build(BuildContext context) {
     final epoch = widget.controller.accountStateEpoch;
-    final tier = resolvePracticeBoardFrame(
-      verified: widget.controller.sessionAuth?.cachedAccess?.isVerified == true,
-      progressionEnabled: playerProgressionFeatureEnabled(),
-      cacheMatchesAccount: PublicProfileCache.instance.epoch == epoch,
-      tier: PublicProfileCache.instance.tierForEpoch(epoch),
-    );
+    final verified =
+        widget.controller.sessionAuth?.cachedAccess?.isVerified == true;
+    final leagueOn = adaptiveLeagueFeatureEnabled();
+    final tier = leagueOn
+        ? (presentationFrameTier(
+                leagueEnabled: true,
+                verified: verified,
+                leagueId: PublicProfileCache.instance.own?.leagueId,
+                levelTier: PublicProfileCache.instance.tierForEpoch(epoch),
+              ) ??
+              ProfileFrameTier.neutral)
+        : resolvePracticeBoardFrame(
+            verified: verified,
+            progressionEnabled: playerProgressionFeatureEnabled(),
+            cacheMatchesAccount: PublicProfileCache.instance.epoch == epoch,
+            tier: PublicProfileCache.instance.tierForEpoch(epoch),
+          );
     return ListenableBuilder(
       listenable: widget.controller.session,
       builder: (context, _) => CelestialPlayBoard(
         session: widget.controller.session,
         tier: tier,
+        hideLeagueFrame:
+            verified &&
+            PublicProfileCache.instance.hidesLeagueOrnamentForEpoch(epoch),
         celestialFeedback: widget.controller.rankedCelestial,
         comboLocaleTurkish: widget.turkish,
         boardKey: widget.boardKey,

@@ -52,6 +52,18 @@ rights, or PZD-56 badge prestige.
 Tests must cover threshold−1 / exact / threshold+1 for these and other
 boundaries (99/100/101, 249/250, 499/500, 999/1000/1001, large values).
 
+### Profile frame presentation supersede (PZD-71, 2026-12-21)
+
+Owner-approved PZD-71 supersedes **only** the Level→frame presentation mapping
+below. Level/XP economy, uncapped Level, award rules, storage, and PZD-56 badge
+prestige are unchanged. When `PZD_ADAPTIVE_LEAGUE_ENABLED` is ON, the profile
+photo frame follows the player's current main league. The existing Neutral PNG
+is the Demir frame; other owner-approved PNGs map by main league; subdivisions
+share the main-league frame; Hiçlik has no league ring, icon, glow, or
+decorative league mark. Level 999 in Gold 2 uses the Gold frame. Demotion does
+not remove XP or Level. Flag OFF keeps the historical Level mapping for old
+clients.
+
 ### Profile frame tiers (automatic; not purchasable)
 
 | Min level | Tier wire |

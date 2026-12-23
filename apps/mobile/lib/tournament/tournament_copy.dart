@@ -757,6 +757,38 @@ final class TournamentCopy {
       pick('Retry the same move', 'Aynı hamleyi yeniden dene');
   String get idle => pick('Time to move', 'Hamle süresi');
   String get leaderboard => pick('Leaderboard', 'Sıralama');
+  String get leagueStandings => pick('League standings', 'Lig Sıralaması');
+  String get leagueToday =>
+      pick("Today's performances", 'Bugünün Performansları');
+  String get leagueSummit => pick('Summit', 'Zirve');
+  String get leagueLoadMore => pick('More', 'Daha fazla');
+  String get leagueProvisional =>
+      pick('Weekly ranking is provisional.', 'Haftalık sıralama geçicidir.');
+  String get leagueFinal => pick('Week finalized.', 'Hafta kesinleşti.');
+  String get leagueOnTime => pick('On time', 'Zamanında');
+  String leagueZone(String zone) => switch (zone) {
+    'promote' => pick('Promotion zone', 'Terfi bölgesi'),
+    'relegate' => pick('Relegation zone', 'Düşüş bölgesi'),
+    _ => pick('Safe zone', 'Ligde kalma'),
+  };
+  String leagueTimeLeft(String weekEndUtc) =>
+      pick('Week ends $weekEndUtc UTC', 'Hafta bitişi $weekEndUtc UTC');
+  String leagueFinalOutcome(String kind) => switch (kind) {
+    'promote' => pick('Promoted', 'Terfi'),
+    'relegate' || 'inactivity_relegate' => pick('Relegated', 'Düşüş'),
+    _ => pick('Stayed in league', 'Ligde kaldı'),
+  };
+  String get viewPlayerProfile =>
+      pick('View player profile', 'Oyuncu profilini görüntüle');
+  String get currentPlayerRank => pick('Your ranking', 'Senin sıran');
+  String get summitRankUnavailable =>
+      pick('Not ranked on this Summit page.', 'Bu Zirve sayfasında sıran yok.');
+  String get leagueRankLabel => pick('League rank', 'Lig sırası');
+  String get summitRankLabel => pick('Summit rank', 'Zirve sırası');
+  String get weeklyScoreLabel => pick('Weekly score', 'Haftalık skor');
+  String get competitionUnavailable =>
+      pick('Ranking unavailable.', 'Sıralama bilgisi yok.');
+  String get closeProfilePreview => pick('Close', 'Kapat');
   String get practice => pick('Practice', 'Pratik Yap');
   String get practiceTitle => pick('Practice', 'Pratik Yap');
   String get practiceBlurb => pick(
@@ -1172,6 +1204,35 @@ final class TournamentCopy {
   String weekRange(String start) => _formatRange(start, isTurkish);
 
   String dayLabel(String day) => _formatDay(day, isTurkish);
+
+  String get tutorialSkip => pick('Skip', 'Atla');
+  String tutorialProgress(int step, int total) =>
+      pick('$step / $total', '$step / $total');
+  String get tutorialSelectGreen =>
+      pick('Select the green piece.', 'Yeşil taşı seç.');
+  String get tutorialTapGlow =>
+      pick('Tap the glowing cell.', 'Parlayan hücreye dokun.');
+  String get tutorialSelectCombo =>
+      pick('Select the green piece for a combo.', 'Combo için yeşil taşı seç.');
+  String get tutorialWatchArrows => pick(
+    'Watch the arrows slide the piece home.',
+    'Oklar taşı hedefe kaydırır.',
+  );
+  String get tutorialSelectFinale => pick(
+    'Select the purple diamond for the finale.',
+    'Final için mor elması seç.',
+  );
+  String get tutorialReadyTitle => pick('You’re ready!', 'Hazırsın!');
+  String get tutorialReadyBody => pick(
+    'Match pieces, make combos, and discover new chances.',
+    'Taşları eşleştir, combo yap ve yeni fırsatları keşfet.',
+  );
+  String get tutorialStartPractice => pick('Start Practice', 'Pratiğe başla');
+  String get tutorialHowToPlay => pick('How to Play', 'Nasıl Oynanır?');
+  String get tutorialHowToPlayBody => pick(
+    'Replay the three guided moves.',
+    'Üç yönlendirilmiş hamleyi yeniden oyna.',
+  );
 }
 
 const _englishMonths = [

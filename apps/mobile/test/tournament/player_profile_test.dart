@@ -13,6 +13,7 @@ import 'package:puzzle_duel_mobile/tournament/tournament_uat_app.dart';
 import 'package:puzzle_duel_mobile/tournament/uat_api.dart';
 
 import 'tournament_command_test.dart' show ScriptedUatApi;
+import 'package:puzzle_duel_mobile/tutorial/tutorial_store.dart';
 
 String _jwt({required String sub, required String accountType}) {
   final header = base64Url
@@ -89,6 +90,7 @@ void main() {
     tester,
   ) async {
     final directory = Directory.systemTemp.createTempSync('pzd43-profile-nav');
+    TutorialStore.forDirectory(directory).markCompleted();
     final api = _api();
     await _pumpHome(tester, api, directory);
 
@@ -120,6 +122,7 @@ void main() {
     final directory = Directory.systemTemp.createTempSync(
       'pzd53-profile-guest-segments',
     );
+    TutorialStore.forDirectory(directory).markCompleted();
     await _pumpHome(tester, _api(), directory);
     await tester.tap(find.byKey(const Key('profile')));
     await _pumpProfile(tester);
@@ -143,6 +146,7 @@ void main() {
     final directory = Directory.systemTemp.createTempSync(
       'pzd53-profile-guest-tr',
     );
+    TutorialStore.forDirectory(directory).markCompleted();
     await _pumpHome(tester, _api(), directory, locale: const Locale('tr'));
     await tester.tap(find.byKey(const Key('profile')));
     await _pumpProfile(tester);
@@ -158,6 +162,7 @@ void main() {
     tester,
   ) async {
     final directory = Directory.systemTemp.createTempSync('pzd43-profile-data');
+    TutorialStore.forDirectory(directory).markCompleted();
     const playerId = '11111111-1111-4111-8111-111111111111';
     final identity = PracticeIdentityStore(directory);
     await identity.load();
@@ -277,6 +282,7 @@ void main() {
     final directory = Directory.systemTemp.createTempSync(
       'pzd43-profile-badge',
     );
+    TutorialStore.forDirectory(directory).markCompleted();
     final api = ScriptedUatApi((method, path, body) async {
       if (path == '/v1/tournament/session' && method == 'POST') {
         return const UatHttpResult(201, {
@@ -336,6 +342,7 @@ void main() {
 
   testWidgets('large text keeps profile cards reachable', (tester) async {
     final directory = Directory.systemTemp.createTempSync('pzd43-profile-a11y');
+    TutorialStore.forDirectory(directory).markCompleted();
     await _pumpHome(
       tester,
       _api(),
@@ -365,6 +372,7 @@ void main() {
       final directory = Directory.systemTemp.createTempSync(
         'pzd53-local-first',
       );
+      TutorialStore.forDirectory(directory).markCompleted();
       const playerId = '11111111-1111-4111-8111-111111111111';
       final identity = PracticeIdentityStore(directory);
       await identity.load();
@@ -462,6 +470,7 @@ void main() {
     final directory = Directory.systemTemp.createTempSync(
       'pzd53-profile-verified-segments',
     );
+    TutorialStore.forDirectory(directory).markCompleted();
     await _pumpHome(
       tester,
       _api(
@@ -576,6 +585,7 @@ void main() {
     tester,
   ) async {
     final directory = Directory.systemTemp.createTempSync('pzd53-rc1-all-503');
+    TutorialStore.forDirectory(directory).markCompleted();
     await _pumpHome(
       tester,
       _api(
@@ -598,6 +608,7 @@ void main() {
     tester,
   ) async {
     final directory = Directory.systemTemp.createTempSync('pzd53-rc2-t-503');
+    TutorialStore.forDirectory(directory).markCompleted();
     await _pumpHome(
       tester,
       _api(
@@ -625,6 +636,7 @@ void main() {
     tester,
   ) async {
     final directory = Directory.systemTemp.createTempSync('pzd53-rc3-loading');
+    TutorialStore.forDirectory(directory).markCompleted();
     final release = Completer<UatHttpResult>();
     await _pumpHome(
       tester,
@@ -655,6 +667,7 @@ void main() {
     tester,
   ) async {
     final directory = Directory.systemTemp.createTempSync('pzd53-rc4-t-load');
+    TutorialStore.forDirectory(directory).markCompleted();
     final release = Completer<UatHttpResult>();
     await _pumpHome(
       tester,
@@ -694,6 +707,7 @@ void main() {
     tester,
   ) async {
     final directory = Directory.systemTemp.createTempSync('pzd53-rc5-empty');
+    TutorialStore.forDirectory(directory).markCompleted();
     await _pumpHome(
       tester,
       _api(
@@ -712,6 +726,7 @@ void main() {
 
   testWidgets('RC6 All + HTTP 503 keeps valid Practice records', (tester) async {
     final directory = Directory.systemTemp.createTempSync('pzd53-rc6-practice');
+    TutorialStore.forDirectory(directory).markCompleted();
     const playerId = '11111111-1111-4111-8111-111111111111';
     final identity = PracticeIdentityStore(directory);
     await identity.load();
@@ -754,6 +769,7 @@ void main() {
     tester,
   ) async {
     final directory = Directory.systemTemp.createTempSync('pzd53-rc7-cache');
+    TutorialStore.forDirectory(directory).markCompleted();
     var getCount = 0;
     await _pumpHome(
       tester,
@@ -796,6 +812,7 @@ void main() {
     tester,
   ) async {
     final directory = Directory.systemTemp.createTempSync('pzd53-rc8-logout');
+    TutorialStore.forDirectory(directory).markCompleted();
     final release = Completer<UatHttpResult>();
     final started = Completer<void>();
     final harness = await _pumpHome(
@@ -862,6 +879,7 @@ void main() {
     tester,
   ) async {
     final directory = Directory.systemTemp.createTempSync('pzd53-rc9-login');
+    TutorialStore.forDirectory(directory).markCompleted();
     const playerId = '11111111-1111-4111-8111-111111111111';
     final harness = await _pumpHome(
       tester,
@@ -914,6 +932,7 @@ void main() {
     tester,
   ) async {
     final directory = Directory.systemTemp.createTempSync('pzd53-rc10-switch');
+    TutorialStore.forDirectory(directory).markCompleted();
     const playerA = '11111111-1111-4111-8111-111111111111';
     const playerB = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
     var getCount = 0;
@@ -1013,6 +1032,7 @@ void main() {
     tester,
   ) async {
     final directory = Directory.systemTemp.createTempSync('pzd53-pr20-segment');
+    TutorialStore.forDirectory(directory).markCompleted();
     await _pumpHome(
       tester,
       _api(
@@ -1054,6 +1074,7 @@ void main() {
 
   testWidgets('PR21 new verified account scope defaults to All', (tester) async {
     final directory = Directory.systemTemp.createTempSync('pzd53-pr21-all');
+    TutorialStore.forDirectory(directory).markCompleted();
     const playerA = '11111111-1111-4111-8111-111111111111';
     const playerB = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
     final harness = await _pumpHome(
