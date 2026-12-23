@@ -19,9 +19,9 @@ import pzd_staging_release_notes as notes  # noqa: E402
 
 
 class StagingVersionTests(unittest.TestCase):
-    def test_pubspec_marketing_version_is_0_0_9(self) -> None:
+    def test_pubspec_marketing_version_is_0_0_10(self) -> None:
         version, fallback = marketing.read_pubspec_version()
-        self.assertEqual(version, "0.0.9")
+        self.assertEqual(version, "0.0.10")
         self.assertTrue(fallback.isdigit())
 
     def test_next_build_is_one_when_firebase_is_empty(self) -> None:
@@ -67,7 +67,7 @@ class StagingVersionTests(unittest.TestCase):
                 sys.executable,
                 str(ROOT / "pzd_staging_release_notes.py"),
                 "--version",
-                "0.0.9",
+                "0.0.10",
                 "--build",
                 "3",
                 "--sha",
@@ -77,14 +77,14 @@ class StagingVersionTests(unittest.TestCase):
                 "--platform",
                 "ios",
                 "--manifest",
-                str(REPO / "docs/releases/0.0.9.json"),
+                str(REPO / "docs/releases/0.0.10.json"),
                 "--mode",
                 "preview",
             ],
             cwd=str(REPO),
             text=True,
         )
-        self.assertIn("version=0.0.9", output)
+        self.assertIn("version=0.0.10", output)
         self.assertIn("build=3", output)
         self.assertIn(f"sha={sha}", output)
         self.assertIn("branch=feature/PZD-70-jira-release-notes", output)

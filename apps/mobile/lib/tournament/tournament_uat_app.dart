@@ -22,6 +22,9 @@ import 'package:puzzle_duel_mobile/presentation/gameplay2/celestial_combo_atmosp
 import 'package:puzzle_duel_mobile/presentation/gameplay2/celestial_motion.dart';
 import 'package:puzzle_duel_mobile/presentation/gameplay2/score_flight_overlay.dart';
 import 'package:puzzle_duel_mobile/presentation/game/offer_tray.dart';
+import 'package:puzzle_duel_mobile/presentation/startup/celestial_cloud_flow.dart';
+import 'package:puzzle_duel_mobile/presentation/startup/celestial_fusion_splash.dart';
+import 'package:puzzle_duel_mobile/presentation/startup/home_presentation_gate.dart';
 import 'package:puzzle_duel_mobile/presentation/widgets/arcade_backdrop.dart';
 import 'package:puzzle_duel_mobile/presentation/widgets/pzd_loading_button.dart';
 import 'package:puzzle_duel_mobile/theme/app_theme.dart';
@@ -66,24 +69,45 @@ Future<void> runTournamentUatApp(
   AuthCoordinator? authCoordinator,
   GuestSessionRecovery? sessionRecovery,
   CrashReporter? crashReporter,
+  bool cloudHandoff = false,
 }) async {
   final directory = await AppStateDirectory.resolveForGuestSlot(
     stagingGuestSlot,
   );
+  final app = TournamentUatApp(
+    config: config,
+    api: api,
+    stateDirectory: directory,
+    sessionAuth: sessionAuth,
+    authCoordinator: authCoordinator,
+    sessionRecovery: sessionRecovery,
+    crashReporter: crashReporter,
+    sfx: AssetGameSfx(coupledHaptics: false),
+    ownsSfx: true,
+    ads: PzdAdManager.fromBuild(),
+  );
+  if (!cloudHandoff) {
+    runApp(app);
+    return;
+  }
+  final reduceMotion = WidgetsBinding
+      .instance
+      .platformDispatcher
+      .accessibilityFeatures
+      .reduceMotion;
+  final covered = Completer<void>();
   runApp(
-    TournamentUatApp(
-      config: config,
-      api: api,
-      stateDirectory: directory,
-      sessionAuth: sessionAuth,
-      authCoordinator: authCoordinator,
-      sessionRecovery: sessionRecovery,
-      crashReporter: crashReporter,
-      sfx: AssetGameSfx(coupledHaptics: false),
-      ownsSfx: true,
-      ads: PzdAdManager.fromBuild(),
+    CelestialCloudCoverApp(
+      splash: const CelestialFusionSplash(holdCompleted: true),
+      reduceMotion: reduceMotion,
+      onCovered: () {
+        if (!covered.isCompleted) covered.complete();
+      },
     ),
   );
+  await covered.future.timeout(const Duration(seconds: 3), onTimeout: () {});
+  HomePresentationGate.instance.prepare();
+  runApp(CelestialCloudRevealApp(reduceMotion: reduceMotion, child: app));
 }
 
 final class TournamentUatApp extends StatefulWidget {
@@ -197,6 +221,8 @@ final class _TournamentUatAppState extends State<TournamentUatApp>
         _controller = controller;
         _showTutorial = presentTutorial;
       });
+      _markHomePresentationIfReady(controller, tutorial: presentTutorial);
+      controller.addListener(_onHomePresentationTick);
       // Ranked refresh never gates Practice / Profile entry.
       // Startup: silent info banners; failures still surface as red/offline.
       // Recovery boot skips claim/writer HTTP entirely inside loadDay.
@@ -221,6 +247,24 @@ final class _TournamentUatAppState extends State<TournamentUatApp>
       unawaited(_sfx.prepare());
     } catch (error) {
       if (mounted) setState(() => _bootError = error.toString());
+      HomePresentationGate.instance.markReady();
+    }
+  }
+
+  void _onHomePresentationTick() {
+    final controller = _controller;
+    if (controller == null) return;
+    _markHomePresentationIfReady(controller, tutorial: _showTutorial);
+  }
+
+  void _markHomePresentationIfReady(
+    TournamentController controller, {
+    required bool tutorial,
+  }) {
+    if (tutorial || controller.homePresentationReady) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        HomePresentationGate.instance.markReady();
+      });
     }
   }
 
@@ -534,6 +578,7 @@ final class _TournamentUatAppState extends State<TournamentUatApp>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     final controller = _controller;
+    controller?.removeListener(_onHomePresentationTick);
     controller?.onRequestRankedAuth = null;
     controller?.onRequestSignOut = null;
     controller?.session.dispose();
@@ -1595,11 +1640,15 @@ final class _DailyCard extends StatelessWidget {
           _ when day?.original == false => copy.alreadyClaimed,
           _ => copy.readyBody,
         };
-    final progressLine = guestMode || overview == null
+    final progressLine = guestMode
         ? null
+        : overview == null
+        ? ' '
         : copy.weeklyProgressLabel(completedDayCount, 7);
-    final pastLine = guestMode || playablePastDayCount <= 0
+    final pastLine = guestMode
         ? null
+        : playablePastDayCount <= 0
+        ? ' '
         : copy.playablePastChallenges(playablePastDayCount);
     final pipCompleted = guestMode ? 0 : (selectedBoardCount ?? 0);
     final showPips = !guestMode;
@@ -1660,15 +1709,19 @@ final class _DailyCard extends StatelessWidget {
                     style: const TextStyle(color: GameTokens.textSecondary),
                   ),
                 ],
-                if (overview != null) ...[
-                  const SizedBox(height: 14),
-                  WeeklyTournamentCalendar(
-                    overview: overview!,
-                    selectedDate: selectedDate,
-                    onSelect: onSelectDay,
-                    accountScoped: !guestMode && overview!.accountScoped,
-                  ),
-                ],
+                const SizedBox(height: 14),
+                SizedBox(
+                  key: const Key('home-calendar-slot'),
+                  height: 148,
+                  child: overview == null
+                      ? const SizedBox.expand()
+                      : WeeklyTournamentCalendar(
+                          overview: overview!,
+                          selectedDate: selectedDate,
+                          onSelect: onSelectDay,
+                          accountScoped: overview!.accountScoped,
+                        ),
+                ),
                 if (showPips) ...[
                   const SizedBox(height: 14),
                   _Pips(

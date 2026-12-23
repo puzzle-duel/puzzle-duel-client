@@ -287,6 +287,15 @@ final class TournamentController extends ChangeNotifier {
   /// True after a calendar fetch failure until the next successful overview.
   bool weeklyOverviewFailed = false;
 
+  /// Cold-start Home can paint a stable first frame.
+  /// Guest, authenticated, empty, and error calendars all wait for overview
+  /// success or failure. Recovery can paint without ranked calendar data.
+  bool get homePresentationReady {
+    if (!localReady) return false;
+    if (sessionRecoveryRequired) return true;
+    return weeklyOverview != null || weeklyOverviewFailed;
+  }
+
   /// Test-only: awaited at the start of [_hydrateHomeSnapshot] before disk I/O.
   @visibleForTesting
   Future<void> Function()? debugBeforeHomeSnapshotLoad;

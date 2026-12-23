@@ -463,6 +463,7 @@ final class _SegmentBody extends StatelessWidget {
               row: self!,
               copy: copy,
               zone: showZone ? self!['zone']?.toString() : null,
+              summit: !showZone,
               onOpen: () => onOpen(self!),
             ),
           )
@@ -508,6 +509,7 @@ final class _SegmentBody extends StatelessWidget {
               row: row,
               copy: copy,
               zone: showZone ? row['zone']?.toString() : null,
+              summit: !showZone,
               onOpen: () => onOpen(row),
             ),
           ),

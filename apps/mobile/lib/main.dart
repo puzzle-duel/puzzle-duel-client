@@ -118,6 +118,7 @@ Future<void> main() async {
           sessionAuth: auth,
           authCoordinator: coordinator,
           crashReporter: crashReporter,
+          cloudHandoff: true,
         );
       } on GuestAuthException catch (error) {
         if (!GuestSessionRecovery.isRecoverableStartup(error.code)) {
@@ -160,6 +161,7 @@ Future<void> main() async {
           authCoordinator: coordinator,
           sessionRecovery: recovery,
           crashReporter: crashReporter,
+          cloudHandoff: true,
         );
       }
     } on GuestAuthException catch (error) {

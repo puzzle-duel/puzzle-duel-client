@@ -142,13 +142,13 @@ void main() {
     expect(find.byKey(const Key('league-self-row')), findsOneWidget);
     expect(find.byKey(const Key('league-self-card')), findsNothing);
     expect(find.text('Ada'), findsOneWidget);
-    expect(find.text('Sen'), findsOneWidget);
+    expect(find.text('Sen'), findsNothing);
     expect(find.text('SENİN SIRAN'), findsNothing);
     expect(find.text('internal-self'), findsNothing);
     expect(
       find.descendant(
         of: find.byKey(const Key('league-self-row')),
-        matching: find.text('Terfi bölgesi'),
+        matching: find.byKey(const Key('league-zone-promote')),
       ),
       findsOneWidget,
     );
@@ -171,6 +171,8 @@ void main() {
     expect(find.text('Bea'), findsOneWidget);
     expect(find.text('Terfi bölgesi'), findsNothing);
     expect(find.text('Düşüş bölgesi'), findsNothing);
+    expect(find.byKey(const Key('league-zone-promote')), findsNothing);
+    expect(find.byKey(const Key('league-zone-relegate')), findsNothing);
 
     final titleAfter = tester.getTopLeft(find.byKey(const Key('league-title')));
     final tabAfter = tester.getTopLeft(
@@ -464,7 +466,7 @@ void main() {
     expect(find.byKey(const Key('league-self-card')), findsNothing);
     expect(find.byKey(const Key('league-self-row')), findsOneWidget);
     expect(find.text('Ada'), findsOneWidget);
-    expect(find.text('Sen'), findsOneWidget);
+    expect(find.text('Sen'), findsNothing);
     expect(find.text('#1'), findsOneWidget);
     expect(find.byType(LeaguePlayerRow), findsOneWidget);
     expect(requested, isEmpty);
@@ -521,7 +523,7 @@ void main() {
       await tester.pump();
       expect(find.byKey(const Key('league-self-card')), findsNothing);
       expect(find.text('Ada'), findsOneWidget);
-      expect(find.text('Sen'), findsOneWidget);
+      expect(find.text('Sen'), findsNothing);
       expect(find.text('#5'), findsOneWidget);
       expect(find.byType(LeaguePlayerRow), findsNWidgets(8));
       expect(tester.takeException(), isNull);
@@ -535,7 +537,7 @@ void main() {
       expect(find.byKey(const Key('league-summit-self-card')), findsNothing);
       expect(find.byKey(const Key('league-summit-self-row')), findsOneWidget);
       expect(find.text('Ada'), findsOneWidget);
-      expect(find.text('Sen'), findsOneWidget);
+      expect(find.text('Sen'), findsNothing);
       expect(find.byType(LeaguePlayerRow), findsNWidgets(8));
       final summitScore = tester.getTopRight(find.text('95').first);
       expect((summitScore.dx - standingsScore.dx).abs(), lessThan(1.0));
@@ -618,7 +620,7 @@ void main() {
     expect(find.byKey(const Key('league-summit-self-card')), findsOneWidget);
     expect(find.byKey(const Key('league-summit-self-row')), findsNothing);
     expect(find.text('Ada'), findsOneWidget);
-    expect(find.text('Sen'), findsWidgets);
+    expect(find.text('Sen'), findsNothing);
     expect(find.text('P1'), findsOneWidget);
     expect(find.text('P3'), findsOneWidget);
 
