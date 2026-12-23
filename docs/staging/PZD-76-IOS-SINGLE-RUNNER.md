@@ -20,3 +20,6 @@ No Flutter/Dart application, auth, gameplay, league lifecycle, diagnostics, back
 - Physical iPhone UAT, Log Gönder HTTP 201 + reportId and Inspector, signed Firebase distribution on the new architecture: NOT_RUN. No merge/production deploy/upload authorized by development approval.
 
 Next: PR review/CI, owner UAT approval and merge. Separate approval for each Firebase package.
+
+### CI correction (2026-12-23)
+Initial PR #106 PZD-52 job 158408056160 logged 1160 passed / 1 failed / 178 skipped. The existing Dart isolation test searched the YAML for the release-notes command after extracting it to the shared script. Updated the regression to check both workflow preflight paths and actual script preview/distribute commands; no workflow/signing/quality gate relaxed. 16 literal assertions checked locally; Flutter unavailable locally, actual test rerun on new PR SHA pending.
