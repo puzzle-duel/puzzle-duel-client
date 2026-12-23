@@ -1204,6 +1204,33 @@ final class TournamentCopy {
   String weekRange(String start) => _formatRange(start, isTurkish);
 
   String dayLabel(String day) => _formatDay(day, isTurkish);
+
+  String get tutorialSkip => pick('Skip', 'Atla');
+  String tutorialProgress(int step, int total) =>
+      pick('$step / $total', '$step / $total');
+  String get tutorialSelectGreen =>
+      pick('Select the green piece below.', 'Aşağıdaki yeşil taşı seç.');
+  String get tutorialTapGlow =>
+      pick('Tap the glowing empty cell.', 'Parlayan boş hücreye dokun.');
+  String get tutorialWatchArrows => pick(
+    'Watch the arrows: the piece slides toward its landing cell.',
+    'Okları izle: taş hedef hücreye kayar.',
+  );
+  String get tutorialSelectFinale => pick(
+    'Select the purple diamond for the finale.',
+    'Final için mor elması seç.',
+  );
+  String get tutorialReadyTitle => pick('You’re ready!', 'Hazırsın!');
+  String get tutorialReadyBody => pick(
+    'Match pieces, make combos, and discover new chances.',
+    'Taşları eşleştir, combo yap ve yeni fırsatları keşfet.',
+  );
+  String get tutorialStartPractice => pick('Start Practice', 'Pratiğe başla');
+  String get tutorialHowToPlay => pick('How to Play', 'Nasıl Oynanır?');
+  String get tutorialHowToPlayBody => pick(
+    'Replay the three guided moves.',
+    'Üç yönlendirilmiş hamleyi yeniden oyna.',
+  );
 }
 
 const _englishMonths = [

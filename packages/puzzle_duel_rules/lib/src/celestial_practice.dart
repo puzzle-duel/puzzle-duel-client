@@ -129,6 +129,37 @@ CelestialPracticeState startCelestialPractice(PracticeDynamicFunChallenge c) {
   );
 }
 
+/// Tutorial / fixture entry: pin an already legal board onto the same
+/// celestial envelope used by Practice. Does not change match, score, or
+/// flow rules. Production Practice continues to use [startCelestialPractice].
+CelestialPracticeState startPinnedCelestialPractice({
+  required GameState board,
+  required PracticeDynamicFunSupply supply,
+  required int queueSeed,
+}) {
+  if (board.rulesVersion != RulesVersion.core001V2 ||
+      board.turnsUsed != 0 ||
+      board.status != GameStatus.inProgress ||
+      supply.sessionSeed != queueSeed) {
+    throw ArgumentError('expected a fresh pinned celestial tutorial board');
+  }
+  _requireResolvedFinal(board);
+  return CelestialPracticeState._(
+    board: board,
+    supply: supply,
+    queueSeed: queueSeed,
+    queue: [
+      for (var i = 0; i < kCelestialQueueDepth; i++)
+        generateCelestialFlowRow(
+          seed: queueSeed,
+          rowIndex: i,
+          boardSize: board.boardSize,
+        ),
+    ],
+    nextRowIndex: kCelestialQueueDepth,
+  );
+}
+
 /// Scored recursive wave after a specific FIFO row entry.
 final class CelestialSeamWave {
   const CelestialSeamWave(this.match, this.shift, this.reward, this.rowNumber);
