@@ -4,12 +4,17 @@ on:
   pull_request:
     branches:
       - main
+      - "version/**"
     paths:
       - "packages/puzzle_duel_rules/**"
       - ".github/workflows/dart-rules.yml"
 
 permissions:
   contents: read
+
+concurrency:
+  group: dart-rules-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
 
 jobs:
   dart-test:

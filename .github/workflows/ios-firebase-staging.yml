@@ -4,11 +4,15 @@ on:
   pull_request:
     branches: ["main", "version/**"]
     paths:
+      - ".github/workflows/ci-scope.yml"
+      - "tools/ci_scope.py"
+      - "tools/test_ci_scope.py"
       - ".github/workflows/ios-firebase-staging.yml"
       - ".github/workflows/pzd52-native-firebase.yml"
       - ".github/scripts/pzd_ios_staging_ci_verify.sh"
       - ".github/scripts/test_pzd_ios_staging_single_runner.py"
       - "apps/mobile/**"
+      - "packages/puzzle_duel_rules/**"
       - "docs/releases/**"
   workflow_dispatch:
     inputs:
@@ -37,13 +41,18 @@ permissions:
   contents: read
 
 concurrency:
-  group: pzd-ios-firebase-staging-distribute
-  cancel-in-progress: false
+  group: ${{ github.event_name == 'pull_request' && format('pzd-ios-verify-pr-{0}', github.event.pull_request.number) || 'pzd-ios-firebase-staging-distribute' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  scope:
+    if: github.event_name == 'pull_request'
+    uses: ./.github/workflows/ci-scope.yml
+
   verify:
     # PR, unapproved dispatch and retries must never enter the protected job.
-    if: github.event_name != 'workflow_dispatch' || github.event.inputs.owner_approved_distribute != 'true' || github.run_attempt != 1
+    needs: scope
+    if: always() && !cancelled() && (github.event_name != 'workflow_dispatch' || github.event.inputs.owner_approved_distribute != 'true' || github.run_attempt != 1) && (needs.scope.result != 'success' || needs.scope.outputs.full != 'false')
     runs-on: macos-15
     timeout-minutes: 55
     steps:
