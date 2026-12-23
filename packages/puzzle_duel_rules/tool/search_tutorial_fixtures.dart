@@ -99,13 +99,7 @@ void main() {
   // Move 1: first match — two green circles, place the third.
   final move1 = board(
     cells: [
-      [
-        p(circle, Direction.left),
-        p(circle, Direction.left),
-        null,
-        null,
-        null,
-      ],
+      [p(circle, Direction.left), p(circle, Direction.left), null, null, null],
       [null, null, null, null, null],
       [null, null, null, null, null],
       [null, null, null, null, null],
@@ -125,13 +119,7 @@ void main() {
   // Move 2: canonical two-wave cascade from fixture 10, lifted to v2.
   final move2 = board(
     cells: [
-      [
-        p(circle, Direction.left),
-        p(circle, Direction.left),
-        null,
-        null,
-        null,
-      ],
+      [p(circle, Direction.left), p(circle, Direction.left), null, null, null],
       [null, null, null, null, null],
       [null, null, null, null, null],
       [null, null, null, null, null],
@@ -213,7 +201,10 @@ void main() {
       for (var r = 0; r < size; r++) {
         for (var c = 0; c < size; c++) {
           if (state.cells[r][c] != null) continue;
-          final move = Move(offerIndex: oi, tap: Coordinate(row: r, column: c));
+          final move = Move(
+            offerIndex: oi,
+            tap: Coordinate(row: r, column: c),
+          );
           final result = applyMove(state, move);
           if (result is! MoveApplied) continue;
           if (result.waves.length > best) {
@@ -266,7 +257,8 @@ void main() {
         if (outcome.seamWaves.isEmpty &&
             outcome.flowSteps.length == entry.$4 &&
             applied.comboCount == entry.$4 &&
-            (entry.$4 == 1 || sequentialCombo(applied, entry.$4) ||
+            (entry.$4 == 1 ||
+                sequentialCombo(applied, entry.$4) ||
                 (entry.$4 == 1 && applied.waves.length == 1))) {
           stdout.writeln(
             '${entry.$1} celestial seed=$seed flow=${outcome.flowSteps.length} '
