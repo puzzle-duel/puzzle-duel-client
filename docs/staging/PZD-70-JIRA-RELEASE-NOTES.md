@@ -19,7 +19,7 @@ This task extends the current staging distribution path. It does not add a secon
 | `apps/mobile/scripts/pzd_next_staging_build_number.py` | Monotonic Firebase build / `versionCode` |
 | `apps/mobile/scripts/pzd_staging_release_notes.py` | Shared iOS/Android notes generator |
 | `docs/releases/<version>.json` | Versioned Jira release manifest |
-| `.github/workflows/ios-firebase-staging.yml` | iOS verify on PR; distribute only on `workflow_dispatch` |
+| `.github/workflows/ios-firebase-staging.yml` | PZD-76: unsigned verify-only on PR/unapproved dispatch/rerun; owner-approved first-attempt dispatch uses one protected macOS job for preflight and signed distribution |
 | `.github/workflows/android-firebase-staging.yml` | Android verify on PR/`version/**` push; distribute only on owner `workflow_dispatch` |
 | `.github/workflows/pzd52-native-firebase.yml` | Native verify; iOS distribute only when `distribute_ios_owner_uat=true` |
 
@@ -65,7 +65,7 @@ Do not add unfinished work. Do not add a backend item as tester-visible until it
 
 Do not upload a package, invite testers, or dispatch a distribution workflow unless the owner explicitly requests that package.
 
-iOS: GitHub Actions → **PZD-69 iOS Firebase staging distribution** → Run workflow with `owner_approved_distribute=true`, or PZD-52 with `distribute_ios_owner_uat=true` and `owner_approved_distribute=true`.
+iOS: GitHub Actions → **PZD-69 iOS Firebase staging distribution** → Run workflow with `owner_approved_distribute=true` (PZD-76 recommended single-runner path). `tester_group=internal-testers`; league opt-in must match verified staging activation and the manifest. PZD-52 with `distribute_ios_owner_uat=true` and `owner_approved_distribute=true` remains the unchanged legacy alternative; it is not the single-runner path. See [PZD-76](PZD-76-IOS-SINGLE-RUNNER.md).
 
 Android: GitHub Actions → **PZD-49 Android Firebase staging distribution** → Run workflow with `owner_approved_distribute=true`. A `version/**` push now runs verify only.
 

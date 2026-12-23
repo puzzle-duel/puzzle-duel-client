@@ -111,8 +111,22 @@ void main() {
       workflow.contains("if: github.event_name == 'push'"),
       isFalse,
     );
-    expect(workflow, contains('pzd_staging_release_notes.py'));
-    expect(workflow, contains('--platform ios'));
+    // PZD-76: both mutually exclusive paths run the shared preflight.
+    // Verify the actual command moved into the script, not a YAML comment.
+    expect(
+      workflow,
+      contains('pzd_ios_staging_ci_verify.sh --unsigned'),
+    );
+    expect(
+      workflow,
+      contains('pzd_ios_staging_ci_verify.sh --distribution-preflight'),
+    );
+    final preflight = File(
+      '${root.path}/../../.github/scripts/pzd_ios_staging_ci_verify.sh',
+    ).readAsStringSync();
+    expect(preflight, contains('pzd_staging_release_notes.py'));
+    expect(preflight, contains('--platform ios --mode preview'));
+    expect(preflight, contains('--platform ios --mode distribute'));
   });
 
   test('Android Firebase distribution requires owner workflow_dispatch', () {

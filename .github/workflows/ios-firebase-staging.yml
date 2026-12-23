@@ -6,6 +6,8 @@ on:
     paths:
       - ".github/workflows/ios-firebase-staging.yml"
       - ".github/workflows/pzd52-native-firebase.yml"
+      - ".github/scripts/pzd_ios_staging_ci_verify.sh"
+      - ".github/scripts/test_pzd_ios_staging_single_runner.py"
       - "apps/mobile/**"
       - "docs/releases/**"
   workflow_dispatch:
@@ -40,6 +42,8 @@ concurrency:
 
 jobs:
   verify:
+    # PR, unapproved dispatch and retries must never enter the protected job.
+    if: github.event_name != 'workflow_dispatch' || github.event.inputs.owner_approved_distribute != 'true' || github.run_attempt != 1
     runs-on: macos-15
     timeout-minutes: 55
     steps:
@@ -56,48 +60,13 @@ jobs:
         env:
           PZD_STAGING_FIREBASE: "1"
           PZD_FIREBASE_IOS_APP_ID: "1:450107669068:ios:86859a85eb442fc77052e9"
-        run: |
-          set -euo pipefail
-          flutter pub get --enforce-lockfile
-          python3 scripts/test_pzd_staging_version.py
-          python3 scripts/test_pzd_release_notes.py
-          python3 scripts/test_pzd_ios_league_distribution_gate.py
-          flutter analyze
-          flutter test test/app/ios_environment_isolation_test.dart test/advertising/pzd_ad_foundation_test.dart
-          MARKETING_VERSION="$(python3 scripts/pzd_pubspec_marketing_version.py)"
-          python3 scripts/pzd_staging_release_notes.py --version "$MARKETING_VERSION" --build 1 --platform ios --mode preview
-          flutter build ios --release --no-codesign --flavor staging \
-            --build-name="$MARKETING_VERSION" \
-            --build-number=1 \
-            --dart-define=PZD_APP_ENV=staging \
-            --dart-define=PZD_STAGING_BASE_URL=https://84-13-66-211.sslip.io \
-            --dart-define=PZD_FIREBASE_CONFIGURED=true \
-            --dart-define=PZD_DIAGNOSTIC_ENV=staging \
-            --dart-define=PZD_STAGING_DIAGNOSTICS=true \
-            --dart-define=PZD_PUBLIC_PROFILE_ENABLED=true \
-            --dart-define=PZD_PLAYER_PROGRESSION_ENABLED=true \
-            --dart-define=PZD_PRACTICE_COMBO_FRIENDLY_ENABLED=true \
-            --dart-define=PZD_PRACTICE_DYNAMIC_FUN_ENABLED=true \
-            --dart-define=PZD_PRACTICE_CELESTIAL_FEEDBACK=true \
-            --dart-define=PZD_PRACTICE_CELESTIAL_FLOW_ENABLED=true \
-            --dart-define=PZD_TOURNAMENT_CELESTIAL_FLOW_ENABLED=true \
-            --dart-define=PZD_TEST_ADS=true
-          APP=build/ios/Release-staging-iphoneos/Runner.app
-          test -d "$APP" || APP=build/ios/iphoneos/Runner.app
-          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist" | grep -qx app.puzzleduel.puzzleDuelMobile.staging
-          /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Info.plist" | grep -qx "$MARKETING_VERSION"
-          /usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Info.plist" | grep -qx 1
-          bash ios/scripts/pzd_verify_staging_compiled_config.sh "$APP"
-          grep -q 'PZD_IOS_CI_SIGNING' scripts/ios_staging_release_build.sh
-          grep -q 'internal-testers' ../../.github/workflows/ios-firebase-staging.yml
-          grep -q 'pzd_next_staging_build_number.py' scripts/ios_staging_adhoc_distribution.sh
-          test "$PZD_FIREBASE_IOS_APP_ID" = "1:450107669068:ios:86859a85eb442fc77052e9"
+        run: bash ../../.github/scripts/pzd_ios_staging_ci_verify.sh --unsigned
 
   distribute:
-    needs: verify
+    # Approved first-attempt dispatch: one macOS allocation for all stages.
     if: github.event_name == 'workflow_dispatch' && github.event.inputs.owner_approved_distribute == 'true' && github.run_attempt == 1
     runs-on: macos-15
-    timeout-minutes: 70
+    timeout-minutes: 125
     environment: pzd-ios-staging
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -108,6 +77,16 @@ jobs:
           flutter-version: "3.50.0"
           channel: stable
           cache: true
+      - name: Verify release identity and quality before signing (no secrets)
+        working-directory: apps/mobile
+        env:
+          PZD_STAGING_FIREBASE: "1"
+          PZD_FIREBASE_IOS_APP_ID: "1:450107669068:ios:86859a85eb442fc77052e9"
+          PZD_IOS_CI_SIGNING: "1"
+          PZD_OWNER_DISTRIBUTE: "1"
+          PZD_ADAPTIVE_LEAGUE_ENABLED: ${{ inputs.adaptive_league_enabled == 'true' && 'true' || 'false' }}
+          PZD_FIREBASE_TESTER_GROUP: ${{ github.event.inputs.tester_group || 'internal-testers' }}
+        run: bash ../../.github/scripts/pzd_ios_staging_ci_verify.sh --distribution-preflight
       - name: Validate required secrets without printing values
         env:
           P12_BASE64: ${{ secrets.PZD_IOS_DISTRIBUTION_P12_BASE64 }}
