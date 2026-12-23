@@ -12,7 +12,7 @@ Future<void> _pumpCloudTravel(
   WidgetTester tester, {
   required Duration travel,
 }) async {
-  await tester.runAsync(() => CelestialCloudTexture.instance.ensureLoaded());
+  await tester.runAsync(() => CelestialCloudTextures.instance.ensureLoaded());
   await tester.pump();
   await tester.pump(travel + const Duration(milliseconds: 50));
   await tester.pump();
@@ -23,7 +23,7 @@ void main() {
     CelestialFusionSplashGate.instance.reset();
     HomePresentationGate.instance.reset();
     CelestialStartupController.instance.reset();
-    CelestialCloudTexture.instance.reset();
+    CelestialCloudTextures.instance.reset();
   });
 
   testWidgets('splash handoff waits for the 1500 ms minimum', (tester) async {
@@ -144,7 +144,7 @@ void main() {
     expect(CelestialStartupController.instance.covered, isFalse);
     await _pumpCloudTravel(tester, travel: CelestialCloudFlow.travel);
     await close;
-    expect(CelestialCloudTexture.instance.image, isNotNull);
+    expect(CelestialCloudTextures.instance.ready, isTrue);
     expect(CelestialStartupController.instance.covered, isTrue);
   });
 
@@ -320,5 +320,151 @@ void main() {
     );
     final decoration = row.decoration! as BoxDecoration;
     expect((decoration.border! as Border).top.color, const Color(0xFFFFCF70));
+  });
+
+  testWidgets('one cloud overlay stays mounted from close through open', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const CelestialStartupHost());
+    await tester.pump();
+    final close = CelestialStartupController.instance.closeClouds(
+      reduceMotion: false,
+    );
+    await tester.pump();
+    expect(find.byType(CelestialCloudFlow), findsOneWidget);
+    await _pumpCloudTravel(tester, travel: CelestialCloudFlow.travel);
+    await close;
+    expect(find.byType(CelestialCloudFlow), findsOneWidget);
+
+    CelestialStartupController.instance.mountHome(
+      const SizedBox.expand(key: Key('home-under-clouds')),
+    );
+    await tester.pump();
+    expect(find.byType(CelestialCloudFlow), findsOneWidget);
+    expect(find.byKey(const Key('home-under-clouds')), findsOneWidget);
+
+    final open = CelestialStartupController.instance.openClouds();
+    await tester.pump();
+    expect(find.byType(CelestialCloudFlow), findsOneWidget);
+    await tester.pump(
+      CelestialCloudFlow.travel + const Duration(milliseconds: 50),
+    );
+    await tester.pump();
+    await open;
+    expect(find.byType(CelestialCloudFlow), findsNothing);
+    expect(CelestialStartupController.instance.revealed, isTrue);
+  });
+
+  testWidgets('home swap stays hidden until clouds open after readiness', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const CelestialStartupHost());
+    await tester.pump();
+    final close = CelestialStartupController.instance.closeClouds(
+      reduceMotion: false,
+    );
+    await tester.pump();
+    await _pumpCloudTravel(tester, travel: CelestialCloudFlow.travel);
+    await close;
+
+    final present = presentHomeBehindClouds(
+      const ColoredBox(
+        key: Key('home-under-clouds'),
+        color: Color(0xFFFF00B4),
+        child: SizedBox.expand(),
+      ),
+    );
+    for (var frame = 0; frame < 4; frame++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(find.byKey(const Key('celestial-cloud-flow')), findsOneWidget);
+    expect(CelestialStartupController.instance.revealed, isFalse);
+    expect(find.byKey(const Key('home-under-clouds')), findsOneWidget);
+    HomePresentationGate.instance.markReady();
+    for (var frame = 0; frame < 12; frame++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    await present;
+    expect(find.byKey(const Key('home-under-clouds')), findsOneWidget);
+    expect(find.byKey(const Key('celestial-cloud-flow')), findsNothing);
+  });
+
+  testWidgets('error surface stays covered until the reverse open finishes', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const CelestialStartupHost());
+    await tester.pump();
+    final close = CelestialStartupController.instance.closeClouds(
+      reduceMotion: false,
+    );
+    await tester.pump();
+    await _pumpCloudTravel(tester, travel: CelestialCloudFlow.travel);
+    await close;
+
+    CelestialStartupController.instance.mountHome(
+      const SizedBox.expand(key: Key('startup-error-under-clouds')),
+    );
+    await tester.pump();
+    expect(find.byKey(const Key('celestial-cloud-flow')), findsOneWidget);
+    expect(find.byKey(const Key('startup-error-under-clouds')), findsOneWidget);
+
+    final open = CelestialStartupController.instance.openClouds();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byKey(const Key('celestial-cloud-flow')), findsOneWidget);
+    await tester.pump(
+      CelestialCloudFlow.travel + const Duration(milliseconds: 50),
+    );
+    await tester.pump();
+    await open;
+    expect(find.byKey(const Key('startup-error-under-clouds')), findsOneWidget);
+    expect(find.byKey(const Key('celestial-cloud-flow')), findsNothing);
+  });
+
+  testWidgets('presentation timeout fail-opens instead of holding clouds', (
+    tester,
+  ) async {
+    HomePresentationGate.instance.prepare();
+    var ready = false;
+    final waiting = HomePresentationGate.instance
+        .waitUntilReady(timeout: const Duration(milliseconds: 40))
+        .then((_) => ready = true);
+    await tester.pump(const Duration(milliseconds: 80));
+    await waiting;
+    expect(ready, isTrue);
+  });
+
+  testWidgets('resume after reveal does not restart the cloud handoff', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const CelestialStartupHost());
+    await tester.pump();
+    final close = CelestialStartupController.instance.closeClouds(
+      reduceMotion: false,
+    );
+    await tester.pump();
+    await _pumpCloudTravel(tester, travel: CelestialCloudFlow.travel);
+    await close;
+    CelestialStartupController.instance.mountHome(
+      const SizedBox.expand(key: Key('home-under-clouds')),
+    );
+    await tester.pump();
+    final open = CelestialStartupController.instance.openClouds();
+    await tester.pump();
+    await tester.pump(
+      CelestialCloudFlow.travel + const Duration(milliseconds: 50),
+    );
+    await tester.pump();
+    await open;
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(CelestialStartupController.instance.revealed, isTrue);
+    expect(CelestialStartupController.instance.cloudsVisible, isFalse);
+    expect(find.byKey(const Key('celestial-cloud-flow')), findsNothing);
+    expect(find.byKey(const Key('home-under-clouds')), findsOneWidget);
+    expect(find.byKey(const Key('celestial-fusion-splash')), findsNothing);
   });
 }

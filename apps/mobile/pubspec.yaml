@@ -65,6 +65,10 @@ flutter:
     - assets/branding/share_logo_transparent.png
     - assets/branding/celestial_clouds.webp
     - assets/branding/midnight_violet_cloudscape.png
+    - assets/branding/cloud_upper_left.png
+    - assets/branding/cloud_upper_right.png
+    - assets/branding/cloud_lower_left.png
+    - assets/branding/cloud_lower_right.png
     - assets/level_frames/
     - assets/game_board_frames/
 

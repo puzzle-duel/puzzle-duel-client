@@ -45,11 +45,13 @@ final class CelestialFusionSplashGate {
   @visibleForTesting
   DateTime? get shownAt => _shownAt;
 
-  @visibleForTesting
-  void reset() {
+  void restart() {
     _ready = null;
     _shownAt = null;
   }
+
+  @visibleForTesting
+  void reset() => restart();
 }
 
 /// Premium ~1100 ms fusion, then a 400 ms completed-logo hold.
@@ -91,9 +93,10 @@ final class _CelestialFusionSplashState extends State<CelestialFusionSplash>
       unawaited(
         precacheImage(const AssetImage(ArcadeBackdrop.cloudAssetPath), context),
       );
-      unawaited(
-        precacheImage(const AssetImage(midnightVioletCloudscapeAsset), context),
-      );
+      for (final asset in celestialCloudMassAssets) {
+        unawaited(precacheImage(AssetImage(asset), context));
+      }
+      unawaited(CelestialCloudTextures.instance.ensureLoaded());
     });
     if (widget.holdCompleted) {
       _controller.value = 1;

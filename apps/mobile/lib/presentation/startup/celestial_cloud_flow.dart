@@ -7,45 +7,89 @@ import 'package:puzzle_duel_mobile/presentation/startup/celestial_fusion_splash.
 import 'package:puzzle_duel_mobile/presentation/startup/home_presentation_gate.dart';
 import 'package:puzzle_duel_mobile/theme/game_tokens.dart';
 
-/// Canonical Splash → Home transition texture. Do not reuse the static
-/// ArcadeBackdrop WebP for this handoff.
+/// Reference atmosphere. The handoff itself uses the four cloud masses below.
 const String midnightVioletCloudscapeAsset =
     'assets/branding/midnight_violet_cloudscape.png';
 
-/// One decoded cloudscape for the whole cold-start handoff.
-final class CelestialCloudTexture {
-  CelestialCloudTexture._();
+const String cloudUpperLeftAsset = 'assets/branding/cloud_upper_left.png';
+const String cloudUpperRightAsset = 'assets/branding/cloud_upper_right.png';
+const String cloudLowerLeftAsset = 'assets/branding/cloud_lower_left.png';
+const String cloudLowerRightAsset = 'assets/branding/cloud_lower_right.png';
 
-  static final CelestialCloudTexture instance = CelestialCloudTexture._();
+const List<String> celestialCloudMassAssets = <String>[
+  cloudUpperLeftAsset,
+  cloudUpperRightAsset,
+  cloudLowerLeftAsset,
+  cloudLowerRightAsset,
+];
 
-  ui.Image? image;
-  Future<ui.Image?>? _load;
+/// Four decoded cloud masses kept alive for the whole close/hold/open handoff.
+final class CelestialCloudTextures {
+  CelestialCloudTextures._();
 
-  Future<ui.Image?> ensureLoaded() {
-    return _load ??= _decode();
+  static final CelestialCloudTextures instance = CelestialCloudTextures._();
+
+  ui.Image? upperLeft;
+  ui.Image? upperRight;
+  ui.Image? lowerLeft;
+  ui.Image? lowerRight;
+  Future<bool>? _load;
+
+  bool get ready =>
+      upperLeft != null &&
+      upperRight != null &&
+      lowerLeft != null &&
+      lowerRight != null;
+
+  Future<bool> ensureLoaded() {
+    return _load ??= _decodeAll();
   }
 
-  Future<ui.Image?> _decode() async {
+  Future<bool> _decodeAll() async {
     try {
-      final data = await rootBundle.load(midnightVioletCloudscapeAsset);
-      final codec = await ui.instantiateImageCodec(
-        data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
-      );
-      final frame = await codec.getNextFrame();
-      codec.dispose();
-      image = frame.image;
-      return image;
+      final images = await Future.wait(celestialCloudMassAssets.map(_decode));
+      if (images.any((image) => image == null)) {
+        for (final image in images) {
+          image?.dispose();
+        }
+        return false;
+      }
+      upperLeft = images[0];
+      upperRight = images[1];
+      lowerLeft = images[2];
+      lowerRight = images[3];
+      return true;
     } on Object {
-      return null;
+      return false;
     }
   }
 
-  @visibleForTesting
-  void reset() {
-    image?.dispose();
-    image = null;
+  Future<ui.Image?> _decode(String asset) async {
+    final data = await rootBundle.load(asset);
+    final codec = await ui.instantiateImageCodec(
+      data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
+    );
+    final frame = await codec.getNextFrame();
+    codec.dispose();
+    return frame.image;
+  }
+
+  void release() {
+    upperLeft?.dispose();
+    upperRight?.dispose();
+    lowerLeft?.dispose();
+    lowerRight?.dispose();
+    upperLeft = null;
+    upperRight = null;
+    lowerLeft = null;
+    lowerRight = null;
     _load = null;
   }
+
+  void restart() => release();
+
+  @visibleForTesting
+  void reset() => restart();
 }
 
 /// Persistent cold-start host. One MaterialApp, one overlay, one controller.
@@ -119,10 +163,14 @@ final class CelestialStartupController extends ChangeNotifier {
     final opened = _opened;
     if (opened != null && !opened.isCompleted) opened.complete();
     notifyListeners();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (revealed && !cloudsVisible) {
+        CelestialCloudTextures.instance.release();
+      }
+    });
   }
 
-  @visibleForTesting
-  void reset() {
+  void restart() {
     home = null;
     error = null;
     reduceMotion = false;
@@ -133,6 +181,9 @@ final class CelestialStartupController extends ChangeNotifier {
     _closed = null;
     _opened = null;
   }
+
+  @visibleForTesting
+  void reset() => restart();
 }
 
 /// Single persistent startup surface used from the first Flutter frame.
@@ -148,7 +199,7 @@ final class _CelestialStartupHostState extends State<CelestialStartupHost> {
   void initState() {
     super.initState();
     CelestialStartupController.instance.addListener(_onTick);
-    unawaited(CelestialCloudTexture.instance.ensureLoaded());
+    unawaited(CelestialCloudTextures.instance.ensureLoaded());
   }
 
   @override
@@ -195,8 +246,7 @@ final class _CelestialStartupHostState extends State<CelestialStartupHost> {
   }
 }
 
-/// Layered Midnight Violet Cloudscape handoff.
-/// Close and open share one progress value; open plays it in reverse.
+/// Four-mass cloud handoff. Close and open share one progress value.
 final class CelestialCloudFlow extends StatefulWidget {
   const CelestialCloudFlow({
     super.key,
@@ -204,12 +254,20 @@ final class CelestialCloudFlow extends StatefulWidget {
     required this.reduceMotion,
     this.onCovered,
     this.onRevealed,
+    this.progress,
+    this.playbackScale = 1,
   });
 
   final bool closing;
   final bool reduceMotion;
   final VoidCallback? onCovered;
   final VoidCallback? onRevealed;
+
+  /// When set, the production painter is frozen at this progress for preview.
+  final double? progress;
+
+  /// Preview-only slow motion. Production always uses 1.
+  final double playbackScale;
 
   static const Duration travel = Duration(milliseconds: 800);
   static const Duration reducedTravel = Duration(milliseconds: 220);
@@ -221,26 +279,44 @@ final class CelestialCloudFlow extends StatefulWidget {
 final class _CelestialCloudFlowState extends State<CelestialCloudFlow>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller;
-  ui.Image? _image;
+  var _ready = false;
 
   @override
   void initState() {
     super.initState();
     _controller = AnimationController(
       vsync: this,
-      duration: widget.reduceMotion
-          ? CelestialCloudFlow.reducedTravel
-          : CelestialCloudFlow.travel,
+      duration: _scaled(
+        widget.reduceMotion
+            ? CelestialCloudFlow.reducedTravel
+            : CelestialCloudFlow.travel,
+      ),
     );
     _controller.addStatusListener(_onStatus);
-    _image = CelestialCloudTexture.instance.image;
-    unawaited(_prepareAndClose());
+    _ready = CelestialCloudTextures.instance.ready;
+    if (widget.progress == null) {
+      unawaited(_prepareAndClose());
+    } else {
+      unawaited(_prepareOnly());
+    }
+  }
+
+  Duration _scaled(Duration duration) {
+    final scale = widget.playbackScale <= 0 ? 1.0 : widget.playbackScale;
+    return Duration(milliseconds: (duration.inMilliseconds * scale).round());
+  }
+
+  Future<void> _prepareOnly() async {
+    final ready = await CelestialCloudTextures.instance.ensureLoaded();
+    if (!mounted) return;
+    setState(() => _ready = ready);
   }
 
   Future<void> _prepareAndClose() async {
-    final image = await CelestialCloudTexture.instance.ensureLoaded();
+    final ready = await CelestialCloudTextures.instance.ensureLoaded();
     if (!mounted) return;
-    setState(() => _image = image);
+    setState(() => _ready = ready);
+    if (!ready) return;
     if (widget.closing && _controller.value == 0) {
       await _controller.forward();
     }
@@ -249,7 +325,8 @@ final class _CelestialCloudFlowState extends State<CelestialCloudFlow>
   @override
   void didUpdateWidget(covariant CelestialCloudFlow oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.closing && !widget.closing) {
+    if (widget.progress != null) return;
+    if (oldWidget.closing && !widget.closing && _ready) {
       unawaited(_controller.reverse());
     }
   }
@@ -270,201 +347,166 @@ final class _CelestialCloudFlowState extends State<CelestialCloudFlow>
 
   @override
   Widget build(BuildContext context) {
+    final frozen = widget.progress;
     return IgnorePointer(
       child: RepaintBoundary(
-        child: AnimatedBuilder(
-          animation: _controller,
-          builder: (context, _) {
-            return CustomPaint(
-              key: const Key('celestial-cloud-flow'),
-              painter: _CloudAtmospherePainter(
-                image: _image,
-                progress: _controller.value,
-                reduceMotion: widget.reduceMotion,
-              ),
-              child: const SizedBox.expand(),
-            );
-          },
-        ),
+        child: frozen == null
+            ? AnimatedBuilder(
+                animation: _controller,
+                builder: (context, _) => _paint(_controller.value),
+              )
+            : _paint(frozen),
       ),
+    );
+  }
+
+  Widget _paint(double progress) {
+    final textures = CelestialCloudTextures.instance;
+    return CustomPaint(
+      key: const Key('celestial-cloud-flow'),
+      painter: CelestialCloudPainter(
+        upperLeft: textures.upperLeft,
+        upperRight: textures.upperRight,
+        lowerLeft: textures.lowerLeft,
+        lowerRight: textures.lowerRight,
+        progress: progress,
+        reduceMotion: widget.reduceMotion,
+      ),
+      child: const SizedBox.expand(),
     );
   }
 }
 
-/// Progress 0 is fully open, 1 is fully covered. Every layer is a pure
-/// function of [progress], so reverse playback retraces the same path.
-final class _CloudAtmospherePainter extends CustomPainter {
-  const _CloudAtmospherePainter({
-    required this.image,
+/// Progress 0 is fully open, 1 is fully covered. Reverse retraces the path.
+final class CelestialCloudPainter extends CustomPainter {
+  const CelestialCloudPainter({
+    required this.upperLeft,
+    required this.upperRight,
+    required this.lowerLeft,
+    required this.lowerRight,
     required this.progress,
     required this.reduceMotion,
   });
 
-  final ui.Image? image;
+  final ui.Image? upperLeft;
+  final ui.Image? upperRight;
+  final ui.Image? lowerLeft;
+  final ui.Image? lowerRight;
   final double progress;
   final bool reduceMotion;
 
-  static const _layers = <_CloudLayer>[
-    _CloudLayer(
+  static const layers = <CelestialCloudLayer>[
+    CelestialCloudLayer(
       delay: 0.00,
-      from: Offset(-1.18, -0.62),
-      overscan: 1.46,
-      parallax: 1.00,
-      maskCenter: Alignment(-0.72, -0.58),
-      maskRadius: 1.22,
+      rest: Offset(0.16, -0.02),
+      start: Offset(-0.71, -0.27),
+      width: 2.50,
+      scaleFrom: 0.96,
     ),
-    _CloudLayer(
+    CelestialCloudLayer(
       delay: 0.05,
-      from: Offset(1.22, -0.44),
-      overscan: 1.40,
-      parallax: 0.84,
-      maskCenter: Alignment(0.74, -0.42),
-      maskRadius: 1.18,
+      rest: Offset(0.90, -0.04),
+      start: Offset(0.73, -0.20),
+      width: 2.70,
+      scaleFrom: 0.97,
     ),
-    _CloudLayer(
-      delay: 0.10,
-      from: Offset(-1.08, 0.74),
-      overscan: 1.52,
-      parallax: 1.14,
-      maskCenter: Alignment(-0.66, 0.70),
-      maskRadius: 1.26,
+    CelestialCloudLayer(
+      delay: 0.0875,
+      rest: Offset(0.14, 0.76),
+      start: Offset(-0.67, 0.47),
+      width: 2.35,
+      scaleFrom: 0.95,
     ),
-    _CloudLayer(
-      delay: 0.14,
-      from: Offset(1.12, 0.66),
-      overscan: 1.44,
-      parallax: 0.92,
-      maskCenter: Alignment(0.70, 0.64),
-      maskRadius: 1.20,
-    ),
-    _CloudLayer(
-      delay: 0.20,
-      from: Offset(0.18, -1.12),
-      overscan: 1.58,
-      parallax: 0.70,
-      maskCenter: Alignment(0.04, -0.18),
-      maskRadius: 1.34,
-    ),
-    _CloudLayer(
-      delay: 0.28,
-      from: Offset(-0.12, 1.16),
-      overscan: 1.68,
-      parallax: 0.62,
-      maskCenter: Alignment(-0.02, 0.16),
-      maskRadius: 1.42,
+    CelestialCloudLayer(
+      delay: 0.125,
+      rest: Offset(0.98, 0.92),
+      start: Offset(0.71, 0.23),
+      width: 2.75,
+      scaleFrom: 0.96,
     ),
   ];
 
   @override
   void paint(Canvas canvas, Size size) {
-    final texture = image;
-    if (texture == null || progress <= 0 || size.isEmpty) return;
+    if (progress <= 0 || size.isEmpty) return;
+    final images = <ui.Image?>[upperLeft, upperRight, lowerLeft, lowerRight];
+    if (images.any((image) => image == null)) return;
 
     canvas.save();
     canvas.clipRect(Offset.zero & size);
-    final travel = reduceMotion ? 0.28 : 1.0;
-    for (final layer in _layers) {
+    final travel = reduceMotion ? 0.42 : 1.0;
+    for (var i = 0; i < layers.length; i++) {
+      final layer = layers[i];
       final t = layer.localT(progress);
       if (t <= 0) continue;
-      _paintLayer(canvas, size, texture, layer, t, travel);
+      _paintMass(canvas, size, images[i]!, layer, t, travel);
     }
     canvas.restore();
   }
 
-  void _paintLayer(
+  void _paintMass(
     Canvas canvas,
     Size size,
-    ui.Image texture,
-    _CloudLayer layer,
+    ui.Image image,
+    CelestialCloudLayer layer,
     double t,
     double travel,
   ) {
-    final eased = Curves.easeInOutCubic.transform(t);
-    // Motion carries the cover. A short edge fade only prevents a hard pop.
-    final fade = t < 0.18 ? Curves.easeOut.transform(t / 0.18) : 1.0;
-    final dx =
-        layer.from.dx * (1 - eased) * travel * layer.parallax * size.width;
-    final dy =
-        layer.from.dy * (1 - eased) * travel * layer.parallax * size.height;
+    final eased = Curves.easeInOutSine.transform(t);
+    // Fade only supports the entrance and exit. Cover itself is the overlap.
+    final opacity = t < 0.16 ? Curves.easeOut.transform(t / 0.16) : 1.0;
+    final scale = ui.lerpDouble(layer.scaleFrom, 1, eased)!;
+    final cx =
+        (layer.rest.dx + layer.start.dx * (1 - eased) * travel) * size.width;
+    final cy =
+        (layer.rest.dy + layer.start.dy * (1 - eased) * travel) * size.height;
+    final drawWidth = size.width * layer.width * scale;
+    final drawHeight = drawWidth * image.height / image.width;
     final dst = Rect.fromCenter(
-      center: Offset(size.width / 2 + dx, size.height / 2 + dy),
-      width: size.width * layer.overscan,
-      height: size.height * layer.overscan,
+      center: Offset(cx, cy),
+      width: drawWidth,
+      height: drawHeight,
     );
-    final src = _coverSrc(texture, dst);
-
-    canvas.saveLayer(
-      Offset.zero & size,
-      Paint()..color = Color.fromRGBO(255, 255, 255, fade),
+    final src = Rect.fromLTWH(
+      0,
+      0,
+      image.width.toDouble(),
+      image.height.toDouble(),
     );
     canvas.drawImageRect(
-      texture,
+      image,
       src,
       dst,
-      Paint()..filterQuality = FilterQuality.high,
-    );
-    canvas.drawRect(
-      dst,
       Paint()
-        ..blendMode = BlendMode.dstIn
-        ..shader = RadialGradient(
-          center: layer.maskCenter,
-          radius: layer.maskRadius,
-          colors: const [
-            Color(0xFFFFFFFF),
-            Color(0xF5FFFFFF),
-            Color(0x00FFFFFF),
-          ],
-          stops: const [0.0, 0.62, 1.0],
-        ).createShader(dst),
-    );
-    canvas.restore();
-  }
-
-  Rect _coverSrc(ui.Image texture, Rect dst) {
-    final imageAspect = texture.width / texture.height;
-    final dstAspect = dst.width / dst.height;
-    if (imageAspect > dstAspect) {
-      final width = texture.height * dstAspect;
-      return Rect.fromLTWH(
-        (texture.width - width) / 2,
-        0,
-        width,
-        texture.height.toDouble(),
-      );
-    }
-    final height = texture.width / dstAspect;
-    return Rect.fromLTWH(
-      0,
-      (texture.height - height) / 2,
-      texture.width.toDouble(),
-      height,
+        ..filterQuality = FilterQuality.medium
+        ..color = Color.fromRGBO(255, 255, 255, opacity),
     );
   }
 
   @override
-  bool shouldRepaint(covariant _CloudAtmospherePainter oldDelegate) =>
-      oldDelegate.image != image ||
+  bool shouldRepaint(covariant CelestialCloudPainter oldDelegate) =>
+      oldDelegate.upperLeft != upperLeft ||
+      oldDelegate.upperRight != upperRight ||
+      oldDelegate.lowerLeft != lowerLeft ||
+      oldDelegate.lowerRight != lowerRight ||
       oldDelegate.progress != progress ||
       oldDelegate.reduceMotion != reduceMotion;
 }
 
-final class _CloudLayer {
-  const _CloudLayer({
+final class CelestialCloudLayer {
+  const CelestialCloudLayer({
     required this.delay,
-    required this.from,
-    required this.overscan,
-    required this.parallax,
-    required this.maskCenter,
-    required this.maskRadius,
+    required this.rest,
+    required this.start,
+    required this.width,
+    required this.scaleFrom,
   });
 
   final double delay;
-  final Offset from;
-  final double overscan;
-  final double parallax;
-  final Alignment maskCenter;
-  final double maskRadius;
+  final Offset rest;
+  final Offset start;
+  final double width;
+  final double scaleFrom;
 
   double localT(double progress) {
     if (progress <= delay) return 0;

@@ -32,8 +32,10 @@ final class HomePresentationGate {
     }
   }
 
-  @visibleForTesting
-  void reset() {
+  void restart() {
     _ready = null;
   }
+
+  @visibleForTesting
+  void reset() => restart();
 }
