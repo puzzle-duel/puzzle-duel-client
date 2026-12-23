@@ -16,7 +16,7 @@ SIGNED = ROOT / "apps/mobile/scripts/ios_staging_adhoc_distribution.sh"
 SHA = "a" * 40
 
 def job_blocks():
-    # These are the two top-level jobs in this checked-in workflow, not YAML
+    # These are the top-level jobs in this checked-in workflow, not YAML
     # step names or nested mappings. Pin the conditions and execution order.
     parts = re.split(r"(?m)^  ([a-z][a-z0-9_-]*):\s*$", WORKFLOW.split("\njobs:\n", 1)[1])
     return {parts[i]: parts[i + 1] for i in range(1, len(parts), 2)}
@@ -25,12 +25,15 @@ def job_blocks():
 class SingleRunnerWorkflowTest(unittest.TestCase):
     def test_mutually_exclusive_job_guards(self):
         jobs = job_blocks()
-        self.assertEqual(set(jobs), {"verify", "distribute"})
-        self.assertIn("if: github.event_name != 'workflow_dispatch' || github.event.inputs.owner_approved_distribute != 'true' || github.run_attempt != 1", jobs["verify"])
+        self.assertEqual(set(jobs), {"scope", "verify", "distribute"})
+        self.assertIn("uses: ./.github/workflows/ci-scope.yml", jobs["scope"])
+        self.assertIn("needs: scope", jobs["verify"])
+        self.assertIn("needs.scope.outputs.full != 'false'", jobs["verify"])
+        self.assertNotIn("needs:", jobs["distribute"])
+        self.assertIn("github.event_name != 'workflow_dispatch' || github.event.inputs.owner_approved_distribute != 'true' || github.run_attempt != 1", jobs["verify"])
         self.assertIn("if: github.event_name == 'workflow_dispatch' && github.event.inputs.owner_approved_distribute == 'true' && github.run_attempt == 1", jobs["distribute"])
-        for job in jobs.values():
+        for job in (jobs["verify"], jobs["distribute"]):
             self.assertIn("runs-on: macos-15", job)
-            self.assertNotIn("needs:", job)
             self.assertNotIn("continue-on-error:", job)
 
     def test_verify_is_secret_free(self):
@@ -54,8 +57,8 @@ class SingleRunnerWorkflowTest(unittest.TestCase):
                          sorted(distribute.index(x) for x in checks))
         self.assertIn("if: always()", distribute)
         self.assertNotIn(" --unsigned", distribute)
-        self.assertIn("group: pzd-ios-firebase-staging-distribute", WORKFLOW)
-        self.assertIn("cancel-in-progress: false", WORKFLOW)
+        self.assertIn("|| 'pzd-ios-firebase-staging-distribute'", WORKFLOW)
+        self.assertIn("cancel-in-progress: ${{ github.event_name == 'pull_request' }}", WORKFLOW)
         self.assertIn("default: \"false\"", WORKFLOW)
 
     def test_signed_ipa_remains_verified_before_upload(self):

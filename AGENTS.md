@@ -87,3 +87,11 @@ Binding visual contract: [`docs/design/BADGE_EVOLUTION_DESIGN_RULE.md`](docs/des
 2. Preserve existing badge identities and earned progress (especially `on_time`); never reset counts or grant competitive advantages; prestige is earned, never purchased.
 3. Separate identity, eligibility, earned count, prestige resolution, palette, shared frame, and center artwork. Seven centers × six frames = 42 combinations; do not hand-maintain 42 bitmaps.
 4. Account isolation and guest sync follow PZD-54 / established linking; competitive badges remain backend-authoritative; Studio never mutates real achievement state.
+
+# PZD-77 — scope-aware CI (owner mandate)
+
+- Before development, classify real changed paths and choose only relevant local tests; do not infer from Jira labels or PR title. Pure visual Flutter work belongs in the client repo and must not cause a backend PR, backend load test, native build or package dispatch.
+- UI fast path is deliberately narrow: the checked-in CI scope allowlist, UI tests/assets, feature/design notes and release manifest metadata. Full Flutter analyze/test and release metadata checks remain. Rules package changes run Dart format/analyze/test on release and main PRs. Auth, diagnostics, gameplay engine, native SDK/config, API/DB, CI policy and unknown/mixed changes require full applicable checks.
+- Backend docs/isolated advance Inspector changes use the fast path; the independent Inspector workflow still runs for Inspector edits. Any server runtime, migration, contract, test or unknown change uses the full backend suite. Release promotion (version branch as head), version pushes where already configured and manual full verification retain existing gates.
+- Only poll relevant checks for the final SHA. Do not rerun pending jobs, repeat PASS tests or wait on unrelated nonrequired jobs; investigate a concrete failure only. Superseded PR verification can cancel, but do not cancel protected package/deploy or unrelated active work. SKIPPED/NOT_RUN is never PASS.
+- Never bypass branch protection, owner UAT/Log Gönder and Inspector, or release quality gates. No Firebase upload without explicit per-package owner approval; no unapproved deploy/merge. No production or staging secrets on PRs.

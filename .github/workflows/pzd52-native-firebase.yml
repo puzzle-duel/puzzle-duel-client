@@ -4,7 +4,11 @@ on:
   pull_request:
     branches: ["main", "version/**"]
     paths:
+      - ".github/workflows/ci-scope.yml"
+      - "tools/ci_scope.py"
+      - "tools/test_ci_scope.py"
       - "apps/mobile/**"
+      - "packages/puzzle_duel_rules/**"
       - "docs/releases/**"
       - ".github/workflows/pzd52-native-firebase.yml"
       - ".github/workflows/android-firebase-staging.yml"
@@ -35,9 +39,13 @@ permissions:
 
 concurrency:
   group: pzd52-native-firebase-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  scope:
+    if: github.event_name == 'pull_request'
+    uses: ./.github/workflows/ci-scope.yml
+
   refresh-lockfile:
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
@@ -69,8 +77,8 @@ jobs:
           fi
 
   flutter-quality:
-    needs: refresh-lockfile
-    if: always() && (needs.refresh-lockfile.result == 'success' || needs.refresh-lockfile.result == 'skipped')
+    needs: [scope, refresh-lockfile]
+    if: always() && !cancelled() && (needs.refresh-lockfile.result == 'success' || needs.refresh-lockfile.result == 'skipped') && (needs.scope.result != 'success' || needs.scope.outputs.full != 'false')
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
