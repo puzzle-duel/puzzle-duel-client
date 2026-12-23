@@ -40,10 +40,8 @@ final class LeaguePlayerRow extends StatelessWidget {
       leagueId: leagueId,
       levelTier: progression?.frameTier ?? ProfileFrameTier.neutral,
     );
-    final label = hidden
+    final nicknameLabel = hidden
         ? copy.verifiedPlayer
-        : self
-        ? copy.yourRank
         : (nickname == null || nickname.isEmpty
               ? copy.verifiedPlayer
               : nickname);
@@ -119,18 +117,43 @@ final class LeaguePlayerRow extends StatelessWidget {
                 ),
                 const SizedBox(width: 12),
                 Expanded(
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: GameTokens.textPrimary),
+                  flex: 3,
+                  child: Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          nicknameLabel,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(color: GameTokens.textPrimary),
+                        ),
+                      ),
+                      if (self && !hidden) ...[
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: Text(
+                            copy.you,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: GameTokens.scoreGlow,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
                 ),
                 if (zone != null && zone!.isNotEmpty) ...[
                   const SizedBox(width: 8),
-                  Text(
-                    copy.leagueZone(zone!),
-                    style: const TextStyle(color: GameTokens.textSecondary),
+                  Flexible(
+                    child: Text(
+                      copy.leagueZone(zone!),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: GameTokens.textSecondary),
+                    ),
                   ),
                 ],
                 const SizedBox(width: 8),

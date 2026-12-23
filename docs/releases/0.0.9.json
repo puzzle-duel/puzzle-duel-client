@@ -39,7 +39,7 @@
     {
       "jiraId": "PZD-73",
       "titleTr": "Lig sıralaması görünümü ve herkese açık profil önizlemesi",
-      "testerCheckTr": "Doğrulanmış hesapla Lig Sıralaması ve Zirve satırına dokun; salt okunur profilde lig/zirve sırası, haftalık puan ve kayıtlı rozet vitrini sırasını gör. Misafir hesapta profil önizlemesinin kapalı kaldığını doğrula.",
+      "testerCheckTr": "Doğrulanmış hesapla Lig Sıralaması ve Zirve sekmelerinde kendi oyuncunun yalnız bir kez, gerçek sırasında ve Sen etiketiyle göründüğünü; sabit kartın yalnız sayfa dışındaki self için çıktığını, Zirve dışındaki oyuncunun Zirve listesine eklenmediğini doğrula. Satıra dokunarak salt okunur profil, lig/zirve sırası, haftalık puan ve rozet vitrini sırasını kontrol et. Misafirde profil önizlemesi kapalı kalmalı.",
       "scope": "client+backend",
       "platforms": [
         "ios",
@@ -47,9 +47,41 @@
       ],
       "included": true,
       "backendStagingReady": true,
-      "commit": "0c0486e7772c3a89dc61b36c8c412e4528c2e15b",
+      "commit": "2f518a9e041a39d1398d10ef4c932164751ffb90",
       "backendStagingCommit": "8088b4dfbd48a0610d73e9f47d57cb6da6aae715",
       "backendStagingEvidence": "staging CD 51086946578 healthy 8088b4dfbd48a0610d73e9f47d57cb6da6aae715; healthz 200; unauth league/profile 401; guest league/profile 403 RANKED_AUTH_REQUIRED; Inspector 51087455887 GET league_standings 403 RANKED_AUTH_REQUIRED; verified competition/zone/showcase NOT_RUN",
+      "relistReason": ""
+    },
+    {
+      "jiraId": "PZD-74",
+      "titleTr": "Üç hamlelik interaktif oyun öğreticisi",
+      "testerCheckTr": "İlk kurulumda gerçek tahtada üç yönlendirmeli hamleyi oyna; ikinci hamlede BRAVO!, üçüncü hamlede mor elmas ile BRAVO! → HARİKA! → EFSANE! → İNANILMAZ! ve Celestial Flow'u doğrula. Atla, Hazırsın!, Pratiğe başla ve Ayarlar > Nasıl Oynanır? akışlarını; XP, rekor, rozet ve lig kaydı yazılmadığını kontrol et.",
+      "scope": "client",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "included": true,
+      "backendStagingReady": true,
+      "commit": "172a1d7f5229516cfc6d663268862c070a93fe05",
+      "backendStagingCommit": "",
+      "backendStagingEvidence": "",
+      "relistReason": ""
+    },
+    {
+      "jiraId": "PZD-75",
+      "titleTr": "Celestial Fusion açılış ekranı",
+      "testerCheckTr": "Soğuk açılışta koyu native zeminden yeşil daire, mor elmas ve altın taşların merkezde birleşmesi, enerji halkası ve logo geçişini doğrula. Reduced Motion açıkken statik marka karesini, beyaz flaş olmamasını ve normal açılışın korunmasını kontrol et.",
+      "scope": "client",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "included": true,
+      "backendStagingReady": true,
+      "commit": "172a1d7f5229516cfc6d663268862c070a93fe05",
+      "backendStagingCommit": "",
+      "backendStagingEvidence": "",
       "relistReason": ""
     }
   ]
