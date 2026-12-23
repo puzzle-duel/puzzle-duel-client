@@ -79,7 +79,10 @@ bool sequentialCombo(MoveApplied applied, int want) {
 PracticeDynamicFunSupply supplyFor(int seed) => PracticeDynamicFunSupply(
   sessionSeed: seed,
   cycleIndex: 0,
-  remainingPool: buildDynamicFunPermutationPool(sessionSeed: seed, cycleIndex: 0),
+  remainingPool: buildDynamicFunPermutationPool(
+    sessionSeed: seed,
+    cycleIndex: 0,
+  ),
   recentShapes: const [],
   generatedCount: 0,
 );
