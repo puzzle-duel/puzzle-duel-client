@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:puzzle_duel_mobile/presentation/startup/celestial_cloud_flow.dart';
@@ -6,13 +8,25 @@ import 'package:puzzle_duel_mobile/presentation/startup/home_presentation_gate.d
 import 'package:puzzle_duel_mobile/tournament/league_player_row.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_copy.dart';
 
+Future<void> _pumpCloudTravel(
+  WidgetTester tester, {
+  required Duration travel,
+}) async {
+  await tester.runAsync(() => CelestialCloudTexture.instance.ensureLoaded());
+  await tester.pump();
+  await tester.pump(travel + const Duration(milliseconds: 50));
+  await tester.pump();
+}
+
 void main() {
   setUp(() {
     CelestialFusionSplashGate.instance.reset();
     HomePresentationGate.instance.reset();
+    CelestialStartupController.instance.reset();
+    CelestialCloudTexture.instance.reset();
   });
 
-  testWidgets('splash handoff waits for the 2000 ms minimum', (tester) async {
+  testWidgets('splash handoff waits for the 1500 ms minimum', (tester) async {
     await tester.pumpWidget(
       const MaterialApp(home: CelestialFusionSplash(reduceMotion: true)),
     );
@@ -23,90 +37,184 @@ void main() {
     ) {
       finished = true;
     });
-    await tester.pump(const Duration(milliseconds: 1500));
+    await tester.pump(const Duration(milliseconds: 1000));
     expect(finished, isFalse);
     await tester.pump(const Duration(milliseconds: 600));
     await future;
     expect(finished, isTrue);
+    expect(CelestialFusionSplash.minimumDisplay.inMilliseconds, 1500);
+    expect(CelestialFusionSplash.targetDuration.inMilliseconds, 1100);
+    expect(CelestialFusionSplash.logoHold.inMilliseconds, 400);
   });
 
-  testWidgets('cloud cover uses the celestial texture and reverse open', (
+  testWidgets('slow network does not extend the 1500 ms logo window', (
     tester,
   ) async {
-    var covered = false;
     await tester.pumpWidget(
-      MaterialApp(
-        home: CelestialCloudCoverApp(
-          splash: const CelestialFusionSplash(holdCompleted: true),
-          reduceMotion: false,
-          onCovered: () => covered = true,
-        ),
-      ),
+      const MaterialApp(home: CelestialFusionSplash(reduceMotion: true)),
     );
     await tester.pump();
+    var networkDone = false;
+    final network = Future<void>.delayed(const Duration(seconds: 5), () {
+      networkDone = true;
+    });
+    final handoff = CelestialFusionSplashGate.instance.finishForHandoff();
+    await tester.pump(const Duration(milliseconds: 1500));
+    await handoff;
+    expect(networkDone, isFalse);
+    await tester.pump(const Duration(seconds: 5));
+    await network;
+    expect(networkDone, isTrue);
+  });
+
+  testWidgets('fast network still holds splash for 1500 ms', (tester) async {
+    await tester.pumpWidget(
+      const MaterialApp(home: CelestialFusionSplash(reduceMotion: true)),
+    );
+    await tester.pump();
+    var networkDone = false;
+    final network = Future<void>.value().then((_) {
+      networkDone = true;
+    });
+    final handoff = CelestialFusionSplashGate.instance.finishForHandoff();
+    await network;
+    expect(networkDone, isTrue);
+    await tester.pump(const Duration(milliseconds: 1000));
+    var finished = false;
+    unawaited(handoff.then((_) => finished = true));
+    await tester.pump();
+    expect(finished, isFalse);
+    await tester.pump(const Duration(milliseconds: 600));
+    await handoff;
+    expect(finished, isTrue);
+  });
+
+  testWidgets(
+    'persistent host keeps one cloud overlay across close hold open',
+    (tester) async {
+      await tester.pumpWidget(const CelestialStartupHost());
+      await tester.pump();
+      expect(find.byKey(const Key('celestial-fusion-splash')), findsOneWidget);
+
+      final close = CelestialStartupController.instance.closeClouds(
+        reduceMotion: false,
+      );
+      await tester.pump();
+      expect(find.byKey(const Key('celestial-cloud-flow')), findsOneWidget);
+      await _pumpCloudTravel(tester, travel: CelestialCloudFlow.travel);
+      await close;
+      expect(CelestialStartupController.instance.covered, isTrue);
+      expect(find.byKey(const Key('celestial-cloud-flow')), findsOneWidget);
+      expect(find.byKey(const Key('celestial-fusion-splash')), findsOneWidget);
+
+      HomePresentationGate.instance.prepare();
+      CelestialStartupController.instance.mountHome(
+        const SizedBox.expand(key: Key('home-under-clouds')),
+      );
+      await tester.pump();
+      expect(find.byKey(const Key('home-under-clouds')), findsOneWidget);
+      expect(find.byKey(const Key('celestial-cloud-flow')), findsOneWidget);
+      expect(find.byKey(const Key('celestial-fusion-splash')), findsNothing);
+
+      HomePresentationGate.instance.markReady();
+      final open = CelestialStartupController.instance.openClouds();
+      await tester.pump();
+      expect(find.byKey(const Key('celestial-cloud-flow')), findsOneWidget);
+      await tester.pump(
+        CelestialCloudFlow.travel + const Duration(milliseconds: 50),
+      );
+      await tester.pump();
+      await open;
+      expect(find.byKey(const Key('celestial-cloud-flow')), findsNothing);
+      expect(find.byKey(const Key('home-under-clouds')), findsOneWidget);
+    },
+  );
+
+  testWidgets('texture decode delay keeps splash until clouds can paint', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const CelestialStartupHost());
+    await tester.pump();
+    final close = CelestialStartupController.instance.closeClouds(
+      reduceMotion: false,
+    );
+    await tester.pump();
+    expect(find.byKey(const Key('celestial-fusion-splash')), findsOneWidget);
     expect(find.byKey(const Key('celestial-cloud-flow')), findsOneWidget);
-    expect(
-      midnightVioletCloudscapeAsset,
-      'assets/branding/midnight_violet_cloudscape.png',
-    );
-    await tester.pump(
-      CelestialCloudFlow.travel + const Duration(milliseconds: 50),
-    );
-    await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 80)),
-    );
-    await tester.pump();
-    expect(covered, isTrue);
+    expect(CelestialStartupController.instance.covered, isFalse);
+    await _pumpCloudTravel(tester, travel: CelestialCloudFlow.travel);
+    await close;
+    expect(CelestialCloudTexture.instance.image, isNotNull);
+    expect(CelestialStartupController.instance.covered, isTrue);
   });
 
   testWidgets('reduced motion cloud cover finishes on the short path', (
     tester,
   ) async {
-    var covered = false;
-    await tester.pumpWidget(
-      MaterialApp(
-        home: CelestialCloudCoverApp(
-          splash: const CelestialFusionSplash(
-            reduceMotion: true,
-            holdCompleted: true,
-          ),
-          reduceMotion: true,
-          onCovered: () => covered = true,
-        ),
-      ),
+    await tester.pumpWidget(const CelestialStartupHost());
+    await tester.pump();
+    final close = CelestialStartupController.instance.closeClouds(
+      reduceMotion: true,
     );
     await tester.pump();
-    await tester.pump(
-      CelestialCloudFlow.reducedTravel + const Duration(milliseconds: 50),
-    );
-    await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 80)),
-    );
-    await tester.pump();
-    expect(covered, isTrue);
+    await _pumpCloudTravel(tester, travel: CelestialCloudFlow.reducedTravel);
+    await close;
+    expect(CelestialStartupController.instance.covered, isTrue);
   });
 
   testWidgets('cloud open reverses the same cover motion', (tester) async {
-    HomePresentationGate.instance.prepare();
-    HomePresentationGate.instance.markReady();
-    await tester.pumpWidget(
-      const MaterialApp(
-        home: CelestialCloudRevealApp(
-          reduceMotion: false,
-          child: SizedBox.expand(key: Key('home-under-clouds')),
-        ),
-      ),
+    await tester.pumpWidget(const CelestialStartupHost());
+    await tester.pump();
+    final close = CelestialStartupController.instance.closeClouds(
+      reduceMotion: false,
     );
     await tester.pump();
+    await _pumpCloudTravel(tester, travel: CelestialCloudFlow.travel);
+    await close;
+
+    CelestialStartupController.instance.mountHome(
+      const SizedBox.expand(key: Key('home-under-clouds')),
+    );
     await tester.pump();
+    final open = CelestialStartupController.instance.openClouds();
     await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
     expect(find.byKey(const Key('celestial-cloud-flow')), findsOneWidget);
+    expect(find.byKey(const Key('home-under-clouds')), findsOneWidget);
     await tester.pump(
       CelestialCloudFlow.travel + const Duration(milliseconds: 50),
     );
     await tester.pump();
-    await tester.pump();
+    await open;
     expect(find.byKey(const Key('celestial-cloud-flow')), findsNothing);
+    expect(find.byKey(const Key('home-under-clouds')), findsOneWidget);
+  });
+
+  testWidgets('home stays covered until the presentation gate is ready', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const CelestialStartupHost());
+    await tester.pump();
+    final close = CelestialStartupController.instance.closeClouds(
+      reduceMotion: false,
+    );
+    await tester.pump();
+    await _pumpCloudTravel(tester, travel: CelestialCloudFlow.travel);
+    await close;
+
+    final present = presentHomeBehindClouds(
+      const SizedBox.expand(key: Key('home-under-clouds')),
+    );
+    for (var frame = 0; frame < 4; frame++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(find.byKey(const Key('celestial-cloud-flow')), findsOneWidget);
+    expect(CelestialStartupController.instance.revealed, isFalse);
+    HomePresentationGate.instance.markReady();
+    for (var frame = 0; frame < 12; frame++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    await present;
     expect(find.byKey(const Key('home-under-clouds')), findsOneWidget);
   });
 
@@ -140,6 +248,49 @@ void main() {
     final name = tester.widget<Text>(find.text('Ada'));
     expect(name.style?.color, LeaguePlayerRow.selfName);
     expect(name.style?.fontWeight, FontWeight.w800);
+    final row = tester.widget<Container>(
+      find.byKey(const Key('league-player-row')),
+    );
+    final decoration = row.decoration! as BoxDecoration;
+    expect(decoration.border, isA<Border>());
+    expect(
+      (decoration.border! as Border).top.color,
+      LeaguePlayerRow.promoteAccent,
+    );
+    expect(find.byType(IntrinsicHeight), findsNothing);
+  });
+
+  testWidgets('league row keeps long nickname and score unclipped', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(320, 640));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: TournamentLocale(
+          locale: const Locale('tr'),
+          child: LeaguePlayerRow(
+            copy: TournamentCopy(const Locale('tr')),
+            zone: 'relegate',
+            row: const {
+              'rank': 18,
+              'score': 12880,
+              'self': false,
+              'nickname': 'VeryLongTournamentNicknameThatMustEllipsize',
+              'zone': 'relegate',
+            },
+          ),
+        ),
+      ),
+    );
+    expect(tester.takeException(), isNull);
+    expect(find.text('12880'), findsOneWidget);
+    expect(find.byKey(const Key('league-zone-relegate')), findsOneWidget);
+    final name = tester.widget<Text>(
+      find.text('VeryLongTournamentNicknameThatMustEllipsize'),
+    );
+    expect(name.overflow, TextOverflow.ellipsis);
+    expect(name.maxLines, 1);
   });
 
   testWidgets('summit styling uses real rank rather than list index', (
@@ -164,5 +315,10 @@ void main() {
     );
     expect(find.byKey(const Key('summit-rank-gold')), findsOneWidget);
     expect(find.text('#1'), findsOneWidget);
+    final row = tester.widget<Container>(
+      find.byKey(const Key('league-player-row')),
+    );
+    final decoration = row.decoration! as BoxDecoration;
+    expect((decoration.border! as Border).top.color, const Color(0xFFFFCF70));
   });
 }

@@ -23,7 +23,6 @@ import 'package:puzzle_duel_mobile/presentation/gameplay2/celestial_motion.dart'
 import 'package:puzzle_duel_mobile/presentation/gameplay2/score_flight_overlay.dart';
 import 'package:puzzle_duel_mobile/presentation/game/offer_tray.dart';
 import 'package:puzzle_duel_mobile/presentation/startup/celestial_cloud_flow.dart';
-import 'package:puzzle_duel_mobile/presentation/startup/celestial_fusion_splash.dart';
 import 'package:puzzle_duel_mobile/presentation/startup/home_presentation_gate.dart';
 import 'package:puzzle_duel_mobile/presentation/widgets/arcade_backdrop.dart';
 import 'package:puzzle_duel_mobile/presentation/widgets/pzd_loading_button.dart';
@@ -90,24 +89,7 @@ Future<void> runTournamentUatApp(
     runApp(app);
     return;
   }
-  final reduceMotion = WidgetsBinding
-      .instance
-      .platformDispatcher
-      .accessibilityFeatures
-      .reduceMotion;
-  final covered = Completer<void>();
-  runApp(
-    CelestialCloudCoverApp(
-      splash: const CelestialFusionSplash(holdCompleted: true),
-      reduceMotion: reduceMotion,
-      onCovered: () {
-        if (!covered.isCompleted) covered.complete();
-      },
-    ),
-  );
-  await covered.future.timeout(const Duration(seconds: 3), onTimeout: () {});
-  HomePresentationGate.instance.prepare();
-  runApp(CelestialCloudRevealApp(reduceMotion: reduceMotion, child: app));
+  await presentHomeBehindClouds(app);
 }
 
 final class TournamentUatApp extends StatefulWidget {

@@ -63,96 +63,84 @@ final class LeaguePlayerRow extends StatelessWidget {
           onTap: canOpen ? onOpen : null,
           borderRadius: BorderRadius.circular(12),
           child: Container(
+            key: const Key('league-player-row'),
             margin: const EdgeInsets.only(top: 8),
+            clipBehavior: Clip.antiAlias,
             decoration: BoxDecoration(
               color: palette.fill,
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: palette.border),
+              border: Border.all(
+                color: palette.accent == Colors.transparent
+                    ? palette.border
+                    : palette.accent,
+                width: palette.accent == Colors.transparent ? 1 : 1.5,
+              ),
             ),
-            child: IntrinsicHeight(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(11, 10, 12, 10),
               child: Row(
                 children: [
-                  Container(
-                    width: 3,
-                    decoration: BoxDecoration(
-                      color: palette.accent,
-                      borderRadius: const BorderRadius.horizontal(
-                        left: Radius.circular(12),
+                  SizedBox(
+                    width: rankWidth,
+                    child: Text(
+                      '#$rank',
+                      style: TextStyle(
+                        color: palette.rank,
+                        fontWeight: FontWeight.w800,
                       ),
                     ),
                   ),
+                  const SizedBox(width: 4),
+                  SizedBox(
+                    width: avatarSlot,
+                    height: avatarSlot,
+                    child: hidden
+                        ? const SizedBox.shrink()
+                        : hideOrnament || presented == null
+                        ? Center(
+                            child: ProviderPhoto(
+                              photoUrl: row['providerPhotoUrl']?.toString(),
+                              size: ProfileFrame.compactPhotoSize,
+                              semanticLabel: copy.providerPhotoLabel,
+                            ),
+                          )
+                        : ProfileFrame(
+                            photoUrl: row['providerPhotoUrl']?.toString(),
+                            semanticLabel: copy.providerPhotoLabel,
+                            frameTier: presented,
+                            layout: ProfileFrameLayout.compact,
+                          ),
+                  ),
+                  const SizedBox(width: 8),
                   Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(8, 10, 12, 10),
-                      child: Row(
-                        children: [
-                          SizedBox(
-                            width: rankWidth,
-                            child: Text(
-                              '#$rank',
-                              style: TextStyle(
-                                color: palette.rank,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 4),
-                          SizedBox(
-                            width: avatarSlot,
-                            height: avatarSlot,
-                            child: hidden
-                                ? const SizedBox.shrink()
-                                : hideOrnament || presented == null
-                                ? Center(
-                                    child: ProviderPhoto(
-                                      photoUrl: row['providerPhotoUrl']
-                                          ?.toString(),
-                                      size: ProfileFrame.compactPhotoSize,
-                                      semanticLabel: copy.providerPhotoLabel,
-                                    ),
-                                  )
-                                : ProfileFrame(
-                                    photoUrl: row['providerPhotoUrl']
-                                        ?.toString(),
-                                    semanticLabel: copy.providerPhotoLabel,
-                                    frameTier: presented,
-                                    layout: ProfileFrameLayout.compact,
-                                  ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              nicknameLabel,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: self && !hidden
-                                    ? selfName
-                                    : GameTokens.textPrimary,
-                                fontWeight: self && !hidden
-                                    ? FontWeight.w800
-                                    : FontWeight.w500,
-                              ),
-                            ),
-                          ),
-                          if (palette.marker != null) ...[
-                            const SizedBox(width: 6),
-                            palette.marker!,
-                          ],
-                          const SizedBox(width: 8),
-                          Text(
-                            '${row['score']}',
-                            textAlign: TextAlign.right,
-                            maxLines: 1,
-                            softWrap: false,
-                            overflow: TextOverflow.visible,
-                            style: const TextStyle(
-                              color: GameTokens.textPrimary,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ],
+                    child: Text(
+                      nicknameLabel,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: self && !hidden
+                            ? selfName
+                            : GameTokens.textPrimary,
+                        fontWeight: self && !hidden
+                            ? FontWeight.w800
+                            : FontWeight.w500,
                       ),
+                    ),
+                  ),
+                  if (palette.marker != null) ...[
+                    const SizedBox(width: 6),
+                    palette.marker!,
+                  ],
+                  const SizedBox(width: 8),
+                  Text(
+                    '${row['score']}',
+                    textAlign: TextAlign.right,
+                    maxLines: 1,
+                    softWrap: false,
+                    overflow: TextOverflow.visible,
+                    style: const TextStyle(
+                      color: GameTokens.textPrimary,
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
                 ],

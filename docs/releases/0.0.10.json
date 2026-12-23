@@ -7,7 +7,7 @@
     {
       "jiraId": "PZD-78",
       "titleTr": "UI Fast Track: splash süresi, lig/zirve satırları, Home kararlılığı ve bulut geçişi",
-      "testerCheckTr": "Soğuk açılışta splash en az 2 saniye kalsın; ardından mor bulutlar ekranı kapayıp Home kararlı geldikten sonra dağılsın. Lig satırlarında Sen/Sv olmasın, kendi adın altın sarısı olsun, terfi yeşil ok ve düşme kırmızı ok görünsün. Zirve 1-2-3 altın/gümüş/bronz, 4-10 mor olsun. Home ilk karede yarım turnuva kartı sıçramasın.",
+      "testerCheckTr": "Soğuk açılışta logo oluşumu yaklaşık 1.1 saniye, toplam splash 1.5 saniye kalsın. Ağ gecikirse logo uzamasın; mor bulutlar kapanınca arkada beklensin. Siyah frame olmasın. Bulutlar girip ters yönde dağılsın. Lig satırlarında ayrı sol çizgi olmasın, vurgu yuvarlak kenarda olsun. Kendi adın altın sarısı ve kalın kalsın. Zirve 1-2-3 altın/gümüş/bronz, 4-10 mor olsun.",
       "scope": "client",
       "platforms": [
         "ios",

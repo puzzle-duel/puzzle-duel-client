@@ -52,7 +52,8 @@ final class CelestialFusionSplashGate {
   }
 }
 
-/// Premium ~1100 ms fusion, then a completed-logo hold to the 2000 ms minimum.
+/// Premium ~1100 ms fusion, then a 400 ms completed-logo hold.
+/// Total minimum display is 1500 ms. Network delay never extends this window.
 /// Reduced Motion paints a static brand frame for the same minimum window.
 final class CelestialFusionSplash extends StatefulWidget {
   const CelestialFusionSplash({
@@ -65,7 +66,8 @@ final class CelestialFusionSplash extends StatefulWidget {
   final bool holdCompleted;
 
   static const Duration targetDuration = Duration(milliseconds: 1100);
-  static const Duration minimumDisplay = Duration(milliseconds: 2000);
+  static const Duration logoHold = Duration(milliseconds: 400);
+  static const Duration minimumDisplay = Duration(milliseconds: 1500);
 
   @override
   State<CelestialFusionSplash> createState() => _CelestialFusionSplashState();

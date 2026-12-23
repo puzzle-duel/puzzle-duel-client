@@ -15,9 +15,21 @@ import 'package:puzzle_duel_mobile/tournament/guest_secure_store.dart';
 import 'package:puzzle_duel_mobile/tournament/guest_session_recovery.dart';
 import 'package:puzzle_duel_mobile/tournament/platform_provider_sign_in.dart';
 import 'package:puzzle_duel_mobile/tournament/provider_auth.dart';
+import 'package:puzzle_duel_mobile/presentation/startup/celestial_cloud_flow.dart';
 import 'package:puzzle_duel_mobile/presentation/startup/celestial_fusion_splash.dart';
-import 'package:puzzle_duel_mobile/theme/game_tokens.dart';
 import 'package:puzzle_duel_mobile/tournament/uat_api.dart';
+
+Future<void> _holdSplashThenCloseClouds() async {
+  await CelestialFusionSplashGate.instance.finishForHandoff();
+  final reduceMotion = WidgetsBinding
+      .instance
+      .platformDispatcher
+      .accessibilityFeatures
+      .reduceMotion;
+  await CelestialStartupController.instance.closeClouds(
+    reduceMotion: reduceMotion,
+  );
+}
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -29,8 +41,10 @@ Future<void> main() async {
     crashReporter = await FirebaseDiagnostics.initialize();
   } on Exception {
     // Never strand the device on a loading screen if native Firebase fails.
-    await CelestialFusionSplashGate.instance.finishForHandoff();
-    runApp(const StagingStartupErrorScreen('FIREBASE_STARTUP_UNAVAILABLE'));
+    await _holdSplashThenCloseClouds();
+    CelestialStartupController.instance.showError(
+      const StagingStartupErrorScreen('FIREBASE_STARTUP_UNAVAILABLE'),
+    );
     return;
   }
   final crashHandler = DiagnosticCrashHandler(
@@ -67,14 +81,18 @@ Future<void> main() async {
   // Never route to the legacy offline difficulty menu, even with missing flags.
   final isolationError = AppEnvironmentGuard.validateStartupFromBuild();
   if (isolationError != null) {
-    await CelestialFusionSplashGate.instance.finishForHandoff();
-    runApp(StagingStartupErrorScreen(isolationError));
+    await _holdSplashThenCloseClouds();
+    CelestialStartupController.instance.showError(
+      StagingStartupErrorScreen(isolationError),
+    );
     return;
   }
   const staging = String.fromEnvironment('PZD_STAGING_BASE_URL');
   if (staging.isEmpty) {
-    await CelestialFusionSplashGate.instance.finishForHandoff();
-    runApp(const StagingStartupErrorScreen('STAGING_BASE_URL_MISSING'));
+    await _holdSplashThenCloseClouds();
+    CelestialStartupController.instance.showError(
+      const StagingStartupErrorScreen('STAGING_BASE_URL_MISSING'),
+    );
     return;
   }
   if (staging.isNotEmpty) {
@@ -99,8 +117,10 @@ Future<void> main() async {
       Future<String> liveAccessToken() async =>
           (await auth.authenticate(allowGuestCreate: false)).accessToken;
       try {
-        final access = await auth.authenticate();
-        await CelestialFusionSplashGate.instance.finishForHandoff();
+        // Auth stays in flight while splash holds 1500 ms and clouds close.
+        final accessFuture = auth.authenticate();
+        await _holdSplashThenCloseClouds();
+        final access = await accessFuture;
         await runTournamentUatApp(
           UatConfig(
             baseUrl: staging,
@@ -121,9 +141,14 @@ Future<void> main() async {
           cloudHandoff: true,
         );
       } on GuestAuthException catch (error) {
+        if (!CelestialStartupController.instance.covered) {
+          await _holdSplashThenCloseClouds();
+        }
         if (!GuestSessionRecovery.isRecoverableStartup(error.code)) {
-          await CelestialFusionSplashGate.instance.finishForHandoff();
-          runApp(StagingStartupErrorScreen(error.code));
+          CelestialStartupController.instance.mountHome(
+            StagingStartupErrorScreen(error.code),
+          );
+          await CelestialStartupController.instance.openClouds();
           return;
         }
         // Keep vault credentials. Practice stays available; ranked stays gated.
@@ -143,7 +168,6 @@ Future<void> main() async {
         final bindingHint = recovery.expectedPlayerId == null
             ? null
             : 'staging-guest:${recovery.expectedPlayerId}';
-        await CelestialFusionSplashGate.instance.finishForHandoff();
         await runTournamentUatApp(
           UatConfig(
             baseUrl: staging,
@@ -166,19 +190,29 @@ Future<void> main() async {
       }
     } on GuestAuthException catch (error) {
       // A guest identity must never be replaced by an offline session.
-      await CelestialFusionSplashGate.instance.finishForHandoff();
-      runApp(StagingStartupErrorScreen(error.code));
+      if (!CelestialStartupController.instance.covered) {
+        await _holdSplashThenCloseClouds();
+      }
+      CelestialStartupController.instance.mountHome(
+        StagingStartupErrorScreen(error.code),
+      );
+      await CelestialStartupController.instance.openClouds();
     } on Exception {
       // Never show raw exceptions, URLs, tokens, or response bodies.
-      await CelestialFusionSplashGate.instance.finishForHandoff();
-      runApp(
+      if (!CelestialStartupController.instance.covered) {
+        await _holdSplashThenCloseClouds();
+      }
+      CelestialStartupController.instance.mountHome(
         const StagingStartupErrorScreen('STAGING_CONFIGURATION_UNAVAILABLE'),
       );
+      await CelestialStartupController.instance.openClouds();
     }
     return;
   }
-  await CelestialFusionSplashGate.instance.finishForHandoff();
-  runApp(const StagingStartupErrorScreen('STAGING_CONFIGURATION_UNAVAILABLE'));
+  await _holdSplashThenCloseClouds();
+  CelestialStartupController.instance.showError(
+    const StagingStartupErrorScreen('STAGING_CONFIGURATION_UNAVAILABLE'),
+  );
 }
 
 @visibleForTesting
@@ -187,19 +221,7 @@ final class StagingStartupLoadingScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Puzzle Duel',
-      debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        brightness: Brightness.dark,
-        scaffoldBackgroundColor: GameTokens.bgDeep,
-        canvasColor: GameTokens.bgDeep,
-      ),
-      home: const Scaffold(
-        backgroundColor: GameTokens.bgDeep,
-        body: CelestialFusionSplash(),
-      ),
-    );
+    return const CelestialStartupHost();
   }
 }
 
