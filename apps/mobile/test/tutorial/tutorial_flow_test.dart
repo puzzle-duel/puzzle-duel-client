@@ -240,6 +240,11 @@ void main() {
     expect(tr.tutorialStartPractice, 'Pratiğe başla');
     expect(en.tutorialReadyTitle, 'You’re ready!');
     expect(en.tutorialStartPractice, 'Start Practice');
+    expect(tr.tutorialSelectFinale, 'Final için mor elması seç.');
+    expect(
+      en.tutorialSelectFinale,
+      'Select the purple diamond for the finale.',
+    );
   });
 
   testWidgets('three guided moves complete on the real board', (tester) async {
@@ -351,7 +356,7 @@ void main() {
               find.text('BRAVO!').evaluate().isEmpty;
           final finaleReady =
               fixture.id == kTutorialMove2.id &&
-              prompt == 'Final için altın taşı seç.';
+              prompt == 'Final için mor elması seç.';
           if ((nextReady && rowEntry) || finaleReady) {
             settled = true;
             break;
@@ -369,7 +374,7 @@ void main() {
     final move2 = await playGuidedMove(kTutorialMove2);
     expect(move2.headlines, ['BRAVO!']);
     expect(move2.rowEntry, isTrue);
-    expect(find.text('Final için altın taşı seç.'), findsOneWidget);
+    expect(find.text('Final için mor elması seç.'), findsOneWidget);
 
     final move3 = await playGuidedMove(kTutorialMove3);
     expect(move3.headlines, ['BRAVO!', 'HARİKA!', 'EFSANE!', 'İNANILMAZ!']);

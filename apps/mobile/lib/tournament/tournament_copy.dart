@@ -1217,8 +1217,8 @@ final class TournamentCopy {
     'Okları izle: taş hedef hücreye kayar.',
   );
   String get tutorialSelectFinale => pick(
-    'Select the gold piece for the finale.',
-    'Final için altın taşı seç.',
+    'Select the purple diamond for the finale.',
+    'Final için mor elması seç.',
   );
   String get tutorialReadyTitle => pick('You’re ready!', 'Hazırsın!');
   String get tutorialReadyBody => pick(
