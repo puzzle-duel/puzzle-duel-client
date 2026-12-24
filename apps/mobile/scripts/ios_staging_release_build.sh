@@ -75,14 +75,9 @@ if [ "${PZD_AD_UAT_SEED_COMPLETED_GAMES:-}" = "9" ]; then
   SEED_DEFINE=(--dart-define=PZD_AD_UAT_SEED_COMPLETED_GAMES=9)
   echo "staging-only 9-game interstitial UAT seed enabled"
 fi
-# Staging-only opt-in. Default OFF. CI signing requires the dedicated owner-approved dispatch gate.
-LEAGUE_DEFINE=()
-if [ "${PZD_ADAPTIVE_LEAGUE_ENABLED:-false}" = "true" ]; then
-  LEAGUE_DEFINE=(--dart-define=PZD_ADAPTIVE_LEAGUE_ENABLED=true)
-  echo "staging-only adaptive league opt-in"
-else
-  echo "PZD_ADAPTIVE_LEAGUE_ENABLED default OFF"
-fi
+# Owner-approved adaptive league is mandatory for staging on both platforms.
+# Do not permit a caller's environment to disable an approved feature.
+export PZD_ADAPTIVE_LEAGUE_ENABLED=true
 flutter build ios "${BUILD_ARGS[@]}" \
   --build-name="$MARKETING_VERSION" \
   --build-number="$BUILD_NUMBER" \
@@ -101,8 +96,8 @@ flutter build ios "${BUILD_ARGS[@]}" \
   --dart-define=PZD_GOOGLE_SERVER_CLIENT_ID="$GOOGLE_SERVER_CLIENT_ID" \
   --dart-define=PZD_GOOGLE_IOS_CLIENT_ID="$GOOGLE_IOS_CLIENT_ID" \
   --dart-define=PZD_TEST_ADS=true \
-  "${SEED_DEFINE[@]}" \
-  "${LEAGUE_DEFINE[@]}"
+  --dart-define=PZD_ADAPTIVE_LEAGUE_ENABLED=true \
+  "${SEED_DEFINE[@]}"
 
 # Prefer the flavor-specific product. build/ios/iphoneos/Runner.app can be a
 # leftover production package from an earlier unflavored or production build.
