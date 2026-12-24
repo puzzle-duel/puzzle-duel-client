@@ -27,6 +27,8 @@ test "$PZD_STAGING_BASE_URL" = "https://84-13-66-211.sslip.io" || {
   exit 1
 }
 
+# Approved league is mandatory, including for the distribution gate.
+export PZD_ADAPTIVE_LEAGUE_ENABLED=true
 bash "$ROOT/scripts/pzd_ios_league_distribution_gate.sh"
 
 echo "== Trusted HTTPS /healthz preflight =="
