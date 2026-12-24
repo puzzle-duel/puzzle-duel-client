@@ -124,17 +124,14 @@ jobs:
           PZD_ANDROID_KEY_PASSWORD: ${{ secrets.PZD_ANDROID_KEY_PASSWORD }}
           GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/firebase-service-account.json
           FIREBASE_APP_ID: ${{ secrets.PZD_FIREBASE_ANDROID_APP_ID }}
-          PZD_STAGING_BASE_URL: ${{ vars.PZD_STAGING_BASE_URL }}
+          PZD_STAGING_BASE_URL: "https://84-13-66-211.sslip.io"
         run: |
           set -euo pipefail
           if [ -z "${PZD_STAGING_BASE_URL:-}" ]; then
             echo "::error::PZD_STAGING_BASE_URL environment variable is required for staging release"
             exit 1
           fi
-          case "$PZD_STAGING_BASE_URL" in
-            https://*) ;;
-            *) echo "::error::PZD_STAGING_BASE_URL must use HTTPS"; exit 1 ;;
-          esac
+          test "$PZD_STAGING_BASE_URL" = "https://84-13-66-211.sslip.io" || { echo "::error::Unexpected staging backend origin"; exit 1; }
           flutter pub get --enforce-lockfile
           printf '\npzdStagingFirebase=true\n' >> android/gradle.properties
           MARKETING_VERSION="$(python3 scripts/pzd_pubspec_marketing_version.py)"
