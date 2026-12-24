@@ -34,12 +34,6 @@ abstract final class GameBoardLevelFrameCatalog {
   /// Legendary and Immortal reach x=3; every tier's top ink starts at y=2.
   static const double paintedOuterPx = 2;
 
-  /// Vertical rail ink on the 400 px export. Top and bottom joints sit outside
-  /// this band, so clipping to it keeps the side rails and drops the rectangle.
-  static const double railClipOuterPx = 18;
-  static const double railClipTopPx = 15;
-  static const double railClipBottomPx = 385;
-
   static String assetPath(ProfileFrameTier tier) =>
       '$assetDirectory/${tier.wire}.png';
 
@@ -263,40 +257,15 @@ final class GameBoardLevelFrame extends StatelessWidget {
   Widget build(BuildContext context) {
     return IgnorePointer(
       child: RepaintBoundary(
-        child: ClipPath(
-          clipper: const VerticalLeagueRailClipper(),
-          child: Image.asset(
-            GameBoardLevelFrameCatalog.assetPath(tier),
-            fit: BoxFit.contain,
-            alignment: Alignment.center,
-            filterQuality: FilterQuality.medium,
-            gaplessPlayback: true,
-            excludeFromSemantics: true,
-          ),
+        child: Image.asset(
+          GameBoardLevelFrameCatalog.assetPath(tier),
+          fit: BoxFit.contain,
+          alignment: Alignment.center,
+          filterQuality: FilterQuality.medium,
+          gaplessPlayback: true,
+          excludeFromSemantics: true,
         ),
       ),
     );
   }
-}
-
-/// Keeps the existing league PNG and shows only the left and right rails.
-final class VerticalLeagueRailClipper extends CustomClipper<Path> {
-  const VerticalLeagueRailClipper();
-
-  @override
-  Path getClip(Size size) {
-    final export = GameBoardLevelFrameCatalog.paintedRailExportPx;
-    final rail =
-        size.width * GameBoardLevelFrameCatalog.railClipOuterPx / export;
-    final top = size.height * GameBoardLevelFrameCatalog.railClipTopPx / export;
-    final bottom =
-        size.height * GameBoardLevelFrameCatalog.railClipBottomPx / export;
-    final height = math.max(0.0, bottom - top);
-    return Path()
-      ..addRect(Rect.fromLTWH(0, top, rail, height))
-      ..addRect(Rect.fromLTWH(size.width - rail, top, rail, height));
-  }
-
-  @override
-  bool shouldReclip(covariant VerticalLeagueRailClipper oldClipper) => false;
 }

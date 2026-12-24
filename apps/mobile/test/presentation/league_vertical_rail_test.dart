@@ -4,20 +4,7 @@ import 'package:puzzle_duel_mobile/presentation/game/board/game_board_level_fram
 import 'package:puzzle_duel_mobile/progression/domain/profile_frame_tier.dart';
 
 void main() {
-  test('rail clip keeps the side bands and drops the horizontal rectangle', () {
-    const clipper = VerticalLeagueRailClipper();
-    const size = Size(400, 400);
-    final path = clipper.getClip(size);
-    expect(path.contains(const Offset(8, 200)), isTrue);
-    expect(path.contains(const Offset(392, 200)), isTrue);
-    expect(path.contains(const Offset(200, 8)), isFalse);
-    expect(path.contains(const Offset(200, 392)), isFalse);
-    expect(path.contains(const Offset(200, 200)), isFalse);
-    expect(path.contains(const Offset(8, 4)), isFalse);
-    expect(path.contains(const Offset(392, 396)), isFalse);
-  });
-
-  testWidgets('every league frame uses the same vertical rail clip', (
+  testWidgets('every league frame paints the full approved PNG overlay', (
     tester,
   ) async {
     for (final tier in ProfileFrameTier.values) {
@@ -30,13 +17,13 @@ void main() {
           ),
         ),
       );
-      final clip = tester.widget<ClipPath>(find.byType(ClipPath));
-      expect(clip.clipper, isA<VerticalLeagueRailClipper>());
+      expect(find.byType(ClipPath), findsNothing);
       final image = tester.widget<Image>(find.byType(Image));
       expect(
         (image.image as AssetImage).assetName,
         GameBoardLevelFrameCatalog.assetPath(tier),
       );
+      expect(image.fit, BoxFit.contain);
       expect(find.byType(IgnorePointer), findsWidgets);
     }
   });
