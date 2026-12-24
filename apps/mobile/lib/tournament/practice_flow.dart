@@ -324,6 +324,28 @@ final class _PracticeFlowState extends State<PracticeFlow>
     }
   }
 
+  /// Shared legacy + Celestial completion path. Never blocks the result screen.
+  void _recordPracticeBadgeCompletion(PracticeRecord record) {
+    if (record.terminalReason.trim().isEmpty) return;
+    if (!BadgeMilestones.isSupportedPracticePair(
+      record.rulesVersion,
+      record.generatorVersion,
+    )) {
+      return;
+    }
+    final completedAt = DateTime.tryParse(record.completedAt)?.toUtc();
+    if (completedAt == null) return;
+    unawaited(
+      widget.controller.recordCompletedPracticeBadge(
+        completionId: record.sessionId,
+        completedAtMs: completedAt.millisecondsSinceEpoch,
+        difficulty: record.difficulty,
+        rulesVersion: record.rulesVersion,
+        generatorVersion: record.generatorVersion,
+      ),
+    );
+  }
+
   Future<void> _maybeRecord() async {
     if (!mounted || _recorded) return;
     final state = _session.view.canonicalState;
@@ -345,7 +367,7 @@ final class _PracticeFlowState extends State<PracticeFlow>
     final when = DateTime.now().toUtc().toIso8601String();
     final generatorVersion = _session.generatorVersionId;
     if (generatorVersion == kCelestialPracticeGenerator) {
-      // V3 is locally recordable, but not yet a supported server/badge epoch.
+      // Celestial Practice is a supported badge epoch when the canonical pair matches.
       // Persist into the round's pinned account store, never the active account
       // selected after an asynchronous logout or login.
       final record = PracticeRecord(
@@ -363,6 +385,7 @@ final class _PracticeFlowState extends State<PracticeFlow>
       if (appended) {
         _recordPracticeAdCompletion(recordStore, record.sessionId, adRound);
       }
+      _recordPracticeBadgeCompletion(record);
       final best = await recordStore.bestScore(
         record.difficulty,
         rulesVersion: record.rulesVersion,
@@ -414,26 +437,7 @@ final class _PracticeFlowState extends State<PracticeFlow>
         improved: improved,
       ),
     );
-    // Guest-compatible badge ledger (loyalty / practice_master / unstoppable).
-    // Does not touch gameplay scoring or tournament On-Time awards.
-    // New Practice balance identities are excluded until allowlisted to prevent
-    // badge/XP inflation from incomparable completions.
-    final completedAtMs = DateTime.parse(when).millisecondsSinceEpoch;
-    if (BadgeMilestones.supportedPracticeGenerators.contains(
-      record.generatorVersion,
-    )) {
-      unawaited(
-        widget.controller.localBadgeLedger
-            .recordPracticeCompletion(
-              completionId: record.sessionId,
-              completedAtMs: completedAtMs,
-              difficulty: record.difficulty,
-              rulesVersion: record.rulesVersion,
-              generatorVersion: record.generatorVersion,
-            )
-            .then((_) => widget.controller.badgeSync.scheduleSyncIfNeeded()),
-      );
-    }
+    _recordPracticeBadgeCompletion(record);
     final best = await recordStore.bestScore(
       profile.wire,
       rulesVersion: state.rulesVersion.id,

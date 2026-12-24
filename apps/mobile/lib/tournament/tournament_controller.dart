@@ -22,6 +22,7 @@ import 'package:puzzle_duel_mobile/progression/domain/progression_math.dart';
 import 'package:puzzle_duel_mobile/progression/domain/progression_award_receipt.dart';
 import 'package:puzzle_duel_mobile/badges/local/badge_sync_repository.dart';
 import 'package:puzzle_duel_mobile/badges/local/local_badge_ledger.dart';
+import 'package:puzzle_duel_mobile/badges/local/practice_badge_reconcile.dart';
 import 'package:puzzle_duel_mobile/tournament/guest_auth.dart';
 import 'package:puzzle_duel_mobile/tournament/local_kv_store.dart';
 import 'package:puzzle_duel_mobile/tournament/local_settings.dart';
@@ -245,7 +246,74 @@ final class TournamentController extends ChangeNotifier {
     api: api,
     sessionAuth: sessionAuth,
     ledger: localBadgeLedger,
+    onSynced: noteBadgeProgressChanged,
   );
+
+  /// Bumps after local badge evidence or a successful verified badge sync.
+  int badgeProgressRevision = 0;
+
+  void noteBadgeProgressChanged() {
+    badgeProgressRevision++;
+    PublicProfileCache.instance.invalidate(accountStateEpoch);
+    notifyListeners();
+  }
+
+  /// Record one terminal practice completion for guest-compatible badges.
+  /// Does not wait for network sync and never blocks gameplay or results.
+  Future<void> recordCompletedPracticeBadge({
+    required String completionId,
+    required int completedAtMs,
+    required String difficulty,
+    required String rulesVersion,
+    required String generatorVersion,
+  }) async {
+    final epoch = accountStateEpoch;
+    await localBadgeLedger.recordPracticeCompletion(
+      completionId: completionId,
+      completedAtMs: completedAtMs,
+      difficulty: difficulty,
+      rulesVersion: rulesVersion,
+      generatorVersion: generatorVersion,
+    );
+    if (epoch != accountStateEpoch) return;
+    noteBadgeProgressChanged();
+    unawaited(badgeSync.scheduleSyncIfNeeded());
+  }
+
+  /// Authorized guest link only. Guest practice history is not auto-merged
+  /// into an unrelated verified account.
+  Future<void> reconcileGuestPracticeBadgesForAdoption(
+    String guestLocalId,
+  ) async {
+    final epoch = accountStateEpoch;
+    final scope = identity.activeScope;
+    if (scope.kind != PracticeIdentityKind.player) return;
+    final records = await PracticeStore(
+      directory: stateDirectory,
+      store: _kv,
+      scope: PracticeIdentityScope.guest(guestLocalId),
+      identity: identity,
+    ).load();
+    if (epoch != accountStateEpoch || identity.activeScope != scope) return;
+    await reconcilePracticeBadgeHistory(
+      ledger: localBadgeLedger,
+      records: records,
+    );
+  }
+
+  Future<void> reconcilePracticeBadgeHistoryForActiveScope() async {
+    final epoch = accountStateEpoch;
+    final scope = identity.activeScope;
+    final records = await practiceStore().load();
+    if (epoch != accountStateEpoch || identity.activeScope != scope) return;
+    await reconcilePracticeBadgeHistory(
+      ledger: localBadgeLedger,
+      records: records,
+    );
+    if (epoch != accountStateEpoch || identity.activeScope != scope) return;
+    noteBadgeProgressChanged();
+    unawaited(badgeSync.scheduleSyncIfNeeded());
+  }
 
   TournamentRoute route = const TournamentRoute();
   TournamentDay? day;
@@ -908,6 +976,7 @@ final class TournamentController extends ChangeNotifier {
     errorCode = null;
     route = const TournamentRoute();
     notifyListeners();
+    unawaited(reconcilePracticeBadgeHistoryForActiveScope());
   }
 
   void _wireMoveSubmissionPath() {
@@ -1711,7 +1780,11 @@ final class TournamentController extends ChangeNotifier {
                     targetPlayerId: access.playerId,
                   ),
                 )
-                .then((_) => badgeSync.scheduleSyncIfNeeded(force: true)),
+                .then((_) async {
+                  await reconcileGuestPracticeBadgesForAdoption(guestLocalId);
+                  await reconcilePracticeBadgeHistoryForActiveScope();
+                  await badgeSync.scheduleSyncIfNeeded(force: true);
+                }),
           );
         }
         unawaited(

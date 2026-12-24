@@ -45,6 +45,42 @@ void main() {
       expect(BadgeMilestones.totalCompleteSevenDayWindows(filled), 2);
     });
 
+    test('accepts only canonical legacy and celestial practice pairs', () {
+      expect(
+        BadgeMilestones.isSupportedPracticePair('core-001.v3', 'gen-001.v1'),
+        isTrue,
+      );
+      expect(
+        BadgeMilestones.isSupportedPracticePair(
+          BadgeMilestones.celestialPracticeRules,
+          BadgeMilestones.celestialPracticeGenerator,
+        ),
+        isTrue,
+      );
+      expect(
+        BadgeMilestones.isSupportedPracticePair(
+          BadgeMilestones.celestialPracticeRules,
+          'gen-001.v1',
+        ),
+        isFalse,
+      );
+      expect(
+        BadgeMilestones.isSupportedPracticePair(
+          'core-001.v3',
+          BadgeMilestones.celestialPracticeGenerator,
+        ),
+        isFalse,
+      );
+    });
+
+    test('practice master thresholds stay on the approved ladder', () {
+      expect(BadgeMilestones.practiceMasterOccurrences(9), 0);
+      expect(BadgeMilestones.practiceMasterOccurrences(10), 1);
+      expect(BadgeMilestones.practiceMasterOccurrences(11), 1);
+      expect(BadgeMilestones.practiceMasterOccurrences(19), 1);
+      expect(BadgeMilestones.practiceMasterOccurrences(20), 2);
+    });
+
     test('random insertion orders yield identical counts', () {
       final base = [
         for (var i = 1; i <= 14; i++) '2026-11-${i.toString().padLeft(2, '0')}',
