@@ -15,6 +15,11 @@ import CoreHaptics
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+    FLTGoogleMobileAdsPlugin.registerNativeAdFactory(
+      engineBridge.pluginRegistry,
+      factoryId: "homeNative",
+      nativeAdFactory: PzdHomeNativeAdFactory()
+    )
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "PzdChallengeShare") {
       PzdChallengeShare.register(with: registrar)
     }

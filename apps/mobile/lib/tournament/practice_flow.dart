@@ -64,6 +64,8 @@ final class _PracticeFlowState extends State<PracticeFlow>
   Timer? _resultHold;
   int? _adCompletionBoundary;
   int _adRound = 0;
+  int _adCompletionRound = 0;
+  Future<void>? _adCompletionWrite;
   Gameplay2PracticeFeedbackController? _celestialFeedback;
   final GlobalKey _boardKey = GlobalKey(debugLabel: 'practice-board');
   final GlobalKey _scoreKey = GlobalKey(debugLabel: 'practice-score-anchor');
@@ -244,6 +246,7 @@ final class _PracticeFlowState extends State<PracticeFlow>
     _resultHold?.cancel();
     _celestialFeedback?.cancelActive();
     _adCompletionBoundary = null;
+    _adCompletionWrite = null;
     _adRound++;
     final round = _adRound;
     final store = widget.controller.practiceStore();
@@ -321,6 +324,32 @@ final class _PracticeFlowState extends State<PracticeFlow>
     }
   }
 
+  /// Shared legacy + Celestial completion path. Never blocks the result screen.
+  void _recordPracticeBadgeCompletion(PracticeRecord record) {
+    if (record.terminalReason.trim().isEmpty) return;
+    if (!BadgeMilestones.isSupportedPracticePair(
+      record.rulesVersion,
+      record.generatorVersion,
+    )) {
+      return;
+    }
+    final completedAt = DateTime.tryParse(record.completedAt)?.toUtc();
+    if (completedAt == null) return;
+    final scope = widget.controller.identity.activeScope;
+    final epoch = widget.controller.accountStateEpoch;
+    unawaited(
+      widget.controller.recordCompletedPracticeBadge(
+        completionId: record.sessionId,
+        completedAtMs: completedAt.millisecondsSinceEpoch,
+        difficulty: record.difficulty,
+        rulesVersion: record.rulesVersion,
+        generatorVersion: record.generatorVersion,
+        expectedScope: scope,
+        expectedEpoch: epoch,
+      ),
+    );
+  }
+
   Future<void> _maybeRecord() async {
     if (!mounted || _recorded) return;
     final state = _session.view.canonicalState;
@@ -342,7 +371,7 @@ final class _PracticeFlowState extends State<PracticeFlow>
     final when = DateTime.now().toUtc().toIso8601String();
     final generatorVersion = _session.generatorVersionId;
     if (generatorVersion == kCelestialPracticeGenerator) {
-      // V3 is locally recordable, but not yet a supported server/badge epoch.
+      // Celestial Practice is a supported badge epoch when the canonical pair matches.
       // Persist into the round's pinned account store, never the active account
       // selected after an asynchronous logout or login.
       final record = PracticeRecord(
@@ -356,7 +385,11 @@ final class _PracticeFlowState extends State<PracticeFlow>
         completedAt: when,
         moveCount: state.turnsUsed,
       );
-      await recordStore.append(record);
+      final appended = await recordStore.append(record);
+      if (appended) {
+        _recordPracticeAdCompletion(recordStore, record.sessionId, adRound);
+      }
+      _recordPracticeBadgeCompletion(record);
       final best = await recordStore.bestScore(
         record.difficulty,
         rulesVersion: record.rulesVersion,
@@ -398,20 +431,8 @@ final class _PracticeFlowState extends State<PracticeFlow>
       moveCount: state.turnsUsed,
     );
     final appended = await recordStore.append(record);
-    final manager = widget.controller.ads;
-    if (appended && manager != null) {
-      unawaited(
-        manager
-            .recordCompletion(
-              'practice',
-              '${recordStore.scope.storageKey}:${record.sessionId}',
-            )
-            .then((boundary) {
-              if (mounted && adRound == _adRound && boundary != null) {
-                _adCompletionBoundary = boundary;
-              }
-            }),
-      );
+    if (appended) {
+      _recordPracticeAdCompletion(recordStore, record.sessionId, adRound);
     }
     final improved = priorBest == null || state.score > priorBest;
     unawaited(
@@ -420,26 +441,7 @@ final class _PracticeFlowState extends State<PracticeFlow>
         improved: improved,
       ),
     );
-    // Guest-compatible badge ledger (loyalty / practice_master / unstoppable).
-    // Does not touch gameplay scoring or tournament On-Time awards.
-    // New Practice balance identities are excluded until allowlisted to prevent
-    // badge/XP inflation from incomparable completions.
-    final completedAtMs = DateTime.parse(when).millisecondsSinceEpoch;
-    if (BadgeMilestones.supportedPracticeGenerators.contains(
-      record.generatorVersion,
-    )) {
-      unawaited(
-        widget.controller.localBadgeLedger
-            .recordPracticeCompletion(
-              completionId: record.sessionId,
-              completedAtMs: completedAtMs,
-              difficulty: record.difficulty,
-              rulesVersion: record.rulesVersion,
-              generatorVersion: record.generatorVersion,
-            )
-            .then((_) => widget.controller.badgeSync.scheduleSyncIfNeeded()),
-      );
-    }
+    _recordPracticeBadgeCompletion(record);
     final best = await recordStore.bestScore(
       profile.wire,
       rulesVersion: state.rulesVersion.id,
@@ -472,9 +474,29 @@ final class _PracticeFlowState extends State<PracticeFlow>
     });
   }
 
+  void _recordPracticeAdCompletion(
+    PracticeStore recordStore,
+    String sessionId,
+    int adRound,
+  ) {
+    final manager = widget.controller.ads;
+    if (manager == null) return;
+    _adCompletionRound = adRound;
+    _adCompletionWrite = () async {
+      final boundary = await manager.recordCompletion(
+        'practice',
+        '${recordStore.scope.storageKey}:$sessionId',
+      );
+      if (mounted && adRound == _adRound && boundary != null) {
+        _adCompletionBoundary = boundary;
+      }
+    }();
+  }
+
   void _openDifficultyPicker() {
     _adRound++;
     _adCompletionBoundary = null;
+    _adCompletionWrite = null;
     _resultHold?.cancel();
     _celestialFeedback?.cancelActive();
     _session.returnToMenu();
@@ -573,6 +595,15 @@ final class _PracticeFlowState extends State<PracticeFlow>
       if (current()) await action();
       return;
     }
+    // Wait only for the local completion ledger write. Never wait for an
+    // interstitial load; a missing ad must fail open immediately.
+    final pending = _adCompletionWrite;
+    if (pending != null && _adCompletionRound == round) {
+      try {
+        await pending;
+      } catch (_) {}
+    }
+    if (!current()) return;
     await manager.continueAfterResult(
       boundary: _review ? null : _adCompletionBoundary,
       stillCurrent: current,

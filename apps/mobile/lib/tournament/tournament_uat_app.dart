@@ -4,6 +4,7 @@ import 'dart:io';
 import '../advertising/pzd_ad_configuration.dart';
 import '../advertising/pzd_ad_manager.dart';
 import '../advertising/pzd_ad_slot.dart';
+import '../advertising/pzd_home_native_ad.dart';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:puzzle_duel_mobile/challenge_share/share_card_data.dart';
@@ -22,6 +23,8 @@ import 'package:puzzle_duel_mobile/presentation/gameplay2/celestial_combo_atmosp
 import 'package:puzzle_duel_mobile/presentation/gameplay2/celestial_motion.dart';
 import 'package:puzzle_duel_mobile/presentation/gameplay2/score_flight_overlay.dart';
 import 'package:puzzle_duel_mobile/presentation/game/offer_tray.dart';
+import 'package:puzzle_duel_mobile/presentation/startup/celestial_cloud_flow.dart';
+import 'package:puzzle_duel_mobile/presentation/startup/home_presentation_gate.dart';
 import 'package:puzzle_duel_mobile/presentation/widgets/arcade_backdrop.dart';
 import 'package:puzzle_duel_mobile/presentation/widgets/pzd_loading_button.dart';
 import 'package:puzzle_duel_mobile/theme/app_theme.dart';
@@ -66,24 +69,28 @@ Future<void> runTournamentUatApp(
   AuthCoordinator? authCoordinator,
   GuestSessionRecovery? sessionRecovery,
   CrashReporter? crashReporter,
+  bool cloudHandoff = false,
 }) async {
   final directory = await AppStateDirectory.resolveForGuestSlot(
     stagingGuestSlot,
   );
-  runApp(
-    TournamentUatApp(
-      config: config,
-      api: api,
-      stateDirectory: directory,
-      sessionAuth: sessionAuth,
-      authCoordinator: authCoordinator,
-      sessionRecovery: sessionRecovery,
-      crashReporter: crashReporter,
-      sfx: AssetGameSfx(coupledHaptics: false),
-      ownsSfx: true,
-      ads: PzdAdManager.fromBuild(),
-    ),
+  final app = TournamentUatApp(
+    config: config,
+    api: api,
+    stateDirectory: directory,
+    sessionAuth: sessionAuth,
+    authCoordinator: authCoordinator,
+    sessionRecovery: sessionRecovery,
+    crashReporter: crashReporter,
+    sfx: AssetGameSfx(coupledHaptics: false),
+    ownsSfx: true,
+    ads: PzdAdManager.fromBuild(),
   );
+  if (!cloudHandoff) {
+    runApp(app);
+    return;
+  }
+  await presentHomeBehindClouds(app);
 }
 
 final class TournamentUatApp extends StatefulWidget {
@@ -197,6 +204,8 @@ final class _TournamentUatAppState extends State<TournamentUatApp>
         _controller = controller;
         _showTutorial = presentTutorial;
       });
+      _markHomePresentationIfReady(controller, tutorial: presentTutorial);
+      controller.addListener(_onHomePresentationTick);
       // Ranked refresh never gates Practice / Profile entry.
       // Startup: silent info banners; failures still surface as red/offline.
       // Recovery boot skips claim/writer HTTP entirely inside loadDay.
@@ -221,6 +230,24 @@ final class _TournamentUatAppState extends State<TournamentUatApp>
       unawaited(_sfx.prepare());
     } catch (error) {
       if (mounted) setState(() => _bootError = error.toString());
+      HomePresentationGate.instance.markReady();
+    }
+  }
+
+  void _onHomePresentationTick() {
+    final controller = _controller;
+    if (controller == null) return;
+    _markHomePresentationIfReady(controller, tutorial: _showTutorial);
+  }
+
+  void _markHomePresentationIfReady(
+    TournamentController controller, {
+    required bool tutorial,
+  }) {
+    if (tutorial || controller.homePresentationReady) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        HomePresentationGate.instance.markReady();
+      });
     }
   }
 
@@ -534,6 +561,7 @@ final class _TournamentUatAppState extends State<TournamentUatApp>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     final controller = _controller;
+    controller?.removeListener(_onHomePresentationTick);
     controller?.onRequestRankedAuth = null;
     controller?.onRequestSignOut = null;
     controller?.session.dispose();
@@ -1366,17 +1394,12 @@ final class _HomeScreen extends StatelessWidget {
                           selectedOrdinal: manifest.ordinal,
                           selectedStatus: selected?.status,
                         ),
-                        const SizedBox(height: 32),
+                        const PzdHomeNativeAd(),
                         _HomeActions(controller: controller),
                       ],
                     ),
                   ),
                 ),
-              ),
-              const PzdAdSlot(
-                key: Key('home-adaptive-banner'),
-                placement: PzdAdPlacement.homeBanner,
-                topGap: 24,
               ),
             ],
           ),
@@ -1666,7 +1689,7 @@ final class _DailyCard extends StatelessWidget {
                     overview: overview!,
                     selectedDate: selectedDate,
                     onSelect: onSelectDay,
-                    accountScoped: !guestMode && overview!.accountScoped,
+                    accountScoped: overview!.accountScoped,
                   ),
                 ],
                 if (showPips) ...[

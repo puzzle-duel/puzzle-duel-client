@@ -27,10 +27,7 @@ final class BadgeGuestAdoptionAuthorization {
 /// Single-file journal (v3): completions + ack set + evidence + adoption
 /// stamp written atomically so crash between steps cannot orphan sync work.
 final class LocalBadgeLedger {
-  LocalBadgeLedger({
-    required this.store,
-    required this.identity,
-  });
+  LocalBadgeLedger({required this.store, required this.identity});
 
   final LocalKvStore store;
   final PracticeIdentityStore identity;
@@ -90,7 +87,9 @@ final class LocalBadgeLedger {
     if (raw == null || raw.isEmpty) return {};
     try {
       final decoded = jsonDecode(raw);
-      if (decoded is Map<String, Object?>) return Map<String, Object?>.from(decoded);
+      if (decoded is Map<String, Object?>) {
+        return Map<String, Object?>.from(decoded);
+      }
       if (decoded is Map) {
         return decoded.map((k, v) => MapEntry(k.toString(), v));
       }
@@ -212,9 +211,7 @@ final class LocalBadgeLedger {
   }
 
   Map<BadgeId, int> _countsFromEvidence(Map<String, String> evidence) {
-    final counts = <BadgeId, int>{
-      for (final id in BadgeId.values) id: 0,
-    };
+    final counts = <BadgeId, int>{for (final id in BadgeId.values) id: 0};
     var unstoppableOcc = 0;
     var unstoppableWindow = 0;
     for (final entry in evidence.entries) {
@@ -230,21 +227,53 @@ final class LocalBadgeLedger {
       }
       counts[badgeId] = (counts[badgeId] ?? 0) + 1;
     }
-    counts[BadgeId.unstoppable] =
-        unstoppableOcc > 0 ? unstoppableOcc : unstoppableWindow;
+    counts[BadgeId.unstoppable] = unstoppableOcc > 0
+        ? unstoppableOcc
+        : unstoppableWindow;
     return counts;
   }
 
+  /// True only when this verified player already holds the authorized adoption
+  /// stamp for [sourceGuestLocalId]. A refused adoption leaves this false.
+  Future<bool> hasAuthorizedGuestAdoption({
+    required String sourceGuestLocalId,
+    required String targetPlayerId,
+  }) async {
+    final generation = _generation;
+    final scope = identity.activeScope;
+    if (scope.kind != PracticeIdentityKind.player) return false;
+    if (scope.id != targetPlayerId.trim().toLowerCase()) return false;
+    final guestId = sourceGuestLocalId.trim().toLowerCase();
+    if (guestId.isEmpty) return false;
+    final snap = await _loadSnapshot(scope);
+    if (!_stillActive(scope, generation)) return false;
+    final adoption = snap.guestAdoption;
+    return adoption != null &&
+        adoption.sourceGuestLocalId == guestId &&
+        adoption.targetPlayerId == scope.id;
+  }
+
   /// Record an eligible Practice completion using the actual UTC completion day.
+  ///
+  /// [expectedScope] pins the write to the account that owned the completion.
+  /// A later logout or account switch must not record it on the new scope.
   Future<void> recordPracticeCompletion({
     required String completionId,
     required int completedAtMs,
     required String difficulty,
     required String rulesVersion,
     required String generatorVersion,
+    PracticeIdentityScope? expectedScope,
   }) async {
+    if (!BadgeMilestones.isSupportedPracticePair(
+      rulesVersion,
+      generatorVersion,
+    )) {
+      return;
+    }
     final generation = _generation;
     final scope = identity.activeScope;
+    if (expectedScope != null && expectedScope != scope) return;
     final utcDate = BadgeMilestones.utcDayFromEpochMs(completedAtMs);
 
     await _withScopeLock(scope, () async {

@@ -2,11 +2,14 @@ import 'dart:async';
 import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
+import 'package:puzzle_duel_mobile/presentation/startup/celestial_cloud_flow.dart';
+import 'package:puzzle_duel_mobile/presentation/widgets/arcade_backdrop.dart';
 import 'package:puzzle_duel_mobile/presentation/widgets/premium/premium_piece_renderer.dart';
 import 'package:puzzle_duel_mobile/theme/game_tokens.dart';
 import 'package:puzzle_duel_rules/puzzle_duel_rules.dart';
 
-/// Cold-start handoff. Completes or shortens the splash; never adds a wait.
+/// Cold-start handoff. Completes the fusion, then holds the formed logo until
+/// the minimum display window. Early startup readiness never shortens splash.
 final class CelestialFusionSplashGate {
   CelestialFusionSplashGate._();
 
@@ -14,10 +17,10 @@ final class CelestialFusionSplashGate {
       CelestialFusionSplashGate._();
 
   Completer<void>? _ready;
-  VoidCallback? _shorten;
+  DateTime? _shownAt;
 
-  void attach({required VoidCallback shorten}) {
-    _shorten = shorten;
+  void attach() {
+    _shownAt ??= DateTime.now();
     _ready ??= Completer<void>();
   }
 
@@ -27,26 +30,46 @@ final class CelestialFusionSplashGate {
   }
 
   Future<void> finishForHandoff() async {
-    _shorten?.call();
+    attach();
     final ready = _ready;
-    if (ready == null) return;
-    await ready.future;
+    if (ready != null) await ready.future;
+    final shownAt = _shownAt ?? DateTime.now();
+    final remaining =
+        CelestialFusionSplash.minimumDisplay -
+        DateTime.now().difference(shownAt);
+    if (remaining > Duration.zero) {
+      await Future<void>.delayed(remaining);
+    }
   }
 
   @visibleForTesting
-  void reset() {
+  DateTime? get shownAt => _shownAt;
+
+  void restart() {
     _ready = null;
-    _shorten = null;
+    _shownAt = null;
   }
+
+  @visibleForTesting
+  void reset() => restart();
 }
 
-/// Premium ~1100 ms fusion. Reduced Motion paints a static brand frame.
+/// Premium ~1100 ms fusion, then a 400 ms completed-logo hold.
+/// Total minimum display is 1500 ms. Network delay never extends this window.
+/// Reduced Motion paints a static brand frame for the same minimum window.
 final class CelestialFusionSplash extends StatefulWidget {
-  const CelestialFusionSplash({super.key, this.reduceMotion});
+  const CelestialFusionSplash({
+    super.key,
+    this.reduceMotion,
+    this.holdCompleted = false,
+  });
 
   final bool? reduceMotion;
+  final bool holdCompleted;
 
   static const Duration targetDuration = Duration(milliseconds: 1100);
+  static const Duration logoHold = Duration(milliseconds: 400);
+  static const Duration minimumDisplay = Duration(milliseconds: 1500);
 
   @override
   State<CelestialFusionSplash> createState() => _CelestialFusionSplashState();
@@ -64,7 +87,22 @@ final class _CelestialFusionSplashState extends State<CelestialFusionSplash>
       vsync: this,
       duration: CelestialFusionSplash.targetDuration,
     );
-    CelestialFusionSplashGate.instance.attach(shorten: _shorten);
+    CelestialFusionSplashGate.instance.attach();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      unawaited(
+        precacheImage(const AssetImage(ArcadeBackdrop.cloudAssetPath), context),
+      );
+      for (final asset in celestialCloudMassAssets) {
+        unawaited(precacheImage(AssetImage(asset), context));
+      }
+      unawaited(CelestialCloudTextures.instance.ensureLoaded());
+    });
+    if (widget.holdCompleted) {
+      _controller.value = 1;
+      CelestialFusionSplashGate.instance.markSettled();
+      return;
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _reduceMotion =
@@ -87,22 +125,6 @@ final class _CelestialFusionSplashState extends State<CelestialFusionSplash>
         ),
       );
     });
-  }
-
-  void _shorten() {
-    if (!mounted) {
-      CelestialFusionSplashGate.instance.markSettled();
-      return;
-    }
-    if (_controller.isCompleted || _reduceMotion) {
-      CelestialFusionSplashGate.instance.markSettled();
-      return;
-    }
-    unawaited(
-      _controller
-          .animateTo(1, duration: const Duration(milliseconds: 160))
-          .whenComplete(CelestialFusionSplashGate.instance.markSettled),
-    );
   }
 
   @override

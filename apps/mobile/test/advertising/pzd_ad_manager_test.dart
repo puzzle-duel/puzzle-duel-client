@@ -40,13 +40,32 @@ class _Interstitial implements PzdInterstitialHandle {
   void dispose() => disposals++;
 }
 
+class _Native implements PzdNativeHandle {
+  int disposals = 0;
+  @override
+  double get height => 312;
+  @override
+  Widget view() => const SizedBox(
+    key: Key('fake-native-ad'),
+    height: 312,
+    child: Text('Advertisement'),
+  );
+  @override
+  void dispose() => disposals++;
+}
+
 class _Sdk implements PzdAdSdk {
   bool consent = true;
   bool fill = true;
   int initializations = 0;
   int bannerLoads = 0;
+  int nativeLoads = 0;
   int interstitialLoads = 0;
+  int impressions = 0;
+  String? lastNativeUnitId;
+  String? lastNativeLabel;
   _Interstitial? last;
+  _Native? lastNative;
 
   @override
   Future<bool> gatherConsent(bool Function() safeToPresent) async =>
@@ -81,6 +100,25 @@ class _Sdk implements PzdAdSdk {
     interstitialLoads++;
     if (!fill) return null;
     return last = _Interstitial();
+  }
+
+  @override
+  Future<PzdNativeHandle?> loadNative({
+    required String unitId,
+    required String attributionLabel,
+    required VoidCallback onImpression,
+    required bool Function() canLoad,
+  }) async {
+    if (!canLoad()) return null;
+    expect(unitId, startsWith('ca-app-pub-3940256099942544/'));
+    expect(unitId, isNot(contains('2182941611607413')));
+    nativeLoads++;
+    lastNativeUnitId = unitId;
+    lastNativeLabel = attributionLabel;
+    if (!fill) return null;
+    onImpression();
+    impressions++;
+    return lastNative = _Native();
   }
 }
 
@@ -125,56 +163,62 @@ void main() {
     expect(sdk.interstitialLoads, 0);
   });
 
-  test('no-fill continues immediately, preserves pending eligibility', () async {
-    final sdk = _Sdk()..fill = false;
-    final ledger = await _ledger(10);
-    final manager = _manager(sdk, ledger);
-    addTearDown(manager.dispose);
-    await manager.initializeIfSafe(() => true);
-    await _flush();
-    var navigations = 0;
-    await manager.continueAfterResult(
-      boundary: 10,
-      stillCurrent: () => true,
-      action: () => navigations++,
-    );
-    expect(navigations, 1);
-    expect((await ledger.snapshot())!.stage, 0);
-    expect((await ledger.snapshot())!.eligible, isTrue);
-  });
+  test(
+    'no-fill continues immediately, preserves pending eligibility',
+    () async {
+      final sdk = _Sdk()..fill = false;
+      final ledger = await _ledger(10);
+      final manager = _manager(sdk, ledger);
+      addTearDown(manager.dispose);
+      await manager.initializeIfSafe(() => true);
+      await _flush();
+      var navigations = 0;
+      await manager.continueAfterResult(
+        boundary: 10,
+        stillCurrent: () => true,
+        action: () => navigations++,
+      );
+      expect(navigations, 1);
+      expect((await ledger.snapshot())!.stage, 0);
+      expect((await ledger.snapshot())!.eligible, isTrue);
+    },
+  );
 
-  test('only confirmed show advances cadence; rapid taps continue once', () async {
-    final sdk = _Sdk();
-    final ledger = await _ledger(10);
-    final manager = _manager(sdk, ledger);
-    addTearDown(manager.dispose);
-    await manager.initializeIfSafe(() => true);
-    await _flush();
-    final ad = sdk.last!;
-    var navigations = 0;
-    final first = manager.continueAfterResult(
-      boundary: 10,
-      stillCurrent: () => true,
-      action: () => navigations++,
-    );
-    await _flush();
-    expect(ad.shows, 1);
-    expect(navigations, 0);
-    await manager.continueAfterResult(
-      boundary: 10,
-      stillCurrent: () => true,
-      action: () => navigations++,
-    );
-    ad.onShown!();
-    ad.onShown!();
-    ad.done.complete();
-    await first;
-    expect(navigations, 1);
-    expect(ad.disposals, 1);
-    final state = (await ledger.snapshot())!;
-    expect(state.stage, 1);
-    expect(state.nextEligible, 18);
-  });
+  test(
+    'only confirmed show advances cadence; rapid taps continue once',
+    () async {
+      final sdk = _Sdk();
+      final ledger = await _ledger(10);
+      final manager = _manager(sdk, ledger);
+      addTearDown(manager.dispose);
+      await manager.initializeIfSafe(() => true);
+      await _flush();
+      final ad = sdk.last!;
+      var navigations = 0;
+      final first = manager.continueAfterResult(
+        boundary: 10,
+        stillCurrent: () => true,
+        action: () => navigations++,
+      );
+      await _flush();
+      expect(ad.shows, 1);
+      expect(navigations, 0);
+      await manager.continueAfterResult(
+        boundary: 10,
+        stillCurrent: () => true,
+        action: () => navigations++,
+      );
+      ad.onShown!();
+      ad.onShown!();
+      ad.done.complete();
+      await first;
+      expect(navigations, 1);
+      expect(ad.disposals, 1);
+      final state = (await ledger.snapshot())!;
+      expect(state.stage, 1);
+      expect(state.nextEligible, 18);
+    },
+  );
 
   test('failed presentation and stale route never double navigate', () async {
     final sdk = _Sdk();
@@ -200,76 +244,93 @@ void main() {
     expect((await ledger.snapshot())!.nextEligible, 11);
   });
 
-  test('kill switch invalidates cached SDK ad and permits normal navigation', () async {
-    final sdk = _Sdk();
-    final ledger = await _ledger(10);
-    final manager = _manager(sdk, ledger);
-    addTearDown(manager.dispose);
-    await manager.initializeIfSafe(() => true);
-    await _flush();
-    final ad = sdk.last!;
-    manager.updatePolicy(
-      masterEnabled: false,
-      flags: {for (final p in PzdAdPlacement.values) p: true},
-      cadence: const PzdAdCadence(),
-    );
-    expect(ad.disposals, 1);
-    var navigations = 0;
-    await manager.continueAfterResult(
-      boundary: 10,
-      stillCurrent: () => true,
-      action: () => navigations++,
-    );
-    expect(ad.shows, 0);
-    expect(navigations, 1);
-    expect(await manager.loadBanner(PzdAdPlacement.homeBanner, 320), isNull);
-  });
+  test(
+    'kill switch invalidates cached SDK ad and permits normal navigation',
+    () async {
+      final sdk = _Sdk();
+      final ledger = await _ledger(10);
+      final manager = _manager(sdk, ledger);
+      addTearDown(manager.dispose);
+      await manager.initializeIfSafe(() => true);
+      await _flush();
+      final ad = sdk.last!;
+      manager.updatePolicy(
+        masterEnabled: false,
+        flags: {for (final p in PzdAdPlacement.values) p: true},
+        cadence: const PzdAdCadence(),
+      );
+      expect(ad.disposals, 1);
+      var navigations = 0;
+      await manager.continueAfterResult(
+        boundary: 10,
+        stillCurrent: () => true,
+        action: () => navigations++,
+      );
+      expect(ad.shows, 0);
+      expect(navigations, 1);
+      expect(await manager.loadBanner(PzdAdPlacement.homeBanner, 320), isNull);
+    },
+  );
 
   test('a stale screen cannot request a banner', () async {
     final sdk = _Sdk();
     final manager = _manager(sdk, await _ledger(0));
     addTearDown(manager.dispose);
     await manager.initializeIfSafe(() => true);
-    expect(await manager.loadBanner(
-      PzdAdPlacement.homeBanner, 320, stillActive: () => false,
-    ), isNull);
+    expect(
+      await manager.loadBanner(
+        PzdAdPlacement.homeBanner,
+        320,
+        stillActive: () => false,
+      ),
+      isNull,
+    );
     expect(sdk.bannerLoads, 0);
   });
 
-  test('same result boundary cannot show a later loaded interstitial', () async {
-    final sdk = _Sdk();
-    final ledger = await _ledger(10);
-    final manager = _manager(sdk, ledger);
-    addTearDown(manager.dispose);
-    await manager.initializeIfSafe(() => true);
-    await _flush();
-    final ad = sdk.last!;
-    var navigations = 0;
-    await manager.continueAfterResult(
-      boundary: 10, stillCurrent: () => true, safeToPresent: () => false,
-      action: () => navigations++,
-    );
-    await manager.continueAfterResult(
-      boundary: 10, stillCurrent: () => true,
-      action: () => navigations++,
-    );
-    expect(ad.shows, 0);
-    expect(navigations, 2);
-    expect((await ledger.snapshot())!.eligible, isTrue);
-  });
+  test(
+    'same result boundary cannot show a later loaded interstitial',
+    () async {
+      final sdk = _Sdk();
+      final ledger = await _ledger(10);
+      final manager = _manager(sdk, ledger);
+      addTearDown(manager.dispose);
+      await manager.initializeIfSafe(() => true);
+      await _flush();
+      final ad = sdk.last!;
+      var navigations = 0;
+      await manager.continueAfterResult(
+        boundary: 10,
+        stillCurrent: () => true,
+        safeToPresent: () => false,
+        action: () => navigations++,
+      );
+      await manager.continueAfterResult(
+        boundary: 10,
+        stillCurrent: () => true,
+        action: () => navigations++,
+      );
+      expect(ad.shows, 0);
+      expect(navigations, 2);
+      expect((await ledger.snapshot())!.eligible, isTrue);
+    },
+  );
 
-  test('privacy withdrawal invalidates loaded ad and blocks requests', () async {
-    final sdk = _Sdk();
-    final manager = _manager(sdk, await _ledger(10));
-    addTearDown(manager.dispose);
-    await manager.initializeIfSafe(() => true);
-    await _flush();
-    final ad = sdk.last!;
-    sdk.consent = false;
-    await manager.showPrivacyOptions();
-    expect(ad.disposals, 1);
-    expect(manager.unitId(PzdAdPlacement.homeBanner), isNull);
-  });
+  test(
+    'privacy withdrawal invalidates loaded ad and blocks requests',
+    () async {
+      final sdk = _Sdk();
+      final manager = _manager(sdk, await _ledger(10));
+      addTearDown(manager.dispose);
+      await manager.initializeIfSafe(() => true);
+      await _flush();
+      final ad = sdk.last!;
+      sdk.consent = false;
+      await manager.showPrivacyOptions();
+      expect(ad.disposals, 1);
+      expect(manager.unitId(PzdAdPlacement.homeBanner), isNull);
+    },
+  );
 
   test('remote cadence cannot shorten approved minimums', () async {
     final ledger = await _ledger(9);
@@ -280,52 +341,59 @@ void main() {
     await ledger.confirmPresentation(10);
     expect((await ledger.snapshot(cadence: cadence))!.nextEligible, 18);
   });
-  testWidgets('active adaptive banner is stable across rebuilds and hides on kill switch',
-      (tester) async {
-    final sdk = _Sdk();
-    final manager = _manager(sdk, PzdAdFrequencyController(MemoryKvStore()));
-    await manager.initializeIfSafe(() => true);
-    final revision = ValueNotifier<int>(0);
-    await tester.pumpWidget(MaterialApp(
-      home: PzdAdScope(
-        manager: manager,
-        child: TournamentLocale(
-          locale: const Locale('en'),
-          child: Scaffold(
-            body: ValueListenableBuilder<int>(
-              valueListenable: revision,
-              builder: (context, _, _) => const Center(
-                child: SizedBox(
-                  width: 380,
-                  child: PzdAdSlot(placement: PzdAdPlacement.leaderboardBanner),
+  testWidgets(
+    'active adaptive banner is stable across rebuilds and hides on kill switch',
+    (tester) async {
+      final sdk = _Sdk();
+      final manager = _manager(sdk, PzdAdFrequencyController(MemoryKvStore()));
+      await manager.initializeIfSafe(() => true);
+      final revision = ValueNotifier<int>(0);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: PzdAdScope(
+            manager: manager,
+            child: TournamentLocale(
+              locale: const Locale('en'),
+              child: Scaffold(
+                body: ValueListenableBuilder<int>(
+                  valueListenable: revision,
+                  builder: (context, _, _) => const Center(
+                    child: SizedBox(
+                      width: 380,
+                      child: PzdAdSlot(
+                        placement: PzdAdPlacement.leaderboardBanner,
+                      ),
+                    ),
+                  ),
                 ),
               ),
             ),
           ),
         ),
-      ),
-    ));
-    await tester.pump();
-    await tester.pump();
-    expect(find.byKey(const Key('fake-ad')), findsOneWidget);
-    expect(sdk.bannerLoads, 1);
-    revision.value++;
-    await tester.pump();
-    expect(sdk.bannerLoads, 1);
-    manager.updatePolicy(
-      masterEnabled: false,
-      flags: {for (final p in PzdAdPlacement.values) p: true},
-      cadence: const PzdAdCadence(),
-    );
-    await tester.pump();
-    expect(find.byKey(const Key('fake-ad')), findsNothing);
-    await tester.pumpWidget(const SizedBox.shrink());
-    revision.dispose();
-    manager.dispose();
-  });
+      );
+      await tester.pump();
+      await tester.pump();
+      expect(find.byKey(const Key('fake-ad')), findsOneWidget);
+      expect(sdk.bannerLoads, 1);
+      revision.value++;
+      await tester.pump();
+      expect(sdk.bannerLoads, 1);
+      manager.updatePolicy(
+        masterEnabled: false,
+        flags: {for (final p in PzdAdPlacement.values) p: true},
+        cadence: const PzdAdCadence(),
+      );
+      await tester.pump();
+      expect(find.byKey(const Key('fake-ad')), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+      revision.dispose();
+      manager.dispose();
+    },
+  );
 
-  testWidgets('MREC requires room and retains exact SDK creative size',
-      (tester) async {
+  testWidgets('MREC requires room and retains exact SDK creative size', (
+    tester,
+  ) async {
     final sdk = _Sdk();
     final manager = _manager(sdk, PzdAdFrequencyController(MemoryKvStore()));
     await manager.initializeIfSafe(() => true);
@@ -339,9 +407,9 @@ void main() {
               child: SizedBox(
                 width: width,
                 height: height,
-                child: const Center(child: PzdAdSlot(
-                  placement: PzdAdPlacement.practiceSelection,
-                )),
+                child: const Center(
+                  child: PzdAdSlot(placement: PzdAdPlacement.practiceSelection),
+                ),
               ),
             ),
           ),
@@ -358,57 +426,65 @@ void main() {
     await tester.pump();
     await tester.pump();
     expect(sdk.bannerLoads, 1);
-    expect(tester.getSize(find.byKey(const Key('fake-ad'))), const Size(300, 250));
+    expect(
+      tester.getSize(find.byKey(const Key('fake-ad'))),
+      const Size(300, 250),
+    );
     await tester.pumpWidget(const SizedBox.shrink());
     manager.dispose();
   });
 
-  testWidgets('results banner uses an independent placement switch and collapses when disabled',
-      (tester) async {
-    final sdk = _Sdk();
-    final manager = _manager(sdk, PzdAdFrequencyController(MemoryKvStore()));
-    await manager.initializeIfSafe(() => true);
-    const slotKey = Key('results-slot-test');
-    await tester.pumpWidget(MaterialApp(
-      home: PzdAdScope(
-        manager: manager,
-        child: TournamentLocale(
-          locale: const Locale('en'),
-          child: Scaffold(
-            body: Center(
-              child: SizedBox(
-                width: 340,
-                child: const PzdAdSlot(
-                  key: slotKey,
-                  placement: PzdAdPlacement.tournamentResultsBanner,
-                  topGap: 24,
-                  horizontalPadding: 0,
+  testWidgets(
+    'results banner uses an independent placement switch and collapses when disabled',
+    (tester) async {
+      final sdk = _Sdk();
+      final manager = _manager(sdk, PzdAdFrequencyController(MemoryKvStore()));
+      await manager.initializeIfSafe(() => true);
+      const slotKey = Key('results-slot-test');
+      await tester.pumpWidget(
+        MaterialApp(
+          home: PzdAdScope(
+            manager: manager,
+            child: TournamentLocale(
+              locale: const Locale('en'),
+              child: Scaffold(
+                body: Center(
+                  child: SizedBox(
+                    width: 340,
+                    child: const PzdAdSlot(
+                      key: slotKey,
+                      placement: PzdAdPlacement.tournamentResultsBanner,
+                      topGap: 24,
+                      horizontalPadding: 0,
+                    ),
+                  ),
                 ),
               ),
             ),
           ),
         ),
-      ),
-    ));
-    await tester.pump();
-    await tester.pump();
-    expect(find.byKey(const Key('fake-ad')), findsOneWidget);
-    expect(tester.getSize(find.byKey(slotKey)).height, greaterThan(74));
-    manager.updatePolicy(
-      masterEnabled: true,
-      flags: {
-        for (final placement in PzdAdPlacement.values)
-          placement: placement != PzdAdPlacement.tournamentResultsBanner,
-      },
-      cadence: const PzdAdCadence(),
-    );
-    await tester.pump();
-    expect(find.byKey(const Key('fake-ad')), findsNothing);
-    expect(tester.getSize(find.byKey(slotKey)).height, 0);
-    expect(manager.unitId(PzdAdPlacement.homeBanner), isNotNull);
-    expect(manager.unitId(PzdAdPlacement.leaderboardBanner), isNotNull);
-    await tester.pumpWidget(const SizedBox.shrink());
-    manager.dispose();
-  });
-
+      );
+      await tester.pump();
+      await tester.pump();
+      expect(find.byKey(const Key('fake-ad')), findsOneWidget);
+      expect(tester.getSize(find.byKey(slotKey)).height, greaterThan(74));
+      manager.updatePolicy(
+        masterEnabled: true,
+        flags: {
+          for (final placement in PzdAdPlacement.values)
+            placement: placement != PzdAdPlacement.tournamentResultsBanner,
+        },
+        cadence: const PzdAdCadence(),
+      );
+      await tester.pump();
+      expect(find.byKey(const Key('fake-ad')), findsNothing);
+      expect(tester.getSize(find.byKey(slotKey)).height, 0);
+      expect(manager.unitId(PzdAdPlacement.homeBanner), isNotNull);
+      expect(manager.unitId(PzdAdPlacement.homeNative), isNotNull);
+      expect(manager.unitId(PzdAdPlacement.leaderboardBanner), isNotNull);
+      expect(await manager.loadBanner(PzdAdPlacement.homeNative, 320), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+      manager.dispose();
+    },
+  );
 }

@@ -142,12 +142,29 @@ void main() {
         PzdAdConfiguration.productionIosUnits[PzdAdPlacement.gameInterstitial],
         'ca-app-pub-2182941611607413/8555194046',
       );
+      expect(
+        PzdAdConfiguration.productionIosUnits[PzdAdPlacement.homeNative],
+        'ca-app-pub-2182941611607413/2790609310',
+      );
+      expect(
+        PzdAdConfiguration.productionAndroidAppId,
+        'ca-app-pub-2182941611607413~9118621627',
+      );
+      expect(
+        PzdAdConfiguration.productionAndroidUnits[PzdAdPlacement.homeNative],
+        'ca-app-pub-2182941611607413/8771216817',
+      );
     });
 
     test('exact demo IDs and individual/master/consent gates', () {
       final ios = config(PzdAdPlatform.ios, env: 'staging');
       final android = config(PzdAdPlatform.android, env: 'staging');
       expect(ios.unitId(PzdAdPlacement.homeBanner), endsWith('/2435281174'));
+      expect(ios.unitId(PzdAdPlacement.homeNative), endsWith('/3986624511'));
+      expect(
+        ios.unitId(PzdAdPlacement.homeNative),
+        'ca-app-pub-3940256099942544/3986624511',
+      );
       expect(
         ios.unitId(PzdAdPlacement.leaderboardBanner),
         endsWith('/2435281174'),
@@ -167,6 +184,10 @@ void main() {
       expect(
         android.unitId(PzdAdPlacement.homeBanner),
         endsWith('/9214589741'),
+      );
+      expect(
+        android.unitId(PzdAdPlacement.homeNative),
+        'ca-app-pub-3940256099942544/2247696110',
       );
       expect(
         android.unitId(PzdAdPlacement.leaderboardBanner),

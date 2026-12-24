@@ -7,7 +7,10 @@ actual completed board. No account/record/badge changes. Use normal build
 without seed for actual 10/8/6 and restart/account continuity.
 
 - [ ] Startup and login work even if SDK/Firebase Remote Config is unavailable.
-- [ ] Home test banner: below cards, 20dp sides, 24dp separation, SafeArea.
+- [ ] Home Native Advanced test card: inside scroll, after daily challenge,
+  before Leaderboard / Practice; localized Reklam/Advertisement, media, icon,
+  headline, CTA and AdChoices visible; no sticky bottom banner; no empty slot
+  on no-fill.
 - [ ] Practice MREC 300×250 centered below unchanged difficulty buttons; hide
   on small height/width, large text, consent failure or no-fill.
 - [ ] Leaderboard test banner stays fixed; scroll to last row, change weekly/
@@ -20,6 +23,10 @@ without seed for actual 10/8/6 and restart/account continuity.
 - [ ] Normal count first nine exempt, #10 eligible, subsequent #18 #24 #30.
 - [ ] Complete a Practice game and see results first; tap New/Home/Difficulty,
   observe one test interstitial if loaded, dismiss and navigate once.
+  Staging celestial practice completions must advance the same 10/8/6 ledger.
+- [ ] Fast interstitial UAT: `PZD_AD_UAT_SEED_COMPLETED_GAMES=9 bash scripts/ios_staging_release_build.sh --install`,
+  then finish one practice game and continue from results. Isolated seed ledger
+  only; remove the seed for genuine 10/8/6.
 - [ ] Tournament accepted terminal board counts once, pending/retry does not
   count; intermediate timed unsafe boundary skips, final result tap can show.
 - [ ] No-fill, offline, rapid taps, background, kill/relaunch, sign-out/login,

@@ -166,6 +166,7 @@ final class PzdAdManager extends ChangeNotifier with WidgetsBindingObserver {
   static const _masterKey = 'pzd_ads_enabled';
   static const _keys = {
     PzdAdPlacement.homeBanner: 'pzd_ads_home_banner_enabled',
+    PzdAdPlacement.homeNative: 'pzd_ads_home_native_enabled',
     PzdAdPlacement.practiceSelection: 'pzd_ads_practice_mrec_enabled',
     PzdAdPlacement.leaderboardBanner: 'pzd_ads_leaderboard_banner_enabled',
     PzdAdPlacement.tournamentResultsBanner:
@@ -344,6 +345,7 @@ final class PzdAdManager extends ChangeNotifier with WidgetsBindingObserver {
     final id = unitId(placement);
     if (id == null ||
         placement == PzdAdPlacement.gameInterstitial ||
+        placement == PzdAdPlacement.homeNative ||
         stillActive?.call() == false) {
       return null;
     }
@@ -354,6 +356,48 @@ final class PzdAdManager extends ChangeNotifier with WidgetsBindingObserver {
         unitId: id,
         width: width,
         rectangle: placement == PzdAdPlacement.practiceSelection,
+        canLoad: () =>
+            !_disposed &&
+            generation == _generation &&
+            unitId(placement) == id &&
+            stillActive?.call() != false,
+        onImpression: () {
+          if (!_disposed && generation == _generation) {
+            log('ads_${placement.name}_impression');
+          }
+        },
+      );
+      if (_disposed ||
+          generation != _generation ||
+          unitId(placement) != id ||
+          stillActive?.call() == false) {
+        ad?.dispose();
+        return null;
+      }
+      log(
+        'ads_${placement.name}_${ad == null ? 'unavailable' : 'loaded'}',
+        failed: ad == null,
+      );
+      return ad;
+    } catch (_) {
+      log('ads_${placement.name}_load_failed', failed: true);
+      return null;
+    }
+  }
+
+  Future<PzdNativeHandle?> loadNative({
+    required String attributionLabel,
+    bool Function()? stillActive,
+  }) async {
+    const placement = PzdAdPlacement.homeNative;
+    final id = unitId(placement);
+    if (id == null || stillActive?.call() == false) return null;
+    final generation = _generation;
+    log('ads_${placement.name}_load_called');
+    try {
+      final ad = await sdk.loadNative(
+        unitId: id,
+        attributionLabel: attributionLabel,
         canLoad: () =>
             !_disposed &&
             generation == _generation &&

@@ -17,6 +17,7 @@ import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
+import io.flutter.plugins.googlemobileads.GoogleMobileAdsPlugin
 import java.nio.charset.StandardCharsets
 import java.security.KeyPairGenerator
 import java.security.KeyStore
@@ -37,6 +38,11 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        GoogleMobileAdsPlugin.registerNativeAdFactory(
+            flutterEngine,
+            "homeNative",
+            PzdHomeNativeAdFactory(layoutInflater),
+        )
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "pzd/challenge_share")
             .setMethodCallHandler { call, result ->
                 if (call.method != "sharePng") {
@@ -132,6 +138,11 @@ class MainActivity : FlutterActivity() {
                         "Secure device signing is unavailable", null)
                 }
             }
+    }
+
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        GoogleMobileAdsPlugin.unregisterNativeAdFactory(flutterEngine, "homeNative")
+        super.cleanUpFlutterEngine(flutterEngine)
     }
 
     private fun requiredUuid(call: MethodCall, name: String): String =

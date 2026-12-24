@@ -7,11 +7,12 @@ void main() {
       ? Directory.current
       : Directory('apps/mobile');
 
-  test('pubspec marketing version is the 0.0.9 source of truth', () {
+  test('pubspec marketing version is the 0.0.10 source of truth', () {
     final pubspec = File('${root.path}/pubspec.yaml').readAsStringSync();
-    expect(pubspec, contains('version: 0.0.9+1'));
+    expect(pubspec, contains('version: 0.0.10+1'));
     expect(pubspec.contains('version: 0.0.1+1'), isFalse);
     expect(pubspec.contains('version: 0.0.8+1'), isFalse);
+    expect(pubspec.contains('version: 0.0.9+1'), isFalse);
   });
 
   test('staging Firebase plist matches the staging Bundle ID and App ID', () {
@@ -78,10 +79,7 @@ void main() {
       expect(script, contains('pzd_ios_league_distribution_gate.sh'));
       expect(script, contains('PZD-71 verified staging release note missing'));
       expect(script, contains('staging league archive defines verified'));
-      expect(
-        script.contains('CODE_SIGN_IDENTITY[sdk=iphoneos*]'),
-        isFalse,
-      );
+      expect(script.contains('CODE_SIGN_IDENTITY[sdk=iphoneos*]'), isFalse);
     },
   );
 
@@ -107,16 +105,10 @@ void main() {
     expect(workflow, contains('1:450107669068:ios:86859a85eb442fc77052e9'));
     expect(workflow, contains('pzd-ios-firebase-staging-distribute'));
     expect(workflow.contains('pzd-owner-uat'), isFalse);
-    expect(
-      workflow.contains("if: github.event_name == 'push'"),
-      isFalse,
-    );
+    expect(workflow.contains("if: github.event_name == 'push'"), isFalse);
     // PZD-76: both mutually exclusive paths run the shared preflight.
     // Verify the actual command moved into the script, not a YAML comment.
-    expect(
-      workflow,
-      contains('pzd_ios_staging_ci_verify.sh --unsigned'),
-    );
+    expect(workflow, contains('pzd_ios_staging_ci_verify.sh --unsigned'));
     expect(
       workflow,
       contains('pzd_ios_staging_ci_verify.sh --distribution-preflight'),
@@ -151,9 +143,8 @@ void main() {
   });
 
   test('staging release script keeps last successful gameplay UAT flags', () {
-    final script = File(
-      '${root.path}/scripts/ios_staging_release_build.sh',
-    ).readAsStringSync();
+    final script = File('${root.path}/scripts/ios_staging_release_build.sh')
+        .readAsStringSync();
     expect(script, contains('PZD_PRACTICE_COMBO_FRIENDLY_ENABLED=true'));
     expect(script, contains('PZD_PRACTICE_DYNAMIC_FUN_ENABLED=true'));
     expect(script, contains('PZD_PRACTICE_CELESTIAL_FEEDBACK=true'));
@@ -169,7 +160,10 @@ void main() {
     expect(script, contains('PZD_ADAPTIVE_LEAGUE_ENABLED default OFF'));
     expect(script, contains('--dart-define=PZD_ADAPTIVE_LEAGUE_ENABLED=true'));
     expect(script, contains('pzd_ios_league_distribution_gate.sh'));
-    expect(script, contains('bash scripts/ios_staging_release_build.sh --install'));
+    expect(
+      script,
+      contains('bash scripts/ios_staging_release_build.sh --install'),
+    );
     expect(
       script.contains('--dart-define=PZD_ADAPTIVE_LEAGUE_ENABLED=false'),
       isFalse,
@@ -187,6 +181,7 @@ void main() {
     expect(script, contains('https://84-13-66-211.sslip.io'));
     expect(script, contains('ca-app-pub-3940256099942544'));
     expect(script, contains('2435281174'));
+    expect(script, contains('3986624511'));
     expect(script, contains('4411468910'));
     expect(script, contains('App.framework/App'));
   });
