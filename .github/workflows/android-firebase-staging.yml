@@ -143,10 +143,20 @@ jobs:
             --build-name="$MARKETING_VERSION" \
             --build-number="$BUILD_NUMBER" \
             --dart-define=PZD_ENV=staging \
+            --dart-define=PZD_APP_ENV=staging \
             --dart-define=PZD_STAGING_BASE_URL="$PZD_STAGING_BASE_URL" \
             --dart-define=PZD_FIREBASE_CONFIGURED=true \
             --dart-define=PZD_DIAGNOSTIC_ENV=staging \
-            --dart-define=PZD_STAGING_DIAGNOSTICS=true
+            --dart-define=PZD_STAGING_DIAGNOSTICS=true \
+            --dart-define=PZD_PUBLIC_PROFILE_ENABLED=true \
+            --dart-define=PZD_PLAYER_PROGRESSION_ENABLED=true \
+            --dart-define=PZD_PRACTICE_COMBO_FRIENDLY_ENABLED=true \
+            --dart-define=PZD_PRACTICE_DYNAMIC_FUN_ENABLED=true \
+            --dart-define=PZD_PRACTICE_CELESTIAL_FEEDBACK=true \
+            --dart-define=PZD_PRACTICE_CELESTIAL_FLOW_ENABLED=true \
+            --dart-define=PZD_TOURNAMENT_CELESTIAL_FLOW_ENABLED=true \
+            --dart-define=PZD_ADAPTIVE_LEAGUE_ENABLED=true \
+            --dart-define=PZD_TEST_ADS=true
           APK=build/app/outputs/flutter-apk/app-release.apk
           test -s "$APK"
           bash scripts/pzd_verify_android_apk_version.sh "$APK" "$MARKETING_VERSION" "$BUILD_NUMBER"
