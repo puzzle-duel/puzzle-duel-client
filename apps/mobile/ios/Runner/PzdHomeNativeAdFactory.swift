@@ -3,18 +3,18 @@ import GoogleMobileAds
 import UIKit
 import google_mobile_ads
 
-/// Renders a real GADNativeAd into the Home card. This is not a banner mock.
+/// Renders a real NativeAd into the Home card. This is not a banner mock.
 final class PzdHomeNativeAdFactory: NSObject, FLTNativeAdFactory {
   func createNativeAd(
-    _ nativeAd: GADNativeAd,
+    _ nativeAd: GoogleMobileAds.NativeAd,
     customOptions: [AnyHashable: Any]? = nil
-  ) -> GADNativeAdView? {
+  ) -> GoogleMobileAds.NativeAdView? {
     let labelText = (customOptions?["label"] as? String)?.trimmingCharacters(
       in: .whitespacesAndNewlines
     )
     let attribution = (labelText?.isEmpty == false) ? labelText! : "Advertisement"
 
-    let adView = GADNativeAdView(frame: .zero)
+    let adView = GoogleMobileAds.NativeAdView(frame: .zero)
     adView.backgroundColor = UIColor(red: 21 / 255, green: 32 / 255, blue: 56 / 255, alpha: 1)
     adView.layer.cornerRadius = 22
     adView.clipsToBounds = true
@@ -25,7 +25,7 @@ final class PzdHomeNativeAdFactory: NSObject, FLTNativeAdFactory {
     attributionLabel.textColor = UIColor(red: 168 / 255, green: 182 / 255, blue: 212 / 255, alpha: 1)
     attributionLabel.translatesAutoresizingMaskIntoConstraints = false
 
-    let mediaView = GADMediaView()
+    let mediaView = GoogleMobileAds.MediaView()
     mediaView.translatesAutoresizingMaskIntoConstraints = false
     mediaView.mediaContent = nativeAd.mediaContent
     mediaView.clipsToBounds = true

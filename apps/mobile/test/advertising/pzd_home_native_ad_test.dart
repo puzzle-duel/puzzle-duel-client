@@ -289,8 +289,11 @@ void main() {
     final layout = File(
       '${root.path}/android/app/src/main/res/layout/pzd_home_native_ad.xml',
     ).readAsStringSync();
-    expect(ios, contains('GADNativeAdView'));
-    expect(ios, contains('GADMediaView'));
+    expect(ios, contains('_ nativeAd: GoogleMobileAds.NativeAd'));
+    expect(ios, contains('GoogleMobileAds.NativeAdView'));
+    expect(ios, contains('GoogleMobileAds.MediaView'));
+    expect(ios, isNot(contains('GADNativeAd')));
+    expect(ios, isNot(contains('GADMediaView')));
     expect(android, contains('NativeAdView'));
     expect(layout, contains('ad_media'));
     expect(layout, contains('ad_attribution'));
