@@ -157,7 +157,19 @@ void main() {
     expect(script, contains('pzd_pubspec_marketing_version.py'));
     expect(script, contains('--build-name='));
     expect(script, contains('--build-number='));
-    expect(script, contains('PZD_ADAPTIVE_LEAGUE_ENABLED default OFF'));
+    expect(
+      script,
+      contains(
+        'Owner-approved adaptive league is mandatory for staging on both platforms.',
+      ),
+    );
+    expect(
+      script,
+      contains(
+        'Do not permit a caller\'s environment to disable an approved feature.',
+      ),
+    );
+    expect(script, contains('export PZD_ADAPTIVE_LEAGUE_ENABLED=true'));
     expect(script, contains('--dart-define=PZD_ADAPTIVE_LEAGUE_ENABLED=true'));
     expect(script, contains('pzd_ios_league_distribution_gate.sh'));
     expect(
@@ -168,6 +180,7 @@ void main() {
       script.contains('--dart-define=PZD_ADAPTIVE_LEAGUE_ENABLED=false'),
       isFalse,
     );
+    expect(script.contains('PZD_ADAPTIVE_LEAGUE_ENABLED default OFF'), isFalse);
     expect(
       script.contains('flutter install --release -d "\$DEVICE_ID"'),
       isFalse,
