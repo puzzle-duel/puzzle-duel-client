@@ -14,10 +14,10 @@
         "android"
       ],
       "included": true,
-      "backendStagingReady": false,
+      "backendStagingReady": true,
       "commit": "3a913bf980ddba6100ab3dba6062139ec26a22d4",
-      "backendStagingCommit": "",
-      "backendStagingEvidence": "",
+      "backendStagingCommit": "c8377edb87ea86d1a8042addf4f01597e1679393",
+      "backendStagingEvidence": "staging CD 51564305446 healthy c8377edb87ea86d1a8042addf4f01597e1679393; version/0.0.10; no migration; healthz 200; unauth badge sync 401; unauth league standings 401",
       "relistReason": ""
     }
   ]
