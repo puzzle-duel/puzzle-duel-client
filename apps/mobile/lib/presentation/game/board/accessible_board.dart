@@ -7,6 +7,7 @@ import 'package:puzzle_duel_mobile/application/game_session.dart';
 import 'package:puzzle_duel_mobile/presentation/audio/game_sfx_scope.dart';
 import 'package:puzzle_duel_mobile/presentation/game/board/puzzle_board_game.dart';
 import 'package:puzzle_duel_mobile/presentation/game/board/dual_line_led.dart';
+import 'package:puzzle_duel_mobile/presentation/game/board/ghost_movement_preview.dart';
 import 'package:puzzle_duel_mobile/presentation/gameplay2/celestial_motion.dart';
 import 'package:puzzle_duel_mobile/presentation/gameplay2/celestial_row_entry.dart';
 import 'package:puzzle_duel_mobile/presentation/gameplay2/gameplay2_combo_escalation.dart';
@@ -32,6 +33,7 @@ final class AccessibleBoard extends StatefulWidget {
     this.rowEntryBus,
     this.boardSide = 0,
     this.guidedTap,
+    this.ghostMovementPreview = false,
   });
 
   final GameSession session;
@@ -67,6 +69,10 @@ final class AccessibleBoard extends StatefulWidget {
 
   /// Tutorial-only Dual Line LED focus. When set, only this legal tap glows.
   final Coordinate? guidedTap;
+
+  /// Decorative ghost preview of engine-approved shifts. Off unless the play
+  /// board opts in for a supported mode and difficulty.
+  final bool ghostMovementPreview;
 
   @override
   State<AccessibleBoard> createState() => _AccessibleBoardState();
@@ -277,6 +283,21 @@ final class _AccessibleBoardState extends State<AccessibleBoard> {
             bus: widget.rowEntryBus!,
             boardSide: widget.boardSide,
           );
+    final ghostMoves =
+        widget.ghostMovementPreview &&
+            !widget.view.isResolving &&
+            !widget.view.isEnded &&
+            widget.view.pendingRankedPlacement == null
+        ? ghostPreviewMoves(cells: state.cells, blocked: state.blocked)
+        : const <MovedPiece>[];
+    final ghosts = widget.ghostMovementPreview
+        ? GhostMovementPreviewLayer(
+            moves: ghostMoves,
+            boardSize: state.boardSize,
+            reducedMotion: _reducedMotion,
+            revision: widget.view.generation,
+          )
+        : null;
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -316,6 +337,7 @@ final class _AccessibleBoardState extends State<AccessibleBoard> {
                     comboLocaleTurkish: widget.comboLocaleTurkish,
                     feedback: widget.celestialFeedback,
                     board: IgnorePointer(child: GameWidget(game: _game)),
+                    ghosts: ghosts,
                     led: led,
                     entering: entering,
                     input: _SemanticsGrid(
@@ -348,6 +370,7 @@ final class _CelestialPracticeBoardStack extends StatelessWidget {
     required this.feedback,
     required this.board,
     required this.input,
+    this.ghosts,
     this.led,
     this.entering,
   });
@@ -358,6 +381,7 @@ final class _CelestialPracticeBoardStack extends StatelessWidget {
   final Gameplay2PracticeFeedbackController? feedback;
   final Widget board;
   final Widget input;
+  final Widget? ghosts;
   final Widget? led;
   final Widget? entering;
 
@@ -368,7 +392,7 @@ final class _CelestialPracticeBoardStack extends StatelessWidget {
       return Stack(
         fit: StackFit.expand,
         clipBehavior: Clip.none,
-        children: [board, ?led, ?entering, input],
+        children: [board, ?ghosts, ?led, ?entering, input],
       );
     }
     final flash = celestial.explosionFlash;
@@ -389,6 +413,7 @@ final class _CelestialPracticeBoardStack extends StatelessWidget {
               token: flash?.identity,
               child: board,
             ),
+            ?ghosts,
             ?led,
             ?entering,
             if (flash != null && !reducedMotion)

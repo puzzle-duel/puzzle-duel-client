@@ -319,6 +319,7 @@ final class _TutorialFlowState extends State<TutorialFlow>
                           session: _session,
                           tier: ProfileFrameTier.neutral,
                           hideLeagueFrame: true,
+                          allowGhostPreview: false,
                           celestialFeedback: _feedback,
                           comboLocaleTurkish: copy.isTurkish,
                           boardKey: _boardKey,

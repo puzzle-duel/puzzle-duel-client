@@ -137,4 +137,6 @@ Bu tablo görsel öneridir, yeni gameplay mechanic/onay değildir. Dört taşın
 
 ## 8. Non-goals and change control
 
+Gameplay board frames keep the approved league PNG files. The 2026-12-24 owner-approved presentation clips those same assets to the left and right vertical rails and hides the top rail, bottom rail, and corner joints. Asset bytes, tier mapping, board geometry, and hit-testing stay unchanged.
+
 No changes to PZD-63/PZD-65 approved frame assets, XP economy, public/guest semantics, badge thresholds, cloud asset, compact row geometry, auth, ads, diagnostics or existing board identity just because PZD-64 changes gameplay. Any intentional breaking visual change requires isolated proposal, comparative real-size evidence and explicit owner approval. Do not resurrect rejected prototypes or alter product logic under a design task. PZD-64 must preserve its own server ruleset/manifest/fixture parity and all approved safety gates.

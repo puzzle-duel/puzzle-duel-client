@@ -117,6 +117,9 @@ final class GameSession extends ChangeNotifier {
   PracticeDynamicFunSupply? _dynamicFunSupply;
   CelestialPracticeState? _celestialPractice;
   CelestialRankedPublicBoard? _rankedCelestialBoard;
+
+  /// True while this session is bound to a ranked/tournament celestial board.
+  bool get isRankedCelestial => _rankedCelestialBoard != null;
   int _visibleFlowSteps = 0;
   int? _tutorialOfferIndex;
   Coordinate? _tutorialTap;
