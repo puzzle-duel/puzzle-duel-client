@@ -21,6 +21,7 @@ until owner approval and native environment parity validation.
 | Placement | iOS demo suffix | Android demo suffix |
 |---|---|---|
 | Home / Leaderboard / Tournament Results adaptive | 2435281174 | 9214589741 |
+| Home Native Advanced | 3986624511 | 2247696110 |
 | Practice Selection fixed MREC | 2934735716 | 6300978111 |
 | Interstitial | 4411468910 | 1033173712 |
 
@@ -30,7 +31,8 @@ publisher `ca-app-pub-2182941611607413`.
 | | iOS | Android |
 |---|---|---|
 | App ID suffix (~) | 3570781475 | 9118621627 |
-| Home (/) | 4444879449 | 8655587193 |
+| Home banner, historical (/) | 4444879449 | 8655587193 |
+| Home Native Advanced (/) | 2790609310 | 8771216817 |
 | Practice MREC (/) | 9038730574 | 9552193904 |
 | Leaderboard (/) | 6120602396 | 6029423853 |
 | Tournament Results (/) | 2488092101 | 9469654619 |
@@ -77,7 +79,11 @@ deduplication history; future migration must preserve valid state.
 - `PzdAdSdk` isolates Google plugin types; `PzdAdManager` owns consent,
   Remote Config, lifecycle, and a single preloaded interstitial; `PzdAdSlot`
   owns one banner per visible placement. No direct SDK calls from game screens.
-- Home: compact adaptive banner below scrolling actions, minimum 24dp gap.
+- Home: one Native Advanced card inside the scroll, after the daily challenge
+  and before Leaderboard / Practice. Sticky bottom banner is removed. iOS and
+  Android `homeNative` factories render media, icon, headline, CTA, localized
+  Reklam/Advertisement and the SDK AdChoices view. No-fill, timeout and load
+  failure collapse to the previous 32dp gap. A late fill animates in.
 - Practice: fixed 300×250 MREC in remaining safe space, no extra ad-only scroll.
 - Leaderboard: fixed bottom adaptive banner outside independently scrolling ranks.
 - Tournament Results: compact adaptive banner after the Return Home action,
@@ -119,6 +125,7 @@ activation + live updates are handled without blocking application startup.
 |---|---|
 | pzd_ads_enabled | true (test environment only) |
 | pzd_ads_home_banner_enabled | true |
+| pzd_ads_home_native_enabled | true |
 | pzd_ads_practice_mrec_enabled | true |
 | pzd_ads_leaderboard_banner_enabled | true |
 | pzd_ads_tournament_results_banner_enabled | true |

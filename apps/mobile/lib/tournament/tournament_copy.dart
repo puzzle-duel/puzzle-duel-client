@@ -348,8 +348,8 @@ final class TournamentCopy {
     'Resmi sonuçlandıktan sonra haftalık lig grubunda birinci ol.',
   );
   String get championBadgeUnlock => pick(
-    'Not earnable yet — weekly league groups are not shipped. Verified account will be required.',
-    'Henüz kazanılamaz — haftalık lig grupları yok. Doğrulanmış hesap gerekecek.',
+    'Finish first in a finalized weekly league group. A verified account is required.',
+    'Kesinleşmiş haftalık lig grubunda birinci ol. Doğrulanmış hesap gerekir.',
   );
   String get risingStarBadgeName => pick('Rising Star', 'Yükselen Yıldız');
   String get risingStarBadgeDescription => pick(
@@ -357,8 +357,8 @@ final class TournamentCopy {
     'Daha yüksek lige her resmi terfi için verilir.',
   );
   String get risingStarBadgeUnlock => pick(
-    'Not earnable yet — league promotions are not shipped. Verified account will be required.',
-    'Henüz kazanılamaz — lig terfileri yok. Doğrulanmış hesap gerekecek.',
+    'Earn a finalized promotion to a higher league. The first league assignment is not a promotion. A verified account is required.',
+    'Daha yüksek lige kesinleşmiş bir terfi kazan. İlk lig ataması terfi sayılmaz. Doğrulanmış hesap gerekir.',
   );
   String get unstoppableBadgeName => pick('Unstoppable', 'Durdurulamaz');
   String get unstoppableBadgeDescription => pick(

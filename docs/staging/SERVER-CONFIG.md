@@ -17,7 +17,7 @@
 | Backend listener | **`127.0.0.1:8787` on Oracle only**, not from Mac/iPhone |
 | Database | PostgreSQL 18 / isolated DB `pzd_staging` |
 | Auto CD | Backend `version/**` push via `puzzle-duel-backend/.github/workflows/staging-cd.yml`. Current staging release: `version/0.0.9` @ `9dd4b4428714695bc0cd57c6cd9afe21c84320ac` (PZD-73 code from merge `8088b4dfbd48a0610d73e9f47d57cb6da6aae715`; CD 51153170386 healthy). PZD-69 Apple audience `PZD_STAGING_APPLE_AUDIENCES=app.puzzleduel.puzzleDuelMobile.staging` is enabled by authorized CD; production Bundle ID is rejected. Adaptive league flag remains ON. Latest owner-approved iOS staging package: `0.0.9 (5)`, client `e5232e5451f33963e7ed95f67a235490db0ec463`, Firebase release `463felcdahra0`. |
-| Client marketing version | `apps/mobile/pubspec.yaml` is the single source; current value `0.0.9`. Signed staging build numbers / Android `versionCode` are allocated as Firebase `max(buildVersion) + 1` and do not reset when the marketing version changes. Firebase App Distribution requires explicit owner approval for each package; see `docs/staging/PZD-70-JIRA-RELEASE-NOTES.md`. |
+| Client marketing version | `apps/mobile/pubspec.yaml` is the single source; current value `0.0.10`. Signed staging build numbers / Android `versionCode` are allocated as Firebase `max(buildVersion) + 1` and do not reset when the marketing version changes. Firebase App Distribution requires explicit owner approval for each package; see `docs/staging/PZD-70-JIRA-RELEASE-NOTES.md`. |
 | iOS local build | Physical iPhone ID `00008160-001C5C993E80000A` |
 | iOS branch | `puzzle-duel-client/version/0.0.2` |
 | iOS launch entrypoint | `apps/mobile/lib/main.dart` → `TournamentUatApp` exclusively |

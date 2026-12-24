@@ -1,7 +1,7 @@
 name: puzzle_duel_mobile
 description: "Puzzle Duel iOS/Android client bootstrap (PZD-22)"
 publish_to: "none"
-version: 0.0.9+1
+version: 0.0.10+1
 
 # Pinned to Accepted ADR-001: Flutter 3.50.0 / Dart 3.14.0.
 environment:
@@ -64,6 +64,11 @@ flutter:
     - assets/branding/app_icon_master_1024.png
     - assets/branding/share_logo_transparent.png
     - assets/branding/celestial_clouds.webp
+    - assets/branding/midnight_violet_cloudscape.png
+    - assets/branding/cloud_upper_left.png
+    - assets/branding/cloud_upper_right.png
+    - assets/branding/cloud_lower_left.png
+    - assets/branding/cloud_lower_right.png
     - assets/level_frames/
     - assets/game_board_frames/
 

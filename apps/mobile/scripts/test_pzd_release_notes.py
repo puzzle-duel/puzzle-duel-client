@@ -19,14 +19,15 @@ import pzd_staging_release_notes as notes  # noqa: E402
 
 HEAD_SHA = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=str(REPO), text=True).strip()
 BRANCH = "feature/PZD-70-jira-release-notes"
-PREVIOUS_RELEASE_COMMIT = "043fb3ac117bf543e1202f7cf3f17c4a869e889a"
+PREVIOUS_RELEASE_COMMIT = "63176507f3abecb3f1691fe95d8ad68884a55883"
 PZD70_COMMIT = "18432cc39f0883b6cb566bd16fca3ebc2bdf1f2b"
+CURRENT_RELEASE_COMMIT = HEAD_SHA
 
 
 def write_manifest(
     path: pathlib.Path,
     items: list[dict],
-    version: str = "0.0.9",
+    version: str = "0.0.10",
     previous_release_commit: str = PREVIOUS_RELEASE_COMMIT,
 ) -> None:
     path.write_text(
@@ -34,7 +35,7 @@ def write_manifest(
             {
                 "schemaVersion": 1,
                 "version": version,
-                "previousVersion": "0.0.8",
+                "previousVersion": "0.0.9",
                 "previousReleaseCommit": previous_release_commit,
                 "items": items,
             },
@@ -55,7 +56,7 @@ def sample_item(**overrides: object) -> dict:
         "platforms": ["ios", "android"],
         "included": True,
         "backendStagingReady": True,
-        "commit": PZD70_COMMIT,
+        "commit": CURRENT_RELEASE_COMMIT,
         "backendStagingCommit": "",
         "backendStagingEvidence": "",
         "relistReason": "",
@@ -376,7 +377,7 @@ class ReleaseNotesTests(unittest.TestCase):
                     sample_item(
                         jiraId="PZD-69",
                         titleTr="Önceki release işi",
-                        testerCheckTr="Bu madde 0.0.9 listesinde olmamalı.",
+                        testerCheckTr="Bu madde 0.0.10 listesinde olmamalı.",
                         included=True,
                         commit=PREVIOUS_RELEASE_COMMIT,
                     ),
@@ -550,12 +551,14 @@ class ReleaseNotesTests(unittest.TestCase):
         payload = notes.parse_manifest(path.read_text(encoding="utf-8"), version)
         ids = [item["jiraId"] for item in payload["items"]]
         self.assertEqual(len(ids), len(set(ids)))
-        self.assertIn("PZD-70", ids)
         self.assertNotIn("PZD-26", ids)
-        pzd70 = next(item for item in payload["items"] if item["jiraId"] == "PZD-70")
-        self.assertEqual(pzd70["commit"], PZD70_COMMIT)
+        self.assertEqual(payload["previousVersion"], "0.0.9")
+        self.assertEqual(payload["previousReleaseCommit"], PREVIOUS_RELEASE_COMMIT)
         self.assertTrue(notes.is_ancestor(PZD70_COMMIT, HEAD_SHA, REPO))
         self.assertTrue(notes.is_ancestor(payload["previousReleaseCommit"], HEAD_SHA, REPO))
+        for item in payload["items"]:
+            self.assertTrue(item["included"])
+            self.assertTrue(notes.is_ancestor(item["commit"], HEAD_SHA, REPO))
 
     def test_distribution_rejects_manifest_override_and_feature_branch(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

@@ -2,6 +2,7 @@
 /// Production is deliberately locked until a separately reviewed activation.
 enum PzdAdPlacement {
   homeBanner,
+  homeNative,
   practiceSelection,
   leaderboardBanner,
   tournamentResultsBanner,
@@ -64,17 +65,32 @@ final class PzdAdConfiguration {
   static const productionPublisher = 'ca-app-pub-2182941611607413';
   static const stagingIosAppId = 'ca-app-pub-3940256099942544~1458002511';
   static const productionIosAppId = 'ca-app-pub-2182941611607413~3570781475';
+  static const productionAndroidAppId =
+      'ca-app-pub-2182941611607413~9118621627';
+  static const stagingAndroidAppId = 'ca-app-pub-3940256099942544~3347511713';
   static const _publisher = testPublisher;
 
   /// Owner-provided production units. Runtime serving stays locked; these
   /// values are preserved so a missing staging config cannot fall back to them.
   static const productionIosUnits = <PzdAdPlacement, String>{
     PzdAdPlacement.homeBanner: 'ca-app-pub-2182941611607413/4444879449',
+    PzdAdPlacement.homeNative: 'ca-app-pub-2182941611607413/2790609310',
     PzdAdPlacement.practiceSelection: 'ca-app-pub-2182941611607413/9038730574',
     PzdAdPlacement.leaderboardBanner: 'ca-app-pub-2182941611607413/6120602396',
     PzdAdPlacement.tournamentResultsBanner:
         'ca-app-pub-2182941611607413/2488092101',
     PzdAdPlacement.gameInterstitial: 'ca-app-pub-2182941611607413/8555194046',
+  };
+
+  /// Owner-provided Android production units. Runtime serving stays locked.
+  static const productionAndroidUnits = <PzdAdPlacement, String>{
+    PzdAdPlacement.homeBanner: 'ca-app-pub-2182941611607413/8655587193',
+    PzdAdPlacement.homeNative: 'ca-app-pub-2182941611607413/8771216817',
+    PzdAdPlacement.practiceSelection: 'ca-app-pub-2182941611607413/9552193904',
+    PzdAdPlacement.leaderboardBanner: 'ca-app-pub-2182941611607413/6029423853',
+    PzdAdPlacement.tournamentResultsBanner:
+        'ca-app-pub-2182941611607413/9469654619',
+    PzdAdPlacement.gameInterstitial: 'ca-app-pub-2182941611607413/2149567799',
   };
 
   String? unitId(PzdAdPlacement placement) {
@@ -86,6 +102,7 @@ final class PzdAdConfiguration {
         PzdAdPlatform.ios,
         PzdAdPlacement.tournamentResultsBanner,
       ) => '2435281174',
+      (PzdAdPlatform.ios, PzdAdPlacement.homeNative) => '3986624511',
       (PzdAdPlatform.ios, PzdAdPlacement.practiceSelection) => '2934735716',
       (PzdAdPlatform.ios, PzdAdPlacement.gameInterstitial) => '4411468910',
       (PzdAdPlatform.android, PzdAdPlacement.homeBanner) ||
@@ -94,6 +111,7 @@ final class PzdAdConfiguration {
         PzdAdPlatform.android,
         PzdAdPlacement.tournamentResultsBanner,
       ) => '9214589741',
+      (PzdAdPlatform.android, PzdAdPlacement.homeNative) => '2247696110',
       (PzdAdPlatform.android, PzdAdPlacement.practiceSelection) => '6300978111',
       (PzdAdPlatform.android, PzdAdPlacement.gameInterstitial) => '1033173712',
       (PzdAdPlatform.unsupported, _) => null,

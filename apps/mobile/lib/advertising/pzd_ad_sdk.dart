@@ -16,6 +16,12 @@ abstract interface class PzdInterstitialHandle {
   void dispose();
 }
 
+abstract interface class PzdNativeHandle {
+  double get height;
+  Widget view();
+  void dispose();
+}
+
 abstract interface class PzdAdSdk {
   Future<bool> gatherConsent(bool Function() safeToPresent);
   Future<bool> privacyOptionsRequired();
@@ -29,7 +35,17 @@ abstract interface class PzdAdSdk {
     required bool Function() canLoad,
   });
   Future<PzdInterstitialHandle?> loadInterstitial(String unitId);
+  Future<PzdNativeHandle?> loadNative({
+    required String unitId,
+    required String attributionLabel,
+    required VoidCallback onImpression,
+    required bool Function() canLoad,
+  });
 }
+
+/// Registered on iOS and Android. The platform factory renders the NativeAd.
+const String pzdHomeNativeFactoryId = 'homeNative';
+const double pzdHomeNativeAdHeight = 312;
 
 final class GooglePzdAdSdk implements PzdAdSdk {
   @override
@@ -37,11 +53,16 @@ final class GooglePzdAdSdk implements PzdAdSdk {
     final update = Completer<bool>();
     ConsentInformation.instance.requestConsentInfoUpdate(
       ConsentRequestParameters(),
-      () { if (!update.isCompleted) update.complete(true); },
-      (_) { if (!update.isCompleted) update.complete(false); },
+      () {
+        if (!update.isCompleted) update.complete(true);
+      },
+      (_) {
+        if (!update.isCompleted) update.complete(false);
+      },
     );
     final updated = await update.future.timeout(
-      const Duration(seconds: 15), onTimeout: () => false,
+      const Duration(seconds: 15),
+      onTimeout: () => false,
     );
     if (!safeToPresent()) return false;
     if (updated &&
@@ -189,6 +210,58 @@ final class GooglePzdAdSdk implements PzdAdSdk {
       },
     );
   }
+
+  @override
+  Future<PzdNativeHandle?> loadNative({
+    required String unitId,
+    required String attributionLabel,
+    required VoidCallback onImpression,
+    required bool Function() canLoad,
+  }) async {
+    if (!canLoad()) return null;
+    final result = Completer<PzdNativeHandle?>();
+    late final NativeAd ad;
+    ad = NativeAd(
+      adUnitId: unitId,
+      factoryId: pzdHomeNativeFactoryId,
+      request: const AdRequest(),
+      customOptions: <String, Object>{'label': attributionLabel},
+      listener: NativeAdListener(
+        onAdLoaded: (loaded) {
+          if (!result.isCompleted) {
+            result.complete(_GoogleNative(loaded as NativeAd));
+          } else {
+            unawaited(loaded.dispose());
+          }
+        },
+        onAdFailedToLoad: (failed, _) {
+          unawaited(failed.dispose());
+          if (!result.isCompleted) result.complete(null);
+        },
+        onAdImpression: (_) => onImpression(),
+      ),
+    );
+    try {
+      if (!canLoad()) {
+        await ad.dispose();
+        return null;
+      }
+      await ad.load();
+      final handle = await result.future.timeout(
+        const Duration(seconds: 20),
+        onTimeout: () {
+          if (!result.isCompleted) result.complete(null);
+          return null;
+        },
+      );
+      if (handle == null) await ad.dispose();
+      return handle;
+    } catch (_) {
+      if (!result.isCompleted) result.complete(null);
+      await ad.dispose();
+      return null;
+    }
+  }
 }
 
 final class _GoogleBanner implements PzdBannerHandle {
@@ -201,7 +274,28 @@ final class _GoogleBanner implements PzdBannerHandle {
   @override
   Widget view() => AdWidget(ad: ad);
   @override
-  void dispose() { unawaited(ad.dispose()); }
+  void dispose() {
+    unawaited(ad.dispose());
+  }
+}
+
+final class _GoogleNative implements PzdNativeHandle {
+  _GoogleNative(this.ad);
+  final NativeAd ad;
+  var _disposed = false;
+
+  @override
+  double get height => pzdHomeNativeAdHeight;
+
+  @override
+  Widget view() => AdWidget(ad: ad);
+
+  @override
+  void dispose() {
+    if (_disposed) return;
+    _disposed = true;
+    unawaited(ad.dispose());
+  }
 }
 
 final class _GoogleInterstitial implements PzdInterstitialHandle {
@@ -229,6 +323,7 @@ final class _GoogleInterstitial implements PzdInterstitialHandle {
       if (!done.isCompleted) done.complete();
     }
   }
+
   @override
   void dispose() {
     if (_disposed) return;

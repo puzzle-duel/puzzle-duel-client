@@ -22,6 +22,7 @@ import 'package:puzzle_duel_mobile/progression/domain/progression_math.dart';
 import 'package:puzzle_duel_mobile/progression/domain/progression_award_receipt.dart';
 import 'package:puzzle_duel_mobile/badges/local/badge_sync_repository.dart';
 import 'package:puzzle_duel_mobile/badges/local/local_badge_ledger.dart';
+import 'package:puzzle_duel_mobile/badges/local/practice_badge_reconcile.dart';
 import 'package:puzzle_duel_mobile/tournament/guest_auth.dart';
 import 'package:puzzle_duel_mobile/tournament/local_kv_store.dart';
 import 'package:puzzle_duel_mobile/tournament/local_settings.dart';
@@ -245,7 +246,117 @@ final class TournamentController extends ChangeNotifier {
     api: api,
     sessionAuth: sessionAuth,
     ledger: localBadgeLedger,
+    onSynced: noteBadgeProgressChanged,
   );
+
+  /// Bumps after local badge evidence or a successful verified badge sync.
+  int badgeProgressRevision = 0;
+
+  void noteBadgeProgressChanged() {
+    badgeProgressRevision++;
+    PublicProfileCache.instance.invalidate(accountStateEpoch);
+    notifyListeners();
+  }
+
+  /// Record one terminal practice completion for guest-compatible badges.
+  /// Does not wait for network sync and never blocks gameplay or results.
+  Future<void> recordCompletedPracticeBadge({
+    required String completionId,
+    required int completedAtMs,
+    required String difficulty,
+    required String rulesVersion,
+    required String generatorVersion,
+    PracticeIdentityScope? expectedScope,
+    int? expectedEpoch,
+  }) async {
+    final epoch = expectedEpoch ?? accountStateEpoch;
+    final scope = expectedScope ?? identity.activeScope;
+    if (!_badgeWorkStillActive(epoch, scope)) return;
+    await localBadgeLedger.recordPracticeCompletion(
+      completionId: completionId,
+      completedAtMs: completedAtMs,
+      difficulty: difficulty,
+      rulesVersion: rulesVersion,
+      generatorVersion: generatorVersion,
+      expectedScope: scope,
+    );
+    if (!_badgeWorkStillActive(epoch, scope)) return;
+    noteBadgeProgressChanged();
+    unawaited(badgeSync.scheduleSyncIfNeeded());
+  }
+
+  /// Authorized guest link only. Guest practice history is not auto-merged
+  /// into an unrelated verified account.
+  Future<void> reconcileGuestPracticeBadgesForAdoption(
+    String guestLocalId,
+  ) async {
+    final epoch = accountStateEpoch;
+    final scope = identity.activeScope;
+    if (scope.kind != PracticeIdentityKind.player) return;
+    if (!_badgeWorkStillActive(epoch, scope)) return;
+    final adopted = await localBadgeLedger.hasAuthorizedGuestAdoption(
+      sourceGuestLocalId: guestLocalId,
+      targetPlayerId: scope.id,
+    );
+    if (!adopted || !_badgeWorkStillActive(epoch, scope)) return;
+    final records = await PracticeStore(
+      directory: stateDirectory,
+      store: _kv,
+      scope: PracticeIdentityScope.guest(guestLocalId),
+      identity: identity,
+    ).load();
+    if (!_badgeWorkStillActive(epoch, scope)) return;
+    await reconcilePracticeBadgeHistory(
+      ledger: localBadgeLedger,
+      records: records,
+      expectedScope: scope,
+      stillActive: () => _badgeWorkStillActive(epoch, scope),
+    );
+  }
+
+  Future<void> reconcilePracticeBadgeHistoryForActiveScope() async {
+    final epoch = accountStateEpoch;
+    final scope = identity.activeScope;
+    if (!_badgeWorkStillActive(epoch, scope)) return;
+    final records = await practiceStore().load();
+    if (!_badgeWorkStillActive(epoch, scope)) return;
+    await reconcilePracticeBadgeHistory(
+      ledger: localBadgeLedger,
+      records: records,
+      expectedScope: scope,
+      stillActive: () => _badgeWorkStillActive(epoch, scope),
+    );
+    if (!_badgeWorkStillActive(epoch, scope)) return;
+    noteBadgeProgressChanged();
+    unawaited(badgeSync.scheduleSyncIfNeeded());
+  }
+
+  bool _badgeWorkStillActive(int epoch, PracticeIdentityScope scope) {
+    return !_disposed &&
+        accountStateEpoch == epoch &&
+        identity.activeScope == scope;
+  }
+
+  /// Guest history is reconciled only after a successful authorized adoption.
+  Future<void> adoptGuestBadgesAndReconcile({
+    required String guestLocalId,
+    required String targetPlayerId,
+  }) async {
+    final epoch = accountStateEpoch;
+    final scope = identity.activeScope;
+    final adopted = await localBadgeLedger.adoptGuestProgressIntoActivePlayer(
+      BadgeGuestAdoptionAuthorization(
+        sourceGuestLocalId: guestLocalId,
+        targetPlayerId: targetPlayerId,
+      ),
+    );
+    if (!adopted || !_badgeWorkStillActive(epoch, scope)) return;
+    await reconcileGuestPracticeBadgesForAdoption(guestLocalId);
+    if (!_badgeWorkStillActive(epoch, scope)) return;
+    await reconcilePracticeBadgeHistoryForActiveScope();
+    if (!_badgeWorkStillActive(epoch, scope)) return;
+    await badgeSync.scheduleSyncIfNeeded(force: true);
+  }
 
   TournamentRoute route = const TournamentRoute();
   TournamentDay? day;
@@ -286,6 +397,15 @@ final class TournamentController extends ChangeNotifier {
 
   /// True after a calendar fetch failure until the next successful overview.
   bool weeklyOverviewFailed = false;
+
+  /// Cold-start Home can paint a stable first frame.
+  /// Guest, authenticated, empty, and error calendars all wait for overview
+  /// success or failure. Recovery can paint without ranked calendar data.
+  bool get homePresentationReady {
+    if (!localReady) return false;
+    if (sessionRecoveryRequired) return true;
+    return weeklyOverview != null || weeklyOverviewFailed;
+  }
 
   /// Test-only: awaited at the start of [_hydrateHomeSnapshot] before disk I/O.
   @visibleForTesting
@@ -899,6 +1019,9 @@ final class TournamentController extends ChangeNotifier {
     errorCode = null;
     route = const TournamentRoute();
     notifyListeners();
+    // Finish local badge reconciliation before boot returns so a disposed
+    // controller cannot keep writing identity files after its directory closes.
+    await reconcilePracticeBadgeHistoryForActiveScope();
   }
 
   void _wireMoveSubmissionPath() {
@@ -1695,14 +1818,10 @@ final class TournamentController extends ChangeNotifier {
         // switch must not pull guest evidence into an unrelated player.
         if (authorizeGuestBadgeAdoption) {
           unawaited(
-            localBadgeLedger
-                .adoptGuestProgressIntoActivePlayer(
-                  BadgeGuestAdoptionAuthorization(
-                    sourceGuestLocalId: guestLocalId,
-                    targetPlayerId: access.playerId,
-                  ),
-                )
-                .then((_) => badgeSync.scheduleSyncIfNeeded(force: true)),
+            adoptGuestBadgesAndReconcile(
+              guestLocalId: guestLocalId,
+              targetPlayerId: access.playerId,
+            ),
           );
         }
         unawaited(

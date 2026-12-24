@@ -85,6 +85,7 @@ final class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
   void initState() {
     super.initState();
     _accountStateEpoch = widget.controller.accountStateEpoch;
+    _badgeProgressRevision = widget.controller.badgeProgressRevision;
     widget.controller.addListener(_onControllerChanged);
     unawaited(_refresh());
   }
@@ -95,6 +96,7 @@ final class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
     if (oldWidget.controller != widget.controller) {
       oldWidget.controller.removeListener(_onControllerChanged);
       widget.controller.addListener(_onControllerChanged);
+      _badgeProgressRevision = widget.controller.badgeProgressRevision;
       _beginAccountScopedRefresh(
         epoch: widget.controller.accountStateEpoch,
         clearImmediately: true,
@@ -109,6 +111,8 @@ final class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
     super.dispose();
   }
 
+  int _badgeProgressRevision = 0;
+
   void _onControllerChanged() {
     if (!mounted) return;
     final epoch = widget.controller.accountStateEpoch;
@@ -116,6 +120,17 @@ final class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
       PublicProfileCache.instance.invalidate(epoch);
       _beginAccountScopedRefresh(epoch: epoch, clearImmediately: true);
       return;
+    }
+    final revision = widget.controller.badgeProgressRevision;
+    if (revision != _badgeProgressRevision) {
+      _badgeProgressRevision = revision;
+      final cacheKey = _verifiedPlayerCacheKey;
+      if (cacheKey != null) {
+        _badgeCacheByPlayer.remove(cacheKey);
+      }
+      unawaited(
+        _loadBadges(expectedEpoch: epoch, generation: ++_badgeLoadGeneration),
+      );
     }
     setState(() {});
   }

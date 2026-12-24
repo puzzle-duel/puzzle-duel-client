@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "version": "0.0.10",
+  "previousVersion": "0.0.9",
+  "previousReleaseCommit": "63176507f3abecb3f1691fe95d8ad68884a55883",
+  "items": [
+    {
+      "jiraId": "PZD-78",
+      "titleTr": "UI Fast Track, monetization ve rozet sistemi: splash, lig/zirve, Home, bulut geçişi, reklamlar, Celestial Practice rozet sayımı, Şampiyon ve Yükselen Yıldız",
+      "testerCheckTr": "Soğuk açılışta logo oluşumu yaklaşık 1.1 saniye, toplam splash 1.5 saniye kalsın. Ağ gecikirse logo uzamasın; dört ayrı mor bulut kütlesi köşelerden girip ekranı kapatsın, dikdörtgen kenar görünmesin. Kapalı bulutların arkasında beklensin, siyah frame olmasın. Bulutlar geldikleri yöne dağılsın. Lig satırlarında ayrı sol çizgi olmasın, vurgu yuvarlak kenarda olsun. Kendi adın altın sarısı ve kalın kalsın. Zirve 1-2-3 altın/gümüş/bronz, 4-10 mor olsun. Home altında sabit banner olmasın. Günlük mücadeleden sonra, Sıralama ve Pratik Yap kartlarından önce tek native reklam kartı görünsün: Reklam etiketi, medya, ikon, başlık, CTA ve AdChoices. Reklam yoksa boş alan kalmasın. Staging yalnız test native birimlerini kullansın. Pratik sonuçtan Yeni/Ana sayfa/Zorluk ile devamda, 10. tamamlanan oyundan sonra onaylı 10/8/6 aralığında bir test interstitial görünsün; reklam hazır değilse bekletilmesin. Hızlı UAT için staging 9 oyun seed kullanılabilir. Celestial Practice bitince Pratik Ustası sayılsın; 9 oyunda kilitli, 10. oyunda Bronz görünsün. Yarım kalan veya yeniden başlayan oyun sayılmasın. Reklam UAT seed kayıtları rozet saymasın. Profil, public profile ve vitrinde yedi rozet, kazanım sayısı ve sonraki seviye tutarlı olsun. Şampiyon ve Yükselen Yıldız kilit metni kesinleşmiş lig sonucunu anlatsın. Geçici lig birinciliği rozet vermesin. Backend staging deploy edilmeden Şampiyon ve Yükselen Yıldız sunucu ödülü beklenmesin.",
+      "scope": "client+backend",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "included": true,
+      "backendStagingReady": true,
+      "commit": "3a913bf980ddba6100ab3dba6062139ec26a22d4",
+      "backendStagingCommit": "c8377edb87ea86d1a8042addf4f01597e1679393",
+      "backendStagingEvidence": "staging CD 51564305446 healthy c8377edb87ea86d1a8042addf4f01597e1679393; version/0.0.10; no migration; healthz 200; unauth badge sync 401; unauth league standings 401",
+      "relistReason": ""
+    }
+  ]
+}

@@ -15,11 +15,13 @@ final class BadgeSyncRepository {
     required this.api,
     required this.sessionAuth,
     required this.ledger,
+    this.onSynced,
   });
 
   final UatApi api;
   final GuestAuthClient? sessionAuth;
   final LocalBadgeLedger ledger;
+  final void Function()? onSynced;
 
   static const _maxAttempts = 3;
 
@@ -87,10 +89,7 @@ final class BadgeSyncRepository {
         ledger.identity.activeScope == scope;
   }
 
-  Future<void> _syncBody(
-    PracticeIdentityScope scope,
-    int generation,
-  ) async {
+  Future<void> _syncBody(PracticeIdentityScope scope, int generation) async {
     unawaited(
       DiagnosticRuntime.logger.log(
         LogEvent(
@@ -130,10 +129,9 @@ final class BadgeSyncRepository {
         );
         return;
       }
-      final result = await api.post(
-        '/v1/profile/me/badges/practice/sync',
-        {'completions': batch},
-      );
+      final result = await api.post('/v1/profile/me/badges/practice/sync', {
+        'completions': batch,
+      });
       if (!_stillActive(scope, generation)) return;
       if (result.status == 401 || result.status == 403) {
         _syncBlockedUntilResume = true;
@@ -170,6 +168,7 @@ final class BadgeSyncRepository {
       }..removeWhere((id) => id.isEmpty);
       await ledger.acknowledgeSyncedCompletions(syncedIds);
       if (!_stillActive(scope, generation)) return;
+      onSynced?.call();
       final remaining = await ledger.pendingCount();
       if (!_stillActive(scope, generation)) return;
       if (remaining == 0) {

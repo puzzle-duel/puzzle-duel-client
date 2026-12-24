@@ -15,12 +15,40 @@ final class BadgeMilestones {
 
   static final _utcDate = RegExp(r'^\d{4}-\d{2}-\d{2}$');
 
-  static const supportedPracticeRules = {
+  static const legacyPracticeRules = {
     'core-001.v1',
     'core-001.v2',
     'core-001.v3',
   };
-  static const supportedPracticeGenerators = {'gen-001.v1'};
+  static const legacyPracticeGenerator = 'gen-001.v1';
+  static const celestialPracticeRules =
+      'core-001.v2.celestial-flow.candidate.v3';
+  static const celestialPracticeGenerator =
+      'gen-001.practice.celestial-flow.candidate.v3';
+
+  static const supportedPracticeRules = {
+    'core-001.v1',
+    'core-001.v2',
+    'core-001.v3',
+    celestialPracticeRules,
+  };
+  static const supportedPracticeGenerators = {
+    legacyPracticeGenerator,
+    celestialPracticeGenerator,
+  };
+
+  /// Canonical rules/generator pairs only. Cross-epoch combinations are rejected.
+  static bool isSupportedPracticePair(
+    String rulesVersion,
+    String generatorVersion,
+  ) {
+    if (legacyPracticeRules.contains(rulesVersion) &&
+        generatorVersion == legacyPracticeGenerator) {
+      return true;
+    }
+    return rulesVersion == celestialPracticeRules &&
+        generatorVersion == celestialPracticeGenerator;
+  }
 
   static String assertUtcDate(String value) {
     if (!_utcDate.hasMatch(value)) {
@@ -32,7 +60,10 @@ final class BadgeMilestones {
   static String shiftUtcDate(String utcDate, int deltaDays) {
     assertUtcDate(utcDate);
     final parsed = DateTime.parse('${utcDate}T00:00:00.000Z');
-    return parsed.add(Duration(days: deltaDays)).toIso8601String().substring(0, 10);
+    return parsed
+        .add(Duration(days: deltaDays))
+        .toIso8601String()
+        .substring(0, 10);
   }
 
   static String utcDayFromEpochMs(int completedAtMs) {
@@ -82,8 +113,7 @@ final class BadgeMilestones {
   /// Stable lifetime award count — not window-boundary identities.
   static int totalCompleteSevenDayWindows(
     Iterable<String> distinctActiveUtcDates,
-  ) =>
-      nonOverlappingSevenDayWindows(distinctActiveUtcDates).length;
+  ) => nonOverlappingSevenDayWindows(distinctActiveUtcDates).length;
 
   static String loyaltyEvidenceKey(String utcDate) =>
       'loyalty:utc:${assertUtcDate(utcDate)}';
