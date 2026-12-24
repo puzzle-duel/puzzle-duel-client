@@ -16,6 +16,7 @@ PRODUCTION_PUBLISHER='ca-app-pub-2182941611607413'
 IOS_TEST_BANNER='2435281174'
 IOS_TEST_MREC='2934735716'
 IOS_TEST_INTERSTITIAL='4411468910'
+IOS_TEST_NATIVE='3986624511'
 
 BINARY="$APP/App.framework/App"
 if [ ! -f "$BINARY" ]; then
@@ -49,6 +50,10 @@ if ! grep -a -q "$IOS_TEST_MREC" "$BINARY"; then
 fi
 if ! grep -a -q "$IOS_TEST_INTERSTITIAL" "$BINARY"; then
   echo "error: compiled binary missing iOS test interstitial unit" >&2
+  exit 1
+fi
+if ! grep -a -q "$IOS_TEST_NATIVE" "$BINARY"; then
+  echo "error: compiled binary missing iOS test native unit" >&2
   exit 1
 fi
 

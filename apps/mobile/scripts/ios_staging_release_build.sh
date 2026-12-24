@@ -69,6 +69,12 @@ if [ "${PZD_IOS_CI_SIGNING:-0}" = "1" ]; then
   BUILD_ARGS+=(--no-codesign)
   echo "CI signing mode: compile without Apple Development certificate"
 fi
+# Staging-only interstitial UAT seed. Default OFF. Isolated advertising-uat-seed9 ledger.
+SEED_DEFINE=()
+if [ "${PZD_AD_UAT_SEED_COMPLETED_GAMES:-}" = "9" ]; then
+  SEED_DEFINE=(--dart-define=PZD_AD_UAT_SEED_COMPLETED_GAMES=9)
+  echo "staging-only 9-game interstitial UAT seed enabled"
+fi
 # Staging-only opt-in. Default OFF. CI signing requires the dedicated owner-approved dispatch gate.
 LEAGUE_DEFINE=()
 if [ "${PZD_ADAPTIVE_LEAGUE_ENABLED:-false}" = "true" ]; then
@@ -95,6 +101,7 @@ flutter build ios "${BUILD_ARGS[@]}" \
   --dart-define=PZD_GOOGLE_SERVER_CLIENT_ID="$GOOGLE_SERVER_CLIENT_ID" \
   --dart-define=PZD_GOOGLE_IOS_CLIENT_ID="$GOOGLE_IOS_CLIENT_ID" \
   --dart-define=PZD_TEST_ADS=true \
+  "${SEED_DEFINE[@]}" \
   "${LEAGUE_DEFINE[@]}"
 
 # Prefer the flavor-specific product. build/ios/iphoneos/Runner.app can be a

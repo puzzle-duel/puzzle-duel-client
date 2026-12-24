@@ -4,6 +4,7 @@ import 'dart:io';
 import '../advertising/pzd_ad_configuration.dart';
 import '../advertising/pzd_ad_manager.dart';
 import '../advertising/pzd_ad_slot.dart';
+import '../advertising/pzd_home_native_ad.dart';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:puzzle_duel_mobile/challenge_share/share_card_data.dart';
@@ -1393,17 +1394,12 @@ final class _HomeScreen extends StatelessWidget {
                           selectedOrdinal: manifest.ordinal,
                           selectedStatus: selected?.status,
                         ),
-                        const SizedBox(height: 32),
+                        const PzdHomeNativeAd(),
                         _HomeActions(controller: controller),
                       ],
                     ),
                   ),
                 ),
-              ),
-              const PzdAdSlot(
-                key: Key('home-adaptive-banner'),
-                placement: PzdAdPlacement.homeBanner,
-                topGap: 24,
               ),
             ],
           ),

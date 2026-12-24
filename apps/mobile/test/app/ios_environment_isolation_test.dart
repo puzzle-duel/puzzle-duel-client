@@ -181,6 +181,7 @@ void main() {
     expect(script, contains('https://84-13-66-211.sslip.io'));
     expect(script, contains('ca-app-pub-3940256099942544'));
     expect(script, contains('2435281174'));
+    expect(script, contains('3986624511'));
     expect(script, contains('4411468910'));
     expect(script, contains('App.framework/App'));
   });
