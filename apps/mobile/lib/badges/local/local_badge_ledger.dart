@@ -233,13 +233,37 @@ final class LocalBadgeLedger {
     return counts;
   }
 
+  /// True only when this verified player already holds the authorized adoption
+  /// stamp for [sourceGuestLocalId]. A refused adoption leaves this false.
+  Future<bool> hasAuthorizedGuestAdoption({
+    required String sourceGuestLocalId,
+    required String targetPlayerId,
+  }) async {
+    final generation = _generation;
+    final scope = identity.activeScope;
+    if (scope.kind != PracticeIdentityKind.player) return false;
+    if (scope.id != targetPlayerId.trim().toLowerCase()) return false;
+    final guestId = sourceGuestLocalId.trim().toLowerCase();
+    if (guestId.isEmpty) return false;
+    final snap = await _loadSnapshot(scope);
+    if (!_stillActive(scope, generation)) return false;
+    final adoption = snap.guestAdoption;
+    return adoption != null &&
+        adoption.sourceGuestLocalId == guestId &&
+        adoption.targetPlayerId == scope.id;
+  }
+
   /// Record an eligible Practice completion using the actual UTC completion day.
+  ///
+  /// [expectedScope] pins the write to the account that owned the completion.
+  /// A later logout or account switch must not record it on the new scope.
   Future<void> recordPracticeCompletion({
     required String completionId,
     required int completedAtMs,
     required String difficulty,
     required String rulesVersion,
     required String generatorVersion,
+    PracticeIdentityScope? expectedScope,
   }) async {
     if (!BadgeMilestones.isSupportedPracticePair(
       rulesVersion,
@@ -249,6 +273,7 @@ final class LocalBadgeLedger {
     }
     final generation = _generation;
     final scope = identity.activeScope;
+    if (expectedScope != null && expectedScope != scope) return;
     final utcDate = BadgeMilestones.utcDayFromEpochMs(completedAtMs);
 
     await _withScopeLock(scope, () async {

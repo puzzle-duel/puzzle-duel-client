@@ -1,5 +1,6 @@
 import 'package:puzzle_duel_mobile/badges/domain/badge_milestones.dart';
 import 'package:puzzle_duel_mobile/badges/local/local_badge_ledger.dart';
+import 'package:puzzle_duel_mobile/tournament/practice_identity.dart';
 import 'package:puzzle_duel_mobile/tournament/practice_store.dart';
 
 /// Rebuild missing guest-compatible badge evidence from completed practice
@@ -8,9 +9,12 @@ import 'package:puzzle_duel_mobile/tournament/practice_store.dart';
 Future<int> reconcilePracticeBadgeHistory({
   required LocalBadgeLedger ledger,
   required Iterable<PracticeRecord> records,
+  PracticeIdentityScope? expectedScope,
+  bool Function()? stillActive,
 }) async {
   var recorded = 0;
   for (final record in records) {
+    if (stillActive != null && !stillActive()) return recorded;
     if (record.sessionId.isEmpty || record.terminalReason.trim().isEmpty) {
       continue;
     }
@@ -28,6 +32,7 @@ Future<int> reconcilePracticeBadgeHistory({
       difficulty: record.difficulty,
       rulesVersion: record.rulesVersion,
       generatorVersion: record.generatorVersion,
+      expectedScope: expectedScope,
     );
     recorded += 1;
   }

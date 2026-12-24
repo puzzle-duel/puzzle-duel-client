@@ -335,6 +335,8 @@ final class _PracticeFlowState extends State<PracticeFlow>
     }
     final completedAt = DateTime.tryParse(record.completedAt)?.toUtc();
     if (completedAt == null) return;
+    final scope = widget.controller.identity.activeScope;
+    final epoch = widget.controller.accountStateEpoch;
     unawaited(
       widget.controller.recordCompletedPracticeBadge(
         completionId: record.sessionId,
@@ -342,6 +344,8 @@ final class _PracticeFlowState extends State<PracticeFlow>
         difficulty: record.difficulty,
         rulesVersion: record.rulesVersion,
         generatorVersion: record.generatorVersion,
+        expectedScope: scope,
+        expectedEpoch: epoch,
       ),
     );
   }
