@@ -1222,6 +1222,21 @@ final class TournamentCopy {
     'Select the purple diamond for the finale.',
     'Final için mor elması seç.',
   );
+  String get tutorialExplainFirst => pick(
+    'You matched three pieces and triggered your first explosion!',
+    'Üç taşı eşleştirerek ilk patlamanı gerçekleştirdin!',
+  );
+  String get tutorialExplainChain => pick(
+    'Great! Your first explosion created another match.',
+    'Harika! İlk patlamanın ardından yeni bir eşleşme daha oluştu.',
+  );
+  String get tutorialExplainAdvanced => pick(
+    'Amazing! Chain explosions raised your combo level!',
+    'Muhteşem! Zincirleme patlamalarla combo seviyeni yükselttin!',
+  );
+  String get tutorialExplainResolved =>
+      pick('Your move resolved on the board.', 'Hamlen tahtada çözüldü.');
+  String get tutorialContinue => pick('CONTINUE', 'DEVAM');
   String get tutorialReadyTitle => pick('You’re ready!', 'Hazırsın!');
   String get tutorialReadyBody => pick(
     'Match pieces, make combos, and discover new chances.',

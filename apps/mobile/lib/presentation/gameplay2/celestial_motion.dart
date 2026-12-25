@@ -258,12 +258,12 @@ double restingQueueTop({
   required int columns,
   required int count,
 }) {
-  var top = 0.0;
-  for (var i = count - 1; i > index; i--) {
-    final cell = width * CelestialFlowQueue.rowScale(i) / columns;
-    top += cell * CelestialFlowQueue.visibleFraction;
-  }
-  return top;
+  return CelestialFlowQueue.rowTop(
+    index: index,
+    width: width,
+    columns: columns,
+    count: count,
+  );
 }
 
 /// y = start + (end - start) * t². Horizontal progress stays linear in t.

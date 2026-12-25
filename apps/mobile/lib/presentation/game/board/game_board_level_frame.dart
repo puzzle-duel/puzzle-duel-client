@@ -6,6 +6,7 @@ import 'package:puzzle_duel_mobile/presentation/gameplay2/celestial_motion.dart'
 import 'package:puzzle_duel_mobile/presentation/gameplay2/celestial_row_entry.dart';
 import 'package:puzzle_duel_mobile/application/game_session.dart';
 import 'package:puzzle_duel_mobile/presentation/game/board/accessible_board.dart';
+import 'package:puzzle_duel_mobile/presentation/game/board/ghost_movement_preview.dart';
 import 'package:puzzle_duel_mobile/presentation/gameplay2/gameplay2_practice_feedback.dart';
 import 'package:puzzle_duel_mobile/progression/domain/profile_frame_tier.dart';
 import 'package:puzzle_duel_rules/puzzle_duel_rules.dart';
@@ -94,6 +95,7 @@ final class CelestialPlayBoard extends StatefulWidget {
     this.padding = const EdgeInsets.all(8),
     this.maxWidthFraction,
     this.guidedTap,
+    this.allowGhostPreview = true,
   });
 
   final GameSession session;
@@ -114,6 +116,9 @@ final class CelestialPlayBoard extends StatefulWidget {
 
   /// Tutorial Dual Line LED target. Practice leaves this null.
   final Coordinate? guidedTap;
+
+  /// Ghost previews stay on unless a caller explicitly disables them.
+  final bool allowGhostPreview;
 
   @override
   State<CelestialPlayBoard> createState() => _CelestialPlayBoardState();
@@ -179,6 +184,13 @@ final class _CelestialPlayBoardState extends State<CelestialPlayBoard> {
                     rowEntryBus: _bus,
                     boardSide: side,
                     guidedTap: widget.guidedTap,
+                    ghostMovementPreview:
+                        widget.allowGhostPreview &&
+                        session.view.canonicalState != null &&
+                        ghostMovementPreviewEnabled(
+                          ranked: session.isRankedCelestial,
+                          boardSize: session.view.canonicalState!.boardSize,
+                        ),
                   ),
                   if (!widget.hideLeagueFrame)
                     Positioned(

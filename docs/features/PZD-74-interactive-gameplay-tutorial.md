@@ -13,6 +13,10 @@
 - No parallel engine or renderer. No fake combo labels, hardcoded scores, fixture swap, or manual board mutation.
 - First match has no special combo headline. Move 2 is a real 2-wave `BRAVO!`. Move 3 is a real 5-wave finale: `BRAVO!` → `HARİKA!` → `EFSANE!` → `İNANILMAZ!` plus lightning. `DURDURULAMAZ!` (6+) stays unchanged.
 - Highlight only the piece to select and the legal target cell. Prompt copy stays short. Prompt changes use a short fade. The next prompt waits for move animation, score flight, combo headline hold, and Celestial row entry.
+- After each completed move, one Turkish sentence explains the real engine result. Combo sentences appear only when the engine produced the matching cascade. The explanation does not cover the board or block explosion animation.
+- The explanation stays on screen until the player taps **DEVAM**. There is no timer and no tap-anywhere continue. **DEVAM** appears only after explosion, movement, score, and combo presentation have settled. One tap advances exactly one step. The last move uses the `Hazırsın!` / `Pratiğe başla` completion overlay instead of **DEVAM**.
+- **DEVAM** appears as a translucent overlay on the existing three offer slots. The overlay is stacked inside the 152 tray and does not add layout height. The prompt slot stays 96 logical pixels tall for both the short cue and the longer explanation, so the board, spawn queue, frame, and tray keep the same size and position when **DEVAM** appears or disappears. The control is a compact turquoise button with dark text, 144×50 logical pixels, or 132×50 on screens narrower than 360.
+- Tutorial uses the same Practice board renderer, full league frame, spawn queue, offer tray height, score HUD, and Ghost Stone preview. Dual Line LED remains the guided target cue.
 - Completion stays on the same board: `Hazırsın!` / `Pratiğe başla` overlay. No separate empty completion screen.
 
 ## Continuous fixture
