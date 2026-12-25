@@ -38,44 +38,33 @@ Future<void> _pumpFrames(WidgetTester tester) async {
   }
 }
 
-Rect _spawnQueueRect(WidgetTester tester) {
-  final finder = find.byWidgetPredicate((widget) {
-    final key = widget.key;
-    return key is ValueKey<String> && key.value.startsWith('celestial-queue-');
-  });
-  expect(finder, findsWidgets);
-  var rect = tester.getRect(finder.first);
-  for (final element in finder.evaluate().skip(1)) {
-    final box = element.renderObject! as RenderBox;
-    final next = box.localToGlobal(Offset.zero) & box.size;
-    rect = rect.expandToInclude(next);
-  }
-  return rect;
-}
-
 void _expectContinueLayout(WidgetTester tester) {
   final screen = tester.view.physicalSize / tester.view.devicePixelRatio;
   final prompt = tester.getRect(find.byKey(const Key('tutorial-prompt')));
   final button = tester.getRect(find.byKey(const Key('tutorial-continue')));
-  final spawn = _spawnQueueRect(tester);
+  final overlay = tester.getRect(
+    find.byKey(const Key('tutorial-continue-overlay')),
+  );
   final board = tester.getRect(find.byKey(const Key('play-board')));
   final tray = tester.getRect(find.byKey(const Key('offer-tray-frame')));
   final scale = (screen.width / 390).clamp(0.78, 1.0);
   final expected = Size(195 * scale, 100 * scale);
 
-  expect(button.top, greaterThanOrEqualTo(prompt.bottom - 0.5));
-  expect(button.top - prompt.bottom, lessThanOrEqualTo(16));
-  expect(button.bottom, lessThanOrEqualTo(spawn.top + 0.5));
-  expect(button.bottom, lessThanOrEqualTo(board.top));
-  expect(button.bottom, lessThan(tray.top));
-  expect(button.overlaps(spawn), isFalse);
+  expect(find.byKey(const Key('tutorial-continue-overlay')), findsOneWidget);
+  expect(overlay.overlaps(tray), isTrue);
+  expect(button.overlaps(tray), isTrue);
+  expect(tray.contains(button.center), isTrue);
+  expect(button.top, greaterThan(prompt.bottom));
+  expect(button.top, greaterThan(board.bottom - 1));
   expect(button.overlaps(board), isFalse);
-  expect(button.overlaps(tray), isFalse);
   expect((button.center.dx - screen.width / 2).abs(), lessThan(1.5));
+  expect((button.center.dy - tray.center.dy).abs(), lessThan(2));
   expect(button.width, closeTo(expected.width, 1.5));
   expect(button.height, closeTo(expected.height, 1.5));
+  expect(button.height, lessThanOrEqualTo(tray.height));
   expect(button.height, greaterThanOrEqualTo(48));
   expect(tray.height, 152);
+  expect(overlay.height, 152);
   expect(find.byKey(const Key('tutorial-ready-title')), findsNothing);
 
   final buttonWidget = tester.widget<FilledButton>(
@@ -429,9 +418,10 @@ void main() {
     expect(tutorial.contains('designWidth = 195.0'), isTrue);
     expect(tutorial.contains('designHeight = 100.0'), isTrue);
     expect(tutorial.contains('GameTokens.accent'), isTrue);
+    expect(tutorial.contains('tutorial-continue-overlay'), isTrue);
   });
 
-  testWidgets('DEVAM stays under the explanation and above spawn', (
+  testWidgets('DEVAM overlays the offer tray after the explanation', (
     tester,
   ) async {
     const sizes = <Size>[
@@ -484,6 +474,7 @@ void main() {
         }
       }
       expect(sawContinue, isTrue, reason: 'DEVAM missing at $size');
+      await tester.pump(const Duration(milliseconds: 300));
       _expectContinueLayout(tester);
 
       await tester.pump(const Duration(seconds: 3));

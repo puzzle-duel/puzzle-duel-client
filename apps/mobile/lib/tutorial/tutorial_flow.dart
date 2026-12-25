@@ -454,16 +454,6 @@ final class _TutorialFlowState extends State<TutorialFlow>
                                 ),
                               ),
                             ),
-                            if (_showingExplanation && !_finished) ...[
-                              const SizedBox(height: 8),
-                              _TutorialContinueButton(
-                                label: copy.tutorialContinue,
-                                onPressed: _continueConsumed
-                                    ? null
-                                    : _continueAfterExplanation,
-                              ),
-                              const SizedBox(height: 8),
-                            ],
                           ],
                         ),
                       ),
@@ -526,6 +516,15 @@ final class _TutorialFlowState extends State<TutorialFlow>
                   turkish: copy.isTurkish,
                 ),
               ),
+              if (_showingExplanation && !_finished)
+                Positioned.fill(
+                  child: _TutorialContinueOverlay(
+                    label: copy.tutorialContinue,
+                    onContinue: _continueConsumed
+                        ? null
+                        : _continueAfterExplanation,
+                  ),
+                ),
               if (_finished)
                 Positioned.fill(
                   child: _TutorialReadyOverlay(
@@ -543,10 +542,61 @@ final class _TutorialFlowState extends State<TutorialFlow>
   }
 }
 
-/// Continue control shown under the tutorial explanation, above the spawn queue.
+/// Continue overlay shown on the offer tray after a tutorial explanation.
+///
+/// Uses the same bottom entrance as the ready overlay, and covers the three
+/// offer slots until the player taps **DEVAM**.
+final class _TutorialContinueOverlay extends StatelessWidget {
+  const _TutorialContinueOverlay({
+    required this.label,
+    required this.onContinue,
+  });
+
+  final String label;
+  final VoidCallback? onContinue;
+
+  @override
+  Widget build(BuildContext context) {
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: const Duration(milliseconds: 280),
+      curve: Curves.easeOut,
+      builder: (context, value, child) {
+        return Opacity(
+          opacity: value,
+          child: Transform.translate(
+            offset: Offset(0, 16 * (1 - value)),
+            child: child,
+          ),
+        );
+      },
+      child: SafeArea(
+        child: Align(
+          alignment: Alignment.bottomCenter,
+          child: SizedBox(
+            key: const Key('tutorial-continue-overlay'),
+            height: 152,
+            width: double.infinity,
+            child: ColoredBox(
+              color: GameTokens.bgDeep.withValues(alpha: 0.55),
+              child: Center(
+                child: _TutorialContinueButton(
+                  label: label,
+                  onPressed: onContinue,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Continue control centered on the offer-tray overlay.
 ///
 /// Design size is 195×100 logical pixels on a 390-wide phone and scales with
-/// screen width. It stays in the tutorial column; it is not a full-screen overlay.
+/// screen width. Height stays inside the 152 tray.
 final class _TutorialContinueButton extends StatelessWidget {
   const _TutorialContinueButton({required this.label, required this.onPressed});
 
