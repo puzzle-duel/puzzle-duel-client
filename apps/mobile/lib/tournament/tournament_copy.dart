@@ -1236,6 +1236,7 @@ final class TournamentCopy {
   );
   String get tutorialExplainResolved =>
       pick('Your move resolved on the board.', 'Hamlen tahtada çözüldü.');
+  String get tutorialContinue => pick('CONTINUE', 'DEVAM');
   String get tutorialReadyTitle => pick('You’re ready!', 'Hazırsın!');
   String get tutorialReadyBody => pick(
     'Match pieces, make combos, and discover new chances.',

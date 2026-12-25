@@ -66,8 +66,6 @@ final class TutorialFlow extends StatefulWidget {
 
 final class _TutorialFlowState extends State<TutorialFlow>
     with WidgetsBindingObserver {
-  static const _explanationHold = Duration(milliseconds: 1600);
-
   final GameSession _session = GameSession();
   late final Gameplay2PracticeFeedbackController _feedback;
   final GlobalKey _boardKey = GlobalKey(debugLabel: 'tutorial-board');
@@ -80,9 +78,9 @@ final class _TutorialFlowState extends State<TutorialFlow>
   var _rebuildScheduled = false;
   var _guideReady = true;
   var _showingExplanation = false;
+  var _continueConsumed = false;
   var _lastWaves = 0;
   var _lastCombo = 0;
-  Timer? _explanationTimer;
   int? _frameEpoch;
 
   TutorialMove get _move => kTutorialFixture.moves[_stage];
@@ -224,27 +222,30 @@ final class _TutorialFlowState extends State<TutorialFlow>
     final turnsUsed = _session.view.canonicalState?.turnsUsed ?? 0;
     if (turnsUsed != _stage + 1) return;
     _captureEngineResult();
+    final lastMove = _stage >= kTutorialFixture.moves.length - 1;
+    if (lastMove) {
+      _session.clearTutorialGuide();
+    }
     setState(() {
       _showingExplanation = true;
+      _continueConsumed = false;
       _guideReady = false;
+      if (lastMove) {
+        _finished = true;
+      }
     });
-    _explanationTimer?.cancel();
-    _explanationTimer = Timer(_explanationHold, _continueAfterExplanation);
   }
 
   void _continueAfterExplanation() {
-    _explanationTimer?.cancel();
-    _explanationTimer = null;
-    if (!mounted || !_showingExplanation || _finished) return;
-    if (_stage >= kTutorialFixture.moves.length - 1) {
-      _session.clearTutorialGuide();
-      setState(() {
-        _finished = true;
-        _showingExplanation = false;
-        _guideReady = false;
-      });
+    if (!mounted ||
+        !_showingExplanation ||
+        _finished ||
+        _continueConsumed ||
+        !_presentationSettled) {
       return;
     }
+    if (_stage >= kTutorialFixture.moves.length - 1) return;
+    _continueConsumed = true;
     final next = _stage + 1;
     _session.setTutorialGuide(
       guidedOfferIndex: kTutorialFixture.moves[next].offerIndex,
@@ -275,7 +276,6 @@ final class _TutorialFlowState extends State<TutorialFlow>
 
   @override
   void dispose() {
-    _explanationTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     widget.controller.removeListener(_ensureBoardFrame);
     _session.removeListener(_onSession);
@@ -314,7 +314,7 @@ final class _TutorialFlowState extends State<TutorialFlow>
   }
 
   String _prompt(TournamentCopy copy) {
-    if (_showingExplanation) return _explanation(copy);
+    if (_showingExplanation || _finished) return _explanation(copy);
     return _guidancePrompt(copy);
   }
 
@@ -422,45 +422,67 @@ final class _TutorialFlowState extends State<TutorialFlow>
                           key: const Key('tutorial-budget'),
                         ),
                       ),
-                      SizedBox(
-                        height: 36,
-                        child: GestureDetector(
-                          key: const Key('tutorial-prompt'),
-                          behavior: HitTestBehavior.opaque,
-                          onTap: _showingExplanation
-                              ? _continueAfterExplanation
-                              : null,
-                          child: AnimatedSwitcher(
-                            duration: const Duration(milliseconds: 220),
-                            switchInCurve: Curves.easeOut,
-                            switchOutCurve: Curves.easeIn,
-                            child: Text(
-                              _finished ? '' : _prompt(copy),
-                              key: ValueKey(
-                                'tutorial-prompt-${_finished
-                                    ? 'ready'
-                                    : _showingExplanation
-                                    ? 'explain-$_stage'
-                                    : '$_stage-$_awaitingSelect-$_guideReady'}',
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            ConstrainedBox(
+                              key: const Key('tutorial-prompt'),
+                              constraints: const BoxConstraints(minHeight: 36),
+                              child: Align(
+                                alignment: Alignment.center,
+                                child: AnimatedSwitcher(
+                                  duration: const Duration(milliseconds: 220),
+                                  switchInCurve: Curves.easeOut,
+                                  switchOutCurve: Curves.easeIn,
+                                  child: Text(
+                                    _prompt(copy),
+                                    key: ValueKey(
+                                      'tutorial-prompt-${_finished
+                                          ? 'ready'
+                                          : _showingExplanation
+                                          ? 'explain-$_stage'
+                                          : '$_stage-$_awaitingSelect-$_guideReady'}',
+                                    ),
+                                    textAlign: TextAlign.center,
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .titleMedium
+                                        ?.copyWith(fontWeight: FontWeight.w700),
+                                  ),
+                                ),
                               ),
-                              textAlign: TextAlign.center,
-                              style: Theme.of(context).textTheme.titleMedium
-                                  ?.copyWith(fontWeight: FontWeight.w700),
                             ),
-                          ),
+                            if (_showingExplanation && !_finished) ...[
+                              const SizedBox(height: 8),
+                              FilledButton(
+                                key: const Key('tutorial-continue'),
+                                onPressed: _continueConsumed
+                                    ? null
+                                    : _continueAfterExplanation,
+                                child: Text(copy.tutorialContinue),
+                              ),
+                              const SizedBox(height: 4),
+                            ],
+                          ],
                         ),
                       ),
                       Expanded(
-                        child: CelestialPlayBoard(
-                          session: _session,
-                          tier: _practiceFrameTier(),
-                          hideLeagueFrame: _hidePracticeLeagueFrame(),
-                          celestialFeedback: _feedback,
-                          comboLocaleTurkish: copy.isTurkish,
-                          boardKey: _boardKey,
-                          guidedTap: guiding && view.selectedOfferIndex != null
-                              ? _move.tap
-                              : null,
+                        child: IgnorePointer(
+                          ignoring: _showingExplanation || _finished,
+                          child: CelestialPlayBoard(
+                            session: _session,
+                            tier: _practiceFrameTier(),
+                            hideLeagueFrame: _hidePracticeLeagueFrame(),
+                            celestialFeedback: _feedback,
+                            comboLocaleTurkish: copy.isTurkish,
+                            boardKey: _boardKey,
+                            guidedTap:
+                                guiding && view.selectedOfferIndex != null
+                                ? _move.tap
+                                : null,
+                          ),
                         ),
                       ),
                       SizedBox(

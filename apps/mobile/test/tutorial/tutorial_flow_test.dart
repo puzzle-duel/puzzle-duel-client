@@ -349,6 +349,8 @@ void main() {
       tr.tutorialExplainAdvanced,
       'Muhteşem! Zincirleme patlamalarla combo seviyeni yükselttin!',
     );
+    expect(tr.tutorialContinue, 'DEVAM');
+    expect(en.tutorialContinue, 'CONTINUE');
   });
 
   test('tutorial source reuses Practice board chrome', () {
@@ -367,6 +369,9 @@ void main() {
     expect(practice.contains('HudScoreReadout'), isTrue);
     expect(board.contains('widget.guidedTap == null'), isFalse);
     expect(board.contains('ClipPath'), isFalse);
+    expect(tutorial.contains('tutorial-continue'), isTrue);
+    expect(tutorial.contains('Duration(milliseconds: 1600)'), isFalse);
+    expect(tutorial.contains('Timer('), isFalse);
   });
 
   testWidgets('three guided moves complete on the real board', (tester) async {
@@ -408,7 +413,9 @@ void main() {
       TutorialMove move, {
       required String explanation,
       required String nextPrompt,
+      required bool lastMove,
     }) async {
+      expect(find.byKey(const Key('tutorial-continue')), findsNothing);
       await tester.tap(find.byKey(ValueKey('offer-slot-${move.offerIndex}')));
       await tester.pump();
       expect(tester.takeException(), isNull);
@@ -464,22 +471,30 @@ void main() {
             .widget<Text>(find.byKey(const Key('tutorial-score')))
             .data;
         score = int.tryParse(scoreText ?? '') ?? score;
-        if (find.byKey(const Key('tutorial-prompt')).evaluate().isNotEmpty &&
-            _promptText(tester) == explanation) {
+        final explaining =
+            find.byKey(const Key('tutorial-prompt')).evaluate().isNotEmpty &&
+            _promptText(tester) == explanation;
+        if (explaining) {
           sawExplanation = true;
+        } else {
+          expect(
+            find.byKey(const Key('tutorial-continue')),
+            findsNothing,
+            reason: 'DEVAM appeared before the explanation settled',
+          );
         }
-        if (find
-            .byKey(const Key('tutorial-ready-title'))
-            .evaluate()
-            .isNotEmpty) {
+        if (lastMove &&
+            sawExplanation &&
+            find
+                .byKey(const Key('tutorial-ready-title'))
+                .evaluate()
+                .isNotEmpty) {
           settled = true;
           break;
         }
-        if (sawExplanation &&
-            find.byKey(const Key('tutorial-prompt')).evaluate().isNotEmpty &&
-            _promptText(tester) == nextPrompt &&
-            find.text('BRAVO!').evaluate().isEmpty &&
-            find.text('İNANILMAZ!').evaluate().isEmpty) {
+        if (!lastMove &&
+            sawExplanation &&
+            find.byKey(const Key('tutorial-continue')).evaluate().isNotEmpty) {
           settled = true;
           break;
         }
@@ -487,6 +502,27 @@ void main() {
       expect(settled, isTrue, reason: 'move did not finish resolving');
       expect(sawExplanation, isTrue, reason: 'missing post-move explanation');
       expect(rowEntry, isTrue);
+      expect(_promptText(tester), explanation);
+
+      await tester.pump(const Duration(seconds: 3));
+      expect(_promptText(tester), explanation);
+      if (!lastMove) {
+        expect(find.text(nextPrompt), findsNothing);
+      }
+
+      if (lastMove) {
+        expect(find.byKey(const Key('tutorial-continue')), findsNothing);
+        expect(find.byKey(const Key('tutorial-ready-title')), findsOneWidget);
+      } else {
+        expect(find.byKey(const Key('tutorial-continue')), findsOneWidget);
+        expect(find.text('DEVAM'), findsOneWidget);
+        await tester.tap(find.byKey(const Key('tutorial-continue')));
+        await tester.pump();
+        expect(find.byKey(const Key('tutorial-continue')), findsNothing);
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(_promptText(tester), nextPrompt);
+        expect(find.byKey(const Key('tutorial-continue')), findsNothing);
+      }
       return (
         headlines: headlines,
         rowEntry: rowEntry,
@@ -500,24 +536,29 @@ void main() {
       kTutorialFixture.moves[0],
       explanation: 'Üç taşı eşleştirerek ilk patlamanı gerçekleştirdin!',
       nextPrompt: 'Combo için yeşil taşı seç.',
+      lastMove: false,
     );
     expect(move1.headlines, isEmpty);
     expect(move1.score, 300);
+    expect(find.text('2 / 3'), findsOneWidget);
 
     final move2 = await playGuidedMove(
       kTutorialFixture.moves[1],
       explanation:
           'Harika! İlk patlamanın ardından yeni bir eşleşme daha oluştu.',
       nextPrompt: 'Final için mor elması seç.',
+      lastMove: false,
     );
     expect(move2.headlines, ['BRAVO!']);
     expect(move2.score, 1200);
+    expect(find.text('3 / 3'), findsOneWidget);
 
     final move3 = await playGuidedMove(
       kTutorialFixture.moves[2],
       explanation:
           'Muhteşem! Zincirleme patlamalarla combo seviyeni yükselttin!',
       nextPrompt: 'Hazırsın!',
+      lastMove: true,
     );
     expect(move3.headlines, ['BRAVO!', 'HARİKA!', 'EFSANE!', 'İNANILMAZ!']);
     expect(move3.lightning, isTrue);
