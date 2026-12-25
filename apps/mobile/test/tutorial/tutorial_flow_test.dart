@@ -38,6 +38,13 @@ Future<void> _pumpFrames(WidgetTester tester) async {
   }
 }
 
+void _expectSameRect(Rect actual, Rect expected, String label) {
+  expect(actual.left, closeTo(expected.left, 0.5), reason: '$label left');
+  expect(actual.top, closeTo(expected.top, 0.5), reason: '$label top');
+  expect(actual.width, closeTo(expected.width, 0.5), reason: '$label width');
+  expect(actual.height, closeTo(expected.height, 0.5), reason: '$label height');
+}
+
 void _expectContinueLayout(WidgetTester tester) {
   final screen = tester.view.physicalSize / tester.view.devicePixelRatio;
   final prompt = tester.getRect(find.byKey(const Key('tutorial-prompt')));
@@ -47,22 +54,22 @@ void _expectContinueLayout(WidgetTester tester) {
   );
   final board = tester.getRect(find.byKey(const Key('play-board')));
   final tray = tester.getRect(find.byKey(const Key('offer-tray-frame')));
-  final scale = (screen.width / 390).clamp(0.78, 1.0);
-  final expected = Size(195 * scale, 100 * scale);
+  final expectedWidth = screen.width < 360 ? 132.0 : 144.0;
 
   expect(find.byKey(const Key('tutorial-continue-overlay')), findsOneWidget);
-  expect(overlay.overlaps(tray), isTrue);
+  _expectSameRect(overlay, tray, 'overlay');
   expect(button.overlaps(tray), isTrue);
   expect(tray.contains(button.center), isTrue);
   expect(button.top, greaterThan(prompt.bottom));
   expect(button.top, greaterThan(board.bottom - 1));
   expect(button.overlaps(board), isFalse);
-  expect((button.center.dx - screen.width / 2).abs(), lessThan(1.5));
+  expect((button.center.dx - tray.center.dx).abs(), lessThan(1.5));
   expect((button.center.dy - tray.center.dy).abs(), lessThan(2));
-  expect(button.width, closeTo(expected.width, 1.5));
-  expect(button.height, closeTo(expected.height, 1.5));
-  expect(button.height, lessThanOrEqualTo(tray.height));
-  expect(button.height, greaterThanOrEqualTo(48));
+  expect(button.width, closeTo(expectedWidth, 1.5));
+  expect(button.height, closeTo(50, 1.5));
+  expect(button.width, inInclusiveRange(132, 156));
+  expect(button.height, inInclusiveRange(48, 52));
+  expect(prompt.height, 96);
   expect(tray.height, 152);
   expect(overlay.height, 152);
   expect(find.byKey(const Key('tutorial-ready-title')), findsNothing);
@@ -415,8 +422,11 @@ void main() {
     expect(tutorial.contains('tutorial-continue'), isTrue);
     expect(tutorial.contains('Duration(milliseconds: 1600)'), isFalse);
     expect(tutorial.contains('Timer('), isFalse);
-    expect(tutorial.contains('designWidth = 195.0'), isTrue);
-    expect(tutorial.contains('designHeight = 100.0'), isTrue);
+    expect(tutorial.contains('designWidth = 144.0'), isTrue);
+    expect(tutorial.contains('designHeight = 50.0'), isTrue);
+    expect(tutorial.contains('height = 96.0'), isTrue);
+    expect(tutorial.contains('designWidth = 195.0'), isFalse);
+    expect(tutorial.contains('designHeight = 100.0'), isFalse);
     expect(tutorial.contains('GameTokens.accent'), isTrue);
     expect(tutorial.contains('tutorial-continue-overlay'), isTrue);
   });
@@ -447,6 +457,10 @@ void main() {
         tester.getSize(find.byKey(const Key('offer-tray-frame'))).height,
         152,
       );
+      expect(
+        tester.getSize(find.byKey(const Key('tutorial-prompt'))).height,
+        96,
+      );
 
       final move = kTutorialFixture.moves.first;
       await tester.tap(find.byKey(ValueKey('offer-slot-${move.offerIndex}')));
@@ -457,6 +471,8 @@ void main() {
       await tester.pump();
 
       var sawContinue = false;
+      Rect? boardBeforeOverlay;
+      Rect? trayBeforeOverlay;
       for (var i = 0; i < 360; i++) {
         await tester.pump(const Duration(milliseconds: 50));
         expect(tester.takeException(), isNull);
@@ -466,6 +482,12 @@ void main() {
                 'Üç taşı eşleştirerek ilk patlamanı gerçekleştirdin!';
         if (!explaining) {
           expect(find.byKey(const Key('tutorial-continue')), findsNothing);
+          boardBeforeOverlay = tester.getRect(
+            find.byKey(const Key('play-board')),
+          );
+          trayBeforeOverlay = tester.getRect(
+            find.byKey(const Key('offer-tray-frame')),
+          );
         }
         if (explaining &&
             find.byKey(const Key('tutorial-continue')).evaluate().isNotEmpty) {
@@ -474,8 +496,45 @@ void main() {
         }
       }
       expect(sawContinue, isTrue, reason: 'DEVAM missing at $size');
+      expect(boardBeforeOverlay, isNotNull);
+      expect(trayBeforeOverlay, isNotNull);
+      final boardDuring = tester.getRect(find.byKey(const Key('play-board')));
+      final trayDuring = tester.getRect(
+        find.byKey(const Key('offer-tray-frame')),
+      );
+      _expectSameRect(
+        boardDuring,
+        boardBeforeOverlay!,
+        'board when overlay appears',
+      );
+      _expectSameRect(
+        trayDuring,
+        trayBeforeOverlay!,
+        'tray when overlay appears',
+      );
       await tester.pump(const Duration(milliseconds: 300));
       _expectContinueLayout(tester);
+      _expectSameRect(
+        tester.getRect(find.byKey(const Key('play-board'))),
+        boardDuring,
+        'board during overlay',
+      );
+      _expectSameRect(
+        tester.getRect(find.byKey(const Key('offer-tray-frame'))),
+        trayDuring,
+        'tray during overlay',
+      );
+
+      await tester.tap(
+        find.byKey(const ValueKey('offer-slot-0')),
+        warnIfMissed: false,
+      );
+      await tester.pump();
+      expect(find.byKey(const Key('tutorial-continue')), findsOneWidget);
+      expect(
+        _promptText(tester),
+        'Üç taşı eşleştirerek ilk patlamanı gerçekleştirdin!',
+      );
 
       await tester.pump(const Duration(seconds: 3));
       expect(find.byKey(const Key('tutorial-continue')), findsOneWidget);
@@ -490,6 +549,16 @@ void main() {
       expect(find.byKey(const Key('tutorial-continue')), findsNothing);
       await tester.pump(const Duration(milliseconds: 300));
       expect(_promptText(tester), 'Combo için yeşil taşı seç.');
+      _expectSameRect(
+        tester.getRect(find.byKey(const Key('play-board'))),
+        boardDuring,
+        'board after overlay',
+      );
+      _expectSameRect(
+        tester.getRect(find.byKey(const Key('offer-tray-frame'))),
+        trayDuring,
+        'tray after overlay',
+      );
 
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump();
@@ -554,6 +623,8 @@ void main() {
       var sawExplanation = false;
       var settled = false;
       var score = 0;
+      Rect? boardBeforeOverlay;
+      Rect? trayBeforeOverlay;
       for (var i = 0; i < 360; i++) {
         await tester.pump(const Duration(milliseconds: 50));
         expect(tester.takeException(), isNull);
@@ -604,6 +675,12 @@ void main() {
             findsNothing,
             reason: 'DEVAM appeared before the explanation settled',
           );
+          boardBeforeOverlay = tester.getRect(
+            find.byKey(const Key('play-board')),
+          );
+          trayBeforeOverlay = tester.getRect(
+            find.byKey(const Key('offer-tray-frame')),
+          );
         }
         if (lastMove &&
             sawExplanation &&
@@ -638,13 +715,50 @@ void main() {
       } else {
         expect(find.byKey(const Key('tutorial-continue')), findsOneWidget);
         expect(find.text('DEVAM'), findsOneWidget);
+        expect(boardBeforeOverlay, isNotNull);
+        expect(trayBeforeOverlay, isNotNull);
+        final boardDuring = tester.getRect(find.byKey(const Key('play-board')));
+        final trayDuring = tester.getRect(
+          find.byKey(const Key('offer-tray-frame')),
+        );
+        _expectSameRect(
+          boardDuring,
+          boardBeforeOverlay!,
+          'board when overlay appears',
+        );
+        _expectSameRect(
+          trayDuring,
+          trayBeforeOverlay!,
+          'tray when overlay appears',
+        );
+        await tester.pump(const Duration(milliseconds: 300));
         _expectContinueLayout(tester);
+        _expectSameRect(
+          tester.getRect(find.byKey(const Key('play-board'))),
+          boardDuring,
+          'board during overlay',
+        );
+        _expectSameRect(
+          tester.getRect(find.byKey(const Key('offer-tray-frame'))),
+          trayDuring,
+          'tray during overlay',
+        );
         await tester.tap(find.byKey(const Key('tutorial-continue')));
         await tester.pump();
         expect(find.byKey(const Key('tutorial-continue')), findsNothing);
         await tester.pump(const Duration(milliseconds: 300));
         expect(_promptText(tester), nextPrompt);
         expect(find.byKey(const Key('tutorial-continue')), findsNothing);
+        _expectSameRect(
+          tester.getRect(find.byKey(const Key('play-board'))),
+          boardDuring,
+          'board after overlay',
+        );
+        _expectSameRect(
+          tester.getRect(find.byKey(const Key('offer-tray-frame'))),
+          trayDuring,
+          'tray after overlay',
+        );
       }
       return (
         headlines: headlines,

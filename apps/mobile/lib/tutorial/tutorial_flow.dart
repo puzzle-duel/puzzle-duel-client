@@ -427,9 +427,9 @@ final class _TutorialFlowState extends State<TutorialFlow>
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            ConstrainedBox(
+                            SizedBox(
                               key: const Key('tutorial-prompt'),
-                              constraints: const BoxConstraints(minHeight: 36),
+                              height: _TutorialPromptSlot.height,
                               child: Align(
                                 alignment: Alignment.center,
                                 child: AnimatedSwitcher(
@@ -477,31 +477,48 @@ final class _TutorialFlowState extends State<TutorialFlow>
                       SizedBox(
                         key: const Key('offer-tray-frame'),
                         height: 152,
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 12),
-                          child: OfferTray(
-                            offers: state.offers,
-                            selectedIndex: view.selectedOfferIndex,
-                            enabled:
-                                view.acceptsInput &&
-                                !_finished &&
-                                !_showingExplanation,
-                            selectionLabel: copy.selectPiece,
-                            translucentChrome: true,
-                            guidedIndex: guiding && _awaitingSelect
-                                ? _move.offerIndex
-                                : null,
-                            onSelect: (index) {
-                              applyTraySelection(
-                                select: _session.selectOffer,
-                                readSelection: () =>
-                                    _session.view.selectedOfferIndex,
-                                feedback: _feedback,
-                                index: index,
-                              );
-                              widget.controller.haptics.selection();
-                            },
-                          ),
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                              ),
+                              child: IgnorePointer(
+                                ignoring: _showingExplanation || _finished,
+                                child: OfferTray(
+                                  offers: state.offers,
+                                  selectedIndex: view.selectedOfferIndex,
+                                  enabled:
+                                      view.acceptsInput &&
+                                      !_finished &&
+                                      !_showingExplanation,
+                                  selectionLabel: copy.selectPiece,
+                                  translucentChrome: true,
+                                  guidedIndex: guiding && _awaitingSelect
+                                      ? _move.offerIndex
+                                      : null,
+                                  onSelect: (index) {
+                                    applyTraySelection(
+                                      select: _session.selectOffer,
+                                      readSelection: () =>
+                                          _session.view.selectedOfferIndex,
+                                      feedback: _feedback,
+                                      index: index,
+                                    );
+                                    widget.controller.haptics.selection();
+                                  },
+                                ),
+                              ),
+                            ),
+                            if (_showingExplanation && !_finished)
+                              _TutorialContinueOverlay(
+                                label: copy.tutorialContinue,
+                                onContinue: _continueConsumed
+                                    ? null
+                                    : _continueAfterExplanation,
+                              ),
+                          ],
                         ),
                       ),
                     ],
@@ -516,15 +533,6 @@ final class _TutorialFlowState extends State<TutorialFlow>
                   turkish: copy.isTurkish,
                 ),
               ),
-              if (_showingExplanation && !_finished)
-                Positioned.fill(
-                  child: _TutorialContinueOverlay(
-                    label: copy.tutorialContinue,
-                    onContinue: _continueConsumed
-                        ? null
-                        : _continueAfterExplanation,
-                  ),
-                ),
               if (_finished)
                 Positioned.fill(
                   child: _TutorialReadyOverlay(
@@ -542,10 +550,16 @@ final class _TutorialFlowState extends State<TutorialFlow>
   }
 }
 
-/// Continue overlay shown on the offer tray after a tutorial explanation.
+/// Reserved prompt slot. Guidance and explanation share this height so the
+/// board does not reflow when the longer explanation replaces the short cue.
+abstract final class _TutorialPromptSlot {
+  static const height = 96.0;
+}
+
+/// Continue overlay anchored to the existing offer tray.
 ///
-/// Uses the same bottom entrance as the ready overlay, and covers the three
-/// offer slots until the player taps **DEVAM**.
+/// Fills the tray bounds only. It does not add height to the tutorial column,
+/// so the board, spawn queue, and tray stay put while **DEVAM** is visible.
 final class _TutorialContinueOverlay extends StatelessWidget {
   const _TutorialContinueOverlay({
     required this.label,
@@ -559,64 +573,54 @@ final class _TutorialContinueOverlay extends StatelessWidget {
   Widget build(BuildContext context) {
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: 0, end: 1),
-      duration: const Duration(milliseconds: 280),
+      duration: const Duration(milliseconds: 180),
       curve: Curves.easeOut,
       builder: (context, value, child) {
-        return Opacity(
-          opacity: value,
-          child: Transform.translate(
-            offset: Offset(0, 16 * (1 - value)),
-            child: child,
-          ),
-        );
+        return Opacity(opacity: value, child: child);
       },
-      child: SafeArea(
-        child: Align(
-          alignment: Alignment.bottomCenter,
-          child: SizedBox(
-            key: const Key('tutorial-continue-overlay'),
-            height: 152,
-            width: double.infinity,
-            child: ColoredBox(
-              color: GameTokens.bgDeep.withValues(alpha: 0.55),
-              child: Center(
-                child: _TutorialContinueButton(
-                  label: label,
-                  onPressed: onContinue,
-                ),
-              ),
-            ),
-          ),
+      child: ColoredBox(
+        key: const Key('tutorial-continue-overlay'),
+        color: GameTokens.bgDeep.withValues(alpha: 0.42),
+        child: Center(
+          child: _TutorialContinueButton(label: label, onPressed: onContinue),
         ),
       ),
     );
   }
 }
 
-/// Continue control centered on the offer-tray overlay.
+/// Compact continue control centered on the offer-tray overlay.
 ///
-/// Design size is 195×100 logical pixels on a 390-wide phone and scales with
-/// screen width. Height stays inside the 152 tray.
+/// Height stays 50 logical pixels. Width is 144, or 132 on narrow phones.
 final class _TutorialContinueButton extends StatelessWidget {
   const _TutorialContinueButton({required this.label, required this.onPressed});
 
-  static const designWidth = 195.0;
-  static const designHeight = 100.0;
-  static const referenceWidth = 390.0;
+  static const designWidth = 144.0;
+  static const narrowWidth = 132.0;
+  static const designHeight = 50.0;
 
   final String label;
   final VoidCallback? onPressed;
 
-  static double scaleForWidth(double width) =>
-      (width / referenceWidth).clamp(0.78, 1.0);
+  static double widthForScreen(double screenWidth) =>
+      screenWidth < 360 ? narrowWidth : designWidth;
 
   @override
   Widget build(BuildContext context) {
-    final scale = scaleForWidth(MediaQuery.sizeOf(context).width);
-    final width = designWidth * scale;
-    final height = designHeight * scale;
-    final radius = BorderRadius.circular(22 * scale);
-    return Center(
+    final width = widthForScreen(MediaQuery.sizeOf(context).width);
+    const height = designHeight;
+    final radius = BorderRadius.circular(14);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: radius,
+        boxShadow: [
+          BoxShadow(
+            color: GameTokens.bgDeep.withValues(alpha: 0.35),
+            blurRadius: 10,
+            offset: const Offset(0, 3),
+          ),
+        ],
+      ),
       child: SizedBox(
         width: width,
         height: height,
@@ -628,15 +632,17 @@ final class _TutorialContinueButton extends StatelessWidget {
             foregroundColor: GameTokens.bgDeep,
             disabledBackgroundColor: GameTokens.accent.withValues(alpha: 0.45),
             disabledForegroundColor: GameTokens.bgDeep.withValues(alpha: 0.7),
+            elevation: 0,
+            shadowColor: Colors.transparent,
             padding: EdgeInsets.zero,
             minimumSize: Size(width, height),
             maximumSize: Size(width, height),
             tapTargetSize: MaterialTapTargetSize.shrinkWrap,
             shape: RoundedRectangleBorder(borderRadius: radius),
-            textStyle: TextStyle(
-              fontSize: 28 * scale,
-              fontWeight: FontWeight.w800,
-              letterSpacing: 1.1,
+            textStyle: const TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 0.6,
               height: 1,
             ),
           ),
