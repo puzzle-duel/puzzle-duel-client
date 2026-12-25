@@ -2,20 +2,26 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
-import '../theme/game_tokens.dart';
 import '../tournament/tournament_copy.dart';
 import 'pzd_ad_configuration.dart';
 import 'pzd_ad_manager.dart';
 import 'pzd_ad_sdk.dart';
+import 'pzd_native_ad_container.dart';
 
-/// Home scroll native card. Collapsed spacing matches the previous 32dp gap
-/// between the daily challenge and the Leaderboard / Practice actions.
-/// A late fill animates in; no-fill, timeout and failure leave no ad slot.
+/// Home scroll native card. When ads are not requested the previous 32dp gap
+/// remains. Once a request is allowed, the card keeps a stable height through
+/// skeleton, NativeAd and motto fallback. A retry keeps the fallback visible
+/// until a new NativeAd is ready.
 final class PzdHomeNativeAd extends StatefulWidget {
-  const PzdHomeNativeAd({super.key});
+  const PzdHomeNativeAd({super.key, this.slotId = 'home'});
 
   static const collapsedGap = 32.0;
   static const loadedGap = 24.0;
+
+  /// Distinguishes concurrent NativeAd cards so state and handles stay isolated.
+  final String slotId;
+
+  static double reservedHeight(double adHeight) => loadedGap * 2 + adHeight;
 
   @override
   State<PzdHomeNativeAd> createState() => _PzdHomeNativeAdState();
@@ -28,6 +34,8 @@ final class _PzdHomeNativeAdState extends State<PzdHomeNativeAd> {
   int _generation = -1;
   bool _permitted = false;
   bool _active = false;
+  bool _failed = false;
+  bool _loading = false;
 
   @override
   void didChangeDependencies() {
@@ -44,15 +52,17 @@ final class _PzdHomeNativeAdState extends State<PzdHomeNativeAd> {
       _active = current;
       _permitted = permitted;
       _generation = generation;
-      _release();
+      _release(keepFailure: _failed || _ad != null);
       _schedule();
     }
   }
 
-  void _release() {
+  void _release({required bool keepFailure}) {
     _epoch++;
     final old = _ad;
     _ad = null;
+    _loading = false;
+    if (!keepFailure) _failed = false;
     if (old != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
       PzdAdManager.log('ads_homeNative_disposed');
@@ -82,15 +92,23 @@ final class _PzdHomeNativeAdState extends State<PzdHomeNativeAd> {
       );
       return;
     }
+    if (mounted && epoch == _epoch && !_failed) {
+      setState(() => _loading = true);
+    }
     final copy = TournamentCopy.of(context);
-    final ad = await manager.loadNative(
-      attributionLabel: copy.pick('Advertisement', 'Reklam'),
-      stillActive: () =>
-          mounted &&
-          epoch == _epoch &&
-          _active &&
-          (ModalRoute.of(context)?.isCurrent ?? true),
-    );
+    PzdNativeHandle? ad;
+    try {
+      ad = await manager.loadNative(
+        attributionLabel: copy.pick('Advertisement', 'Reklam'),
+        stillActive: () =>
+            mounted &&
+            epoch == _epoch &&
+            _active &&
+            (ModalRoute.of(context)?.isCurrent ?? true),
+      );
+    } catch (_) {
+      ad = null;
+    }
     if (!mounted ||
         epoch != _epoch ||
         !_active ||
@@ -98,8 +116,19 @@ final class _PzdHomeNativeAdState extends State<PzdHomeNativeAd> {
       ad?.dispose();
       return;
     }
-    if (ad == null) return;
-    setState(() => _ad = ad);
+    if (ad == null) {
+      setState(() {
+        _ad = null;
+        _loading = false;
+        _failed = true;
+      });
+      return;
+    }
+    setState(() {
+      _ad = ad;
+      _loading = false;
+      _failed = false;
+    });
   }
 
   @override
@@ -110,43 +139,44 @@ final class _PzdHomeNativeAdState extends State<PzdHomeNativeAd> {
     super.dispose();
   }
 
+  PzdNativeAdVisualState? get _visualState {
+    if (!_active || !_permitted) return null;
+    if (_ad != null) return PzdNativeAdVisualState.loaded;
+    if (_failed) return PzdNativeAdVisualState.fallback;
+    if (_loading) return PzdNativeAdVisualState.loading;
+    return PzdNativeAdVisualState.loading;
+  }
+
   @override
   Widget build(BuildContext context) {
+    final visual = _visualState;
+    if (visual == null) {
+      return SizedBox(
+        key: widget.slotId == 'home'
+            ? const Key('home-native-collapsed')
+            : Key('home-native-collapsed-${widget.slotId}'),
+        height: PzdHomeNativeAd.collapsedGap,
+      );
+    }
     final ad = _ad;
-    final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    final duration = reduceMotion
-        ? Duration.zero
-        : const Duration(milliseconds: 280);
-    final child = ad == null || !_active
-        ? const SizedBox(
-            key: Key('home-native-collapsed'),
-            height: PzdHomeNativeAd.collapsedGap,
-          )
-        : Padding(
-            key: const Key('home-native-ad'),
-            padding: const EdgeInsets.symmetric(
-              vertical: PzdHomeNativeAd.loadedGap,
-            ),
-            child: Semantics(
-              label: TournamentCopy.of(context).pick('Advertisement', 'Reklam'),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(GameTokens.radiusLg),
-                child: ColoredBox(
-                  color: GameTokens.surface,
-                  child: SizedBox(
-                    height: ad.height,
-                    width: double.infinity,
-                    child: ad.view(),
-                  ),
-                ),
-              ),
-            ),
-          );
-    return AnimatedSize(
-      duration: duration,
-      curve: Curves.easeOutCubic,
-      alignment: Alignment.topCenter,
-      child: child,
+    final height = ad?.height ?? pzdHomeNativeAdHeight;
+    final copy = TournamentCopy.of(context);
+    return Padding(
+      key: Key(
+        visual == PzdNativeAdVisualState.loaded
+            ? (widget.slotId == 'home'
+                  ? 'home-native-ad'
+                  : 'home-native-ad-${widget.slotId}')
+            : 'home-native-slot-${widget.slotId}',
+      ),
+      padding: const EdgeInsets.symmetric(vertical: PzdHomeNativeAd.loadedGap),
+      child: PzdNativeAdContainer(
+        slotId: widget.slotId,
+        state: visual,
+        height: height,
+        advertisementLabel: copy.pick('Advertisement', 'Reklam'),
+        ad: ad?.view(),
+      ),
     );
   }
 }

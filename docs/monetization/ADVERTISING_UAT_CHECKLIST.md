@@ -9,8 +9,9 @@ without seed for actual 10/8/6 and restart/account continuity.
 - [ ] Startup and login work even if SDK/Firebase Remote Config is unavailable.
 - [ ] Home Native Advanced test card: inside scroll, after daily challenge,
   before Leaderboard / Practice; localized Reklam/Advertisement, media, icon,
-  headline, CTA and AdChoices visible; no sticky bottom banner; no empty slot
-  on no-fill.
+  headline, CTA and AdChoices visible; no sticky bottom banner; loading shows
+  a skeleton and no-fill shows the Puzzle Duel motto fallback in the same
+  reserved card.
 - [ ] Practice MREC 300×250 centered below unchanged difficulty buttons; hide
   on small height/width, large text, consent failure or no-fill.
 - [ ] Leaderboard test banner stays fixed; scroll to last row, change weekly/
