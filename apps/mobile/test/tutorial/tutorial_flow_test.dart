@@ -38,6 +38,60 @@ Future<void> _pumpFrames(WidgetTester tester) async {
   }
 }
 
+Rect _spawnQueueRect(WidgetTester tester) {
+  final finder = find.byWidgetPredicate((widget) {
+    final key = widget.key;
+    return key is ValueKey<String> && key.value.startsWith('celestial-queue-');
+  });
+  expect(finder, findsWidgets);
+  var rect = tester.getRect(finder.first);
+  for (final element in finder.evaluate().skip(1)) {
+    final box = element.renderObject! as RenderBox;
+    final next = box.localToGlobal(Offset.zero) & box.size;
+    rect = rect.expandToInclude(next);
+  }
+  return rect;
+}
+
+void _expectContinueLayout(WidgetTester tester) {
+  final screen = tester.view.physicalSize / tester.view.devicePixelRatio;
+  final prompt = tester.getRect(find.byKey(const Key('tutorial-prompt')));
+  final button = tester.getRect(find.byKey(const Key('tutorial-continue')));
+  final spawn = _spawnQueueRect(tester);
+  final board = tester.getRect(find.byKey(const Key('play-board')));
+  final tray = tester.getRect(find.byKey(const Key('offer-tray-frame')));
+  final scale = (screen.width / 390).clamp(0.78, 1.0);
+  final expected = Size(195 * scale, 100 * scale);
+
+  expect(button.top, greaterThanOrEqualTo(prompt.bottom - 0.5));
+  expect(button.top - prompt.bottom, lessThanOrEqualTo(16));
+  expect(button.bottom, lessThanOrEqualTo(spawn.top + 0.5));
+  expect(button.bottom, lessThanOrEqualTo(board.top));
+  expect(button.bottom, lessThan(tray.top));
+  expect(button.overlaps(spawn), isFalse);
+  expect(button.overlaps(board), isFalse);
+  expect(button.overlaps(tray), isFalse);
+  expect((button.center.dx - screen.width / 2).abs(), lessThan(1.5));
+  expect(button.width, closeTo(expected.width, 1.5));
+  expect(button.height, closeTo(expected.height, 1.5));
+  expect(button.height, greaterThanOrEqualTo(48));
+  expect(tray.height, 152);
+  expect(find.byKey(const Key('tutorial-ready-title')), findsNothing);
+
+  final buttonWidget = tester.widget<FilledButton>(
+    find.byKey(const Key('tutorial-continue')),
+  );
+  final style = buttonWidget.style!;
+  expect(
+    style.backgroundColor!.resolve(const <WidgetState>{}),
+    const Color(0xFF5CE1E6),
+  );
+  expect(
+    style.foregroundColor!.resolve(const <WidgetState>{}),
+    const Color(0xFF070B14),
+  );
+}
+
 String _promptText(WidgetTester tester) {
   final texts = tester
       .widgetList<Text>(
@@ -372,6 +426,83 @@ void main() {
     expect(tutorial.contains('tutorial-continue'), isTrue);
     expect(tutorial.contains('Duration(milliseconds: 1600)'), isFalse);
     expect(tutorial.contains('Timer('), isFalse);
+    expect(tutorial.contains('designWidth = 195.0'), isTrue);
+    expect(tutorial.contains('designHeight = 100.0'), isTrue);
+    expect(tutorial.contains('GameTokens.accent'), isTrue);
+  });
+
+  testWidgets('DEVAM stays under the explanation and above spawn', (
+    tester,
+  ) async {
+    const sizes = <Size>[
+      Size(320, 568),
+      Size(375, 667),
+      Size(390, 844),
+      Size(430, 932),
+    ];
+    for (final size in sizes) {
+      final directory = Directory.systemTemp.createTempSync('pzd74-layout');
+      addTearDown(() {
+        if (directory.existsSync()) directory.deleteSync(recursive: true);
+      });
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(_app(directory, locale: const Locale('tr')));
+      await _pumpFrames(tester);
+      expect(find.byKey(const Key('tutorial-continue')), findsNothing);
+      expect(
+        tester.getSize(find.byKey(const Key('offer-tray-frame'))).height,
+        152,
+      );
+
+      final move = kTutorialFixture.moves.first;
+      await tester.tap(find.byKey(ValueKey('offer-slot-${move.offerIndex}')));
+      await tester.pump();
+      await tester.tap(
+        find.byKey(ValueKey('board-ink-${move.tap.row}-${move.tap.column}')),
+      );
+      await tester.pump();
+
+      var sawContinue = false;
+      for (var i = 0; i < 360; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+        expect(tester.takeException(), isNull);
+        final explaining =
+            find.byKey(const Key('tutorial-prompt')).evaluate().isNotEmpty &&
+            _promptText(tester) ==
+                'Üç taşı eşleştirerek ilk patlamanı gerçekleştirdin!';
+        if (!explaining) {
+          expect(find.byKey(const Key('tutorial-continue')), findsNothing);
+        }
+        if (explaining &&
+            find.byKey(const Key('tutorial-continue')).evaluate().isNotEmpty) {
+          sawContinue = true;
+          break;
+        }
+      }
+      expect(sawContinue, isTrue, reason: 'DEVAM missing at $size');
+      _expectContinueLayout(tester);
+
+      await tester.pump(const Duration(seconds: 3));
+      expect(find.byKey(const Key('tutorial-continue')), findsOneWidget);
+      expect(
+        _promptText(tester),
+        'Üç taşı eşleştirerek ilk patlamanı gerçekleştirdin!',
+      );
+      expect(find.text('Combo için yeşil taşı seç.'), findsNothing);
+
+      await tester.tap(find.byKey(const Key('tutorial-continue')));
+      await tester.pump();
+      expect(find.byKey(const Key('tutorial-continue')), findsNothing);
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(_promptText(tester), 'Combo için yeşil taşı seç.');
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+    }
   });
 
   testWidgets('three guided moves complete on the real board', (tester) async {
@@ -516,6 +647,7 @@ void main() {
       } else {
         expect(find.byKey(const Key('tutorial-continue')), findsOneWidget);
         expect(find.text('DEVAM'), findsOneWidget);
+        _expectContinueLayout(tester);
         await tester.tap(find.byKey(const Key('tutorial-continue')));
         await tester.pump();
         expect(find.byKey(const Key('tutorial-continue')), findsNothing);

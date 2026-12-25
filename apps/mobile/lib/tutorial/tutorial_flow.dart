@@ -456,14 +456,13 @@ final class _TutorialFlowState extends State<TutorialFlow>
                             ),
                             if (_showingExplanation && !_finished) ...[
                               const SizedBox(height: 8),
-                              FilledButton(
-                                key: const Key('tutorial-continue'),
+                              _TutorialContinueButton(
+                                label: copy.tutorialContinue,
                                 onPressed: _continueConsumed
                                     ? null
                                     : _continueAfterExplanation,
-                                child: Text(copy.tutorialContinue),
                               ),
-                              const SizedBox(height: 4),
+                              const SizedBox(height: 8),
                             ],
                           ],
                         ),
@@ -538,6 +537,60 @@ final class _TutorialFlowState extends State<TutorialFlow>
                 ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Continue control shown under the tutorial explanation, above the spawn queue.
+///
+/// Design size is 195×100 logical pixels on a 390-wide phone and scales with
+/// screen width. It stays in the tutorial column; it is not a full-screen overlay.
+final class _TutorialContinueButton extends StatelessWidget {
+  const _TutorialContinueButton({required this.label, required this.onPressed});
+
+  static const designWidth = 195.0;
+  static const designHeight = 100.0;
+  static const referenceWidth = 390.0;
+
+  final String label;
+  final VoidCallback? onPressed;
+
+  static double scaleForWidth(double width) =>
+      (width / referenceWidth).clamp(0.78, 1.0);
+
+  @override
+  Widget build(BuildContext context) {
+    final scale = scaleForWidth(MediaQuery.sizeOf(context).width);
+    final width = designWidth * scale;
+    final height = designHeight * scale;
+    final radius = BorderRadius.circular(22 * scale);
+    return Center(
+      child: SizedBox(
+        width: width,
+        height: height,
+        child: FilledButton(
+          key: const Key('tutorial-continue'),
+          onPressed: onPressed,
+          style: FilledButton.styleFrom(
+            backgroundColor: GameTokens.accent,
+            foregroundColor: GameTokens.bgDeep,
+            disabledBackgroundColor: GameTokens.accent.withValues(alpha: 0.45),
+            disabledForegroundColor: GameTokens.bgDeep.withValues(alpha: 0.7),
+            padding: EdgeInsets.zero,
+            minimumSize: Size(width, height),
+            maximumSize: Size(width, height),
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            shape: RoundedRectangleBorder(borderRadius: radius),
+            textStyle: TextStyle(
+              fontSize: 28 * scale,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 1.1,
+              height: 1,
+            ),
+          ),
+          child: Text(label, textAlign: TextAlign.center),
         ),
       ),
     );
