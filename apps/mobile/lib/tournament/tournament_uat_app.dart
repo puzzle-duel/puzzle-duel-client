@@ -1464,7 +1464,7 @@ final class _HomeActions extends StatelessWidget {
     );
     final practice = _ActionCard(
       cardKey: const Key('practice'),
-      glyph: PzdLucideGlyph.dumbbell,
+      glyph: PzdLucideGlyph.gamepad,
       iconColor: GameTokens.accent,
       title: copy.practice,
       subtitle: copy.practiceLevels,
@@ -1765,7 +1765,7 @@ final class _DailyCard extends StatelessWidget {
         children: [
           Padding(
             padding: compact
-                ? const EdgeInsets.fromLTRB(14, 12, 14, 12)
+                ? const EdgeInsets.fromLTRB(12, 8, 12, 8)
                 : const EdgeInsets.fromLTRB(18, 18, 18, 16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -1792,11 +1792,11 @@ final class _DailyCard extends StatelessWidget {
                 SizedBox(height: compact ? 4 : 6),
                 Text(
                   body,
-                  maxLines: compact ? 2 : 3,
+                  maxLines: compact ? 1 : 3,
                   overflow: TextOverflow.ellipsis,
                 ),
                 if (progressLine != null) ...[
-                  const SizedBox(height: 8),
+                  SizedBox(height: compact ? 4 : 8),
                   Text(
                     progressLine,
                     style: const TextStyle(
@@ -1813,16 +1813,17 @@ final class _DailyCard extends StatelessWidget {
                   ),
                 ],
                 if (overview != null) ...[
-                  SizedBox(height: compact ? 8 : 14),
+                  SizedBox(height: compact ? 6 : 14),
                   WeeklyTournamentCalendar(
                     overview: overview!,
                     selectedDate: selectedDate,
                     onSelect: onSelectDay,
                     accountScoped: overview!.accountScoped,
+                    compact: compact,
                   ),
                 ],
                 if (showPips) ...[
-                  SizedBox(height: compact ? 8 : 14),
+                  SizedBox(height: compact ? 6 : 14),
                   _Pips(
                     completed: pipCompleted,
                     current:
@@ -1835,26 +1836,56 @@ final class _DailyCard extends StatelessWidget {
                   ),
                 ],
                 if (showScore) ...[
-                  SizedBox(height: compact ? 8 : 14),
-                  Text(
-                    scoreLabel,
-                    style: TextStyle(
-                      color: scoreLabel == copy.verifiedScore
-                          ? GameTokens.scoreGlow
-                          : GameTokens.textMuted,
-                    ),
-                  ),
-                  FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      score == null ? '—' : copy.groupedScore(score!),
-                      style: Theme.of(context).textTheme.displaySmall?.copyWith(
-                        color: GameTokens.scoreGlow,
-                        fontWeight: FontWeight.w800,
+                  SizedBox(height: compact ? 6 : 14),
+                  if (compact)
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            scoreLabel,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: scoreLabel == copy.verifiedScore
+                                  ? GameTokens.scoreGlow
+                                  : GameTokens.textMuted,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ),
+                        Text(
+                          score == null ? '—' : copy.groupedScore(score!),
+                          key: const Key('home-daily-score'),
+                          style: Theme.of(context).textTheme.titleMedium
+                              ?.copyWith(
+                                color: GameTokens.scoreGlow,
+                                fontWeight: FontWeight.w800,
+                              ),
+                        ),
+                      ],
+                    )
+                  else ...[
+                    Text(
+                      scoreLabel,
+                      style: TextStyle(
+                        color: scoreLabel == copy.verifiedScore
+                            ? GameTokens.scoreGlow
+                            : GameTokens.textMuted,
                       ),
                     ),
-                  ),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        score == null ? '—' : copy.groupedScore(score!),
+                        style: Theme.of(context).textTheme.displaySmall
+                            ?.copyWith(
+                              color: GameTokens.scoreGlow,
+                              fontWeight: FontWeight.w800,
+                            ),
+                      ),
+                    ),
+                  ],
                 ],
                 if (guestMode) ...[
                   const SizedBox(height: 12),
@@ -1863,7 +1894,7 @@ final class _DailyCard extends StatelessWidget {
                     style: const TextStyle(color: GameTokens.textSecondary),
                   ),
                 ],
-                SizedBox(height: compact ? 10 : 16),
+                SizedBox(height: compact ? 8 : 16),
                 SizedBox(
                   width: double.infinity,
                   child: PzdLoadingButton(

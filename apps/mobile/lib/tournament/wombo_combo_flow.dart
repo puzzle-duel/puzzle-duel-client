@@ -5,6 +5,8 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:puzzle_duel_mobile/application/game_constants.dart';
 import 'package:puzzle_duel_mobile/application/game_session.dart';
+import 'package:puzzle_duel_mobile/presentation/audio/game_sfx.dart';
+import 'package:puzzle_duel_mobile/presentation/audio/game_sfx_scope.dart';
 import 'package:puzzle_duel_mobile/presentation/game/board/game_board_level_frame.dart';
 import 'package:puzzle_duel_mobile/presentation/game/offer_tray.dart';
 import 'package:puzzle_duel_mobile/presentation/gameplay2/celestial_combo_atmosphere_overlay.dart';
@@ -255,6 +257,7 @@ final class _WomboComboFlowState extends State<WomboComboFlow>
     return _WomboPlay(
       copy: copy,
       session: _session,
+      haptics: widget.controller.haptics,
       celestialFeedback: _celestialFeedback,
       boardKey: _boardKey,
       scoreKey: _scoreKey,
@@ -356,6 +359,7 @@ final class _WomboPlay extends StatelessWidget {
   const _WomboPlay({
     required this.copy,
     required this.session,
+    required this.haptics,
     required this.boardKey,
     required this.scoreKey,
     required this.rewards,
@@ -366,6 +370,7 @@ final class _WomboPlay extends StatelessWidget {
 
   final TournamentCopy copy;
   final GameSession session;
+  final TournamentHaptics haptics;
   final Gameplay2PracticeFeedbackController? celestialFeedback;
   final GlobalKey boardKey;
   final GlobalKey scoreKey;
@@ -387,6 +392,24 @@ final class _WomboPlay extends StatelessWidget {
         body: ArcadeBackdrop(
           child: Stack(
             children: [
+              const Positioned.fill(
+                child: IgnorePointer(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [
+                          Color(0xC4070B14),
+                          Color(0x66070B14),
+                          Color(0x00070B14),
+                        ],
+                        stops: [0.0, 0.18, 0.42],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
               SafeArea(
                 child: GameplayAtmosphereScaffold(
                   navigationBar: SizedBox(
@@ -455,6 +478,7 @@ final class _WomboPlay extends StatelessWidget {
                         ),
                       ),
                       SizedBox(
+                        key: const Key('offer-tray-frame'),
                         height: 152,
                         child: Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -464,7 +488,20 @@ final class _WomboPlay extends StatelessWidget {
                             enabled: view.acceptsInput,
                             selectionLabel: copy.selectPiece,
                             translucentChrome: true,
-                            onSelect: session.selectOffer,
+                            onSelect: (index) {
+                              applyTraySelection(
+                                select: session.selectOffer,
+                                readSelection: () =>
+                                    session.view.selectedOfferIndex,
+                                feedback: celestialFeedback,
+                                index: index,
+                              );
+                              if (celestialFeedback == null) {
+                                GameSfxScope.maybeOf(context)
+                                    ?.play(GameSfxEvent.place);
+                              }
+                              haptics.selection();
+                            },
                           ),
                         ),
                       ),
@@ -483,6 +520,7 @@ final class _WomboPlay extends StatelessWidget {
                   session: session,
                   boardKey: boardKey,
                   scoreKey: scoreKey,
+                  turkish: copy.isTurkish,
                 ),
               ),
             ],

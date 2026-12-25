@@ -2,9 +2,12 @@ import 'dart:io';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_copy.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_uat_app.dart';
 import 'package:puzzle_duel_mobile/tournament/uat_api.dart';
+import 'package:puzzle_duel_mobile/tournament/weekly_tournament_calendar.dart';
+import 'package:puzzle_duel_mobile/tournament/weekly_tournament_overview.dart';
 import 'package:puzzle_duel_mobile/tutorial/tutorial_store.dart';
 
 class _HomeApi extends UatApi {
@@ -93,6 +96,87 @@ void main() {
     expect(tournament.height, practice.height);
   });
 
+  testWidgets('compact weekly calendar keeps seven days in one row', (
+    tester,
+  ) async {
+    final overview = WeeklyTournamentOverview.tryParse({
+      'weekStartUtc': '2026-11-23',
+      'weekEndUtc': '2026-11-29',
+      'serverNowMs': 1,
+      'currentTournamentDate': '2026-11-28',
+      'completedDayCount': 4,
+      'playablePastDayCount': 2,
+      'accountScoped': true,
+      'days': [
+        for (final entry in [
+          ('2026-11-23', 'AVAILABLE_PAST', false),
+          ('2026-11-24', 'AVAILABLE_PAST', false),
+          ('2026-11-25', 'COMPLETED', false),
+          ('2026-11-26', 'COMPLETED', false),
+          ('2026-11-27', 'COMPLETED', false),
+          ('2026-11-28', 'AVAILABLE_TODAY', true),
+          ('2026-11-29', 'LOCKED_FUTURE', false),
+        ])
+          {
+            'date': entry.$1,
+            'status': entry.$2,
+            'isToday': entry.$3,
+            'canStart':
+                entry.$2 == 'AVAILABLE_PAST' || entry.$2 == 'AVAILABLE_TODAY',
+            'canResume': false,
+            'canViewResults': entry.$2 == 'COMPLETED',
+            'completedBoardCount': entry.$2 == 'COMPLETED' ? 6 : 0,
+            'totalBoardCount': 6,
+            if (entry.$2 == 'COMPLETED') 'verifiedScore': 1000,
+          },
+      ],
+    })!;
+    tester.view.physicalSize = const Size(320, 568);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: TournamentLocale(
+          locale: const Locale('tr'),
+          child: Scaffold(
+            body: WeeklyTournamentCalendar(
+              overview: overview,
+              selectedDate: '2026-11-28',
+              accountScoped: true,
+              compact: true,
+              onSelect: (_) {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    final calendar = tester.getRect(
+      find.byKey(const Key('weekly-tournament-calendar')),
+    );
+    expect(calendar.height, lessThan(48));
+    for (final date in [
+      '2026-11-23',
+      '2026-11-24',
+      '2026-11-25',
+      '2026-11-26',
+      '2026-11-27',
+      '2026-11-28',
+      '2026-11-29',
+    ]) {
+      expect(find.byKey(Key('week-day-$date')), findsOneWidget);
+    }
+    final first = tester.getTopLeft(
+      find.byKey(const Key('week-day-2026-11-23')),
+    );
+    final last = tester.getTopLeft(
+      find.byKey(const Key('week-day-2026-11-29')),
+    );
+    expect(first.dy, last.dy);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('small screens keep the four mode cards unclipped', (
     tester,
   ) async {
@@ -136,6 +220,8 @@ void main() {
     await tester.pump(const Duration(milliseconds: 50));
     expect(find.byKey(const Key('wombo-play-title')), findsOneWidget);
     expect(find.byKey(const Key('wombo-budget')), findsOneWidget);
+    expect(find.byKey(const ValueKey('celestial-queue-0')), findsOneWidget);
+    expect(find.byKey(const Key('offer-tray-frame')), findsOneWidget);
     await tester.tap(find.byKey(const Key('nav-back')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));

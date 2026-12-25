@@ -10,7 +10,7 @@ CelestialFlowState<int> initial(int size) => CelestialFlowState(
 );
 
 void main() {
-  for (final size in [5, 6, 7]) {
+  for (final size in [5, 6, 7, 8]) {
     for (final count in [0, 1, 3, 5, 8]) {
       test('$size x $size: $count combos transport exactly $count rows', () {
         final before = initial(size);
@@ -90,7 +90,7 @@ void main() {
   });
 
   test('generator deterministic, bounded density, no horizontal triples', () {
-    for (final size in [5, 6, 7]) {
+    for (final size in [5, 6, 7, 8]) {
       for (var seed = 0; seed < 20; seed++) {
         for (var index = 0; index < 20; index++) {
           final a = generateCelestialFlowRow(

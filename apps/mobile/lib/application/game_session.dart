@@ -792,6 +792,8 @@ final class GameSession extends ChangeNotifier {
     switch (generated) {
       case WomboComboGenerated(:final challenge):
         _womboPlay = challenge.play;
+        _celestialPractice = challenge.play.celestial;
+        _dynamicFunSupply = challenge.play.celestial.supply;
         _canonical = challenge.state;
         _generationFailure = null;
         _generatorVersionId = kWomboComboGenerator;
@@ -994,15 +996,16 @@ final class GameSession extends ChangeNotifier {
     InteractionPerf.mark('session.submitTap.applyMove.begin');
     WomboComboMoveResult? womboMove;
     final result = InteractionPerf.spanSync('session.applyMove', () {
-      if (celestialBefore != null && applyMoveOverride == null) {
-        final candidate = applyCelestialPracticeMove(celestialBefore, move);
-        celestialMove = candidate;
-        return candidate.result;
-      }
       final wombo = _womboPlay;
       if (wombo != null && applyMoveOverride == null) {
         final candidate = applyWomboComboMove(play: wombo, move: move);
         womboMove = candidate;
+        celestialMove = candidate.celestialMove;
+        return candidate.result;
+      }
+      if (celestialBefore != null && applyMoveOverride == null) {
+        final candidate = applyCelestialPracticeMove(celestialBefore, move);
+        celestialMove = candidate;
         return candidate.result;
       }
       return apply(preState, move);

@@ -19,7 +19,9 @@ void main() {
     expect(a.state.moveLimit, kWomboComboBaseMoveLimit);
     expect(a.state.rulesVersion, RulesVersion.core001V2);
     expect(a.state.toJson(), b.state.toJson());
-    expect(a.play.reserve.length, kWomboComboMaxExtraMoves);
+    expect(a.play.celestial.queue, hasLength(4));
+    expect(a.play.celestial.queue.first, hasLength(8));
+    expect(a.state.boardSize, 8);
   });
 
   test('reward ledger grants each combo tier once and stays cumulative', () {
@@ -46,9 +48,10 @@ void main() {
   });
 
   test('seed 7 greedy play grants extra moves once per reached tier', () {
-    Move? bestLegal(GameState state) {
+    Move? bestLegal(WomboComboPlayState play) {
       Move? best;
       var bestCombo = -1;
+      final state = play.board;
       for (var offer = 0; offer < 3; offer++) {
         final piece = state.offers[offer].pieceOrNull;
         if (piece == null) continue;
@@ -65,10 +68,11 @@ void main() {
               continue;
             }
             final move = Move(offerIndex: offer, tap: tap);
-            final applied = applyMove(state, move);
-            if (applied is MoveApplied && applied.comboCount > bestCombo) {
+            final applied = applyWomboComboMove(play: play, move: move);
+            if (applied.result is MoveApplied &&
+                (applied.result as MoveApplied).comboCount > bestCombo) {
               best = move;
-              bestCombo = applied.comboCount;
+              bestCombo = (applied.result as MoveApplied).comboCount;
             }
           }
         }
@@ -80,10 +84,11 @@ void main() {
     var play = generated.challenge.play;
     final moves = <Move>[];
     while (play.board.status != GameStatus.ended) {
-      final move = bestLegal(play.board);
+      final move = bestLegal(play);
       expect(move, isNotNull);
       final applied = applyWomboComboMove(play: play, move: move!);
       expect(applied.result, isA<MoveApplied>());
+      expect(applied.celestialMove, isNotNull);
       moves.add(move);
       play = applied.play;
     }

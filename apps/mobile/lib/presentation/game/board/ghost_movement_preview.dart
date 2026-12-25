@@ -13,7 +13,7 @@ bool ghostMovementPreviewEnabled({
   required bool ranked,
   required int boardSize,
 }) {
-  if (boardSize < 5 || boardSize > 7) return false;
+  if (boardSize < 5 || boardSize > 8) return false;
   if (ranked && boardSize == 5) return false;
   return true;
 }

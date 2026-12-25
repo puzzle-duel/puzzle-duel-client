@@ -24,7 +24,7 @@ final class CelestialFlowState<T> {
        queue = List<List<T>>.unmodifiable(
          queue.map((row) => _freezeRow(row, board.length)),
        ) {
-    if (board.length < 5 || board.length > 7) {
+    if (board.length < 5 || board.length > 8) {
       throw ArgumentError.value(board.length, 'board.length');
     }
     if (queue.isEmpty || nextRowIndex < queue.length) {
@@ -97,7 +97,7 @@ List<Piece?> generateCelestialFlowRow({
   if (seed < 0 || seed > 0xffffffff || rowIndex < 0) {
     throw ArgumentError('invalid seed or row index');
   }
-  if (boardSize < 5 || boardSize > 7) {
+  if (boardSize < 5 || boardSize > 8) {
     throw ArgumentError.value(boardSize, 'boardSize');
   }
   final digest = sha256

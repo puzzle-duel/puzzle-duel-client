@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 /// Shared Lucide-style stroke icons. Same optical size and stroke weight.
-enum PzdLucideGlyph { trophy, zap, dumbbell, medal }
+enum PzdLucideGlyph { trophy, zap, gamepad, medal }
 
 final class PzdLucideIcon extends StatelessWidget {
   const PzdLucideIcon({
@@ -60,8 +60,8 @@ final class _PzdLucidePainter extends CustomPainter {
         _trophy(canvas, paint);
       case PzdLucideGlyph.zap:
         _zap(canvas, paint);
-      case PzdLucideGlyph.dumbbell:
-        _dumbbell(canvas, paint);
+      case PzdLucideGlyph.gamepad:
+        _gamepad(canvas, paint);
       case PzdLucideGlyph.medal:
         _medal(canvas, paint);
     }
@@ -108,18 +108,15 @@ final class _PzdLucidePainter extends CustomPainter {
     canvas.drawPath(bolt, paint);
   }
 
-  void _dumbbell(Canvas canvas, Paint paint) {
+  void _gamepad(Canvas canvas, Paint paint) {
     canvas.drawRRect(
-      RRect.fromLTRBR(2.5, 8, 6.5, 16, const Radius.circular(1.4)),
+      RRect.fromLTRBR(2, 6, 22, 18, const Radius.circular(2)),
       paint,
     );
-    canvas.drawRRect(
-      RRect.fromLTRBR(17.5, 8, 21.5, 16, const Radius.circular(1.4)),
-      paint,
-    );
-    canvas.drawLine(const Offset(6.5, 12), const Offset(17.5, 12), paint);
-    canvas.drawLine(const Offset(4.5, 7), const Offset(4.5, 17), paint);
-    canvas.drawLine(const Offset(19.5, 7), const Offset(19.5, 17), paint);
+    canvas.drawLine(const Offset(6, 12), const Offset(10, 12), paint);
+    canvas.drawLine(const Offset(8, 10), const Offset(8, 14), paint);
+    canvas.drawCircle(const Offset(15, 11), 0.7, paint);
+    canvas.drawCircle(const Offset(18, 13), 0.7, paint);
   }
 
   void _medal(Canvas canvas, Paint paint) {

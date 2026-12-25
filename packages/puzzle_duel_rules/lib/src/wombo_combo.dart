@@ -71,15 +71,12 @@ final class WomboComboRewardLedger {
 }
 
 final class WomboComboPlayState {
-  WomboComboPlayState({
-    required this.board,
-    required List<Piece> reserve,
-    required this.ledger,
-  }) : reserve = List<Piece>.unmodifiable(reserve);
+  WomboComboPlayState({required this.celestial, required this.ledger});
 
-  final GameState board;
-  final List<Piece> reserve;
+  final CelestialPracticeState celestial;
   final WomboComboRewardLedger ledger;
+
+  GameState get board => celestial.board;
 }
 
 final class WomboComboChallenge {
@@ -115,6 +112,49 @@ final class WomboComboGenerationFailed extends WomboComboGenerationResult {
   final WomboComboGenerationFailure failure;
 }
 
+List<Piece> _womboPlaceholderFuture(int moveLimit, int turnsUsed) {
+  final remaining = moveLimit - turnsUsed - 1;
+  if (remaining <= 0) return const [];
+  return [
+    for (var i = 0; i < remaining; i++)
+      Piece(shape: _shapes[i % 3], direction: _directions[i % 4]),
+  ];
+}
+
+CelestialPracticeState pinWomboCelestialPractice({
+  required GameState board,
+  required int seed,
+}) {
+  final pinnedBoard = GameState._(
+    rulesVersion: board.rulesVersion,
+    boardSize: board.boardSize,
+    moveLimit: board.moveLimit,
+    blocked: board.blocked,
+    cells: board.cells,
+    offers: board.offers,
+    futurePieces: _womboPlaceholderFuture(board.moveLimit, board.turnsUsed),
+    turnsUsed: board.turnsUsed,
+    score: board.score,
+    status: board.status,
+    terminalReason: board.terminalReason,
+  );
+  final supply = PracticeDynamicFunSupply(
+    sessionSeed: seed,
+    cycleIndex: 0,
+    remainingPool: buildDynamicFunPermutationPool(
+      sessionSeed: seed,
+      cycleIndex: 0,
+    ),
+    recentShapes: const [],
+    generatedCount: 0,
+  );
+  return startPinnedCelestialPractice(
+    board: pinnedBoard,
+    supply: supply,
+    queueSeed: seed,
+  );
+}
+
 /// Deterministic 8×8 board using the accepted gen-001 PCG32 draw order.
 /// Tournament/Practice generators stay unchanged.
 WomboComboGenerationResult generateWomboComboChallenge(
@@ -148,13 +188,6 @@ WomboComboGenerationResult generateWomboComboChallenge(
     final offers = List<OfferSlot>.unmodifiable([
       for (final piece in supply.sublist(0, 3)) OfferLive(piece),
     ]);
-    // Visible budget is 18. Reserve holds supply for the six possible extras.
-    final future = List<Piece>.unmodifiable(
-      supply.sublist(3, kWomboComboBaseMoveLimit + 2),
-    );
-    final reserve = List<Piece>.unmodifiable(
-      supply.sublist(kWomboComboBaseMoveLimit + 2),
-    );
     final state = GameState._(
       rulesVersion: RulesVersion.core001V2,
       boardSize: boardSize,
@@ -162,7 +195,7 @@ WomboComboGenerationResult generateWomboComboChallenge(
       blocked: board.blocked,
       cells: board.cells,
       offers: offers,
-      futurePieces: future,
+      futurePieces: _womboPlaceholderFuture(kWomboComboBaseMoveLimit, 0),
       turnsUsed: 0,
       score: 0,
       status: GameStatus.inProgress,
@@ -175,17 +208,21 @@ WomboComboGenerationResult generateWomboComboChallenge(
       continue;
     }
     if (_emptyPlayable(state.cells, state.blocked) < 1) continue;
-    return WomboComboGenerated(
-      WomboComboChallenge(
-        seed: seed,
-        play: WomboComboPlayState(
-          board: state,
-          reserve: reserve,
-          ledger: WomboComboRewardLedger(),
+    try {
+      final celestial = pinWomboCelestialPractice(board: state, seed: seed);
+      return WomboComboGenerated(
+        WomboComboChallenge(
+          seed: seed,
+          play: WomboComboPlayState(
+            celestial: celestial,
+            ledger: WomboComboRewardLedger(),
+          ),
+          supply: supply,
         ),
-        supply: supply,
-      ),
-    );
+      );
+    } on ArgumentError {
+      continue;
+    }
   }
   return const WomboComboGenerationFailed(
     WomboComboGenerationFailure(ChallengeGenerationError.generationExhausted),
@@ -197,21 +234,29 @@ final class WomboComboMoveResult {
     required this.result,
     required this.play,
     required this.granted,
+    this.celestialMove,
   });
 
   final MoveResult result;
   final WomboComboPlayState play;
   final List<WomboComboReward> granted;
+  final CelestialPracticeMove? celestialMove;
 }
 
-/// Applies a CORE-001 move, then grants first-time combo extra moves.
+/// Applies the shared celestial Practice turn, then grants first-time extras.
 WomboComboMoveResult applyWomboComboMove({
   required WomboComboPlayState play,
   required Move move,
 }) {
-  final applied = applyMove(play.board, move);
+  final celestialMove = applyCelestialPracticeMove(play.celestial, move);
+  final applied = celestialMove.result;
   if (applied is! MoveApplied) {
-    return WomboComboMoveResult(result: applied, play: play, granted: const []);
+    return WomboComboMoveResult(
+      result: applied,
+      play: play,
+      granted: const [],
+      celestialMove: celestialMove,
+    );
   }
 
   final nextLedger = WomboComboRewardLedger(
@@ -219,118 +264,109 @@ WomboComboMoveResult applyWomboComboMove({
     extraMovesGranted: play.ledger.extraMovesGranted,
   );
   final granted = nextLedger.grantForMoveCombo(applied.comboCount);
-  var nextBoard = applied.finalState;
-  var reserve = [...play.reserve];
+  var nextCelestial = celestialMove.state;
   if (granted.isNotEmpty) {
     final extra = granted.fold<int>(
       0,
       (sum, reward) => sum + reward.extraMoves,
     );
-    final grantedPlay = grantWomboComboExtraMoves(
-      nextBoard,
-      extraMoves: extra,
-      reserve: reserve,
-    );
-    nextBoard = grantedPlay.board;
-    reserve = [...grantedPlay.reserve];
+    nextCelestial = grantWomboComboExtraMoves(nextCelestial, extraMoves: extra);
   }
-  return WomboComboMoveResult(
+  final nextPlay = WomboComboPlayState(
+    celestial: nextCelestial,
+    ledger: nextLedger,
+  );
+  final grantedMove = CelestialPracticeMove(
     result: MoveApplied(
       landing: applied.landing,
       turnsUsed: applied.turnsUsed,
       scoreDelta: applied.scoreDelta,
       waves: applied.waves,
-      finalState: nextBoard,
+      finalState: nextCelestial.board,
     ),
-    play: WomboComboPlayState(
-      board: nextBoard,
-      reserve: reserve,
-      ledger: nextLedger,
-    ),
+    state: nextCelestial,
+    beforeFlow: celestialMove.beforeFlow,
+    flowSteps: celestialMove.flowSteps,
+    seamWaves: celestialMove.seamWaves,
+  );
+  return WomboComboMoveResult(
+    result: grantedMove.result,
+    play: nextPlay,
     granted: granted,
+    celestialMove: grantedMove,
   );
 }
 
-final class _GrantedBoard {
-  const _GrantedBoard({required this.board, required this.reserve});
-  final GameState board;
-  final List<Piece> reserve;
-}
-
 /// Increases the authoritative move budget and reopens a budget-only terminal.
-_GrantedBoard grantWomboComboExtraMoves(
-  GameState state, {
+CelestialPracticeState grantWomboComboExtraMoves(
+  CelestialPracticeState state, {
   required int extraMoves,
-  required List<Piece> reserve,
 }) {
-  if (extraMoves <= 0) {
-    return _GrantedBoard(board: state, reserve: reserve);
-  }
-  final nextLimit = state.moveLimit + extraMoves;
-  var offers = [...state.offers];
-  var future = [...state.futurePieces];
-  final remainingReserve = [...reserve];
+  if (extraMoves <= 0) return state;
+  final board = state.board;
+  final nextLimit = board.moveLimit + extraMoves;
+  var offers = [...board.offers];
+  var supply = state.supply;
+  final boardFull = _emptyPlayable(board.cells, board.blocked) == 0;
+  final budgetExhausted = board.turnsUsed >= nextLimit;
+  final ended = boardFull || budgetExhausted;
 
-  void takeReserve() {
-    if (remainingReserve.isEmpty) return;
-    future.add(remainingReserve.removeAt(0));
+  GameState build(
+    List<OfferSlot> slots,
+    GameStatus status,
+    List<Piece> future,
+  ) {
+    return GameState._(
+      rulesVersion: board.rulesVersion,
+      boardSize: board.boardSize,
+      moveLimit: nextLimit,
+      blocked: board.blocked,
+      cells: board.cells,
+      offers: slots,
+      futurePieces: future,
+      turnsUsed: board.turnsUsed,
+      score: board.score,
+      status: status,
+      terminalReason: null,
+    );
   }
 
-  for (var i = 0; i < extraMoves; i++) {
-    takeReserve();
-  }
-  for (var i = 0; i < offers.length; i++) {
-    if (offers[i] is OfferEmpty) {
-      if (future.isEmpty) takeReserve();
-      if (future.isNotEmpty) {
-        offers[i] = OfferLive(future.removeAt(0));
-      }
+  if (!ended) {
+    for (var i = 0; i < offers.length; i++) {
+      if (offers[i] is! OfferEmpty) continue;
+      offers[i] = const OfferLive(
+        Piece(shape: Shape.circle, direction: Direction.up),
+      );
+      final probe = build(
+        offers,
+        GameStatus.inProgress,
+        _womboPlaceholderFuture(nextLimit, board.turnsUsed),
+      );
+      final selection = _selectDynamicFunPiece(
+        settled: probe,
+        fillOfferIndex: i,
+        supply: supply,
+        fp: _platformDfdMath,
+      );
+      offers[i] = OfferLive(selection.piece);
+      supply = selection.nextSupply;
     }
   }
 
-  final boardFull = _emptyPlayable(state.cells, state.blocked) == 0;
-  final budgetExhausted = state.turnsUsed >= nextLimit;
-  final status = boardFull || budgetExhausted
-      ? GameStatus.ended
-      : GameStatus.inProgress;
-  if (status == GameStatus.inProgress &&
-      offers.any((slot) => slot is OfferEmpty)) {
-    return _GrantedBoard(board: state, reserve: reserve);
-  }
-  if (status == GameStatus.ended && state.turnsUsed >= nextLimit) {
-    // Keep a legal v2 budget terminal if the grant still cannot continue.
-    return _GrantedBoard(
-      board: GameState._(
-        rulesVersion: state.rulesVersion,
-        boardSize: state.boardSize,
-        moveLimit: nextLimit,
-        blocked: state.blocked,
-        cells: state.cells,
-        offers: offers,
-        futurePieces: const [],
-        turnsUsed: state.turnsUsed,
-        score: state.score,
-        status: GameStatus.ended,
-        terminalReason: null,
-      ),
-      reserve: remainingReserve,
-    );
-  }
-  return _GrantedBoard(
-    board: GameState._(
-      rulesVersion: state.rulesVersion,
-      boardSize: state.boardSize,
-      moveLimit: nextLimit,
-      blocked: state.blocked,
-      cells: state.cells,
-      offers: offers,
-      futurePieces: future,
-      turnsUsed: state.turnsUsed,
-      score: state.score,
-      status: status,
-      terminalReason: null,
-    ),
-    reserve: remainingReserve,
+  final nextBoard = build(
+    offers,
+    ended ? GameStatus.ended : GameStatus.inProgress,
+    ended && budgetExhausted
+        ? const []
+        : _womboPlaceholderFuture(nextLimit, board.turnsUsed),
+  );
+  _requireResolvedFinal(nextBoard);
+  return CelestialPracticeState._(
+    board: nextBoard,
+    supply: supply,
+    queueSeed: state.queueSeed,
+    queue: state.queue,
+    nextRowIndex: state.nextRowIndex,
   );
 }
 

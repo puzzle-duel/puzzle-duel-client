@@ -11,7 +11,7 @@ void main() {
   test(
     'mode matrix enables practice everywhere and disables tournament hard',
     () {
-      for (final size in [5, 6, 7]) {
+      for (final size in [5, 6, 7, 8]) {
         expect(
           ghostMovementPreviewEnabled(ranked: false, boardSize: size),
           isTrue,

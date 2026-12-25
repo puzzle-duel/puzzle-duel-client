@@ -11,6 +11,9 @@ void main() {
     expect(session.view.canonicalState!.moveLimit, 18);
     expect(session.view.movesRemaining, 18);
     expect(session.view.womboExtraMoves, 0);
+    expect(session.view.celestialQueue, isNotNull);
+    expect(session.view.celestialQueue, hasLength(4));
+    expect(session.view.celestialQueue!.first, hasLength(8));
     session.dispose();
   });
 
@@ -24,9 +27,10 @@ void main() {
   });
 
   test('seed 7 Wombo session grants extra moves into remaining budget', () {
-    Move? bestLegal(GameState state) {
+    Move? bestLegal(WomboComboPlayState play) {
       Move? best;
       var bestCombo = -1;
+      final state = play.board;
       for (var offer = 0; offer < 3; offer++) {
         final piece = state.offers[offer].pieceOrNull;
         if (piece == null) continue;
@@ -43,10 +47,11 @@ void main() {
               continue;
             }
             final move = Move(offerIndex: offer, tap: tap);
-            final applied = applyMove(state, move);
-            if (applied is MoveApplied && applied.comboCount > bestCombo) {
+            final applied = applyWomboComboMove(play: play, move: move);
+            if (applied.result is MoveApplied &&
+                (applied.result as MoveApplied).comboCount > bestCombo) {
               best = move;
-              bestCombo = applied.comboCount;
+              bestCombo = (applied.result as MoveApplied).comboCount;
             }
           }
         }
@@ -57,7 +62,7 @@ void main() {
     final session = GameSession();
     expect(session.startWomboRound(seed: 7), isTrue);
     while (session.view.canonicalState!.status != GameStatus.ended) {
-      final move = bestLegal(session.view.canonicalState!);
+      final move = bestLegal(session.womboPlay!);
       expect(move, isNotNull);
       session.selectOffer(move!.offerIndex);
       expect(session.submitTap(move.tap), isTrue);
