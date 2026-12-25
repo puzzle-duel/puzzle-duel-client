@@ -87,7 +87,7 @@ class PreflightTest(unittest.TestCase):
         self.entry = ci / SCRIPT.name
         shutil.copyfile(SCRIPT, self.entry)
         shutil.copyfile(GATE, scripts / GATE.name)
-        (scripts / "pzd_pubspec_marketing_version.py").write_text('print("0.0.9")\n')
+        (scripts / "pzd_pubspec_marketing_version.py").write_text('print("0.0.10")\n')
         for name in ("test_pzd_staging_version.py", "test_pzd_release_notes.py",
                      "test_pzd_ios_league_distribution_gate.py",
                      "pzd_staging_release_notes.py"):
@@ -110,12 +110,12 @@ class PreflightTest(unittest.TestCase):
             "PATH": str(bin_dir) + os.pathsep + os.environ["PATH"],
             "PZD_TEST_SHA": SHA, "PZD_TEST_TRACE": str(self.trace),
             "GITHUB_ACTIONS": "true", "GITHUB_EVENT_NAME": "workflow_dispatch",
-            "GITHUB_RUN_ATTEMPT": "1", "GITHUB_REF": "refs/heads/version/0.0.9",
+            "GITHUB_RUN_ATTEMPT": "1", "GITHUB_REF": "refs/heads/version/0.0.10",
             "GITHUB_SHA": SHA, "PZD_OWNER_DISTRIBUTE": "1",
             "PZD_IOS_CI_SIGNING": "1", "PZD_FIREBASE_TESTER_GROUP": "internal-testers",
             "PZD_ADAPTIVE_LEAGUE_ENABLED": "true",
             "PZD_FIREBASE_IOS_APP_ID": "1:450107669068:ios:86859a85eb442fc77052e9",
-            "GITHUB_WORKFLOW_REF": "puzzle-duel/puzzle-duel-client/.github/workflows/ios-firebase-staging.yml@refs/heads/version/0.0.9",
+            "GITHUB_WORKFLOW_REF": "puzzle-duel/puzzle-duel-client/.github/workflows/ios-firebase-staging.yml@refs/heads/version/0.0.10",
         }
 
     def run_preflight(self, **changes):
