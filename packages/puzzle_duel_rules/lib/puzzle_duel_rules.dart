@@ -31,3 +31,4 @@ part 'src/practice_dynamic_fun_director.dart';
 part 'src/resolution.dart';
 part 'src/tournament_dynamic_fun.dart';
 part 'src/values.dart';
+part 'src/wombo_combo.dart';

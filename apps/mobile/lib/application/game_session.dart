@@ -48,6 +48,10 @@ final class GameSessionView {
     this.scorePulse = 0,
     this.scoreEpoch = 0,
     this.scoreFlights = const [],
+    this.isWomboCombo = false,
+    this.womboExtraMoves = 0,
+    this.womboLastRewards = const [],
+    this.womboBestCombo = 0,
   });
 
   final GameScreenPhase phase;
@@ -75,6 +79,10 @@ final class GameSessionView {
   final int scorePulse;
   final int scoreEpoch;
   final List<ScoreFlightLaunch> scoreFlights;
+  final bool isWomboCombo;
+  final int womboExtraMoves;
+  final List<WomboComboReward> womboLastRewards;
+  final int womboBestCombo;
 
   bool get isResolving => phase == GameScreenPhase.resolving;
   bool get acceptsInput =>
@@ -117,6 +125,10 @@ final class GameSession extends ChangeNotifier {
   PracticeDynamicFunSupply? _dynamicFunSupply;
   CelestialPracticeState? _celestialPractice;
   CelestialRankedPublicBoard? _rankedCelestialBoard;
+  WomboComboPlayState? _womboPlay;
+  final List<Move> _womboMoves = [];
+  List<WomboComboReward> _womboLastRewards = const [];
+  int _womboBestCombo = 0;
 
   /// True while this session is bound to a ranked/tournament celestial board.
   bool get isRankedCelestial => _rankedCelestialBoard != null;
@@ -259,7 +271,14 @@ final class GameSession extends ChangeNotifier {
     scorePulse: _scorePulse,
     scoreEpoch: _scoreEpoch,
     scoreFlights: _scoreFlights,
+    isWomboCombo: _womboPlay != null,
+    womboExtraMoves: _womboPlay?.ledger.extraMovesGranted ?? 0,
+    womboLastRewards: _womboLastRewards,
+    womboBestCombo: _womboBestCombo,
   );
+
+  List<Move> get womboMoves => List<Move>.unmodifiable(_womboMoves);
+  WomboComboPlayState? get womboPlay => _womboPlay;
 
   /// The play HUD mounts one flight layer. Without it, score stays canonical.
   void attachScoreFlightHost() {
@@ -427,7 +446,15 @@ final class GameSession extends ChangeNotifier {
     _dynamicFunSupply = null;
     _celestialPractice = null;
     _rankedCelestialBoard = null;
+    _clearWombo();
     notifyListeners();
+  }
+
+  void _clearWombo() {
+    _womboPlay = null;
+    _womboMoves.clear();
+    _womboLastRewards = const [];
+    _womboBestCombo = 0;
   }
 
   /// Drop account-owned ranked board and active animation without touching Practice.
@@ -624,6 +651,7 @@ final class GameSession extends ChangeNotifier {
     _adaptiveVariant = null;
     _tutorialOfferIndex = null;
     _tutorialTap = null;
+    _clearWombo();
 
     if (practiceComboFriendly && practiceDynamicFun) {
       final dynamicFun = InteractionPerf.spanSync(
@@ -737,6 +765,48 @@ final class GameSession extends ChangeNotifier {
         _generatorVersionId = GeneratorVersion.gen001V1.id;
         _balanceLabel = null;
         _adaptiveVariant = null;
+        _phase = GameScreenPhase.menu;
+        notifyListeners();
+        return false;
+    }
+  }
+
+  /// Starts an 8×8 Wombo Combo round on the existing CORE-001.v2 engine.
+  bool startWomboRound({int seed = kUatChallengeSeed}) {
+    InteractionPerf.mark('session.startWomboRound.begin');
+    _invalidateResolutions();
+    _generation += 1;
+    _profile = null;
+    _seed = seed;
+    _selectedOffer = null;
+    _clearFeedback();
+    _dynamicFunSupply = null;
+    _celestialPractice = null;
+    _rankedCelestialBoard = null;
+    _adaptiveVariant = null;
+    _tutorialOfferIndex = null;
+    _tutorialTap = null;
+    _clearWombo();
+
+    final generated = generateWomboComboChallenge(seed);
+    switch (generated) {
+      case WomboComboGenerated(:final challenge):
+        _womboPlay = challenge.play;
+        _canonical = challenge.state;
+        _generationFailure = null;
+        _generatorVersionId = kWomboComboGenerator;
+        _balanceLabel = kWomboComboBalance;
+        _phase = challenge.state.status == GameStatus.ended
+            ? GameScreenPhase.ended
+            : GameScreenPhase.playing;
+        notifyListeners();
+        InteractionPerf.mark('session.startWomboRound.ready');
+        return true;
+      case WomboComboGenerationFailed(:final failure):
+        _canonical = null;
+        _generationFailure = failure.code;
+        _generatorVersionId = kWomboComboGenerator;
+        _balanceLabel = null;
         _phase = GameScreenPhase.menu;
         notifyListeners();
         return false;
@@ -922,10 +992,17 @@ final class GameSession extends ChangeNotifier {
     final celestialBefore = _celestialPractice;
     CelestialPracticeMove? celestialMove;
     InteractionPerf.mark('session.submitTap.applyMove.begin');
+    WomboComboMoveResult? womboMove;
     final result = InteractionPerf.spanSync('session.applyMove', () {
       if (celestialBefore != null && applyMoveOverride == null) {
         final candidate = applyCelestialPracticeMove(celestialBefore, move);
         celestialMove = candidate;
+        return candidate.result;
+      }
+      final wombo = _womboPlay;
+      if (wombo != null && applyMoveOverride == null) {
+        final candidate = applyWomboComboMove(play: wombo, move: move);
+        womboMove = candidate;
         return candidate.result;
       }
       return apply(preState, move);
@@ -940,6 +1017,14 @@ final class GameSession extends ChangeNotifier {
         if (celestialMove != null) {
           _celestialPractice = celestialMove!.state;
           _dynamicFunSupply = celestialMove!.state.supply;
+        }
+        if (womboMove != null) {
+          _womboPlay = womboMove!.play;
+          _womboMoves.add(move);
+          _womboLastRewards = womboMove!.granted;
+          if (result.comboCount > _womboBestCombo) {
+            _womboBestCombo = result.comboCount;
+          }
         }
         _visibleFlowSteps = 0;
         _selectedOffer = null;
@@ -1141,6 +1226,10 @@ final class GameSession extends ChangeNotifier {
   }
 
   void playAgain() {
+    if (_womboPlay != null || _generatorVersionId == kWomboComboGenerator) {
+      startWomboRound(seed: _seed ?? kUatChallengeSeed);
+      return;
+    }
     final profile = _profile;
     final seed = _seed ?? kUatChallengeSeed;
     if (profile == null) {

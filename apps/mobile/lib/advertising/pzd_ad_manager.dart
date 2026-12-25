@@ -453,6 +453,25 @@ final class PzdAdManager extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
+  Future<int?> recordWomboCompletion(String identity) async {
+    if (_disposed || identity.isEmpty) return null;
+    try {
+      final digest = adCompletionDigest('wombo', identity);
+      final ledger = await _ledger;
+      final result = await ledger.recordWomboCompletion(digest);
+      log(
+        result == null
+            ? 'ads_wombo_completion_ignored'
+            : 'ads_wombo_completion_recorded',
+      );
+      unawaited(preload());
+      return result;
+    } catch (_) {
+      log('ads_wombo_completion_failed', failed: true);
+      return null;
+    }
+  }
+
   Future<void> preload() async {
     final id = unitId(PzdAdPlacement.gameInterstitial);
     if (id == null || _loading || _presenting) return;
@@ -598,6 +617,77 @@ final class PzdAdManager extends ChangeNotifier with WidgetsBindingObserver {
         } catch (_) {
           log('ads_navigation_failed', failed: true);
         }
+      }
+    } finally {
+      _navigationBusy = false;
+    }
+  }
+
+  Future<void> continueAfterWomboResult({
+    required int? boundary,
+    required bool Function() stillCurrent,
+    required FutureOr<void> Function() action,
+  }) async {
+    if (_navigationBusy || _disposed || !stillCurrent()) return;
+    _navigationBusy = true;
+    var actionStarted = false;
+    Future<void> continueOnce() async {
+      if (actionStarted || !stillCurrent()) return;
+      actionStarted = true;
+      await action();
+    }
+
+    try {
+      final id = unitId(PzdAdPlacement.gameInterstitial);
+      final ad = _ready;
+      final ledger = await _ledger;
+      final snap = await ledger.womboSnapshot();
+      if (boundary == null ||
+          snap == null ||
+          !snap.eligible ||
+          id == null ||
+          ad == null ||
+          _loadedAt == null ||
+          DateTime.now().difference(_loadedAt!) >=
+              const Duration(minutes: 45)) {
+        log('ads_wombo_interstitial_skipped');
+        await continueOnce();
+        unawaited(preload());
+        return;
+      }
+      final reserved = await ledger.reserveWomboPresentation(boundary);
+      if (!reserved) {
+        await continueOnce();
+        return;
+      }
+      _ready = null;
+      _presenting = true;
+      Future<bool>? confirmed;
+      try {
+        await ad.show(
+          onShown: () {
+            confirmed ??= ledger.confirmWomboPresentation(boundary);
+          },
+        );
+      } catch (_) {
+        log('ads_wombo_interstitial_show_failed', failed: true);
+      } finally {
+        ad.dispose();
+        _presenting = false;
+        if (confirmed != null) {
+          await confirmed;
+        } else {
+          await ledger.failWomboPresentation(boundary);
+        }
+      }
+      await continueOnce();
+      unawaited(preload());
+    } catch (_) {
+      log('ads_wombo_result_continuation_failed', failed: true);
+      if (!actionStarted) {
+        try {
+          await continueOnce();
+        } catch (_) {}
       }
     } finally {
       _navigationBusy = false;
