@@ -32,3 +32,8 @@ part 'src/resolution.dart';
 part 'src/tournament_dynamic_fun.dart';
 part 'src/values.dart';
 part 'src/wombo_combo.dart';
+part 'src/wombo/wombo_config.dart';
+part 'src/wombo/wombo_match.dart';
+part 'src/wombo/wombo_score.dart';
+part 'src/wombo/wombo_resolution.dart';
+part 'src/wombo/wombo_dispatch.dart';
