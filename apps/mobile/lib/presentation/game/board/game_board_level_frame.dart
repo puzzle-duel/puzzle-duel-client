@@ -117,7 +117,7 @@ final class CelestialPlayBoard extends StatefulWidget {
   /// Tutorial Dual Line LED target. Practice leaves this null.
   final Coordinate? guidedTap;
 
-  /// Tutorial keeps the guided Dual Line LED as the only movement cue.
+  /// Ghost previews stay on unless a caller explicitly disables them.
   final bool allowGhostPreview;
 
   @override
@@ -186,7 +186,6 @@ final class _CelestialPlayBoardState extends State<CelestialPlayBoard> {
                     guidedTap: widget.guidedTap,
                     ghostMovementPreview:
                         widget.allowGhostPreview &&
-                        widget.guidedTap == null &&
                         session.view.canonicalState != null &&
                         ghostMovementPreviewEnabled(
                           ranked: session.isRankedCelestial,

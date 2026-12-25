@@ -13,6 +13,8 @@
 - No parallel engine or renderer. No fake combo labels, hardcoded scores, fixture swap, or manual board mutation.
 - First match has no special combo headline. Move 2 is a real 2-wave `BRAVO!`. Move 3 is a real 5-wave finale: `BRAVO!` → `HARİKA!` → `EFSANE!` → `İNANILMAZ!` plus lightning. `DURDURULAMAZ!` (6+) stays unchanged.
 - Highlight only the piece to select and the legal target cell. Prompt copy stays short. Prompt changes use a short fade. The next prompt waits for move animation, score flight, combo headline hold, and Celestial row entry.
+- After each completed move, one Turkish sentence explains the real engine result. Combo sentences appear only when the engine produced the matching cascade. The explanation does not cover the board or block explosion animation.
+- Tutorial uses the same Practice board renderer, full league frame, spawn queue, offer tray height, score HUD, and Ghost Stone preview. Dual Line LED remains the guided target cue.
 - Completion stays on the same board: `Hazırsın!` / `Pratiğe başla` overlay. No separate empty completion screen.
 
 ## Continuous fixture

@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:puzzle_duel_mobile/application/game_session.dart';
+import 'package:puzzle_duel_mobile/presentation/game/board/ghost_movement_preview.dart';
 import 'package:puzzle_duel_mobile/presentation/gameplay2/gameplay2_timeline.dart';
 import 'package:puzzle_duel_mobile/tournament/practice_identity.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_copy.dart';
@@ -154,6 +155,9 @@ void main() {
     await _pumpFrames(tester);
     expect(find.byKey(const Key('tutorial-prompt')), findsOneWidget);
     expect(find.byKey(const Key('practice')), findsNothing);
+    expect(find.byKey(const Key('level-board-frame')), findsOneWidget);
+    expect(find.byType(GhostMovementPreviewLayer), findsOneWidget);
+    expect(find.byKey(const Key('tutorial-budget')), findsOneWidget);
     expect(_promptText(tester), 'Select the green piece.');
     expect(TutorialStore.forDirectory(directory).load().started, isTrue);
     expect(
@@ -268,6 +272,11 @@ void main() {
     expect(find.byKey(const Key('tutorial-skip')), findsOneWidget);
     expect(find.byKey(const Key('tutorial-prompt')), findsOneWidget);
     expect(find.byKey(const Key('play-board')), findsOneWidget);
+    expect(find.byKey(const Key('level-board-frame')), findsOneWidget);
+    expect(
+      tester.getSize(find.byKey(const Key('offer-tray-frame'))).height,
+      152,
+    );
   });
 
   test('pinned tutorial session keeps one board across guided moves', () {
@@ -328,6 +337,36 @@ void main() {
       'Select the purple diamond for the finale.',
     );
     expect(tr.tutorialSelectCombo, 'Combo için yeşil taşı seç.');
+    expect(
+      tr.tutorialExplainFirst,
+      'Üç taşı eşleştirerek ilk patlamanı gerçekleştirdin!',
+    );
+    expect(
+      tr.tutorialExplainChain,
+      'Harika! İlk patlamanın ardından yeni bir eşleşme daha oluştu.',
+    );
+    expect(
+      tr.tutorialExplainAdvanced,
+      'Muhteşem! Zincirleme patlamalarla combo seviyeni yükselttin!',
+    );
+  });
+
+  test('tutorial source reuses Practice board chrome', () {
+    final tutorial = File('lib/tutorial/tutorial_flow.dart').readAsStringSync();
+    final practice = File('lib/tournament/practice_flow.dart')
+        .readAsStringSync();
+    final board = File(
+      'lib/presentation/game/board/game_board_level_frame.dart',
+    ).readAsStringSync();
+    expect(tutorial.contains('CelestialPlayBoard'), isTrue);
+    expect(tutorial.contains('hideLeagueFrame: true'), isFalse);
+    expect(tutorial.contains('allowGhostPreview: false'), isFalse);
+    expect(tutorial.contains('height: 152'), isTrue);
+    expect(practice.contains('height: 152'), isTrue);
+    expect(tutorial.contains('HudScoreReadout'), isTrue);
+    expect(practice.contains('HudScoreReadout'), isTrue);
+    expect(board.contains('widget.guidedTap == null'), isFalse);
+    expect(board.contains('ClipPath'), isFalse);
   });
 
   testWidgets('three guided moves complete on the real board', (tester) async {
@@ -356,11 +395,24 @@ void main() {
     expect(find.byKey(const Key('play-board')), findsOneWidget);
     final boardElement = tester.element(find.byKey(const Key('play-board')));
 
-    Future<({List<String> headlines, bool rowEntry, bool lightning, int score})>
-    playGuidedMove(TutorialMove move, {required String nextPrompt}) async {
+    Future<
+      ({
+        List<String> headlines,
+        bool rowEntry,
+        bool lightning,
+        int score,
+        String explanation,
+      })
+    >
+    playGuidedMove(
+      TutorialMove move, {
+      required String explanation,
+      required String nextPrompt,
+    }) async {
       await tester.tap(find.byKey(ValueKey('offer-slot-${move.offerIndex}')));
       await tester.pump();
       expect(tester.takeException(), isNull);
+      expect(find.byType(GhostMovementPreviewLayer), findsOneWidget);
       await tester.tap(
         find.byKey(ValueKey('board-ink-${move.tap.row}-${move.tap.column}')),
       );
@@ -370,9 +422,10 @@ void main() {
       final headlines = <String>[];
       var rowEntry = false;
       var lightning = false;
+      var sawExplanation = false;
       var settled = false;
       var score = 0;
-      for (var i = 0; i < 280; i++) {
+      for (var i = 0; i < 360; i++) {
         await tester.pump(const Duration(milliseconds: 50));
         expect(tester.takeException(), isNull);
         expect(find.byKey(const Key('play-board')), findsOneWidget);
@@ -411,6 +464,10 @@ void main() {
             .widget<Text>(find.byKey(const Key('tutorial-score')))
             .data;
         score = int.tryParse(scoreText ?? '') ?? score;
+        if (find.byKey(const Key('tutorial-prompt')).evaluate().isNotEmpty &&
+            _promptText(tester) == explanation) {
+          sawExplanation = true;
+        }
         if (find
             .byKey(const Key('tutorial-ready-title'))
             .evaluate()
@@ -418,7 +475,8 @@ void main() {
           settled = true;
           break;
         }
-        if (find.byKey(const Key('tutorial-prompt')).evaluate().isNotEmpty &&
+        if (sawExplanation &&
+            find.byKey(const Key('tutorial-prompt')).evaluate().isNotEmpty &&
             _promptText(tester) == nextPrompt &&
             find.text('BRAVO!').evaluate().isEmpty &&
             find.text('İNANILMAZ!').evaluate().isEmpty) {
@@ -427,17 +485,20 @@ void main() {
         }
       }
       expect(settled, isTrue, reason: 'move did not finish resolving');
+      expect(sawExplanation, isTrue, reason: 'missing post-move explanation');
       expect(rowEntry, isTrue);
       return (
         headlines: headlines,
         rowEntry: rowEntry,
         lightning: lightning,
         score: score,
+        explanation: explanation,
       );
     }
 
     final move1 = await playGuidedMove(
       kTutorialFixture.moves[0],
+      explanation: 'Üç taşı eşleştirerek ilk patlamanı gerçekleştirdin!',
       nextPrompt: 'Combo için yeşil taşı seç.',
     );
     expect(move1.headlines, isEmpty);
@@ -445,6 +506,8 @@ void main() {
 
     final move2 = await playGuidedMove(
       kTutorialFixture.moves[1],
+      explanation:
+          'Harika! İlk patlamanın ardından yeni bir eşleşme daha oluştu.',
       nextPrompt: 'Final için mor elması seç.',
     );
     expect(move2.headlines, ['BRAVO!']);
@@ -452,6 +515,8 @@ void main() {
 
     final move3 = await playGuidedMove(
       kTutorialFixture.moves[2],
+      explanation:
+          'Muhteşem! Zincirleme patlamalarla combo seviyeni yükselttin!',
       nextPrompt: 'Hazırsın!',
     );
     expect(move3.headlines, ['BRAVO!', 'HARİKA!', 'EFSANE!', 'İNANILMAZ!']);
