@@ -20,6 +20,10 @@ final class CelestialFlowQueue extends StatelessWidget {
   final bool turkish;
 
   static const visibleFraction = 0.75;
+
+  /// Approved prototype curvature. Presentation only; board geometry is unchanged.
+  static const curveStrength = 9;
+
   static double rowScale(int index) => 0.9 - 0.11 * index;
 
   static double heightRatio(int columns, int count) {
@@ -28,6 +32,62 @@ final class CelestialFlowQueue extends StatelessWidget {
       sum += rowScale(i);
     }
     return visibleFraction * sum / columns;
+  }
+
+  /// Approved square-root depth curve. [z] is normalized depth, not pixels.
+  static double depthCurve(double z) {
+    if (z <= 0) return 0;
+    if (z >= 1) return 1;
+    return math.sqrt(2 * z - z * z);
+  }
+
+  /// Blend linear depth toward [depthCurve] at the approved Güç = 9 strength.
+  static double curvedDepth(double z) {
+    final linear = z.clamp(0.0, 1.0);
+    const blend = curveStrength / 10;
+    return linear + (depthCurve(linear) - linear) * blend;
+  }
+
+  static double rowVisibleHeight(int index, double width, int columns) {
+    return width * rowScale(index) / columns * visibleFraction;
+  }
+
+  /// Top of a resting row inside the reserved queue slot. Rows stay straight.
+  /// Index 0 is nearest the board. Adjacent rows overlap; none is fabricated.
+  static double rowTop({
+    required int index,
+    required double width,
+    required int columns,
+    required int count,
+  }) {
+    if (count <= 0 || index < 0 || index >= count) return 0;
+    final heights = [
+      for (var i = 0; i < count; i++) rowVisibleHeight(i, width, columns),
+    ];
+    final slot = heights.fold<double>(0, (sum, height) => sum + height);
+    final linear = List<double>.filled(count, 0);
+    var cursor = 0.0;
+    for (var i = count - 1; i >= 0; i--) {
+      linear[i] = cursor;
+      cursor += heights[i];
+    }
+    if (count == 1) return linear[0];
+
+    final far = linear[count - 1];
+    final near = linear[0];
+    final tops = List<double>.filled(count, 0);
+    tops[count - 1] = far;
+    for (var i = count - 2; i >= 0; i--) {
+      final t = (count - 1 - i) / (count - 1);
+      var proposed = far + (near - far) * curvedDepth(t);
+      final touch = tops[i + 1] + heights[i + 1];
+      final overlap = heights[i] * 0.28;
+      final maxTop = touch - overlap;
+      if (proposed > maxTop) proposed = maxTop;
+      tops[i] = proposed;
+    }
+    final shift = slot - (tops[0] + heights[0]);
+    return tops[index] + shift;
   }
 
   @override
@@ -41,25 +101,58 @@ final class CelestialFlowQueue extends StatelessWidget {
             boardSide,
             constraints.maxHeight / heightRatio(n, rows.length),
           );
+          final height = width * heightRatio(n, rows.length);
           return Semantics(
             container: true,
             label: turkish ? 'Sıradaki satırlar' : 'Incoming rows',
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                for (var index = rows.length - 1; index >= 0; index--)
-                  _CroppedQueueRow(
-                    index: index,
-                    pieces: rows[index],
-                    cell: width * rowScale(index) / n,
-                  ),
-              ],
+            child: Align(
+              alignment: Alignment.bottomCenter,
+              child: SizedBox(
+                width: width,
+                height: height,
+                child: Stack(
+                  clipBehavior: Clip.hardEdge,
+                  children: [
+                    for (var index = rows.length - 1; index >= 0; index--)
+                      _placedQueueRow(
+                        index: index,
+                        pieces: rows[index],
+                        width: width,
+                        columns: n,
+                        count: rows.length,
+                      ),
+                  ],
+                ),
+              ),
             ),
           );
         },
       ),
     );
   }
+}
+
+Widget _placedQueueRow({
+  required int index,
+  required List<Piece?> pieces,
+  required double width,
+  required int columns,
+  required int count,
+}) {
+  final cell = width * CelestialFlowQueue.rowScale(index) / columns;
+  final rowWidth = cell * pieces.length;
+  return Positioned(
+    left: (width - rowWidth) / 2,
+    top: CelestialFlowQueue.rowTop(
+      index: index,
+      width: width,
+      columns: columns,
+      count: count,
+    ),
+    width: rowWidth,
+    height: cell * CelestialFlowQueue.visibleFraction,
+    child: _CroppedQueueRow(index: index, pieces: pieces, cell: cell),
+  );
 }
 
 final class _CroppedQueueRow extends StatelessWidget {

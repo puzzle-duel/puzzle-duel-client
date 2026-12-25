@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:puzzle_duel_mobile/application/game_session.dart';
+import 'package:puzzle_duel_mobile/league/league_frame.dart';
 import 'package:puzzle_duel_mobile/presentation/game/board/game_board_level_frame.dart';
 import 'package:puzzle_duel_mobile/presentation/game/offer_tray.dart';
 import 'package:puzzle_duel_mobile/presentation/gameplay2/celestial_combo_atmosphere_overlay.dart';
@@ -13,6 +14,7 @@ import 'package:puzzle_duel_mobile/presentation/widgets/arcade_backdrop.dart';
 import 'package:puzzle_duel_mobile/progression/domain/profile_frame_tier.dart';
 import 'package:puzzle_duel_mobile/theme/game_tokens.dart';
 import 'package:puzzle_duel_mobile/tournament/practice_flow.dart';
+import 'package:puzzle_duel_mobile/tournament/public_profile.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_controller.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_copy.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_page_route.dart';
@@ -75,6 +77,11 @@ final class _TutorialFlowState extends State<TutorialFlow>
   var _advanceScheduled = false;
   var _rebuildScheduled = false;
   var _guideReady = true;
+  var _showingExplanation = false;
+  var _continueConsumed = false;
+  var _lastWaves = 0;
+  var _lastCombo = 0;
+  int? _frameEpoch;
 
   TutorialMove get _move => kTutorialFixture.moves[_stage];
 
@@ -87,6 +94,8 @@ final class _TutorialFlowState extends State<TutorialFlow>
     );
     _session.addListener(_onSession);
     _feedback.addListener(_onSession);
+    widget.controller.addListener(_ensureBoardFrame);
+    _ensureBoardFrame();
     _session.startPinnedTutorialRound(
       board: kTutorialFixture.state,
       queueSeed: kTutorialFixture.queueSeed,
@@ -110,6 +119,50 @@ final class _TutorialFlowState extends State<TutorialFlow>
     }
   }
 
+  void _ensureBoardFrame() {
+    final epoch = widget.controller.accountStateEpoch;
+    if (_frameEpoch == epoch) return;
+    _frameEpoch = epoch;
+    unawaited(
+      OwnPublicSettingsCoordinator.instance.load(
+        api: widget.controller.api,
+        epoch: epoch,
+        verified:
+            widget.controller.sessionAuth?.cachedAccess?.isVerified == true,
+      ),
+    );
+  }
+
+  ProfileFrameTier _practiceFrameTier() {
+    final epoch = widget.controller.accountStateEpoch;
+    final verified =
+        widget.controller.sessionAuth?.cachedAccess?.isVerified == true;
+    if (adaptiveLeagueFramesEnabled()) {
+      return presentationFrameTier(
+            leagueEnabled: true,
+            verified: verified,
+            leagueId: PublicProfileCache.instance.own?.leagueId,
+            levelTier: PublicProfileCache.instance.tierForEpoch(epoch),
+          ) ??
+          ProfileFrameTier.neutral;
+    }
+    return resolvePracticeBoardFrame(
+      verified: verified,
+      progressionEnabled: playerProgressionFeatureEnabled(),
+      cacheMatchesAccount: PublicProfileCache.instance.epoch == epoch,
+      tier: PublicProfileCache.instance.tierForEpoch(epoch),
+    );
+  }
+
+  bool _hidePracticeLeagueFrame() {
+    final verified =
+        widget.controller.sessionAuth?.cachedAccess?.isVerified == true;
+    return verified &&
+        PublicProfileCache.instance.hidesLeagueOrnamentForEpoch(
+          widget.controller.accountStateEpoch,
+        );
+  }
+
   bool get _presentationSettled {
     final view = _session.view;
     if (view.phase != GameScreenPhase.playing) return false;
@@ -122,12 +175,20 @@ final class _TutorialFlowState extends State<TutorialFlow>
     return true;
   }
 
+  void _captureEngineResult() {
+    final applied = _session.view.activeScript?.applied;
+    if (applied == null) return;
+    _lastWaves = applied.waves.length;
+    _lastCombo = applied.comboCount;
+  }
+
   void _onSession() {
     if (!mounted) return;
     final view = _session.view;
     if (view.selectedOfferIndex != null) {
       _awaitingSelect = false;
     }
+    _captureEngineResult();
     final turnsUsed = view.canonicalState?.turnsUsed ?? 0;
     if (turnsUsed == _stage + 1 && !_finished) {
       _guideReady = false;
@@ -135,11 +196,12 @@ final class _TutorialFlowState extends State<TutorialFlow>
     if (_presentationSettled &&
         turnsUsed == _stage + 1 &&
         !_finished &&
+        !_showingExplanation &&
         !_advanceScheduled) {
       _advanceScheduled = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
-        _advanceAfterMove();
+        _showExplanationAfterMove();
       });
     }
     _scheduleRebuild();
@@ -154,19 +216,36 @@ final class _TutorialFlowState extends State<TutorialFlow>
     });
   }
 
-  void _advanceAfterMove() {
+  void _showExplanationAfterMove() {
     _advanceScheduled = false;
-    if (!_presentationSettled || _finished) return;
+    if (!_presentationSettled || _finished || _showingExplanation) return;
     final turnsUsed = _session.view.canonicalState?.turnsUsed ?? 0;
     if (turnsUsed != _stage + 1) return;
-    if (_stage >= kTutorialFixture.moves.length - 1) {
+    _captureEngineResult();
+    final lastMove = _stage >= kTutorialFixture.moves.length - 1;
+    if (lastMove) {
       _session.clearTutorialGuide();
-      setState(() {
+    }
+    setState(() {
+      _showingExplanation = true;
+      _continueConsumed = false;
+      _guideReady = false;
+      if (lastMove) {
         _finished = true;
-        _guideReady = false;
-      });
+      }
+    });
+  }
+
+  void _continueAfterExplanation() {
+    if (!mounted ||
+        !_showingExplanation ||
+        _finished ||
+        _continueConsumed ||
+        !_presentationSettled) {
       return;
     }
+    if (_stage >= kTutorialFixture.moves.length - 1) return;
+    _continueConsumed = true;
     final next = _stage + 1;
     _session.setTutorialGuide(
       guidedOfferIndex: kTutorialFixture.moves[next].offerIndex,
@@ -176,6 +255,7 @@ final class _TutorialFlowState extends State<TutorialFlow>
       _stage = next;
       _awaitingSelect = true;
       _guideReady = true;
+      _showingExplanation = false;
     });
   }
 
@@ -197,6 +277,7 @@ final class _TutorialFlowState extends State<TutorialFlow>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    widget.controller.removeListener(_ensureBoardFrame);
     _session.removeListener(_onSession);
     _feedback.removeListener(_onSession);
     _session.dispose();
@@ -204,7 +285,7 @@ final class _TutorialFlowState extends State<TutorialFlow>
     super.dispose();
   }
 
-  String _prompt(TournamentCopy copy) {
+  String _guidancePrompt(TournamentCopy copy) {
     if (_stage == 0) {
       return _awaitingSelect ? copy.tutorialSelectGreen : copy.tutorialTapGlow;
     }
@@ -214,6 +295,27 @@ final class _TutorialFlowState extends State<TutorialFlow>
           : copy.tutorialWatchArrows;
     }
     return _awaitingSelect ? copy.tutorialSelectFinale : copy.tutorialTapGlow;
+  }
+
+  String _explanation(TournamentCopy copy) {
+    if (_stage == 0) {
+      return _lastWaves >= 1
+          ? copy.tutorialExplainFirst
+          : copy.tutorialExplainResolved;
+    }
+    if (_stage == 1) {
+      return _lastWaves >= 2
+          ? copy.tutorialExplainChain
+          : copy.tutorialExplainResolved;
+    }
+    return _lastCombo >= 2 && _lastWaves >= 2
+        ? copy.tutorialExplainAdvanced
+        : copy.tutorialExplainResolved;
+  }
+
+  String _prompt(TournamentCopy copy) {
+    if (_showingExplanation || _finished) return _explanation(copy);
+    return _guidancePrompt(copy);
   }
 
   @override
@@ -230,6 +332,7 @@ final class _TutorialFlowState extends State<TutorialFlow>
     final turnsUsed = state.turnsUsed;
     final guiding =
         !_finished &&
+        !_showingExplanation &&
         _guideReady &&
         _presentationSettled &&
         turnsUsed == _stage;
@@ -244,6 +347,24 @@ final class _TutorialFlowState extends State<TutorialFlow>
         body: ArcadeBackdrop(
           child: Stack(
             children: [
+              const Positioned.fill(
+                child: IgnorePointer(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [
+                          Color(0xC4070B14),
+                          Color(0x66070B14),
+                          Color(0x00070B14),
+                        ],
+                        stops: [0.0, 0.18, 0.42],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
               SafeArea(
                 child: GameplayAtmosphereScaffold(
                   navigationBar: SizedBox(
@@ -294,65 +415,110 @@ final class _TutorialFlowState extends State<TutorialFlow>
                   ),
                   child: Column(
                     children: [
+                      SizedBox(
+                        height: 28,
+                        child: Text(
+                          '${copy.budgetLine(state.boardSize, state.moveLimit)} · ${copy.movesLeft(view.movesRemaining)}',
+                          key: const Key('tutorial-budget'),
+                        ),
+                      ),
                       Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-                        child: KeyedSubtree(
-                          key: const Key('tutorial-prompt'),
-                          child: AnimatedSwitcher(
-                            duration: const Duration(milliseconds: 220),
-                            switchInCurve: Curves.easeOut,
-                            switchOutCurve: Curves.easeIn,
-                            child: Text(
-                              _finished ? '' : _prompt(copy),
-                              key: ValueKey(
-                                'tutorial-prompt-${_finished ? 'ready' : '$_stage-$_awaitingSelect-$_guideReady'}',
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            SizedBox(
+                              key: const Key('tutorial-prompt'),
+                              height: _TutorialPromptSlot.height,
+                              child: Align(
+                                alignment: Alignment.center,
+                                child: AnimatedSwitcher(
+                                  duration: const Duration(milliseconds: 220),
+                                  switchInCurve: Curves.easeOut,
+                                  switchOutCurve: Curves.easeIn,
+                                  child: Text(
+                                    _prompt(copy),
+                                    key: ValueKey(
+                                      'tutorial-prompt-${_finished
+                                          ? 'ready'
+                                          : _showingExplanation
+                                          ? 'explain-$_stage'
+                                          : '$_stage-$_awaitingSelect-$_guideReady'}',
+                                    ),
+                                    textAlign: TextAlign.center,
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .titleMedium
+                                        ?.copyWith(fontWeight: FontWeight.w700),
+                                  ),
+                                ),
                               ),
-                              textAlign: TextAlign.center,
-                              style: Theme.of(context).textTheme.titleMedium
-                                  ?.copyWith(fontWeight: FontWeight.w700),
                             ),
-                          ),
+                          ],
                         ),
                       ),
                       Expanded(
-                        child: CelestialPlayBoard(
-                          session: _session,
-                          tier: ProfileFrameTier.neutral,
-                          hideLeagueFrame: true,
-                          celestialFeedback: _feedback,
-                          comboLocaleTurkish: copy.isTurkish,
-                          boardKey: _boardKey,
-                          padding: const EdgeInsets.symmetric(horizontal: 4),
-                          guidedTap: guiding && view.selectedOfferIndex != null
-                              ? _move.tap
-                              : null,
+                        child: IgnorePointer(
+                          ignoring: _showingExplanation || _finished,
+                          child: CelestialPlayBoard(
+                            session: _session,
+                            tier: _practiceFrameTier(),
+                            hideLeagueFrame: _hidePracticeLeagueFrame(),
+                            celestialFeedback: _feedback,
+                            comboLocaleTurkish: copy.isTurkish,
+                            boardKey: _boardKey,
+                            guidedTap:
+                                guiding && view.selectedOfferIndex != null
+                                ? _move.tap
+                                : null,
+                          ),
                         ),
                       ),
                       SizedBox(
                         key: const Key('offer-tray-frame'),
-                        height: 132,
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 12),
-                          child: OfferTray(
-                            offers: state.offers,
-                            selectedIndex: view.selectedOfferIndex,
-                            enabled: view.acceptsInput && !_finished,
-                            selectionLabel: copy.selectPiece,
-                            translucentChrome: true,
-                            guidedIndex: guiding && _awaitingSelect
-                                ? _move.offerIndex
-                                : null,
-                            onSelect: (index) {
-                              applyTraySelection(
-                                select: _session.selectOffer,
-                                readSelection: () =>
-                                    _session.view.selectedOfferIndex,
-                                feedback: _feedback,
-                                index: index,
-                              );
-                              widget.controller.haptics.selection();
-                            },
-                          ),
+                        height: 152,
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                              ),
+                              child: IgnorePointer(
+                                ignoring: _showingExplanation || _finished,
+                                child: OfferTray(
+                                  offers: state.offers,
+                                  selectedIndex: view.selectedOfferIndex,
+                                  enabled:
+                                      view.acceptsInput &&
+                                      !_finished &&
+                                      !_showingExplanation,
+                                  selectionLabel: copy.selectPiece,
+                                  translucentChrome: true,
+                                  guidedIndex: guiding && _awaitingSelect
+                                      ? _move.offerIndex
+                                      : null,
+                                  onSelect: (index) {
+                                    applyTraySelection(
+                                      select: _session.selectOffer,
+                                      readSelection: () =>
+                                          _session.view.selectedOfferIndex,
+                                      feedback: _feedback,
+                                      index: index,
+                                    );
+                                    widget.controller.haptics.selection();
+                                  },
+                                ),
+                              ),
+                            ),
+                            if (_showingExplanation && !_finished)
+                              _TutorialContinueOverlay(
+                                label: copy.tutorialContinue,
+                                onContinue: _continueConsumed
+                                    ? null
+                                    : _continueAfterExplanation,
+                              ),
+                          ],
                         ),
                       ),
                     ],
@@ -378,6 +544,109 @@ final class _TutorialFlowState extends State<TutorialFlow>
                 ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Reserved prompt slot. Guidance and explanation share this height so the
+/// board does not reflow when the longer explanation replaces the short cue.
+abstract final class _TutorialPromptSlot {
+  static const height = 96.0;
+}
+
+/// Continue overlay anchored to the existing offer tray.
+///
+/// Fills the tray bounds only. It does not add height to the tutorial column,
+/// so the board, spawn queue, and tray stay put while **DEVAM** is visible.
+final class _TutorialContinueOverlay extends StatelessWidget {
+  const _TutorialContinueOverlay({
+    required this.label,
+    required this.onContinue,
+  });
+
+  final String label;
+  final VoidCallback? onContinue;
+
+  @override
+  Widget build(BuildContext context) {
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: const Duration(milliseconds: 180),
+      curve: Curves.easeOut,
+      builder: (context, value, child) {
+        return Opacity(opacity: value, child: child);
+      },
+      child: ColoredBox(
+        key: const Key('tutorial-continue-overlay'),
+        color: GameTokens.bgDeep.withValues(alpha: 0.42),
+        child: Center(
+          child: _TutorialContinueButton(label: label, onPressed: onContinue),
+        ),
+      ),
+    );
+  }
+}
+
+/// Compact continue control centered on the offer-tray overlay.
+///
+/// Height stays 50 logical pixels. Width is 144, or 132 on narrow phones.
+final class _TutorialContinueButton extends StatelessWidget {
+  const _TutorialContinueButton({required this.label, required this.onPressed});
+
+  static const designWidth = 144.0;
+  static const narrowWidth = 132.0;
+  static const designHeight = 50.0;
+
+  final String label;
+  final VoidCallback? onPressed;
+
+  static double widthForScreen(double screenWidth) =>
+      screenWidth < 360 ? narrowWidth : designWidth;
+
+  @override
+  Widget build(BuildContext context) {
+    final width = widthForScreen(MediaQuery.sizeOf(context).width);
+    const height = designHeight;
+    final radius = BorderRadius.circular(14);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: radius,
+        boxShadow: [
+          BoxShadow(
+            color: GameTokens.bgDeep.withValues(alpha: 0.35),
+            blurRadius: 10,
+            offset: const Offset(0, 3),
+          ),
+        ],
+      ),
+      child: SizedBox(
+        width: width,
+        height: height,
+        child: FilledButton(
+          key: const Key('tutorial-continue'),
+          onPressed: onPressed,
+          style: FilledButton.styleFrom(
+            backgroundColor: GameTokens.accent,
+            foregroundColor: GameTokens.bgDeep,
+            disabledBackgroundColor: GameTokens.accent.withValues(alpha: 0.45),
+            disabledForegroundColor: GameTokens.bgDeep.withValues(alpha: 0.7),
+            elevation: 0,
+            shadowColor: Colors.transparent,
+            padding: EdgeInsets.zero,
+            minimumSize: Size(width, height),
+            maximumSize: Size(width, height),
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            shape: RoundedRectangleBorder(borderRadius: radius),
+            textStyle: const TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 0.6,
+              height: 1,
+            ),
+          ),
+          child: Text(label, textAlign: TextAlign.center),
         ),
       ),
     );

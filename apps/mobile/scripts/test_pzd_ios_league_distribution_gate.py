@@ -13,10 +13,10 @@ APPROVED = {
     "GITHUB_EVENT_NAME": "workflow_dispatch",
     "GITHUB_RUN_ATTEMPT": "1",
     "PZD_OWNER_DISTRIBUTE": "1",
-    "GITHUB_REF": "refs/heads/version/0.0.9",
+    "GITHUB_REF": "refs/heads/version/0.0.10",
     "GITHUB_WORKFLOW_REF": (
         "puzzle-duel/puzzle-duel-client/.github/workflows/"
-        "ios-firebase-staging.yml@refs/heads/version/0.0.9"
+        "ios-firebase-staging.yml@refs/heads/version/0.0.10"
     ),
     "PZD_FIREBASE_TESTER_GROUP": "internal-testers",
 }
@@ -55,7 +55,7 @@ class LeagueGateTest(unittest.TestCase):
             "GITHUB_RUN_ATTEMPT": "2",
             "PZD_OWNER_DISTRIBUTE": "0",
             "GITHUB_REF": "refs/heads/main",
-            "GITHUB_WORKFLOW_REF": "puzzle-duel/puzzle-duel-client/.github/workflows/pzd52-native-firebase.yml@refs/heads/version/0.0.9",
+            "GITHUB_WORKFLOW_REF": "puzzle-duel/puzzle-duel-client/.github/workflows/pzd52-native-firebase.yml@refs/heads/version/0.0.10",
             "PZD_FIREBASE_TESTER_GROUP": "other",
             "PZD_ADAPTIVE_LEAGUE_ENABLED": "yes",
         }.items():
