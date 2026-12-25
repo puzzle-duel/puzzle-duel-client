@@ -212,12 +212,16 @@ void main() {
       expect(result.waves.single.clearedCells, hasLength(8));
     });
 
-    test('post-clear rescan happens before directional shift', () {
-      final cells = _shiftCreatesGroupBoard();
-      final result = resolveWomboBoard(cells: cells, blocked: const []);
-      expect(result.waves, isNotEmpty);
+    test('resolution order is clear, rescan, directional shift, post-shift rescan', () {
+      final result = resolveWomboBoard(
+        cells: _shiftCreatesGroupBoard(),
+        blocked: const [],
+      );
+      expect(result.waves, hasLength(2));
       final first = result.waves.first;
-      expect(scanWomboGroups(first.boardAfterClear).foundGroup, isFalse);
+
+      // Clear happened, and the post-clear board is still the pre-shift snapshot.
+      expect(first.clearedCells, hasLength(4));
       expect(
         _keys([
           for (var row = 0; row < 8; row++)
@@ -227,30 +231,46 @@ void main() {
         ]),
         ['4,3', '4,6', '6,4', '6,5'],
       );
+
+      // Rescan after clear, before shift: clearing alone created no new group.
+      expect(scanWomboGroups(first.boardAfterClear).foundGroup, isFalse);
+
+      // Directional shift runs only after that empty rescan.
+      expect(first.movedPieces, isNotEmpty);
+      expect(
+        _keys([
+          for (var row = 0; row < 8; row++)
+            for (var column = 0; column < 8; column++)
+              if (first.boardAfterShift[row][column]?.shape == Shape.diamond)
+                Coordinate(row: row, column: column),
+        ]),
+        ['4,4', '4,5', '5,4', '5,5'],
+      );
+
+      // Post-shift rescan finds the new group and starts wave 2.
+      expect(
+        scanWomboGroups(first.boardAfterShift).groups.single.shape,
+        Shape.diamond,
+      );
+      expect(result.waves[1].waveIndex, 2);
+      expect(result.waves[1].matchedGroups.single.shape, Shape.diamond);
     });
 
-    test('post-clear rescan creates another wave when a group remains', () {
-      final cells = _empty();
-      _put(cells, 0, 0, Shape.circle);
-      _put(cells, 0, 1, Shape.circle);
-      _put(cells, 1, 0, Shape.circle);
-      _put(cells, 1, 1, Shape.circle);
-      _put(cells, 5, 5, Shape.diamond);
-      _put(cells, 5, 6, Shape.diamond);
-      _put(cells, 6, 5, Shape.diamond);
-      _put(cells, 6, 6, Shape.diamond);
-      // Leave the diamond group in place, as a post-clear remainder would.
-      cells[0][0] = null;
-      cells[0][1] = null;
-      cells[1][0] = null;
-      cells[1][1] = null;
-      final result = resolveWomboBoard(cells: cells, blocked: const []);
-      expect(result.waves, hasLength(1));
-      expect(result.waves.single.matchedGroups.single.shape, Shape.diamond);
-      expect(
-        scanWomboGroups(result.waves.single.boardAfterClear).foundGroup,
-        isFalse,
-      );
+    test('clearing alone does not create a new group before shift', () {
+      final cells = _shiftCreatesGroupBoard();
+      final before = scanWomboGroups(cells);
+      expect(before.groups, hasLength(1));
+      expect(before.groups.single.shape, Shape.circle);
+      final afterClear = [
+        for (final row in cells) [for (final cell in row) cell],
+      ];
+      for (final cell in before.clearedCells) {
+        afterClear[cell.row][cell.column] = null;
+      }
+      // No gravity and no shift: remaining diamonds stay disconnected.
+      expect(scanWomboGroups(afterClear).foundGroup, isFalse);
+      expect(afterClear[4][3]?.shape, Shape.diamond);
+      expect(afterClear[6][4]?.shape, Shape.diamond);
     });
 
     test('directional shift creates a new group and post-shift rescan starts another wave', () {
@@ -270,47 +290,53 @@ void main() {
     });
 
     test('chain waves consume only one player move', () {
-      final cells = _shiftCreatesGroupBoard();
-      // Leave a landing cell and place through the move API.
-      final state = _state(cells);
-      // Board already has groups, so a player move must fail closed.
-      final blockedMove = applyWomboCoreMove(
-        state,
-        Move(offerIndex: 0, tap: Coordinate(row: 7, column: 0)),
-      );
-      expect(blockedMove, isA<WomboMoveUnsafe>());
+      final cells = _empty();
+      _put(cells, 0, 0, Shape.circle, Direction.up);
+      _put(cells, 0, 1, Shape.circle, Direction.up);
+      _put(cells, 1, 0, Shape.circle, Direction.up);
+      _put(cells, 4, 3, Shape.diamond, Direction.right);
+      _put(cells, 4, 6, Shape.diamond, Direction.left);
+      _put(cells, 6, 4, Shape.diamond, Direction.up);
+      _put(cells, 6, 5, Shape.diamond, Direction.up);
+      expect(scanWomboGroups(cells).foundGroup, isFalse);
 
-      final stable = _empty();
-      _put(stable, 0, 0, Shape.circle, Direction.right);
-      _put(stable, 0, 1, Shape.circle, Direction.right);
-      _put(stable, 1, 0, Shape.circle, Direction.right);
-      // Fourth circle is placed by the move onto (1,1) via right landing from (1,1)?
-      // Tap (1,1) with right offer: forward (1,2) empty, lands at (1,2). Need landing (1,1).
-      // Offer direction right lands forward if free. Tap (1,0) is occupied.
-      // Use offer 1 diamond left? Simpler: place circle with direction that stays.
       final play = WomboCoreState(
-        cells: stable,
+        cells: cells,
         blocked: const [],
         offers: [
           OfferLive(_p(Shape.circle, Direction.up)),
-          OfferLive(_p(Shape.diamond, Direction.left)),
+          OfferLive(_p(Shape.triangle, Direction.left)),
           OfferLive(_p(Shape.triangle, Direction.down)),
         ],
         futurePieces: [_p(Shape.triangle, Direction.up)],
-        turnsUsed: 0,
-        score: 0,
+        turnsUsed: 4,
+        score: 10,
         status: GameStatus.inProgress,
       );
-      // Tap (1,1): up from (1,1) is (0,1) occupied, so lands on (1,1) and completes 2x2.
+      // Up from (1,1) is occupied, so the circle lands on (1,1) and completes the 2x2.
       final result = applyWomboCoreMove(
         play,
         Move(offerIndex: 0, tap: Coordinate(row: 1, column: 1)),
       );
       expect(result, isA<WomboMoveApplied>());
       final applied = result as WomboMoveApplied;
-      expect(applied.turnsUsed, 1);
-      expect(applied.waveCount, greaterThanOrEqualTo(1));
-      expect(applied.finalState.turnsUsed, 1);
+      expect(applied.landing, Coordinate(row: 1, column: 1));
+      expect(applied.waveCount, greaterThanOrEqualTo(2));
+      expect(applied.turnsUsed, play.turnsUsed + 1);
+      expect(applied.finalState.turnsUsed, play.turnsUsed + 1);
+
+      final seen = <String>{};
+      var scoreSum = 0;
+      for (final wave in applied.waves) {
+        expect(wave.clearedCells.length, greaterThanOrEqualTo(4));
+        for (final cell in wave.clearedCells) {
+          expect(seen.add('${cell.row},${cell.column}'), isTrue);
+        }
+        scoreSum += wave.scoreDelta;
+      }
+      expect(applied.scoreDelta, scoreSum);
+      expect(applied.finalState.score, play.score + scoreSum);
+      expect(scanWomboGroups(applied.finalState.cells).foundGroup, isFalse);
     });
 
     test('no gravity is applied', () {
@@ -400,6 +426,99 @@ void main() {
         File('test/goldens/wombo_core_shift_chain.json').readAsStringSync(),
       );
       expect(result.toJson(), golden);
+    });
+  });
+
+  group('placement adapter', () {
+    test('v2 carrier reuses placement without mutating the Wombo board', () {
+      final cells = _empty();
+      _put(cells, 2, 2, Shape.circle, Direction.right);
+      final state = WomboCoreState(
+        cells: cells,
+        blocked: [Coordinate(row: 7, column: 7)],
+        offers: [
+          OfferLive(_p(Shape.diamond, Direction.right)),
+          OfferLive(_p(Shape.triangle, Direction.left)),
+          OfferLive(_p(Shape.circle, Direction.down)),
+        ],
+        futurePieces: [
+          _p(Shape.triangle, Direction.up),
+          _p(Shape.circle, Direction.down),
+        ],
+        turnsUsed: 3,
+        score: 40,
+        status: GameStatus.inProgress,
+      );
+      final placement = applyWomboPlacement(
+        state,
+        Move(offerIndex: 0, tap: Coordinate(row: 4, column: 4)),
+      );
+      expect(placement, isA<PlacementApplied>());
+      final applied = placement as PlacementApplied;
+      expect(applied.before.rulesVersion, RulesVersion.core001V2);
+      expect(applied.turnsUsed, 4);
+      expect(applied.score, 40);
+      expect(applied.landing, Coordinate(row: 4, column: 5));
+      expect(applied.offerConsumption, isA<OfferWillReplace>());
+      final consumption = applied.offerConsumption as OfferWillReplace;
+      expect(consumption.replacement, _p(Shape.triangle, Direction.up));
+      expect(consumption.remainingFuture, hasLength(1));
+      expect(state.cells[4][4], isNull);
+      expect(state.cells[4][5], isNull);
+      expect(applied.cells[4][5]?.shape, Shape.diamond);
+      expect(applied.before.status, GameStatus.inProgress);
+      expect(state.moveLimit, isNull);
+      expect(applied.before.moveLimit, 4);
+    });
+
+    test('adapter keeps placement validation and empty-future deferral', () {
+      final cells = _empty();
+      final ended = WomboCoreState(
+        cells: cells,
+        blocked: const [],
+        offers: [
+          OfferLive(_p(Shape.circle, Direction.up)),
+          OfferLive(_p(Shape.diamond, Direction.left)),
+          OfferLive(_p(Shape.triangle, Direction.down)),
+        ],
+        futurePieces: const [],
+        turnsUsed: 1,
+        score: 0,
+        status: GameStatus.ended,
+      );
+      final endedPlacement = applyWomboPlacement(
+        ended,
+        Move(offerIndex: 0, tap: Coordinate(row: 0, column: 0)),
+      );
+      expect(endedPlacement, isA<PlacementRejected>());
+      expect(
+        (endedPlacement as PlacementRejected).code,
+        GameplayRejection.gameEnded,
+      );
+
+      final open = WomboCoreState(
+        cells: cells,
+        blocked: [Coordinate(row: 0, column: 1)],
+        offers: ended.offers,
+        futurePieces: const [],
+        turnsUsed: 0,
+        score: 0,
+        status: GameStatus.inProgress,
+      );
+      final blocked = applyWomboPlacement(
+        open,
+        Move(offerIndex: 0, tap: Coordinate(row: 0, column: 1)),
+      );
+      expect((blocked as PlacementRejected).code, GameplayRejection.blockedTap);
+
+      final deferred = applyWomboPlacement(
+        open,
+        Move(offerIndex: 0, tap: Coordinate(row: 0, column: 0)),
+      );
+      expect(
+        (deferred as PlacementApplied).offerConsumption,
+        isA<OfferReplacementDeferred>(),
+      );
     });
   });
 
