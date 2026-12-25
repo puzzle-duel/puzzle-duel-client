@@ -82,8 +82,11 @@ deduplication history; future migration must preserve valid state.
 - Home: one Native Advanced card inside the scroll, after the daily challenge
   and before Leaderboard / Practice. Sticky bottom banner is removed. iOS and
   Android `homeNative` factories render media, icon, headline, CTA, localized
-  Reklam/Advertisement and the SDK AdChoices view. No-fill, timeout and load
-  failure collapse to the previous 32dp gap. A late fill animates in.
+  Reklam/Advertisement and the SDK AdChoices view. While a permitted request
+  is in flight the reserved card shows a skeleton. No-fill, timeout and load
+  failure keep the same card height and show the Puzzle Duel motto fallback.
+  A later successful retry replaces the fallback with the NativeAd. Ads that
+  are not requested still collapse to the previous 32dp gap.
 - Practice: fixed 300×250 MREC in remaining safe space, no extra ad-only scroll.
 - Leaderboard: fixed bottom adaptive banner outside independently scrolling ranks.
 - Tournament Results: compact adaptive banner after the Return Home action,
