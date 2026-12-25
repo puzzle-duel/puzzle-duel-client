@@ -413,9 +413,20 @@ void main() {
     showHome.value = false;
     await tester.pump();
     await tester.pump();
-    expect(sdk.natives[0].disposals, 1);
-    expect(sdk.natives[1].disposals, 0);
-    expect(find.byKey(const Key('fake-native-ad-1')), findsOneWidget);
+    // Native loads are concurrent, so SDK completion order is not a stable
+    // proxy for slot ownership. Assert the ownership invariant through the
+    // surviving rendered view: exactly one handle is disposed, and the only
+    // undisposed handle is the one still mounted in the secondary slot.
+    expect(sdk.natives.where((native) => native.disposals == 1), hasLength(1));
+    expect(sdk.natives.where((native) => native.disposals == 0), hasLength(1));
+    final survivingIndex = sdk.natives.indexWhere(
+      (native) => native.disposals == 0,
+    );
+    expect(
+      find.byKey(Key('fake-native-ad-$survivingIndex')),
+      findsOneWidget,
+    );
+    expect(find.byKey(const Key('native-ad-container-secondary')), findsOneWidget);
     expect(find.byKey(const Key('native-ad-container-home')), findsNothing);
   });
 
