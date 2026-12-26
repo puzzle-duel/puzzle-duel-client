@@ -43,6 +43,7 @@ import 'package:puzzle_duel_mobile/tournament/player_profile_screen.dart';
 import 'package:puzzle_duel_mobile/tournament/public_player_profile_screen.dart';
 import 'package:puzzle_duel_mobile/tournament/public_profile.dart';
 import 'package:puzzle_duel_mobile/tournament/practice_flow.dart';
+import 'package:puzzle_duel_mobile/tournament/wombo_combo_flow.dart';
 import 'package:puzzle_duel_mobile/tournament/practice_identity.dart';
 import 'package:puzzle_duel_mobile/tournament/practice_store.dart';
 import 'package:puzzle_duel_mobile/tournament/provider_sign_in.dart';
@@ -879,6 +880,16 @@ void _openPractice(BuildContext context, TournamentController controller) {
   );
 }
 
+void _openWombo(BuildContext context, TournamentController controller) {
+  controller.haptics.selection();
+  Navigator.of(context).push(
+    tournamentPageRoute<void>(
+      settings: const RouteSettings(name: 'wombo-combo'),
+      builder: (context) => WomboComboFlow(controller: controller),
+    ),
+  );
+}
+
 void _openLeaderboardFromHome(
   BuildContext context,
   TournamentController controller,
@@ -1436,20 +1447,40 @@ final class _HomeActions extends StatelessWidget {
       subtitle: copy.practiceLevels,
       onTap: () => _openPractice(context, controller),
     );
+    final wombo = _ActionCard(
+      cardKey: const Key('wombo-combo'),
+      icon: Icons.auto_awesome_rounded,
+      iconColor: GameTokens.accent,
+      title: copy.pick('Wombo Combo', 'Wombo Combo'),
+      subtitle: copy.pick('8×8 chain clears', '8×8 zincir patlama'),
+      onTap: () => _openWombo(context, controller),
+    );
     if (stacked) {
       return Column(
-        children: [leaderboard, const SizedBox(height: 12), practice],
+        children: [
+          leaderboard,
+          const SizedBox(height: 12),
+          practice,
+          const SizedBox(height: 12),
+          wombo,
+        ],
       );
     }
-    return IntrinsicHeight(
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Expanded(child: leaderboard),
-          const SizedBox(width: 12),
-          Expanded(child: practice),
-        ],
-      ),
+    return Column(
+      children: [
+        IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(child: leaderboard),
+              const SizedBox(width: 12),
+              Expanded(child: practice),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        wombo,
+      ],
     );
   }
 }
