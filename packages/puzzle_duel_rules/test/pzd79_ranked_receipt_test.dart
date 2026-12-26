@@ -6,9 +6,8 @@ import 'package:puzzle_duel_rules/puzzle_duel_rules.dart';
 import 'package:test/test.dart';
 
 void main() {
-  final raw = File(
-    'test/goldens/pzd79_ranked_receipts.json',
-  ).readAsStringSync().trim();
+  final file = File('test/goldens/pzd79_ranked_receipts.json');
+  final raw = file.readAsStringSync().trim();
   final fixture = jsonDecode(raw) as Map<String, dynamic>;
 
   test('backend-generated fixture identity is pinned', () {
@@ -59,10 +58,10 @@ void main() {
           pre.cursor + presentation.flowSteps.length,
         );
         expect(presentation.snapshot.preview, hasLength(4));
-        expect(
-          scanSharedPatternGroups(presentation.snapshot.board.cells).foundMatch,
-          isFalse,
+        final matches = scanSharedPatternGroups(
+          presentation.snapshot.board.cells,
         );
+        expect(matches.foundMatch, isFalse);
         expect(
           () => parseCelestialRankedPresentation(
             receipt,
