@@ -8,7 +8,9 @@ void main() {
     cells[1][2] = const Piece(shape: Shape.circle, direction: Direction.left);
     cells[2][1] = const Piece(shape: Shape.circle, direction: Direction.down);
     cells[2][2] = const Piece(shape: Shape.circle, direction: Direction.right);
-    final initial = [for (final row in cells) [...row]];
+    final initial = [
+      for (final row in cells) [...row],
+    ];
     expect(scanMatchGroups(cells).cleared, isEmpty);
     final scan = scanSharedPatternGroups(cells);
     expect(scan.matchGroupCount, 1);
