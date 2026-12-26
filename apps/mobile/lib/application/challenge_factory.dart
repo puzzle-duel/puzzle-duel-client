@@ -49,4 +49,15 @@ final class ChallengeFactory {
       ablation: ablation,
     );
   }
+
+  /// Shared geometry for new offline Practice rounds only.
+  PracticeDynamicFunGenerationResult generateSharedPatternPractice({
+    required DifficultyProfile profile,
+    required int seed,
+  }) {
+    return generateSharedPatternPracticeChallenge(
+      difficulty: profile,
+      seed: seed,
+    );
+  }
 }

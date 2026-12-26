@@ -243,7 +243,7 @@ void main() {
     final initial = session.view.canonicalState!;
     expect(initial.boardSize, 5);
     expect(initial.moveLimit, 15);
-    expect(session.generatorVersionId, kCelestialPracticeGenerator);
+    expect(session.generatorVersionId, kSharedPatternCelestialPracticeGenerator);
     final fingerprint = celestialPracticeInitialBoardFingerprint(initial);
     for (var turn = 0; turn < initial.moveLimit; turn++) {
       final current = session.view.canonicalState!;
@@ -266,8 +266,8 @@ void main() {
     final record = records.single as Map;
     expect(record['verifiedRank'], isFalse);
     expect(record['difficulty'], 'hard');
-    expect(record['rulesVersion'], kCelestialPracticeRules);
-    expect(record['generatorVersion'], kCelestialPracticeGenerator);
+    expect(record['rulesVersion'], kSharedPatternCelestialPracticeRules);
+    expect(record['generatorVersion'], kSharedPatternCelestialPracticeGenerator);
     expect(record['score'], finished.score);
     expect(record['moveCount'], finished.turnsUsed);
     await tester.ensureVisible(find.byKey(const Key('practice-replay')));

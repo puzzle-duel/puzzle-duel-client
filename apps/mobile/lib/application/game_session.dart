@@ -620,6 +620,47 @@ final class GameSession extends ChangeNotifier {
     PracticeAdaptiveVariant practiceAdaptiveVariant =
         PracticeAdaptiveVariant.standard,
     DynamicFunAblation practiceDynamicFunAblation = DynamicFunAblation.full,
+  }) => _startRound(
+    profile: profile,
+    seed: seed,
+    practiceComboFriendly: practiceComboFriendly,
+    practiceDynamicFun: practiceDynamicFun,
+    practiceCelestialFlow: practiceCelestialFlow,
+    practiceAdaptiveVariant: practiceAdaptiveVariant,
+    practiceDynamicFunAblation: practiceDynamicFunAblation,
+    sharedPattern: false,
+  );
+
+  /// New offline Practice rounds always use the common geometry and FIFO.
+  /// Historical callers remain pinned to their own generator/replay identity.
+  bool startSharedPatternPracticeRound({
+    required DifficultyProfile profile,
+    required int seed,
+  }) {
+    if (onAuthoritativeTap != null || predictionEnabled) {
+      throw StateError('shared Practice must remain offline');
+    }
+    return _startRound(
+      profile: profile,
+      seed: seed,
+      practiceComboFriendly: true,
+      practiceDynamicFun: true,
+      practiceCelestialFlow: true,
+      practiceAdaptiveVariant: PracticeAdaptiveVariant.standard,
+      practiceDynamicFunAblation: DynamicFunAblation.full,
+      sharedPattern: true,
+    );
+  }
+
+  bool _startRound({
+    required DifficultyProfile profile,
+    required int seed,
+    required bool practiceComboFriendly,
+    required bool practiceDynamicFun,
+    required bool practiceCelestialFlow,
+    required PracticeAdaptiveVariant practiceAdaptiveVariant,
+    required DynamicFunAblation practiceDynamicFunAblation,
+    required bool sharedPattern,
   }) {
     _clearWomboPresentation();
     InteractionPerf.mark('session.startRound.begin');
@@ -640,11 +681,16 @@ final class GameSession extends ChangeNotifier {
       final dynamicFun = InteractionPerf.spanSync(
         'session.generatePracticeDynamicFun',
         () {
-          return _factory.generatePracticeDynamicFun(
-            profile: profile,
-            seed: seed,
-            ablation: practiceDynamicFunAblation,
-          );
+          return sharedPattern
+              ? _factory.generateSharedPatternPractice(
+                  profile: profile,
+                  seed: seed,
+                )
+              : _factory.generatePracticeDynamicFun(
+                  profile: profile,
+                  seed: seed,
+                  ablation: practiceDynamicFunAblation,
+                );
         },
       );
       switch (dynamicFun) {
@@ -661,10 +707,14 @@ final class GameSession extends ChangeNotifier {
           if (practiceCelestialFlow &&
               onAuthoritativeTap == null &&
               !predictionEnabled) {
-            _celestialPractice = startCelestialPractice(challenge);
+            _celestialPractice = sharedPattern
+                ? startSharedPatternCelestialPractice(challenge)
+                : startCelestialPractice(challenge);
             _canonical = _celestialPractice!.board;
-            _generatorVersionId = kCelestialPracticeGenerator;
-            _balanceLabel = kCelestialPracticeRules;
+            _generatorVersionId = sharedPattern
+                ? kSharedPatternCelestialPracticeGenerator
+                : kCelestialPracticeGenerator;
+            _balanceLabel = _celestialPractice!.rulesId;
           }
           _phase = state.status == GameStatus.ended
               ? GameScreenPhase.ended
@@ -1257,7 +1307,11 @@ final class GameSession extends ChangeNotifier {
       returnToMenu();
       return;
     }
-    startRound(profile: profile, seed: seed);
+    if (_celestialPractice?.usesSharedPatterns == true) {
+      startSharedPatternPracticeRound(profile: profile, seed: seed);
+    } else {
+      startRound(profile: profile, seed: seed);
+    }
   }
 
   void _invalidateResolutions() {

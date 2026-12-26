@@ -35,6 +35,70 @@ Coordinate? firstEmpty(GameState state) {
 }
 
 void main() {
+  test('new Practice is pinned to shared patterns, FIFO and score economy', () {
+    for (final profile in DifficultyProfile.values) {
+      final session = GameSession();
+      addTearDown(session.dispose);
+      const seed = 42;
+      final generated = generateSharedPatternPracticeChallenge(
+        difficulty: profile,
+        seed: seed,
+      );
+      expect(generated, isA<PracticeDynamicFunChallenge>());
+      final expected = startSharedPatternCelestialPractice(
+        generated as PracticeDynamicFunChallenge,
+      );
+      expect(
+        session.startSharedPatternPracticeRound(profile: profile, seed: seed),
+        isTrue,
+      );
+      expect(
+        session.generatorVersionId,
+        kSharedPatternCelestialPracticeGenerator,
+      );
+      expect(session.balanceLabel, kSharedPatternCelestialPracticeRules);
+      expect(session.view.canonicalState!.toJson(), expected.board.toJson());
+      expect(session.view.celestialQueue, expected.queue);
+      expect(
+        session.view.canonicalState!.moveLimit,
+        celestialPracticeMoveLimit(profile),
+      );
+      final board = expected.board;
+      Move? move;
+      CelestialPracticeMove? outcome;
+      search:
+      for (var offer = 0; offer < 3; offer++) {
+        for (var row = 0; row < board.boardSize; row++) {
+          for (var column = 0; column < board.boardSize; column++) {
+            final candidate = Move(
+              offerIndex: offer,
+              tap: Coordinate(row: row, column: column),
+            );
+            final probe = applyCelestialPracticeMove(expected, candidate);
+            if (probe.result is MoveApplied) {
+              move = candidate;
+              outcome = probe;
+              break search;
+            }
+          }
+        }
+      }
+      expect(move, isNotNull);
+      session.selectOffer(move!.offerIndex);
+      expect(session.submitTap(move.tap), isTrue);
+      expect(
+        session.view.canonicalState!.toJson(),
+        outcome!.state.board.toJson(),
+      );
+      expect(session.view.canonicalState!.turnsUsed, board.turnsUsed + 1);
+      expect(session.view.canonicalState!.moveLimit, board.moveLimit);
+      expect(session.view.activeScript!.celestialFlow, isNotNull);
+      session.playAgain();
+      expect(session.generatorVersionId, kSharedPatternCelestialPracticeGenerator);
+      expect(session.view.canonicalState!.toJson(), expected.board.toJson());
+    }
+  });
+
   test('starts Easy/Medium/Hard rounds from UAT seed', () {
     final session = GameSession();
     for (final profile in DifficultyProfile.values) {
