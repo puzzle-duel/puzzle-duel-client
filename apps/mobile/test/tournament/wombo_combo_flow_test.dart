@@ -2,7 +2,10 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:puzzle_duel_mobile/presentation/widgets/piece_glyph.dart';
+import 'package:puzzle_duel_mobile/application/game_session.dart';
+import 'package:puzzle_duel_mobile/presentation/game/board/accessible_board.dart';
+import 'package:puzzle_duel_mobile/presentation/game/board/game_board_level_frame.dart';
+import 'package:puzzle_duel_mobile/presentation/gameplay2/celestial_motion.dart';
 import 'package:puzzle_duel_mobile/tournament/practice_identity.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_controller.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_copy.dart';
@@ -44,8 +47,13 @@ void main() {
       await tester.pump();
 
       expect(find.byKey(const Key('wombo-board')), findsOneWidget);
-      expect(find.byKey(const Key('wombo-cell-0-0')), findsOneWidget);
-      expect(find.byKey(const Key('wombo-cell-7-7')), findsOneWidget);
+      expect(find.byType(CelestialPlayBoard), findsOneWidget);
+      expect(find.byType(AccessibleBoard), findsOneWidget);
+      expect(find.byKey(const Key('level-board-frame')), findsOneWidget);
+      expect(find.byKey(const Key('offer-tray-frame')), findsOneWidget);
+      expect(find.byKey(const ValueKey('celestial-queue-0')), findsNothing);
+      expect(find.byKey(const Key('board-cell-0-0')), findsOneWidget);
+      expect(find.byKey(const Key('board-cell-7-7')), findsOneWidget);
       expect(find.byKey(const Key('offer-slot-0')), findsOneWidget);
       expect(find.byKey(const Key('offer-slot-2')), findsOneWidget);
 
@@ -73,10 +81,10 @@ void main() {
       expect(row, isNotNull);
       await tester.tap(find.byKey(const Key('offer-slot-0')));
       await tester.pump();
-      await tester.tap(find.byKey(Key('wombo-cell-$row-$column')));
+      await tester.tap(find.byKey(Key('board-cell-$row-$column')));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
-      expect(find.byKey(const Key('wombo-hud')), findsOneWidget);
+      expect(find.byKey(const Key('wombo-budget')), findsOneWidget);
     },
   );
 
@@ -129,7 +137,6 @@ void main() {
     expect(selectedResult, isNotNull);
     final move = selectedMove!;
     final result = selectedResult!;
-    final first = result.core.waves.first;
 
     await tester.pumpWidget(
       MaterialApp(
@@ -147,40 +154,81 @@ void main() {
     await tester.tap(find.byKey(Key('offer-slot-${move.offerIndex}')));
     await tester.pump();
     await tester.tap(
-      find.byKey(Key('wombo-cell-${move.tap.row}-${move.tap.column}')),
+      find.byKey(Key('board-cell-${move.tap.row}-${move.tap.column}')),
     );
     await tester.pump();
 
-    void expectBoard(List<List<Piece?>> cells) {
+    final session = tester.widget<AccessibleBoard>(
+      find.byType(AccessibleBoard),
+    ).session;
+    expect(session.isWombo, isTrue);
+    expect(session.applyMoveCallCount, 0);
+    expect(session.womboMoves, [move]);
+    expect(session.womboPlay!.board.cells, result.play.board.cells);
+    expect(session.womboPlay!.board.score, result.play.board.score);
+    expect(session.view.celestialQueue, isNull);
+    final script = session.view.activeScript!;
+    expect(script.womboMove!.core.waveCount, result.core.waveCount);
+    expect(script.waves.length, result.core.waveCount);
+    for (var i = 0; i < script.waves.length; i++) {
+      expect(script.waves[i].cleared, result.core.waves[i].clearedCells);
+      expect(script.waves[i].moved, result.core.waves[i].movedPieces);
+      expect(script.waves[i].scoreDelta, result.core.waves[i].scoreDelta);
+    }
+    expect(
+      buildScoreFlights(script: script).fold<int>(0, (sum, f) => sum + f.points),
+      result.core.scoreDelta,
+    );
+    // Finish the shared animation with a bounded pump loop (ghost animation
+    // repeats while playing, so pumpAndSettle is intentionally not used).
+    for (var i = 0; i < 160 && session.view.isResolving; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(session.view.isResolving, isFalse);
+    expect(session.view.canonicalState!.cells, result.play.board.cells);
+    expect(session.view.canonicalState!.score, result.play.board.score);
+  });
+
+  test('Wombo session cannot fall back to legacy applyMove', () {
+    final session = GameSession();
+    addTearDown(session.dispose);
+    final play = startWomboPlay(42);
+    session.applyMoveOverride = (_, _) => throw StateError('legacy engine');
+    session.startWomboPresentation(play);
+    expect(session.view.celestialQueue, isNull);
+    Move? legal;
+    outer:
+    for (var offer = 0; offer < 3; offer++) {
       for (var row = 0; row < 8; row++) {
         for (var column = 0; column < 8; column++) {
-          final glyph = find.descendant(
-            of: find.byKey(Key('wombo-cell-$row-$column')),
-            matching: find.byType(PieceGlyph),
+          final move = Move(
+            offerIndex: offer,
+            tap: Coordinate(row: row, column: column),
           );
-          final expected = cells[row][column];
-          if (expected == null) {
-            expect(glyph, findsNothing);
-          } else {
-            expect(glyph, findsOneWidget);
-            final actual = tester.widget<PieceGlyph>(glyph).piece;
-            expect(actual.shape, expected.shape);
-            expect(actual.direction, expected.direction);
+          if (applyWomboPlayMove(play, move) is WomboPlayMoveApplied) {
+            legal = move;
+            break outer;
           }
         }
       }
     }
-
-    await tester.pump(const Duration(milliseconds: 220));
-    expectBoard(first.boardAfterClear);
-    await tester.pump(const Duration(milliseconds: 160));
-    expectBoard(first.boardAfterShift);
-
-    for (var wave = 1; wave < result.core.waveCount; wave++) {
-      await tester.pump(const Duration(milliseconds: 220));
-      await tester.pump(const Duration(milliseconds: 160));
-    }
-    await tester.pumpAndSettle();
-    expectBoard(result.play.board.cells);
+    expect(legal, isNotNull);
+    final move = legal!;
+    final expected = applyWomboPlayMove(play, move) as WomboPlayMoveApplied;
+    session.selectOffer(move.offerIndex);
+    expect(session.submitTap(move.tap), isTrue);
+    expect(session.applyMoveCallCount, 0);
+    expect(session.womboPlay!.board.score, expected.play.board.score);
+    expect(session.view.movesRemaining, expected.play.movesRemaining);
+    expect(session.submitTap(move.tap), isFalse);
+    expect(session.womboMoves.length, 1);
+    final token = session.view.activeScript!;
+    session.completeResolution(
+      generation: token.generation,
+      resolutionId: token.resolutionId,
+    );
+    expect(session.view.phase, GameScreenPhase.playing);
+    session.returnToMenu();
+    expect(session.isWombo, isFalse);
   });
 }

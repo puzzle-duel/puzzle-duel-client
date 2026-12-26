@@ -1,16 +1,24 @@
 import 'dart:async';
 import 'dart:math';
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:puzzle_duel_mobile/application/game_session.dart';
+import 'package:puzzle_duel_mobile/application/game_constants.dart';
+import 'package:puzzle_duel_mobile/presentation/game/board/game_board_level_frame.dart';
+import 'package:puzzle_duel_mobile/presentation/gameplay2/celestial_combo_atmosphere_overlay.dart';
+import 'package:puzzle_duel_mobile/presentation/gameplay2/gameplay2_practice_feedback.dart';
+import 'package:puzzle_duel_mobile/presentation/gameplay2/score_flight_overlay.dart';
+import 'package:puzzle_duel_mobile/progression/domain/profile_frame_tier.dart';
+import 'package:puzzle_duel_mobile/league/league_frame.dart';
+import 'package:puzzle_duel_mobile/tournament/public_profile.dart';
 import 'package:puzzle_duel_mobile/advertising/wombo_ad_ledger.dart';
-import 'package:puzzle_duel_mobile/presentation/feedback/app_feedback.dart';
 import 'package:puzzle_duel_mobile/diagnostics/diagnostic_runtime.dart';
 import 'package:puzzle_duel_mobile/diagnostics/puzzle_duel_logger.dart';
 import 'package:puzzle_duel_mobile/presentation/audio/game_sfx.dart';
 import 'package:puzzle_duel_mobile/presentation/audio/game_sfx_scope.dart';
 import 'package:puzzle_duel_mobile/presentation/game/offer_tray.dart';
 import 'package:puzzle_duel_mobile/presentation/widgets/arcade_backdrop.dart';
-import 'package:puzzle_duel_mobile/presentation/widgets/piece_glyph.dart';
 import 'package:puzzle_duel_mobile/theme/game_tokens.dart';
 import 'package:puzzle_duel_mobile/tournament/local_kv_store.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_controller.dart';
@@ -37,31 +45,45 @@ final class WomboComboFlow extends StatefulWidget {
   State<WomboComboFlow> createState() => _WomboComboFlowState();
 }
 
-final class _WomboComboFlowState extends State<WomboComboFlow> {
-  late WomboPlayState _play;
+final class _WomboComboFlowState extends State<WomboComboFlow>
+    with WidgetsBindingObserver {
+  final GameSession _session = GameSession();
+  final GlobalKey _boardKey = GlobalKey(debugLabel: 'wombo-board');
+  final GlobalKey _scoreKey = GlobalKey(debugLabel: 'wombo-score');
+  late final Gameplay2PracticeFeedbackController _feedback;
+  GameSfx? _boundSfx;
   late int _seed;
   late String _completionId;
-  List<List<Piece?>>? _presentationCells;
-  final List<Move> _moves = [];
-  int? _selected;
-  bool _resolving = false;
+  late int _accountEpoch;
+  bool _finishing = false;
   bool _finished = false;
-  String? _comboBanner;
-  Set<String> _clearing = {};
-  int _generation = 0;
   int? _adBoundary;
+  Timer? _resultHold;
+  MoveFeedbackKind? _seenFeedback;
+
+  WomboPlayState get _play => _session.womboPlay!;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _feedback = Gameplay2PracticeFeedbackController.forProductionPractice(
+      hapticsEnabled: widget.controller.settings.haptics,
+    );
     _seed = widget.seed ?? Random().nextInt(1 << 31);
+    _accountEpoch = widget.controller.accountStateEpoch;
     try {
-      _play = startWomboPlay(_seed, profile: widget.profile);
+      _session.startWomboPresentation(
+        startWomboPlay(_seed, profile: widget.profile),
+      );
     } on StateError {
       _seed = 42;
-      _play = startWomboPlay(_seed, profile: widget.profile);
+      _session.startWomboPresentation(
+        startWomboPlay(_seed, profile: widget.profile),
+      );
     }
     _completionId = _newCompletionId();
+    _session.addListener(_onSession);
     unawaited(
       DiagnosticRuntime.logger.log(
         LogEvent(
@@ -73,145 +95,130 @@ final class _WomboComboFlowState extends State<WomboComboFlow> {
     );
   }
 
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final sfx = GameSfxScope.maybeOf(context);
+    if (!identical(_boundSfx, sfx)) {
+      _boundSfx?.removeListener(_syncMute);
+      _boundSfx = sfx;
+      _boundSfx?.addListener(_syncMute);
+      _syncMute();
+    }
+    _feedback.setHapticsEnabled(widget.controller.settings.haptics);
+  }
+
+  void _syncMute() => _feedback.syncAudioMuted(_boundSfx?.muted ?? false);
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    switch (state) {
+      case AppLifecycleState.paused:
+      case AppLifecycleState.hidden:
+      case AppLifecycleState.detached:
+        _feedback.enterBackground();
+        _session.reconcileScorePresentation();
+      case AppLifecycleState.resumed:
+        _feedback.leaveBackground();
+      case AppLifecycleState.inactive:
+        break;
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _boundSfx?.removeListener(_syncMute);
+    _resultHold?.cancel();
+    _session.removeListener(_onSession);
+    _session.dispose();
+    _feedback.dispose();
+    super.dispose();
+  }
+
   String _newCompletionId() =>
       'wombo-$_seed-${DateTime.now().microsecondsSinceEpoch}-'
       '${Random.secure().nextInt(1 << 32).toRadixString(16)}';
 
-  Future<void> _place(int row, int column) async {
-    if (_resolving || _finished || _selected == null) return;
-    final move = Move(
-      offerIndex: _selected!,
-      tap: Coordinate(row: row, column: column),
-    );
-    final applied = applyWomboPlayMove(_play, move);
-    switch (applied) {
-      case WomboPlayMoveRejected():
-        widget.controller.haptics.rejected();
-        GameSfxScope.maybeOf(context)?.play(GameSfxEvent.reject);
-        widget.controller.presentAppFeedback(
-          kind: AppFeedbackKind.warning,
-          message: TournamentCopy.of(context).pick(
-            'That cell cannot take this piece.',
-            'Bu hücre bu taşı alamaz.',
-          ),
-        );
-        return;
-      case WomboPlayMoveUnsafe():
-        widget.controller.haptics.rejected();
-        widget.controller.presentAppFeedback(
-          kind: AppFeedbackKind.warning,
-          message: TournamentCopy.of(context).pick(
-            'The board could not resolve that move.',
-            'Tahta bu hamleyi çözemedi.',
-          ),
-        );
-        return;
-      case WomboPlayMoveApplied():
-        await _present(applied, move);
+  void _onSession() {
+    if (!mounted) return;
+    final view = _session.view;
+    _feedback.setHapticsEnabled(widget.controller.settings.haptics);
+    if (view.feedbackKind != MoveFeedbackKind.none &&
+        view.feedbackKind != _seenFeedback) {
+      _feedback.handleRejected();
     }
+    _seenFeedback = view.feedbackKind;
+    if (view.phase == GameScreenPhase.ended && !_finishing && !_finished) {
+      _finishing = true;
+      // The shared board has finished the actual resolver trace.
+      unawaited(_finalize());
+    }
+    setState(() {});
   }
 
-  Future<void> _present(WomboPlayMoveApplied applied, Move move) async {
-    final generation = ++_generation;
-    final placed = [for (final row in _play.board.cells) List<Piece?>.of(row)];
-    final landing = applied.core.landing;
-    placed[landing.row][landing.column] =
-        _play.board.offers[move.offerIndex].pieceOrNull;
-    setState(() {
-      _presentationCells = placed;
-      _resolving = true;
-      _selected = null;
-    });
-    widget.controller.haptics.accepted();
-    final sfx = GameSfxScope.maybeOf(context);
-    sfx?.play(GameSfxEvent.place);
-    final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    for (final wave in applied.core.waves) {
-      if (!mounted || generation != _generation) return;
-      setState(() {
-        _clearing = {
-          for (final cell in wave.clearedCells) '${cell.row},${cell.column}',
-        };
-        _comboBanner = wave.matchedGroups.any((group) => group.groupSize >= 6)
-            ? TournamentCopy.of(context).pick(
-                'Large group +${wave.scoreDelta}',
-                'Büyük grup +${wave.scoreDelta}',
-              )
-            : '+${wave.scoreDelta}';
-      });
-      sfx?.play(sfxForClearWave(wave.waveIndex));
-      widget.controller.haptics.cleared();
-      if (!reduceMotion) {
-        await Future<void>.delayed(const Duration(milliseconds: 220));
-      }
-      if (!mounted || generation != _generation) return;
-      setState(() {
-        _clearing = {};
-        _presentationCells = wave.boardAfterClear;
-      });
-      if (wave.movedPieces.isNotEmpty && !reduceMotion) {
-        await Future<void>.delayed(const Duration(milliseconds: 160));
-      }
-      if (!mounted || generation != _generation) return;
-      setState(() => _presentationCells = wave.boardAfterShift);
-    }
-    if (!mounted || generation != _generation) return;
-    if (applied.core.waveCount > 0) {
-      sfx?.play(GameSfxEvent.chainComplete);
-    }
-    _moves.add(move);
-    final ended = applied.play.board.status == GameStatus.ended;
-    setState(() {
-      _play = applied.play;
-      _presentationCells = null;
-      _resolving = ended;
-      _comboBanner = applied.comboLevel == 'Normal' ? null : applied.comboLevel;
-    });
-    if (ended) {
-      widget.controller.haptics.completed();
-      sfx?.play(GameSfxEvent.roundEnd);
-      await _recordCompletion();
-      if (!mounted || generation != _generation) return;
-      unawaited(_submitReplay());
-      setState(() {
-        _resolving = false;
-        _finished = true;
-      });
-    }
-  }
+  bool get _currentAccount =>
+      widget.controller.accountStateEpoch == _accountEpoch;
 
-  Future<void> _recordCompletion() async {
+  Future<void> _finalize() async {
+    final generation = _session.view.generation;
+    final completionId = _completionId;
+    final play = _play;
+    final moves = _session.womboMoves;
     try {
       final ledger = WomboAdLedger(
         DirectoryKvStore(widget.controller.stateDirectory),
       );
-      final completed = await ledger.recordCompletion(_completionId);
-      _adBoundary = WomboAdLedger.boundaryForCompleted(completed);
+      final completed = await ledger.recordCompletion(completionId);
+      if (mounted && _session.view.generation == generation) {
+        _adBoundary = WomboAdLedger.boundaryForCompleted(completed);
+      }
     } catch (_) {
       _adBoundary = null;
     }
+    if (!mounted || _session.view.generation != generation) return;
+    if (_currentAccount) {
+      unawaited(_submitReplay(completionId, play, moves));
+    }
+    void reveal() {
+      if (!mounted || _session.view.generation != generation) return;
+      setState(() {
+        _finishing = false;
+        _finished = true;
+      });
+    }
+    if (MediaQuery.disableAnimationsOf(context)) {
+      reveal();
+    } else {
+      _resultHold = Timer(kResolutionCompletionBeat, reveal);
+    }
   }
 
-  Future<void> _submitReplay() async {
+  Future<void> _submitReplay(
+    String completionId,
+    WomboPlayState play,
+    List<Move> moves,
+  ) async {
+    if (!_currentAccount) return;
     try {
       await widget.controller.api.post('/v1/wombo/replay', {
-        'completionId': _completionId,
-        'seed': _seed,
+        'completionId': completionId,
+        'seed': play.seed,
         'rulesetId': kWomboRulesetId,
         'rulesetVersion': kWomboRulesetVersion,
         'generatorId': kWomboGeneratorId,
-        'profileId': widget.profile.id,
-        'moves': [for (final move in _moves) move.toJson()],
-        'claimedScore': _play.board.score,
-        'claimedBonusMoves': _play.bonusMovesGranted,
+        'profileId': play.profile.id,
+        'moves': [for (final move in moves) move.toJson()],
+        'claimedScore': play.board.score,
+        'claimedBonusMoves': play.bonusMovesGranted,
       });
     } catch (_) {
-      // Offline and guest play stay local. XP waits for a later verified submit.
+      // Offline and guest play stay local. No local XP grant.
     }
   }
 
   Future<void> _leave() async {
-    if (_resolving) return;
+    if (_session.view.isResolving || _finishing) return;
     final manager = widget.controller.ads;
     if (!_finished || manager == null) {
       if (mounted) Navigator.of(context).pop();
@@ -220,7 +227,7 @@ final class _WomboComboFlowState extends State<WomboComboFlow> {
     await manager.continueAfterWomboResult(
       ledger: WomboAdLedger(DirectoryKvStore(widget.controller.stateDirectory)),
       boundary: _adBoundary,
-      stillCurrent: () => mounted,
+      stillCurrent: () => mounted && _currentAccount,
       action: () {
         if (mounted) Navigator.of(context).pop();
       },
@@ -228,7 +235,7 @@ final class _WomboComboFlowState extends State<WomboComboFlow> {
   }
 
   Future<void> _restart() async {
-    if (!_finished || _resolving) return;
+    if (!_finished || _finishing) return;
     final manager = widget.controller.ads;
     if (manager == null) {
       _startAgain();
@@ -237,253 +244,199 @@ final class _WomboComboFlowState extends State<WomboComboFlow> {
     await manager.continueAfterWomboResult(
       ledger: WomboAdLedger(DirectoryKvStore(widget.controller.stateDirectory)),
       boundary: _adBoundary,
-      stillCurrent: () => mounted && _finished,
+      stillCurrent: () => mounted && _finished && _currentAccount,
       action: _startAgain,
     );
   }
 
   void _startAgain() {
     if (!mounted) return;
-    setState(() {
-      _play = startWomboPlay(_seed, profile: widget.profile);
-      _completionId = _newCompletionId();
-      _adBoundary = null;
-      _presentationCells = null;
-      _moves.clear();
-      _selected = null;
-      _resolving = false;
-      _finished = false;
-      _comboBanner = null;
-      _clearing = {};
-      _generation += 1;
-    });
+    _resultHold?.cancel();
+    _feedback.cancelActive();
+    _completionId = _newCompletionId();
+    _accountEpoch = widget.controller.accountStateEpoch;
+    _adBoundary = null;
+    _finishing = false;
+    _finished = false;
+    _seenFeedback = null;
+    _session.startWomboPresentation(
+      startWomboPlay(_seed, profile: widget.profile),
+    );
+  }
+
+  ProfileFrameTier _frameTier() {
+    final epoch = widget.controller.accountStateEpoch;
+    final verified =
+        widget.controller.sessionAuth?.cachedAccess?.isVerified == true;
+    if (adaptiveLeagueFramesEnabled()) {
+      return presentationFrameTier(
+            leagueEnabled: true,
+            verified: verified,
+            leagueId: PublicProfileCache.instance.own?.leagueId,
+            levelTier: PublicProfileCache.instance.tierForEpoch(epoch),
+          ) ??
+          ProfileFrameTier.neutral;
+    }
+    return resolvePracticeBoardFrame(
+      verified: verified,
+      progressionEnabled: playerProgressionFeatureEnabled(),
+      cacheMatchesAccount: PublicProfileCache.instance.epoch == epoch,
+      tier: PublicProfileCache.instance.tierForEpoch(epoch),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final copy = TournamentCopy.of(context);
-    return Scaffold(
-      backgroundColor: GameTokens.bgDeep,
-      body: ArcadeBackdrop(
-        child: SafeArea(
-          child: Column(
-            children: [
-              _Hud(
-                copy: copy,
-                score: _play.board.score,
-                moves: _play.movesRemaining,
-                combo: _comboBanner,
-                onClose: _leave,
-              ),
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  child: _WomboBoard(
-                    play: _play,
-                    cells: _presentationCells ?? _play.board.cells,
-                    clearing: _clearing,
-                    enabled: !_resolving && !_finished,
-                    onTap: _place,
-                  ),
-                ),
-              ),
-              if (_finished)
-                _ResultBar(
-                  copy: copy,
-                  score: _play.board.score,
-                  bonus: _play.bonusMovesGranted,
-                  bestWave: _play.bestWaveCount,
-                  onAgain: _restart,
-                  onHome: _leave,
-                )
-              else
-                OfferTray(
-                  offers: _play.board.offers,
-                  selectedIndex: _selected,
-                  enabled: !_resolving,
-                  onSelect: (index) {
-                    widget.controller.haptics.selection();
-                    setState(() => _selected = index);
-                  },
-                ),
-            ],
-          ),
-        ),
+    final view = _session.view;
+    final state = view.canonicalState!;
+    final verified =
+        widget.controller.sessionAuth?.cachedAccess?.isVerified == true;
+    final hideFrame = verified &&
+        PublicProfileCache.instance.hidesLeagueOrnamentForEpoch(
+          widget.controller.accountStateEpoch,
+        );
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light.copyWith(
+        statusBarColor: const Color(0x00000000),
+        systemNavigationBarColor: const Color(0xFF070B14),
+        systemNavigationBarIconBrightness: Brightness.light,
       ),
-    );
-  }
-}
-
-final class _Hud extends StatelessWidget {
-  const _Hud({
-    required this.copy,
-    required this.score,
-    required this.moves,
-    required this.combo,
-    required this.onClose,
-  });
-
-  final TournamentCopy copy;
-  final int score;
-  final int moves;
-  final String? combo;
-  final VoidCallback onClose;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(8, 8, 8, 4),
-      child: Row(
-        children: [
-          IconButton(
-            key: const Key('wombo-close'),
-            onPressed: onClose,
-            icon: const Icon(Icons.close_rounded),
-            color: GameTokens.textPrimary,
-          ),
-          Expanded(
-            child: Column(
-              children: [
-                Text(
-                  copy.pick('Wombo Combo', 'Wombo Combo'),
-                  style: const TextStyle(
-                    color: GameTokens.textPrimary,
-                    fontWeight: FontWeight.w700,
-                    fontSize: 18,
-                  ),
-                ),
-                Text(
-                  copy.pick(
-                    'Score $score  ·  Moves $moves',
-                    'Skor $score  ·  Hamle $moves',
-                  ),
-                  key: const Key('wombo-hud'),
-                  style: const TextStyle(color: GameTokens.textSecondary),
-                ),
-                if (combo != null)
-                  Text(
-                    combo!,
-                    key: const Key('wombo-combo-level'),
-                    style: const TextStyle(
-                      color: GameTokens.scoreGlow,
-                      fontWeight: FontWeight.w700,
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        body: ArcadeBackdrop(
+          child: Stack(
+            children: [
+              const Positioned.fill(
+                child: IgnorePointer(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [
+                          Color(0xC4070B14),
+                          Color(0x66070B14),
+                          Color(0x00070B14),
+                        ],
+                        stops: [0.0, 0.18, 0.42],
+                      ),
                     ),
                   ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 48),
-        ],
-      ),
-    );
-  }
-}
-
-final class _WomboBoard extends StatelessWidget {
-  const _WomboBoard({
-    required this.play,
-    required this.cells,
-    required this.clearing,
-    required this.enabled,
-    required this.onTap,
-  });
-
-  final WomboPlayState play;
-  final List<List<Piece?>> cells;
-  final Set<String> clearing;
-  final bool enabled;
-  final void Function(int row, int column) onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final blocked = {
-      for (final cell in play.board.blocked) '${cell.row},${cell.column}',
-    };
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final side = min(constraints.maxWidth, constraints.maxHeight);
-        final cell = side / 8;
-        return Center(
-          child: SizedBox(
-            key: const Key('wombo-board'),
-            width: side,
-            height: side,
-            child: Column(
-              children: [
-                for (var row = 0; row < 8; row++)
-                  Expanded(
+                ),
+              ),
+              SafeArea(
+                child: GameplayAtmosphereScaffold(
+                  navigationBar: SizedBox(
+                    height: 52,
                     child: Row(
                       children: [
-                        for (var column = 0; column < 8; column++)
-                          Expanded(
-                            child: _Cell(
-                              key: Key('wombo-cell-$row-$column'),
-                              size: cell,
-                              piece: cells[row][column],
-                              blocked: blocked.contains('$row,$column'),
-                              clearing: clearing.contains('$row,$column'),
-                              enabled: enabled,
-                              onTap: () => onTap(row, column),
-                            ),
+                        IconButton(
+                          key: const Key('nav-back'),
+                          tooltip: copy.back,
+                          onPressed: view.isResolving || _finishing
+                              ? null
+                              : _leave,
+                          icon: const Icon(Icons.arrow_back),
+                        ),
+                        const SizedBox(width: 4),
+                        Expanded(
+                          child: Text(
+                            copy.womboCombo,
+                            key: const Key('wombo-play-title'),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context).textTheme.headlineSmall
+                                ?.copyWith(fontWeight: FontWeight.w800),
                           ),
+                        ),
+                        HudScoreReadout(
+                          key: _scoreKey,
+                          score: view.presentationScore,
+                          pulse: view.scorePulse,
+                          textKey: const Key('wombo-score'),
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 22,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
                       ],
                     ),
                   ),
-              ],
-            ),
-          ),
-        );
-      },
-    );
-  }
-}
-
-final class _Cell extends StatelessWidget {
-  const _Cell({
-    super.key,
-    required this.size,
-    required this.piece,
-    required this.blocked,
-    required this.clearing,
-    required this.enabled,
-    required this.onTap,
-  });
-
-  final double size;
-  final Piece? piece;
-  final bool blocked;
-  final bool clearing;
-  final bool enabled;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      button: enabled && piece == null && !blocked,
-      label: blocked
-          ? 'Blocked cell'
-          : piece == null
-          ? 'Empty cell'
-          : '${piece!.shape.wire} ${piece!.direction.wire}',
-      child: GestureDetector(
-        onTap: enabled ? onTap : null,
-        child: AnimatedOpacity(
-          duration: const Duration(milliseconds: 160),
-          opacity: clearing ? 0.15 : 1,
-          child: Container(
-            margin: const EdgeInsets.all(1),
-            decoration: BoxDecoration(
-              color: blocked
-                  ? GameTokens.border
-                  : GameTokens.surface.withValues(alpha: 0.92),
-              borderRadius: BorderRadius.circular(6),
-              border: Border.all(color: GameTokens.border),
-            ),
-            child: piece == null
-                ? null
-                : Center(
-                    child: PieceGlyph(piece: piece!, size: size * 0.72),
+                  atmosphere: CelestialComboAtmosphereOverlay(
+                    source: _feedback,
+                    readCue: () => _feedback.atmosphereCue,
                   ),
+                  child: Column(
+                    children: [
+                      SizedBox(
+                        height: 28,
+                        child: Text(
+                          '${copy.budgetLine(state.boardSize, state.moveLimit)} · ${copy.movesLeft(view.movesRemaining)}',
+                          key: const Key('wombo-budget'),
+                        ),
+                      ),
+                      Expanded(
+                        child: KeyedSubtree(
+                          key: const Key('wombo-board'),
+                          child: CelestialPlayBoard(
+                            session: _session,
+                            tier: _frameTier(),
+                            hideLeagueFrame: hideFrame,
+                            celestialFeedback: _feedback,
+                            comboLocaleTurkish: copy.isTurkish,
+                            boardKey: _boardKey,
+                          ),
+                        ),
+                      ),
+                      if (_finished)
+                        _ResultBar(
+                          copy: copy,
+                          score: _play.board.score,
+                          bonus: _play.bonusMovesGranted,
+                          bestWave: _play.bestWaveCount,
+                          onAgain: _restart,
+                          onHome: _leave,
+                        )
+                      else
+                        SizedBox(
+                          key: const Key('offer-tray-frame'),
+                          height: 152,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 12),
+                            child: OfferTray(
+                              offers: state.offers,
+                              selectedIndex: view.selectedOfferIndex,
+                              enabled: view.acceptsInput,
+                              selectionLabel: copy.selectPiece,
+                              translucentChrome: true,
+                              onSelect: (index) {
+                                applyTraySelection(
+                                  select: _session.selectOffer,
+                                  readSelection: () =>
+                                      _session.view.selectedOfferIndex,
+                                  feedback: _feedback,
+                                  index: index,
+                                );
+                                widget.controller.haptics.selection();
+                              },
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+              Positioned.fill(
+                child: ScoreFlightLayer(
+                  session: _session,
+                  boardKey: _boardKey,
+                  scoreKey: _scoreKey,
+                  turkish: copy.isTurkish,
+                ),
+              ),
+            ],
           ),
         ),
       ),

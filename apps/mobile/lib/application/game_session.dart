@@ -117,6 +117,12 @@ final class GameSession extends ChangeNotifier {
   PracticeDynamicFunSupply? _dynamicFunSupply;
   CelestialPracticeState? _celestialPractice;
   CelestialRankedPublicBoard? _rankedCelestialBoard;
+  WomboPlayState? _womboPlay;
+  final List<Move> _womboMoves = [];
+
+  bool get isWombo => _womboPlay != null;
+  WomboPlayState? get womboPlay => _womboPlay;
+  List<Move> get womboMoves => List<Move>.unmodifiable(_womboMoves);
 
   /// True while this session is bound to a ranked/tournament celestial board.
   bool get isRankedCelestial => _rankedCelestialBoard != null;
@@ -412,6 +418,7 @@ final class GameSession extends ChangeNotifier {
   }
 
   void returnToMenu() {
+    _clearWomboPresentation();
     _invalidateResolutions();
     _generation += 1;
     _phase = GameScreenPhase.menu;
@@ -442,6 +449,7 @@ final class GameSession extends ChangeNotifier {
     GameState state, {
     CelestialRankedPublicBoard? celestial,
   }) {
+    _clearWomboPresentation();
     if (celestial != null && state != celestial.board) {
       throw ArgumentError('ranked public board mismatch');
     }
@@ -555,7 +563,7 @@ final class GameSession extends ChangeNotifier {
   }) {
     // Ranked Celestial must use a validated server receipt, never CORE-001
     // resolution with structural placeholder offers.
-    if (_rankedCelestialBoard != null) return null;
+    if (_rankedCelestialBoard != null || isWombo) return null;
     _authoritativeBusy = false;
     authoritativeOutcomeUnknown = false;
     _selectedOffer = null;
@@ -611,6 +619,7 @@ final class GameSession extends ChangeNotifier {
         PracticeAdaptiveVariant.standard,
     DynamicFunAblation practiceDynamicFunAblation = DynamicFunAblation.full,
   }) {
+    _clearWomboPresentation();
     InteractionPerf.mark('session.startRound.begin');
     _invalidateResolutions();
     _generation += 1;
@@ -751,6 +760,7 @@ final class GameSession extends ChangeNotifier {
     required int guidedOfferIndex,
     required Coordinate guidedTap,
   }) {
+    _clearWomboPresentation();
     InteractionPerf.mark('session.startPinnedTutorialRound.begin');
     _invalidateResolutions();
     _generation += 1;
@@ -810,6 +820,94 @@ final class GameSession extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Binds the authoritative Wombo state to the shared presentation only.
+  /// No legacy generator or CORE-001 match resolver is invoked on this path.
+  void startWomboPresentation(WomboPlayState play) {
+    _invalidateResolutions();
+    _clearWomboPresentation();
+    _generation += 1;
+    _profile = null;
+    _seed = play.seed;
+    _womboPlay = play;
+    _canonical = womboPresentationBoard(play.board);
+    _selectedOffer = null;
+    _clearFeedback();
+    _generationFailure = null;
+    _generatorVersionId = kWomboGeneratorId;
+    _balanceLabel = null;
+    _adaptiveVariant = null;
+    _dynamicFunSupply = null;
+    _celestialPractice = null;
+    _rankedCelestialBoard = null;
+    _tutorialOfferIndex = null;
+    _tutorialTap = null;
+    _authoritativeBusy = false;
+    authoritativeOutcomeUnknown = false;
+    _phase = play.board.status == GameStatus.ended
+        ? GameScreenPhase.ended
+        : GameScreenPhase.playing;
+    notifyListeners();
+  }
+
+  void _clearWomboPresentation() {
+    _womboPlay = null;
+    _womboMoves.clear();
+  }
+
+  bool _submitWomboTap(Coordinate tap) {
+    final play = _womboPlay!;
+    final selected = _selectedOffer;
+    if (selected == null) {
+      _feedbackKind = MoveFeedbackKind.rejected;
+      _feedbackCode = 'select_offer_first';
+      notifyListeners();
+      return false;
+    }
+    final placedPiece = play.board.offers[selected].pieceOrNull;
+    if (placedPiece == null) {
+      _feedbackKind = MoveFeedbackKind.unsafe;
+      _feedbackCode = MoveSafety.offerUnavailable.wire;
+      notifyListeners();
+      return false;
+    }
+    final preState = _canonical!;
+    final move = Move(offerIndex: selected, tap: tap);
+    final outcome = applyWomboPlayMove(play, move);
+    switch (outcome) {
+      case WomboPlayMoveRejected(:final core):
+        _feedbackKind = MoveFeedbackKind.rejected;
+        _feedbackCode = core.code.wire;
+        notifyListeners();
+        return true;
+      case WomboPlayMoveUnsafe(:final core):
+        _feedbackKind = MoveFeedbackKind.unsafe;
+        _feedbackCode = core.reason.name;
+        notifyListeners();
+        return true;
+      case WomboPlayMoveApplied():
+        final projected = womboPresentationMove(outcome);
+        _womboPlay = outcome.play;
+        _womboMoves.add(move);
+        _canonical = projected.finalState;
+        _selectedOffer = null;
+        _clearFeedback();
+        _resolutionSeq += 1;
+        _activeResolutionId = _resolutionSeq;
+        _script = AnimationScript(
+          generation: _generation,
+          resolutionId: _activeResolutionId,
+          preState: preState,
+          applied: projected,
+          placedPiece: placedPiece,
+          womboMove: outcome,
+        );
+        _armScorePresentation(_script!);
+        _phase = GameScreenPhase.resolving;
+        notifyListeners();
+        return true;
+    }
+  }
+
   void clearTutorialGuide() {
     _tutorialOfferIndex = null;
     _tutorialTap = null;
@@ -831,6 +929,7 @@ final class GameSession extends ChangeNotifier {
   /// Single serialized move path. Returns false when the tap is ignored.
   bool submitTap(Coordinate tap) {
     if (!view.acceptsInput) return false;
+    if (_womboPlay != null) return _submitWomboTap(tap);
     if (_tutorialTap != null && tap != _tutorialTap) return false;
     if (_rankedCelestialBoard != null && onAuthoritativeTap == null) {
       return false;

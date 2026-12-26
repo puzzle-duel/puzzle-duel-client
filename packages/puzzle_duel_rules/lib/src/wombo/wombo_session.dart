@@ -167,3 +167,38 @@ WomboReplayResult replayWomboMoves(
   }
   return WomboReplayResult(ok: true, play: play, reason: null);
 }
+
+
+/// Structural carrier for shared mobile presentation only. Never serialize as
+/// a ranked/Practice state or run applyMove on this carrier. Wombo may contain
+/// legal three-runs and uses its own ruleset, score and move budget.
+GameState womboPresentationBoard(WomboCoreState board) => GameState._(
+  rulesVersion: RulesVersion.core001V3,
+  boardSize: board.boardSize,
+  moveLimit: board.moveLimit!,
+  blocked: board.blocked,
+  cells: board.cells,
+  offers: board.offers,
+  futurePieces: const [],
+  turnsUsed: board.turnsUsed,
+  score: board.score,
+  status: board.status,
+);
+
+/// Projects the actual Wombo event trace to the common animation contract.
+MoveApplied womboPresentationMove(WomboPlayMoveApplied outcome) => MoveApplied(
+  landing: outcome.core.landing,
+  turnsUsed: outcome.core.turnsUsed,
+  scoreDelta: outcome.core.scoreDelta,
+  waves: [
+    for (final wave in outcome.core.waves)
+      WaveResult(
+        wave: wave.waveIndex,
+        cleared: wave.clearedCells,
+        scoreDelta: wave.scoreDelta,
+        moved: wave.movedPieces,
+        matchGroupCount: wave.matchedGroups.length,
+      ),
+  ],
+  finalState: womboPresentationBoard(outcome.play.board),
+);
