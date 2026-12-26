@@ -510,6 +510,36 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('visual shake reuses its ticker across successive combos', (
+    tester,
+  ) async {
+    Future<void> show(double shakeDp, String token) => tester.pumpWidget(
+      MaterialApp(
+        home: Gameplay2VisualShake(
+          shakeDp: shakeDp,
+          token: token,
+          child: const SizedBox(key: Key('board-grid'), width: 40, height: 40),
+        ),
+      ),
+    );
+    final transform = find.descendant(
+      of: find.byType(Gameplay2VisualShake),
+      matching: find.byType(Transform),
+    );
+    for (final token in ['first', 'second', 'third']) {
+      await show(5, token);
+      await tester.pump(const Duration(milliseconds: 35));
+      expect(transform, findsOneWidget);
+      expect(tester.widget<Transform>(transform).transformHitTests, isFalse);
+      expect(tester.takeException(), isNull);
+      await show(0, token);
+      expect(transform, findsNothing);
+      expect(find.byKey(const Key('board-grid')), findsOneWidget);
+    }
+    await tester.pumpWidget(const SizedBox.shrink());
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('visual shake leaves hit testing on the child', (tester) async {
     await tester.pumpWidget(
       const MaterialApp(

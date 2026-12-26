@@ -70,12 +70,15 @@ final class _Gameplay2VisualShakeState extends State<Gameplay2VisualShake>
   void didUpdateWidget(Gameplay2VisualShake oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.shakeDp <= 0) {
-      _controller?.dispose();
-      _controller = null;
+      // SingleTickerProviderStateMixin permits only one ticker for this State.
+      // Keep the controller for the next combo instead of disposing/recreating.
+      _controller?.reset();
       return;
     }
     _ensure();
-    if (widget.token != oldWidget.token) _controller?.forward(from: 0);
+    if (oldWidget.shakeDp <= 0 || widget.token != oldWidget.token) {
+      _controller?.forward(from: 0);
+    }
   }
 
   void _ensure() {
