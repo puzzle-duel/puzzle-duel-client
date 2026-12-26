@@ -7,7 +7,7 @@ int womboGroupScore({
   required int waveIndex,
   WomboRulesetConfig config = WomboRulesetConfig.phase1,
 }) {
-  if (groupSize < config.minGroupSize || waveIndex < 1) {
+  if (groupSize < config.minimumClearSize || waveIndex < 1) {
     throw ArgumentError('Wombo group score requires a scoring group and wave');
   }
   final bonusBp = config.score.bonusBpForSize(groupSize);

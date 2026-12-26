@@ -6,6 +6,11 @@ const String kWomboRulesetId = 'core-001.wombo.v1';
 const int kWomboRulesetVersion = 1;
 const String kWomboGeneratorId = 'gen-001.wombo.v1';
 
+/// Owner UAT hybrid/row-flow candidate; v1 remains a replay-safe historical rule.
+const String kWomboHybridRulesetId = 'core-001.wombo.v2';
+const int kWomboHybridRulesetVersion = 2;
+const String kWomboHybridGeneratorId = 'gen-001.wombo.v2';
+
 /// Explicit unresolved marker. Callers must not treat this as a numeric default.
 enum WomboConfigStatus { unresolved, configured }
 
@@ -99,6 +104,7 @@ final class WomboRulesetConfig {
     required this.initialMoveCount,
     required this.bonusMoveThresholds,
     required this.generatorParameters,
+    this.straightTriples = false,
   });
 
   /// Phase 1 canonical config. Does not invent move count, bonus moves, or density.
@@ -131,6 +137,10 @@ final class WomboRulesetConfig {
   final int boardWidth;
   final int boardHeight;
   final int minGroupSize;
+
+  /// Straight horizontal/vertical triples are eligible, not L-shaped triples.
+  final bool straightTriples;
+  int get minimumClearSize => straightTriples ? 3 : minGroupSize;
   final bool orthogonalAdjacency;
   final bool diagonalAdjacency;
   final bool gravityEnabled;

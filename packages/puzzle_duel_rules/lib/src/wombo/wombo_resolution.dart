@@ -287,7 +287,7 @@ WomboMoveResult _resolveWomboApplied(
   final config = original.config;
   var board = _copyCells(applied.cells);
   final occupiedAfterPlacement = _occupiedCount(board);
-  final maxWaves = occupiedAfterPlacement ~/ config.minGroupSize;
+  final maxWaves = occupiedAfterPlacement ~/ config.minimumClearSize;
   final waves = <WomboWaveEvent>[];
   final seenBoards = <String>{_womboFingerprint(board)};
   var clearedSinceShift = false;
@@ -302,7 +302,7 @@ WomboMoveResult _resolveWomboApplied(
       if (waves.length >= maxWaves) {
         return fail(WomboMoveSafety.waveBoundExceeded);
       }
-      if (scan.clearedCells.length < config.minGroupSize) {
+      if (scan.clearedCells.length < config.minimumClearSize) {
         return fail(WomboMoveSafety.resolutionCorrupt);
       }
       final before = _occupiedCount(board);

@@ -253,6 +253,30 @@ final class WomboPlayableCandidate {
     );
   }
 
+  /// New owner-approved hybrid mechanics. The historical candidate is unchanged.
+  static WomboRulesetConfig hybridRulesetFor(WomboGeneratorProfile profile) {
+    final base = rulesetFor(profile);
+    return WomboRulesetConfig(
+      rulesetId: kWomboHybridRulesetId,
+      rulesetVersion: kWomboHybridRulesetVersion,
+      generatorId: kWomboHybridGeneratorId,
+      boardWidth: base.boardWidth,
+      boardHeight: base.boardHeight,
+      minGroupSize: base.minGroupSize,
+      orthogonalAdjacency: base.orthogonalAdjacency,
+      diagonalAdjacency: base.diagonalAdjacency,
+      gravityEnabled: base.gravityEnabled,
+      multiGroupWave: base.multiGroupWave,
+      postClearRescan: base.postClearRescan,
+      directionalShift: base.directionalShift,
+      score: base.score,
+      initialMoveCount: base.initialMoveCount,
+      bonusMoveThresholds: base.bonusMoveThresholds,
+      generatorParameters: base.generatorParameters,
+      straightTriples: true,
+    );
+  }
+
   static int bonusMovesForWaves(int waveCount, WomboRulesetConfig config) {
     final thresholds = config.bonusMoveThresholds;
     if (thresholds.isUnresolved || waveCount < 4) return 0;

@@ -90,7 +90,11 @@ WomboGroupScan scanWomboGroups(
           stack.add(Coordinate._(nextRow, nextColumn));
         }
       }
-      if (component.length < config.minGroupSize) continue;
+      final straightTriple = config.straightTriples &&
+          component.length == 3 &&
+          (component.every((cell) => cell.row == component.first.row) ||
+              component.every((cell) => cell.column == component.first.column));
+      if (component.length < config.minGroupSize && !straightTriple) continue;
       component.sort((left, right) {
         final byRow = left.row.compareTo(right.row);
         return byRow != 0 ? byRow : left.column.compareTo(right.column);

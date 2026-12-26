@@ -39,3 +39,4 @@ part 'src/wombo/wombo_dispatch.dart';
 part 'src/wombo/wombo_playable_config.dart';
 part 'src/wombo/wombo_generator.dart';
 part 'src/wombo/wombo_session.dart';
+part 'src/wombo/wombo_celestial_flow.dart';
