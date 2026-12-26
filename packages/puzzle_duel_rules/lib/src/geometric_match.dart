@@ -50,7 +50,8 @@ List<GeometricMatch> scanGeometricMatches<T extends Object>(
   // Straight runs are valid even inside a non-family component.
   for (var axis = 0; axis < 2; axis++) {
     for (var line = 0; line < n; line++) {
-      int index(int offset) => axis == 0 ? line * n + offset : offset * n + line;
+      int index(int offset) =>
+          axis == 0 ? line * n + offset : offset * n + line;
       var start = 0;
       while (start < n) {
         final shape = at(index(start));
@@ -85,11 +86,7 @@ List<GeometricMatch> scanGeometricMatches<T extends Object>(
   return List<GeometricMatch>.unmodifiable(result);
 }
 
-bool _isFamily(
-  Set<int> cells,
-  int n,
-  Iterable<int> Function(int) neighbors,
-) {
+bool _isFamily(Set<int> cells, int n, Iterable<int> Function(int) neighbors) {
   if (cells.length < 4) return false;
   final rows = cells.map((i) => i ~/ n).toList()..sort();
   final cols = cells.map((i) => i % n).toList()..sort();
