@@ -23,7 +23,10 @@ final class WomboComboFlow extends StatefulWidget {
     super.key,
     required this.controller,
     this.seed,
-    this.profile = WomboPlayableCandidate.defaultProfile,
+    this.profile =
+        const String.fromEnvironment('PZD_APP_ENV') == 'staging'
+        ? WomboPlayableCandidate.uatProfile
+        : WomboPlayableCandidate.defaultProfile,
   });
 
   final TournamentController controller;
