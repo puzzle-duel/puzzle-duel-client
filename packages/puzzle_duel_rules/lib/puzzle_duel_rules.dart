@@ -36,3 +36,6 @@ part 'src/wombo/wombo_match.dart';
 part 'src/wombo/wombo_score.dart';
 part 'src/wombo/wombo_resolution.dart';
 part 'src/wombo/wombo_dispatch.dart';
+part 'src/wombo/wombo_playable_config.dart';
+part 'src/wombo/wombo_generator.dart';
+part 'src/wombo/wombo_session.dart';
