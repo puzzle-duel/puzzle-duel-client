@@ -58,9 +58,8 @@ List<List<Piece?>> _hybridInitialCells(
 
   bool isNewGroupAt(int row, int column) =>
       scanWomboGroups(cells, config: config).groups.any(
-        (group) => group.cells.any(
-          (cell) => cell.row == row && cell.column == column,
-        ),
+        (group) =>
+            group.cells.any((cell) => cell.row == row && cell.column == column),
       );
 
   while (true) {
@@ -187,7 +186,8 @@ WomboCelestialMove applyWomboCelestialMove(
     var queue = state.queue;
     var nextRowIndex = state.nextRowIndex;
     var pending = applied.waves.fold<int>(
-      0, (sum, wave) => sum + wave.matchedGroups.length,
+      0,
+      (sum, wave) => sum + wave.matchedGroups.length,
     );
     var scoreDelta = applied.scoreDelta;
     final waves = [...applied.waves];
@@ -265,7 +265,9 @@ WomboCelestialMove applyWomboCelestialMove(
         );
         var overflow = false;
         scoreDelta = checkedNonNegAdd(
-          scoreDelta, delta, onOverflow: () => overflow = true,
+          scoreDelta,
+          delta,
+          onOverflow: () => overflow = true,
         );
         if (overflow) return unsafe(WomboMoveSafety.scoreOverflow);
         final wave = WomboWaveEvent(
@@ -306,10 +308,15 @@ WomboCelestialMove applyWomboCelestialMove(
     }
     var overflow = false;
     final score = checkedNonNegAdd(
-      original.score, scoreDelta, onOverflow: () => overflow = true,
+      original.score,
+      scoreDelta,
+      onOverflow: () => overflow = true,
     );
     if (overflow) return unsafe(WomboMoveSafety.scoreOverflow);
-    final bonus = WomboPlayableCandidate.bonusMovesForWaves(waves.length, config);
+    final bonus = WomboPlayableCandidate.bonusMovesForWaves(
+      waves.length,
+      config,
+    );
     final nextLimit = original.moveLimit! + bonus;
     WomboCoreState boardFor(GameStatus status) => WomboCoreState(
       cells: cells,
@@ -323,8 +330,8 @@ WomboCelestialMove applyWomboCelestialMove(
       config: config,
     );
     final probe = boardFor(GameStatus.inProgress);
-    final finalBoard = after.turnsUsed >= nextLimit ||
-            !_womboHasLegalPlacement(probe)
+    final finalBoard =
+        after.turnsUsed >= nextLimit || !_womboHasLegalPlacement(probe)
         ? boardFor(GameStatus.ended)
         : probe;
     final play = WomboPlayState(
