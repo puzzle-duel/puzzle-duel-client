@@ -8,11 +8,10 @@ final class SharedPatternScan {
         groups.map(List<Coordinate>.unmodifiable),
       ),
       cleared = List<Coordinate>.unmodifiable(
-        groups.expand((group) => group).toList()
-          ..sort((a, b) {
-            final row = a.row.compareTo(b.row);
-            return row != 0 ? row : a.column.compareTo(b.column);
-          }),
+        groups.expand((group) => group).toList()..sort((a, b) {
+          final row = a.row.compareTo(b.row);
+          return row != 0 ? row : a.column.compareTo(b.column);
+        }),
       );
 
   final List<List<Coordinate>> groups;
@@ -40,7 +39,9 @@ SharedPatternScan scanSharedPatternGroups(List<List<Piece?>> cells) {
 /// to their existing versioned callers. Input cells are never modified.
 MatchClearResult clearSharedPatternMatches(List<List<Piece?>> cells) {
   final scan = scanSharedPatternGroups(cells);
-  final after = [for (final row in cells) [...row]];
+  final after = [
+    for (final row in cells) [...row],
+  ];
   for (final cell in scan.cleared) {
     after[cell.row][cell.column] = null;
   }
