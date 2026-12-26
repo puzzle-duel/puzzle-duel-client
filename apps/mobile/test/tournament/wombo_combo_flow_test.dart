@@ -197,6 +197,109 @@ void main() {
     expect(session.view.canonicalState!.score, result.play.board.score);
   });
 
+  testWidgets('Wombo real eight-wave move ignites score digits', (
+    tester,
+  ) async {
+    final directory = Directory.systemTemp.createTempSync('pzd79-wombo-fire');
+    addTearDown(() {
+      if (directory.existsSync()) directory.deleteSync(recursive: true);
+    });
+    final controller = TournamentController(
+      config: const UatConfig(
+        baseUrl: 'http://127.0.0.1',
+        bearer: 'Bearer test',
+        playerLabel: 'wombo',
+      ),
+      stateDirectory: directory,
+      identity: PracticeIdentityStore(directory),
+      api: UatApi(baseUrl: 'http://127.0.0.1', bearer: 'Bearer test'),
+      haptics: const SilentTournamentHaptics(),
+    );
+    addTearDown(controller.dispose);
+    final profile = WomboPlayableCandidate.profileById('chain-4-42')!;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: TournamentLocale(
+          locale: const Locale('tr'),
+          child: WomboComboFlow(
+            controller: controller,
+            seed: 42,
+            profile: profile,
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    final session = tester.widget<AccessibleBoard>(
+      find.byType(AccessibleBoard),
+    ).session;
+    await tester.tap(find.byKey(const Key('wombo-pattern-help')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Patlama şekilleri'), findsOneWidget);
+    await tester.tap(find.text('Kapat'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    final flame = find.byKey(const Key('hud-score-flame'));
+    Future<void> tapMove(int row, int column) async {
+      await tester.tap(find.byKey(const Key('offer-slot-0')));
+      await tester.pump();
+      await tester.tap(find.byKey(Key('board-cell-$row-$column')));
+      await tester.pump();
+    }
+
+    await tapMove(3, 4);
+    expect(session.view.activeScript!.waves.length, 5);
+    for (var i = 0; i < 1000 && session.view.isResolving; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(flame, findsNothing);
+    }
+    expect(session.view.isResolving, isFalse);
+    await tapMove(5, 6);
+    expect(session.view.activeScript!.waves.length, 8);
+    expect(flame, findsNothing);
+    for (var i = 0; i < 1000 && flame.evaluate().isEmpty; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(flame, findsOneWidget);
+    expect(find.byKey(const Key('wombo-score')), findsOneWidget);
+    expect(session.womboPlay!.board.score, 20900);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  test('Wombo credits bonus only with its corresponding score wave', () {
+    final session = GameSession();
+    addTearDown(session.dispose);
+    session.startWomboPresentation(startSharedPatternWomboCelestialPlay(42));
+    session.attachScoreFlightHost();
+    final startLimit = session.view.canonicalState!.moveLimit;
+    session.selectOffer(0);
+    expect(session.submitTap(Coordinate(row: 3, column: 4)), isTrue);
+    expect(session.view.activeScript!.waves.length, 5);
+    expect(session.view.canonicalState!.moveLimit, startLimit + 2);
+    expect(session.view.presentationMoveLimit, startLimit);
+    expect(session.view.presentationMovesRemaining, startLimit - 1);
+    final initialPulse = session.view.bonusMovePulse;
+    for (var wave = 1; wave <= 5; wave++) {
+      session.releaseScoreWave(wave);
+      final flights = session.view.scoreFlights
+          .where((flight) => flight.multiplier == wave).toList();
+      expect(flights, isNotEmpty);
+      for (final flight in flights) {
+        session.creditScoreFlight(flight.id, flight.epoch);
+        session.creditScoreFlight(flight.id, flight.epoch);
+      }
+      final earned = wave < 4 ? 0 : wave - 3;
+      expect(session.view.presentationMovesRemaining, startLimit - 1 + earned);
+      expect(session.view.bonusMovePulse, initialPulse + earned);
+    }
+    expect(session.view.presentationScore, session.view.score);
+    expect(session.view.presentationMovesRemaining, session.view.movesRemaining);
+    session.reconcileScorePresentation();
+    expect(session.view.bonusMovePulse, initialPulse + 2);
+  });
+
   test('Wombo session cannot fall back to legacy applyMove', () {
     final session = GameSession();
     addTearDown(session.dispose);

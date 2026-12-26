@@ -25,6 +25,7 @@ import 'package:puzzle_duel_mobile/tournament/practice_identity.dart';
 import 'package:puzzle_duel_mobile/tournament/wombo_completion_outbox.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_controller.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_copy.dart';
+import 'package:puzzle_duel_mobile/tutorial/shared_pattern_lesson.dart';
 import 'package:puzzle_duel_rules/puzzle_duel_rules.dart';
 
 /// Wombo uses the shared geometric resolver and Celestial queue presentation.
@@ -359,8 +360,16 @@ final class _WomboComboFlowState extends State<WomboComboFlow>
                                 ?.copyWith(fontWeight: FontWeight.w800),
                           ),
                         ),
+                        IconButton(
+                          key: const Key('wombo-pattern-help'),
+                          tooltip: copy.isTurkish ? 'Patlama şekilleri' : 'Matching patterns',
+                          onPressed: view.isResolving || _finishing ? null : () =>
+                              showSharedPatternCatalog(context, turkish: copy.isTurkish),
+                          icon: const Icon(Icons.help_outline),
+                        ),
                         HudScoreReadout(
                           key: _scoreKey,
+                          feedback: _feedback,
                           score: view.presentationScore,
                           pulse: view.scorePulse,
                           textKey: const Key('wombo-score'),
@@ -381,9 +390,11 @@ final class _WomboComboFlowState extends State<WomboComboFlow>
                     children: [
                       SizedBox(
                         height: 28,
-                        child: Text(
-                          '${copy.budgetLine(state.boardSize, state.moveLimit)} · ${copy.movesLeft(view.movesRemaining)}',
-                          key: const Key('wombo-budget'),
+                        child: _WomboBudgetReadout(
+                          view: view,
+                          copy: copy,
+                          boardSize: state.boardSize,
+                          moveLimit: view.presentationMoveLimit ?? state.moveLimit,
                         ),
                       ),
                       Expanded(
@@ -528,4 +539,62 @@ final class _ResultBar extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Presentation only: the canonical budget remains authoritative for play and XP.
+final class _WomboBudgetReadout extends StatefulWidget {
+  const _WomboBudgetReadout({required this.view, required this.copy,
+    required this.boardSize, required this.moveLimit});
+  final GameSessionView view;
+  final TournamentCopy copy;
+  final int boardSize;
+  final int moveLimit;
+
+  @override
+  State<_WomboBudgetReadout> createState() => _WomboBudgetReadoutState();
+}
+
+final class _WomboBudgetReadoutState extends State<_WomboBudgetReadout> {
+  int _delta = 0;
+  int _pulse = 0;
+
+  @override
+  void didUpdateWidget(covariant _WomboBudgetReadout oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.view.generation != oldWidget.view.generation) {
+      _delta = 0;
+    } else if (widget.view.bonusMovePulse != oldWidget.view.bonusMovePulse &&
+        widget.view.bonusMoveDelta > 0) {
+      _delta = widget.view.bonusMoveDelta;
+      _pulse++;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Row(
+    mainAxisAlignment: MainAxisAlignment.center,
+    children: [
+      Flexible(child: Text(
+        '${widget.copy.budgetLine(widget.boardSize, widget.moveLimit)} · ${widget.copy.movesLeft(widget.view.presentationMovesRemaining)}',
+        key: const Key('wombo-budget'),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      )),
+      SizedBox(width: 42, child: _delta == 0 ? null : TweenAnimationBuilder<double>(
+        key: ValueKey(_pulse),
+        tween: Tween(begin: 0.0, end: 1.0),
+        duration: const Duration(milliseconds: 900),
+        builder: (context, progress, child) {
+          final opacity = progress < 0.7 ? 1.0 : ((1 - progress) / 0.3).clamp(0.0, 1.0).toDouble();
+          return Opacity(opacity: opacity, child: Transform.translate(
+            offset: Offset(0, MediaQuery.disableAnimationsOf(context) ? 0 : -5 * progress),
+            child: child,
+          ));
+        },
+        child: Text('+$_delta', key: const Key('wombo-bonus-pulse'),
+          textAlign: TextAlign.center,
+          style: const TextStyle(color: Color(0xFF8AFFA6), fontWeight: FontWeight.w900)),
+      )),
+    ],
+  );
 }

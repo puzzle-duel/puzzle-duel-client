@@ -56,6 +56,7 @@ import 'package:puzzle_duel_mobile/tournament/uat_api.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_copy.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_nav.dart';
 import 'package:puzzle_duel_mobile/tutorial/tutorial_flow.dart';
+import 'package:puzzle_duel_mobile/tutorial/shared_pattern_lesson.dart';
 import 'package:puzzle_duel_mobile/tutorial/tutorial_store.dart';
 import 'package:puzzle_duel_mobile/tournament/weekly_tournament_calendar.dart';
 import 'package:puzzle_duel_mobile/tournament/weekly_tournament_overview.dart';
@@ -1358,6 +1359,15 @@ final class _HomeScreen extends StatelessWidget {
                               ),
                             ),
                             IconButton(
+                              key: const Key('home-pattern-help'),
+                              tooltip: copy.isTurkish ? 'Patlama şekilleri ve eğitim' : 'Matching patterns and tutorial',
+                              onPressed: () => showSharedPatternCatalog(context,
+                                turkish: copy.isTurkish,
+                                onTutorial: () => openHowToPlayTutorial(context, controller, popSourceOnStartPractice: false),
+                              ),
+                              icon: const Icon(Icons.help_outline),
+                            ),
+                            IconButton(
                               key: const Key('profile'),
                               tooltip: copy.profile,
                               onPressed: () =>
@@ -2121,6 +2131,7 @@ final class _PlayScreenState extends State<_PlayScreen> {
                                   alignment: Alignment.centerRight,
                                   child: HudScoreReadout(
                                     key: _scoreKey,
+                                    feedback: controller.rankedCelestial,
                                     score: shown,
                                     pulse: live.scorePulse,
                                     textKey: const Key('play-score'),

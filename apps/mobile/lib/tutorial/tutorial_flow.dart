@@ -24,8 +24,9 @@ import 'package:puzzle_duel_mobile/tutorial/tutorial_store.dart';
 
 void openHowToPlayTutorial(
   BuildContext context,
-  TournamentController controller,
-) {
+  TournamentController controller, {
+  bool popSourceOnStartPractice = true,
+}) {
   Navigator.of(context).push(
     tournamentPageRoute<void>(
       settings: const RouteSettings(name: 'tutorial'),
@@ -35,7 +36,7 @@ void openHowToPlayTutorial(
         onStartPractice: () {
           final nav = Navigator.of(tutorialContext);
           nav.pop();
-          if (nav.canPop()) nav.pop();
+          if (popSourceOnStartPractice && nav.canPop()) nav.pop();
           nav.push(
             tournamentPageRoute<void>(
               settings: const RouteSettings(name: 'practice'),
@@ -394,6 +395,7 @@ final class _TutorialFlowState extends State<TutorialFlow>
                         ),
                         HudScoreReadout(
                           key: _scoreKey,
+                          feedback: _feedback,
                           score: liveHudScore(
                             seriesScore: null,
                             canonical: view.score,

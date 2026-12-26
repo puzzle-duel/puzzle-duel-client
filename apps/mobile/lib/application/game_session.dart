@@ -48,6 +48,9 @@ final class GameSessionView {
     this.scorePulse = 0,
     this.scoreEpoch = 0,
     this.scoreFlights = const [],
+    this.presentationMoveLimit,
+    this.bonusMovePulse = 0,
+    this.bonusMoveDelta = 0,
   });
 
   final GameScreenPhase phase;
@@ -75,6 +78,16 @@ final class GameSessionView {
   final int scorePulse;
   final int scoreEpoch;
   final List<ScoreFlightLaunch> scoreFlights;
+  final int? presentationMoveLimit;
+  final int bonusMovePulse;
+  final int bonusMoveDelta;
+
+  int get presentationMovesRemaining {
+    final state = canonicalState;
+    if (state == null) return 0;
+    final limit = presentationMoveLimit ?? state.moveLimit;
+    return (limit - state.turnsUsed).clamp(0, limit);
+  }
 
   bool get isResolving => phase == GameScreenPhase.resolving;
   bool get acceptsInput =>
@@ -140,6 +153,10 @@ final class GameSession extends ChangeNotifier {
   List<ScoreFlightLaunch> _scoreFlights = const [];
   final Set<String> _releasedFlightIds = {};
   int _receivedFlights = 0;
+  int? _presentationMoveLimit;
+  int _bonusMovePulse = 0;
+  int _bonusMoveDelta = 0;
+  final Map<int, int> _bonusByWave = {};
 
   /// Optional hook for tests: count of applyMove invocations.
   @visibleForTesting
@@ -266,6 +283,9 @@ final class GameSession extends ChangeNotifier {
     scorePulse: _scorePulse,
     scoreEpoch: _scoreEpoch,
     scoreFlights: _scoreFlights,
+    presentationMoveLimit: _presentationOpen ? _presentationMoveLimit : null,
+    bonusMovePulse: _bonusMovePulse,
+    bonusMoveDelta: _bonusMoveDelta,
   );
 
   /// The play HUD mounts one flight layer. Without it, score stays canonical.
@@ -334,6 +354,16 @@ final class GameSession extends ChangeNotifier {
     _presentationScore += launch.points;
     _scorePulse += 1;
     _receivedFlights += 1;
+    final wave = launch.multiplier;
+    if (_plannedFlights.every((item) =>
+        item.multiplier != wave || _creditedFlightIds.contains(item.id))) {
+      final bonus = _bonusByWave.remove(wave) ?? 0;
+      if (bonus > 0 && _presentationMoveLimit != null) {
+        _presentationMoveLimit = _presentationMoveLimit! + bonus;
+        _bonusMoveDelta = bonus;
+        _bonusMovePulse += 1;
+      }
+    }
     if (_receivedFlights >= _plannedFlights.length) {
       _presentationScore = _canonical?.score ?? _presentationScore;
       _presentationOpen = false;
@@ -366,6 +396,9 @@ final class GameSession extends ChangeNotifier {
     _releasedFlightIds.clear();
     _creditedFlightIds.clear();
     _receivedFlights = 0;
+    _presentationMoveLimit = null;
+    _bonusByWave.clear();
+    _bonusMoveDelta = 0;
   }
 
   void _armScorePresentation(AnimationScript script) {
@@ -382,6 +415,25 @@ final class GameSession extends ChangeNotifier {
     );
     if (plannedPoints != script.applied.scoreDelta) return;
     _presentationScore = script.preState.score;
+    final wombo = script.womboMove;
+    if (wombo != null && wombo.bonusMovesAwarded > 0) {
+      final config = wombo.play.board.config;
+      var granted = 0;
+      for (final wave in script.waves) {
+        final total = WomboPlayableCandidate.bonusMovesForWaves(wave.wave, config);
+        final delta = total - granted;
+        if (delta > 0) _bonusByWave[wave.wave] = delta;
+        granted = total;
+      }
+      // Never let the UI invent or lose a canonical bonus.
+      if (granted == wombo.bonusMovesAwarded &&
+          _bonusByWave.keys.every((wave) =>
+              _plannedFlights.any((flight) => flight.multiplier == wave))) {
+        _presentationMoveLimit = script.preState.moveLimit;
+      } else {
+        _bonusByWave.clear();
+      }
+    }
     _presentationOpen = true;
   }
 

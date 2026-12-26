@@ -971,6 +971,7 @@ final class _PracticePlay extends StatelessWidget {
                         ),
                         HudScoreReadout(
                           key: scoreKey,
+                          feedback: celestialFeedback,
                           score: liveHudScore(
                             seriesScore: null,
                             canonical: view.score,

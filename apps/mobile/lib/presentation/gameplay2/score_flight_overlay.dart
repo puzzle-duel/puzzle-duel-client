@@ -5,9 +5,11 @@ import 'package:material_ui/material_ui.dart';
 import 'package:puzzle_duel_mobile/application/game_session.dart';
 import 'package:puzzle_duel_mobile/presentation/gameplay2/celestial_motion.dart';
 import 'package:puzzle_duel_mobile/presentation/gameplay2/gameplay2_combo_escalation.dart';
+import 'package:puzzle_duel_mobile/presentation/gameplay2/gameplay2_practice_feedback.dart';
 import 'package:puzzle_duel_mobile/presentation/gameplay2/gameplay2_timeline.dart';
 
-/// Score text that pulses when a flight is credited. One controller.
+/// Shared gameplay score. The flame is presentation-only and never changes
+/// the layout, value, hit target or ScoreFlightLayer anchor.
 final class HudScoreReadout extends StatefulWidget {
   const HudScoreReadout({
     super.key,
@@ -15,23 +17,39 @@ final class HudScoreReadout extends StatefulWidget {
     required this.pulse,
     required this.style,
     this.textKey,
+    this.feedback,
   });
 
   final int score;
   final int pulse;
   final TextStyle style;
   final Key? textKey;
+  final Gameplay2PracticeFeedbackController? feedback;
 
   @override
   State<HudScoreReadout> createState() => _HudScoreReadoutState();
 }
 
 final class _HudScoreReadoutState extends State<HudScoreReadout>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   late final AnimationController _pulse = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: CelestialMotion.hudPulseMs),
   );
+  late final AnimationController _flame = AnimationController(
+    vsync: this,
+    duration: Gameplay2PracticeFeedbackController.scoreFlameDuration,
+  );
+  int _flameSerial = -1;
+  bool _burning = false;
+  bool _syncQueued = false;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.feedback?.addListener(_onFlameSource);
+    _syncFlame();
+  }
 
   @override
   void didUpdateWidget(covariant HudScoreReadout oldWidget) {
@@ -39,30 +57,189 @@ final class _HudScoreReadoutState extends State<HudScoreReadout>
     if (widget.pulse != oldWidget.pulse && widget.pulse != 0) {
       _pulse.forward(from: 0);
     }
+    if (oldWidget.feedback != widget.feedback) {
+      oldWidget.feedback?.removeListener(_onFlameSource);
+      widget.feedback?.addListener(_onFlameSource);
+      _flameSerial = -1;
+      _syncFlame();
+    }
+  }
+
+  // The board can realize reduced-motion waves during its didUpdateWidget.
+  // Never mark this sibling dirty while another widget is building.
+  void _onFlameSource() {
+    if (!mounted) return;
+    final source = widget.feedback;
+    if ((source?.scoreFlameActive ?? false) == _burning &&
+        (!_burning || source!.scoreFlameSerial == _flameSerial)) {
+      return;
+    }
+    if (SchedulerBinding.instance.schedulerPhase ==
+        SchedulerPhase.persistentCallbacks) {
+      if (_syncQueued) return;
+      _syncQueued = true;
+      SchedulerBinding.instance.addPostFrameCallback((_) {
+        _syncQueued = false;
+        if (mounted) setState(_syncFlame);
+      });
+    } else {
+      setState(_syncFlame);
+    }
+  }
+
+  void _syncFlame() {
+    final source = widget.feedback;
+    if (source == null || !source.scoreFlameActive) {
+      _burning = false;
+      _flame.stop();
+      _flame.value = 0;
+      return;
+    }
+    if (_burning && _flameSerial == source.scoreFlameSerial) return;
+    _flameSerial = source.scoreFlameSerial;
+    _burning = true;
+    _flame.forward(from: 0);
   }
 
   @override
   void dispose() {
+    widget.feedback?.removeListener(_onFlameSource);
+    _flame.dispose();
     _pulse.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    final reduced =
+        (MediaQuery.maybeOf(context)?.disableAnimations ?? false) ||
+        WidgetsBinding
+            .instance
+            .platformDispatcher
+            .accessibilityFeatures
+            .reduceMotion;
+    final baseColor =
+        widget.style.color ??
+        DefaultTextStyle.of(context).style.color ??
+        Colors.white;
     return AnimatedBuilder(
-      animation: _pulse,
-      builder: (context, child) {
+      animation: Listenable.merge([_pulse, _flame]),
+      builder: (context, _) {
         final t = _pulse.value;
         final scale = t == 0 ? 1.0 : 1 + 0.08 * math.sin(t * math.pi);
+        final score = '${widget.score}';
+        final phase = reduced ? 0.0 : _flame.value;
+        final heat = reduced ? 1.0 : ((1 - phase) * 6).clamp(0.0, 1.0).toDouble();
+        Widget digits = Text(score, key: widget.textKey, style: widget.style);
+        if (_burning) {
+          final flicker = reduced
+              ? 0.65
+              : 0.65 + 0.25 * math.sin(phase * math.pi * 26);
+          Color hot(Color color) => Color.lerp(baseColor, color, heat)!;
+          digits = CustomPaint(
+            key: const Key('hud-score-flame'),
+            painter: reduced
+                ? null
+                : _ScoreDigitFlamesPainter(
+                    phase: phase,
+                    heat: heat,
+                    digits: score.length,
+                  ),
+            child: ShaderMask(
+              blendMode: BlendMode.srcIn,
+              shaderCallback: (bounds) => LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  hot(const Color(0xFFFFF0A0)),
+                  hot(const Color(0xFFFFC64D)),
+                  hot(const Color(0xFFFF601F)),
+                  hot(const Color(0xFFFFE4A0)),
+                ],
+                stops: [0, 0.24 + flicker * 0.18, 0.72, 1],
+              ).createShader(bounds),
+              child: Text(
+                score,
+                key: widget.textKey,
+                style: widget.style.copyWith(
+                  color: Colors.white,
+                  shadows: [
+                    Shadow(
+                      color: const Color(0xFFFF600D).withValues(
+                        alpha: heat * flicker,
+                      ),
+                      blurRadius: 7,
+                    ),
+                    Shadow(
+                      color: const Color(0xFFFFCD66).withValues(
+                        alpha: heat * 0.7,
+                      ),
+                      blurRadius: 3,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        }
         return Transform.scale(
           scale: scale,
           alignment: Alignment.centerRight,
-          child: child,
+          child: digits,
         );
       },
-      child: Text('${widget.score}', key: widget.textKey, style: widget.style),
     );
   }
+}
+
+/// A short tongue of fire rises from the top of each numeral, never from a
+/// separate surface below the score. No particles or layout expansion.
+final class _ScoreDigitFlamesPainter extends CustomPainter {
+  const _ScoreDigitFlamesPainter({
+    required this.phase,
+    required this.heat,
+    required this.digits,
+  });
+
+  final double phase;
+  final double heat;
+  final int digits;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (digits == 0 || size.isEmpty || heat <= 0) return;
+    final width = size.width / digits;
+    for (var i = 0; i < digits; i++) {
+      final wave = math.sin(phase * math.pi * 22 + i * 2.1);
+      final x = (i + 0.5) * width;
+      final foot = size.height * 0.48;
+      final tip = size.height * (0.04 - 0.18 * wave.abs());
+      final bend = width * 0.22 * wave;
+      final w = width * 0.35;
+      final path = Path()
+        ..moveTo(x - w, foot)
+        ..cubicTo(x - w, foot * 0.32, x + bend, tip + 4, x + bend, tip)
+        ..cubicTo(x + w, tip + 5, x + w, foot * 0.5, x + w, foot)
+        ..close();
+      final paint = Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            const Color(0xFFFF6A17).withValues(alpha: 0),
+            const Color(0xFFFF6A17).withValues(alpha: heat * 0.65),
+            const Color(0xFFFFDC6B).withValues(alpha: heat * 0.9),
+          ],
+        ).createShader(Rect.fromLTRB(x - w, tip, x + w, foot));
+      canvas.drawPath(path, paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _ScoreDigitFlamesPainter oldDelegate) =>
+      oldDelegate.phase != phase ||
+      oldDelegate.heat != heat ||
+      oldDelegate.digits != digits;
 }
 
 /// Parabolic flights from match centroids to [scoreKey]. Does not take hits.

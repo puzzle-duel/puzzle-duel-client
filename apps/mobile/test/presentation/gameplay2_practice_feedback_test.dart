@@ -1,10 +1,12 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:puzzle_duel_mobile/application/animation_script.dart';
 import 'package:puzzle_duel_mobile/application/game_constants.dart';
 import 'package:puzzle_duel_mobile/presentation/gameplay2/gameplay2_audio.dart';
 import 'package:puzzle_duel_mobile/presentation/gameplay2/gameplay2_haptics.dart';
 import 'package:puzzle_duel_mobile/presentation/gameplay2/gameplay2_practice_feedback.dart';
 import 'package:puzzle_duel_mobile/presentation/gameplay2/practice_celestial_feedback_config.dart';
+import 'package:puzzle_duel_mobile/presentation/gameplay2/score_flight_overlay.dart';
 import 'package:puzzle_duel_rules/puzzle_duel_rules.dart';
 
 ({AnimationScript script, MoveApplied applied}) _scriptWithCascade({
@@ -60,6 +62,99 @@ void main() {
 
   tearDown(() {
     PracticeCelestialFeedbackConfig.debugOverride = null;
+  });
+
+  testWidgets('score digits ignite only at realized 6+ and expire after 4s', (
+    tester,
+  ) async {
+    final feedback = Gameplay2PracticeFeedbackController(
+      audio: RecordingGameplay2Audio(),
+      haptics: Gameplay2HapticDirector(transport: RecordingHapticTransport()),
+    );
+    addTearDown(feedback.dispose);
+    final packed = _scriptWithCascade();
+    const scoreKey = Key('burning-score-test');
+    const flameKey = Key('hud-score-flame');
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: HudScoreReadout(
+            score: 12345,
+            pulse: 0,
+            style: const TextStyle(fontSize: 22),
+            textKey: scoreKey,
+            feedback: feedback,
+          ),
+        ),
+      ),
+    );
+    final initialSize = tester.getSize(find.byKey(scoreKey));
+    feedback.beginResolution(packed.script, reducedMotion: false);
+    feedback.handleStep(AnimationStep.clear(5, const []));
+    await tester.pump();
+    expect(find.byKey(flameKey), findsNothing);
+    feedback.handleStep(AnimationStep.clear(6, const []));
+    await tester.pump();
+    expect(feedback.scoreFlameActive, isTrue);
+    expect(find.byKey(flameKey), findsOneWidget);
+    expect(tester.widget<Text>(find.byKey(scoreKey)).data, '12345');
+    expect(tester.getSize(find.byKey(scoreKey)), initialSize);
+    final serial = feedback.scoreFlameSerial;
+    feedback.handleStep(AnimationStep.clear(7, const []));
+    feedback.handleStep(const AnimationStep.settle());
+    expect(feedback.scoreFlameSerial, serial);
+    await tester.pump(const Duration(milliseconds: 3999));
+    expect(find.byKey(flameKey), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 2));
+    expect(find.byKey(flameKey), findsNothing);
+    expect(feedback.scoreFlameActive, isFalse);
+    expect(tester.widget<Text>(find.byKey(scoreKey)).data, '12345');
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('score flame cancels for background and new round', (
+    tester,
+  ) async {
+    final feedback = Gameplay2PracticeFeedbackController(
+      audio: RecordingGameplay2Audio(),
+      haptics: Gameplay2HapticDirector(transport: RecordingHapticTransport()),
+    );
+    addTearDown(feedback.dispose);
+    final packed = _scriptWithCascade();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: MediaQuery(
+          data: const MediaQueryData(disableAnimations: true),
+          child: HudScoreReadout(
+            score: 900,
+            pulse: 0,
+            style: const TextStyle(fontSize: 22),
+            feedback: feedback,
+          ),
+        ),
+      ),
+    );
+    feedback.beginResolution(packed.script, reducedMotion: false);
+    feedback.handleStep(AnimationStep.clear(6, const []));
+    await tester.pump();
+    final flame = find.byKey(const Key('hud-score-flame'));
+    expect(flame, findsOneWidget);
+    expect(tester.widget<CustomPaint>(flame).painter, isNull);
+    feedback.enterBackground();
+    await tester.pump();
+    expect(flame, findsNothing);
+    feedback.leaveBackground();
+    feedback.cancelActive();
+    feedback.beginResolution(packed.script, reducedMotion: false);
+    feedback.handleStep(AnimationStep.clear(6, const []));
+    await tester.pump();
+    expect(flame, findsOneWidget);
+    feedback.cancelActive();
+    await tester.pump();
+    expect(flame, findsNothing);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 
   test('staging activation defaults on; rollback define path is testable', () {

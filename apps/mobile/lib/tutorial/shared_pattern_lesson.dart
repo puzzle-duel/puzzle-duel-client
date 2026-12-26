@@ -71,7 +71,9 @@ const sharedPatternExamples = [
 /// Reference gallery displayed after the existing guided moves. It is also
 /// reachable by reopening How to Play; no gameplay or reward side effects.
 final class SharedPatternLesson extends StatelessWidget {
-  const SharedPatternLesson({super.key, required this.turkish});
+  const SharedPatternLesson({super.key, required this.turkish, this.catalogHeight});
+
+  final double? catalogHeight;
 
   final bool turkish;
 
@@ -95,7 +97,7 @@ final class SharedPatternLesson extends StatelessWidget {
         ),
         const SizedBox(height: 8),
         SizedBox(
-          height: (MediaQuery.sizeOf(context).height * 0.23)
+          height: catalogHeight ?? (MediaQuery.sizeOf(context).height * 0.23)
               .clamp(100.0, 220.0)
               .toDouble(),
           child: ClipRect(
@@ -192,4 +194,24 @@ final class _PatternTile extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Direct reference, including for players who completed old onboarding.
+void showSharedPatternCatalog(BuildContext context, {required bool turkish,
+    VoidCallback? onTutorial}) {
+  showDialog<void>(context: context, builder: (dialogContext) => AlertDialog(
+    content: SizedBox(width: 420, child: SharedPatternLesson(
+      turkish: turkish,
+      catalogHeight: MediaQuery.sizeOf(dialogContext).height * 0.43,
+    )),
+    actions: [
+      if (onTutorial != null) TextButton(
+        key: const Key('pattern-catalog-tutorial'),
+        onPressed: () { Navigator.pop(dialogContext); onTutorial(); },
+        child: Text(turkish ? 'Nasıl oynanır?' : 'How to play'),
+      ),
+      TextButton(onPressed: () => Navigator.pop(dialogContext),
+        child: Text(turkish ? 'Kapat' : 'Close')),
+    ],
+  ));
 }
