@@ -19,4 +19,4 @@ Supersedes D2/D6 and the no-spawn-queue directive. Home V2 and shared Celestial 
 
 ## Implementation checkpoint
 
-Pure Dart v2 hybrid matching and 8-wide row-flow candidate added; **not yet selected by production GameSession**. Backend parity, live shared UI flow dispatch, outbox/receipt/profile integration, simulation and tests outstanding. No UAT build from this checkpoint.
+Pure Dart v2 hybrid matching and 8-wide row-flow candidate added; **not yet selected by production GameSession**. Account-scoped atomic completion outbox and deterministic local replay proof added, with pending/confirmed/rejected states and receipt validation. It is not wired into the live flow or profile yet. Backend parity and durable receipt, live shared UI flow dispatch, lifecycle/connectivity retry, profile integration, simulation and tests outstanding. No UAT build from this checkpoint.
