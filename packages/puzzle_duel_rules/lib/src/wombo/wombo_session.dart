@@ -168,7 +168,6 @@ WomboReplayResult replayWomboMoves(
   return WomboReplayResult(ok: true, play: play, reason: null);
 }
 
-
 /// Structural carrier for shared mobile presentation only. Never serialize as
 /// a ranked/Practice state or run applyMove on this carrier. Wombo may contain
 /// legal three-runs and uses its own ruleset, score and move budget.
