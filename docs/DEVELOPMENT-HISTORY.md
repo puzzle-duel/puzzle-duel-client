@@ -843,3 +843,7 @@ Network-action coverage matrix (loading / single-flight / test):
 ### 2026-12-26 — PZD-79 tutorial shared pattern catalogue
 - Added localised scrollable reference to the existing guided tutorial ready overlay, using canonical piece glyphs; all nine positive families, scaled examples and three negative examples. Existing guided fixture, skip and reward isolation unchanged.
 - TypeScript detector checked catalogue boards (10 positive, 3 negative); Dart catalogue geometry/compact viewport widget tests added, not run locally (Flutter SDK unavailable). CI pending. No ranked activation, merge, deploy, migration or UAT distribution.
+
+### 2026-12-26 — PZD-79 CI follow-up
+- Practice checkpoint Flutter mobile PASS; Dart rules stopped at format of pzd79_wombo_celestial_parity_test.dart (no analyzer/test executed in that job). Normalized collection indentation without changing fixture or assertions; fresh CI required.
+- iOS unsigned verify failed during external Firebase grpc/grpcpp download (network connection lost). No dependency, signing or gameplay workaround. Backend quality, generator parity and guest auth PASS; PG, balance and paired fairness still pending at this check.

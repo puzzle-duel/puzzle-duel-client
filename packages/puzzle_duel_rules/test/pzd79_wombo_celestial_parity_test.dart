@@ -16,8 +16,7 @@ String _stateDigest(WomboCelestialState state) {
     'bonusMovesGranted': play.bonusMovesGranted,
     'bestWaveCount': play.bestWaveCount,
     'queue': [
-      for (final row in state.queue)
-        [for (final piece in row) piece?.toJson()],
+      for (final row in state.queue) [for (final piece in row) piece?.toJson()],
     ],
     'nextRowIndex': state.nextRowIndex,
   });
