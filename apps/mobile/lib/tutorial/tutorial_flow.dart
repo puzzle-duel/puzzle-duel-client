@@ -18,6 +18,7 @@ import 'package:puzzle_duel_mobile/tournament/public_profile.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_controller.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_copy.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_page_route.dart';
+import 'package:puzzle_duel_mobile/tutorial/shared_pattern_lesson.dart';
 import 'package:puzzle_duel_mobile/tutorial/tutorial_fixtures.dart';
 import 'package:puzzle_duel_mobile/tutorial/tutorial_store.dart';
 
@@ -706,6 +707,8 @@ final class _TutorialReadyOverlay extends StatelessWidget {
                         key: const Key('tutorial-ready-body'),
                         textAlign: TextAlign.center,
                       ),
+                      const SizedBox(height: 16),
+                      SharedPatternLesson(turkish: copy.isTurkish),
                       const SizedBox(height: 20),
                       FilledButton(
                         key: const Key('tutorial-start-practice'),
