@@ -1,16 +1,29 @@
 part of '../../puzzle_duel_rules.dart';
 
+/// How a candidate board is laid out. Scatter keeps the Phase 2 algorithm.
+enum WomboGeneratorLayout { scatter, nearGroups, chainGroups }
+
 /// Candidate generator profile. Not a production lock.
 final class WomboGeneratorProfile {
   const WomboGeneratorProfile({
     required this.id,
     required this.obstacleCount,
     required this.occupiedCount,
+    this.layout = WomboGeneratorLayout.scatter,
+    this.nearGroupCount = 0,
+    this.minCompletingCells = 0,
+    this.minOpportunityRegions = 0,
+    this.minLegalEmpties = 0,
   });
 
   final String id;
   final int obstacleCount;
   final int occupiedCount;
+  final WomboGeneratorLayout layout;
+  final int nearGroupCount;
+  final int minCompletingCells;
+  final int minOpportunityRegions;
+  final int minLegalEmpties;
 }
 
 /// Playable candidate values used for simulation and UAT builds.
@@ -25,7 +38,7 @@ final class WomboPlayableCandidate {
   static const int futurePieceCount = 96;
   static const int generationAttempts = 48;
 
-  static const List<WomboGeneratorProfile> profiles = [
+  static const List<WomboGeneratorProfile> baselineProfiles = [
     WomboGeneratorProfile(
       id: 'sparse-4-32',
       obstacleCount: 4,
@@ -39,12 +52,175 @@ final class WomboPlayableCandidate {
     ),
   ];
 
+  /// Opportunity-layout candidates. Occupancy stays below the dense baseline
+  /// so the 8×8 board keeps empty placement room.
+  static const List<WomboGeneratorProfile> opportunityProfiles = [
+    WomboGeneratorProfile(
+      id: 'opp-open-3-28',
+      obstacleCount: 3,
+      occupiedCount: 28,
+      layout: WomboGeneratorLayout.nearGroups,
+      nearGroupCount: 6,
+      minCompletingCells: 5,
+      minOpportunityRegions: 3,
+      minLegalEmpties: 20,
+    ),
+    WomboGeneratorProfile(
+      id: 'opp-compact-4-32',
+      obstacleCount: 4,
+      occupiedCount: 32,
+      layout: WomboGeneratorLayout.nearGroups,
+      nearGroupCount: 7,
+      minCompletingCells: 6,
+      minOpportunityRegions: 3,
+      minLegalEmpties: 18,
+    ),
+    WomboGeneratorProfile(
+      id: 'opp-mid-4-34',
+      obstacleCount: 4,
+      occupiedCount: 34,
+      layout: WomboGeneratorLayout.nearGroups,
+      nearGroupCount: 7,
+      minCompletingCells: 6,
+      minOpportunityRegions: 3,
+      minLegalEmpties: 16,
+    ),
+    WomboGeneratorProfile(
+      id: 'opp-balanced-5-36',
+      obstacleCount: 5,
+      occupiedCount: 36,
+      layout: WomboGeneratorLayout.nearGroups,
+      nearGroupCount: 8,
+      minCompletingCells: 6,
+      minOpportunityRegions: 3,
+      minLegalEmpties: 14,
+    ),
+    WomboGeneratorProfile(
+      id: 'opp-reserve-4-38',
+      obstacleCount: 4,
+      occupiedCount: 38,
+      layout: WomboGeneratorLayout.nearGroups,
+      nearGroupCount: 8,
+      minCompletingCells: 6,
+      minOpportunityRegions: 3,
+      minLegalEmpties: 14,
+    ),
+    WomboGeneratorProfile(
+      id: 'opp-layout-5-40',
+      obstacleCount: 5,
+      occupiedCount: 40,
+      layout: WomboGeneratorLayout.nearGroups,
+      nearGroupCount: 8,
+      minCompletingCells: 5,
+      minOpportunityRegions: 3,
+      minLegalEmpties: 12,
+    ),
+    WomboGeneratorProfile(
+      id: 'opp-layout-4-40',
+      obstacleCount: 4,
+      occupiedCount: 40,
+      layout: WomboGeneratorLayout.nearGroups,
+      nearGroupCount: 8,
+      minCompletingCells: 5,
+      minOpportunityRegions: 3,
+      minLegalEmpties: 12,
+    ),
+    WomboGeneratorProfile(
+      id: 'opp-layout-5-42',
+      obstacleCount: 5,
+      occupiedCount: 42,
+      layout: WomboGeneratorLayout.nearGroups,
+      nearGroupCount: 9,
+      minCompletingCells: 5,
+      minOpportunityRegions: 2,
+      minLegalEmpties: 10,
+    ),
+  ];
+
+  /// Chain-preview candidates. Same occupancy band as the readable mid board,
+  /// with first-move cascade scoring instead of isolated 3-group completions.
+  static const List<WomboGeneratorProfile> chainProfiles = [
+    WomboGeneratorProfile(
+      id: 'chain-4-36',
+      obstacleCount: 4,
+      occupiedCount: 36,
+      layout: WomboGeneratorLayout.chainGroups,
+      nearGroupCount: 7,
+      minCompletingCells: 6,
+      minOpportunityRegions: 3,
+      minLegalEmpties: 16,
+    ),
+    WomboGeneratorProfile(
+      id: 'chain-5-38',
+      obstacleCount: 5,
+      occupiedCount: 38,
+      layout: WomboGeneratorLayout.chainGroups,
+      nearGroupCount: 8,
+      minCompletingCells: 6,
+      minOpportunityRegions: 3,
+      minLegalEmpties: 14,
+    ),
+    WomboGeneratorProfile(
+      id: 'chain-4-40',
+      obstacleCount: 4,
+      occupiedCount: 40,
+      layout: WomboGeneratorLayout.chainGroups,
+      nearGroupCount: 8,
+      minCompletingCells: 5,
+      minOpportunityRegions: 3,
+      minLegalEmpties: 12,
+    ),
+    WomboGeneratorProfile(
+      id: 'chain-5-40',
+      obstacleCount: 5,
+      occupiedCount: 40,
+      layout: WomboGeneratorLayout.chainGroups,
+      nearGroupCount: 8,
+      minCompletingCells: 5,
+      minOpportunityRegions: 3,
+      minLegalEmpties: 12,
+    ),
+    WomboGeneratorProfile(
+      id: 'chain-4-42',
+      obstacleCount: 4,
+      occupiedCount: 42,
+      layout: WomboGeneratorLayout.chainGroups,
+      nearGroupCount: 8,
+      minCompletingCells: 5,
+      minOpportunityRegions: 2,
+      minLegalEmpties: 10,
+    ),
+    WomboGeneratorProfile(
+      id: 'chain-5-42',
+      obstacleCount: 5,
+      occupiedCount: 42,
+      layout: WomboGeneratorLayout.chainGroups,
+      nearGroupCount: 9,
+      minCompletingCells: 5,
+      minOpportunityRegions: 2,
+      minLegalEmpties: 10,
+    ),
+  ];
+
+  static const List<WomboGeneratorProfile> profiles = [
+    ...baselineProfiles,
+    ...opportunityProfiles,
+    ...chainProfiles,
+  ];
+
   /// Default UAT profile until owner locks generator density.
   static const WomboGeneratorProfile defaultProfile = WomboGeneratorProfile(
     id: 'mid-5-40',
     obstacleCount: 5,
     occupiedCount: 40,
   );
+
+  static WomboGeneratorProfile? profileById(String id) {
+    for (final profile in profiles) {
+      if (profile.id == id) return profile;
+    }
+    return null;
+  }
 
   static WomboRulesetConfig rulesetFor(WomboGeneratorProfile profile) {
     return WomboRulesetConfig(

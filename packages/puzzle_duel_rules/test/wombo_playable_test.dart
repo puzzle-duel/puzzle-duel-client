@@ -24,16 +24,59 @@ void main() {
   test('candidate profiles stay configurable and do not lock phase1', () {
     expect(WomboRulesetConfig.phase1.initialMoveCount.isUnresolved, isTrue);
     expect(WomboRulesetConfig.phase1.generatorParameters.isUnresolved, isTrue);
+    expect(
+      WomboPlayableCandidate.opportunityProfiles.length +
+          WomboPlayableCandidate.chainProfiles.length,
+      greaterThanOrEqualTo(6),
+    );
     for (final profile in WomboPlayableCandidate.profiles) {
       final generated = generateWomboChallenge(11, profile: profile);
       expect(generated, isA<WomboGenerated>());
-      final state = (generated as WomboGenerated).challenge.state;
+      final challenge = (generated as WomboGenerated).challenge;
+      final state = challenge.state;
       expect(state.blocked, hasLength(profile.obstacleCount));
       final occupied = state.cells
           .expand((row) => row)
           .where((cell) => cell != null)
           .length;
       expect(occupied, profile.occupiedCount);
+      expect(scanWomboGroups(state.cells).foundGroup, isFalse);
+      if (profile.layout == WomboGeneratorLayout.nearGroups ||
+          profile.layout == WomboGeneratorLayout.chainGroups) {
+        expect(
+          challenge.metrics.completingCells,
+          greaterThanOrEqualTo(profile.minCompletingCells),
+        );
+        expect(
+          challenge.metrics.regions,
+          greaterThanOrEqualTo(profile.minOpportunityRegions),
+        );
+        expect(challenge.metrics.completingCells, greaterThanOrEqualTo(2));
+      }
+      if (profile.layout == WomboGeneratorLayout.chainGroups) {
+        final preview = previewWomboChains(challenge.state);
+        expect(preview.explodingMoves, greaterThan(0));
+      }
+    }
+  });
+
+  test('opportunity profiles are deterministic and keep several choices', () {
+    for (final profile in [
+      ...WomboPlayableCandidate.opportunityProfiles,
+      ...WomboPlayableCandidate.chainProfiles,
+    ]) {
+      final first = generateWomboChallenge(21, profile: profile);
+      final second = generateWomboChallenge(21, profile: profile);
+      expect(first, isA<WomboGenerated>());
+      expect(second, isA<WomboGenerated>());
+      expect(
+        (first as WomboGenerated).challenge.state.toJson(),
+        (second as WomboGenerated).challenge.state.toJson(),
+      );
+      expect(
+        first.challenge.metrics.legalEmpties,
+        greaterThanOrEqualTo(profile.minLegalEmpties),
+      );
     }
   });
 
