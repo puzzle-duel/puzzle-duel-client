@@ -823,7 +823,8 @@ void _clusterSameShapes(
     cells[left.row][left.column] = cells[right.row][right.column];
     cells[right.row][right.column] = leftPiece;
     final improved =
-        !scanWomboGroups(cells, config: config).foundGroup && _opportunityScore(cells) > before;
+        !scanWomboGroups(cells, config: config).foundGroup &&
+        _opportunityScore(cells) > before;
     if (!improved) {
       cells[right.row][right.column] = cells[left.row][left.column];
       cells[left.row][left.column] = leftPiece;

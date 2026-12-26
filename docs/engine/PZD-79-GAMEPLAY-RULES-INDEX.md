@@ -65,3 +65,13 @@ Each file below was read from the feature branch base; current implementation gu
 - No feature flags or silent fallback. New pinned contracts and same scan/clear/shift/supply/row behavior in all three modes.
 - Full 10k per difficulty, common-start vs full-generator cohorts, exact deterministic Dart/TS replay parity, and owner acceptance before ranked activation.
 - Verify all approved UI/tutorial, scoring, offline XP, diagnostics and physical UAT before release. No staging DB reset/deploy in this checkpoint.
+
+## Additional architecture/design audit
+- `docs/adr/ADR-E01-core-001-v3-natural-terminal.md` — reviewed; underlying historical contract/design preserved.
+- `docs/contracts/generator/gen-001.v1/AUDIT.md` — reviewed; underlying historical contract/design preserved.
+- `docs/contracts/generator/gen-001.v1/README.md` — reviewed; underlying historical contract/design preserved.
+- `docs/design/PREMIUM_FRAME_AND_GAMEPLAY_DESIGN_RULE.md` — reviewed; underlying historical contract/design preserved.
+- `docs/design/game_board/celestial/practice/README.md` — reviewed; underlying historical contract/design preserved.
+- `docs/features/PZD-57-TOURNAMENT-CLIENT-PREDICTION.md` — reviewed; underlying historical contract/design preserved.
+- `docs/tournament/PZD-43-OFFLINE-PERFORMANCE-GATE.md` — reviewed; underlying historical contract/design preserved.
+- `.cursor/rules/premium-frame-gameplay-design.mdc` — reviewed; underlying historical contract/design preserved.

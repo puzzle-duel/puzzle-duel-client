@@ -32,7 +32,6 @@ jobs:
         working-directory: packages/puzzle_duel_rules
         run: |
           dart pub get
-          dart format .
-          git diff --exit-code -- .
+          dart format --output=none --set-exit-if-changed .
           dart analyze
           dart test

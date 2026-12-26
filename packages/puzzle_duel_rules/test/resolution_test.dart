@@ -21,7 +21,10 @@ void main() {
       {'shape': 'triangle', 'direction': 'left'},
     ];
     final state = parseInitialGameState(raw);
-    final move = parseMove({'offerIndex': 0, 'tap': [2, 2]});
+    final move = parseMove({
+      'offerIndex': 0,
+      'tap': [2, 2],
+    });
     final legacy = applyMove(state, move) as MoveApplied;
     final result = applySharedPatternProbeMove(state, move) as MoveApplied;
     expect(legacy.scoreDelta, 0);

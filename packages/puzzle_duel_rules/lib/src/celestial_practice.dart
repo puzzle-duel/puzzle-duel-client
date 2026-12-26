@@ -72,7 +72,8 @@ final class CelestialPracticeState {
   final List<List<Piece?>> queue;
   final int nextRowIndex;
   final String rulesId;
-  bool get usesSharedPatterns => rulesId == kSharedPatternCelestialPracticeRules;
+  bool get usesSharedPatterns =>
+      rulesId == kSharedPatternCelestialPracticeRules;
 
   Map<String, Object?> toJson() => {
     'rules': rulesId,
