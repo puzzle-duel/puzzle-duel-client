@@ -120,13 +120,13 @@ CelestialPracticeState _startCelestialPracticeWithGeometry(
   required bool sharedPattern,
   bool finalPattern = false,
 }) {
+  final expectedGenerator = finalPattern
+      ? kFinalPatternPracticeSupplyGenerator
+      : sharedPattern
+      ? kSharedPatternPracticeSupplyGenerator
+      : kPracticeDynamicFunGeneratorV1;
   if (c.state.rulesVersion != RulesVersion.core001V2 ||
-      c.generatorVersion !=
-          (finalPattern
-              ? kFinalPatternPracticeSupplyGenerator
-              : sharedPattern
-              ? kSharedPatternPracticeSupplyGenerator
-              : kPracticeDynamicFunGeneratorV1) ||
+      c.generatorVersion != expectedGenerator ||
       c.seed != c.supply.sessionSeed) {
     throw ArgumentError('expected a pinned Practice E challenge');
   }

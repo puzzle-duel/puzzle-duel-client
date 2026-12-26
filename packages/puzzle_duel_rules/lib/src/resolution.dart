@@ -262,7 +262,11 @@ MoveResult _applyMoveWithGeometry(
     case final PlacementApplied applied:
       // Placement accepted, but a corrupt resume board must not score pre-existing
       // runs as part of this move's cascade. Check the pre-move snapshot only.
-      if (_hasResolutionMatch(state, sharedPattern, finalPattern: finalPattern)) {
+      if (_hasResolutionMatch(
+        state,
+        sharedPattern,
+        finalPattern: finalPattern,
+      )) {
         return MoveUnsafe(
           reason: MoveSafety.unresolvedPreMoveMatch,
           state: state,

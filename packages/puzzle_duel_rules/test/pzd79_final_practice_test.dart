@@ -3,7 +3,8 @@ import 'package:test/test.dart';
 
 void main() {
   for (final difficulty in DifficultyProfile.values) {
-    test('final Practice is obstacle-free and deterministic: $difficulty', () {
+    final description = 'final Practice obstacle-free: $difficulty';
+    test(description, () {
       final challenge = generateFinalPatternPracticeChallenge(
         difficulty: difficulty,
         seed: 42,
