@@ -47,8 +47,7 @@ void main() {
   for (final entry in patterns.entries) {
     test('${entry.key}: all rotations and reflections', () {
       for (var n = 5; n <= 8; n++) {
-        if (entry.value.length > n ||
-            entry.value.any((r) => r.length > n)) {
+        if (entry.value.length > n || entry.value.any((r) => r.length > n)) {
           continue;
         }
         var b = board(entry.value, n: n);
@@ -107,7 +106,11 @@ void main() {
 
   test('invalid geometry rejected', () {
     expect(() => scanGeometricMatches<String>([]), throwsArgumentError);
-    expect(() => scanGeometricMatches<String>([['a', null]]),
-        throwsArgumentError);
+    expect(
+      () => scanGeometricMatches<String>([
+        ['a', null],
+      ]),
+      throwsArgumentError,
+    );
   });
 }
