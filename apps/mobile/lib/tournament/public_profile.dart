@@ -40,11 +40,7 @@ final class PrivateProgression {
 }
 
 bool playerProgressionFeatureEnabled({bool? override}) {
-  return override ??
-      const bool.fromEnvironment(
-        'PZD_PLAYER_PROGRESSION_ENABLED',
-        defaultValue: false,
-      );
+  return override ?? true;
 }
 
 final class PublicShowcaseBadge {
@@ -128,11 +124,7 @@ final class OwnPublicSettings {
 }
 
 bool publicProfileFeatureEnabled({bool? override}) {
-  return override ??
-      const bool.fromEnvironment(
-        'PZD_PUBLIC_PROFILE_ENABLED',
-        defaultValue: false,
-      );
+  return override ?? true;
 }
 
 bool publicProfileOwnsEpoch({

@@ -23,7 +23,7 @@ void main() {
     );
     final claim = await api.post('/v1/tournament/claims/daily');
     await api.get('/v1/profile/me');
-    expect(seen['/v1/tournament/claims/daily'], kClientRankedRulesHeader);
+    expect(seen['/v1/tournament/claims/daily'], clientRankedRulesHeader);
     expect(seen['/v1/profile/me'], isNull);
     expect(claim.status, 426);
     expect(claim.error, 'CLIENT_UPGRADE_REQUIRED');

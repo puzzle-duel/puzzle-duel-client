@@ -1,5 +1,5 @@
 import 'package:puzzle_duel_rules/puzzle_duel_rules.dart';
-import 'package:puzzle_duel_mobile/diagnostics/diagnostic_policy.dart';
+import 'package:flutter/foundation.dart';
 
 /// Ranked rules this client can render, sent as `x-pzd-ranked-rules`.
 ///
@@ -9,18 +9,13 @@ import 'package:puzzle_duel_mobile/diagnostics/diagnostic_policy.dart';
 const String kClientRankedRulesHeader =
     'core-001.v3,$kTournamentDynamicFunRulesV1';
 
-/// Default-off staging capability. A header never enables server authority.
+/// Approved client capability. The server alone selects the ranked ruleset.
 final class TournamentCelestialConfig {
   const TournamentCelestialConfig._();
 
-  static const _compileTimeEnabled = bool.fromEnvironment(
-    'PZD_TOURNAMENT_CELESTIAL_FLOW_ENABLED',
-    defaultValue: false,
-  );
+  @visibleForTesting
   static bool? debugOverride;
-  static bool get enabled => debugOverride ??
-      (_compileTimeEnabled &&
-          DiagnosticPolicy.fromBuild() == DiagnosticEnvironment.staging);
+  static bool get enabled => debugOverride ?? true;
 }
 
 String get clientRankedRulesHeader => TournamentCelestialConfig.enabled
