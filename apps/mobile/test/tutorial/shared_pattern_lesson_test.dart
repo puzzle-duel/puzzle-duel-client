@@ -29,13 +29,22 @@ void main() {
 
   testWidgets('standalone catalog opens and links to tutorial', (tester) async {
     var tutorialOpened = false;
-    await tester.pumpWidget(MaterialApp(home: Scaffold(body: Builder(
-      builder: (context) => TextButton(
-        onPressed: () => showSharedPatternCatalog(context, turkish: true,
-          onTutorial: () => tutorialOpened = true),
-        child: const Text('Help'),
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => showSharedPatternCatalog(
+                context,
+                turkish: true,
+                onTutorial: () => tutorialOpened = true,
+              ),
+              child: const Text('Help'),
+            ),
+          ),
+        ),
       ),
-    )))));
+    );
     await tester.tap(find.text('Help'));
     await tester.pumpAndSettle();
     expect(find.text('Patlama şekilleri'), findsOneWidget);
