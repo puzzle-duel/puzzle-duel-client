@@ -1,0 +1,618 @@
+{
+  "legal": true,
+  "landing": [
+    0,
+    0
+  ],
+  "turnsUsed": 1,
+  "scoreDelta": 1200,
+  "waveCount": 2,
+  "waves": [
+    {
+      "waveIndex": 1,
+      "matchedGroups": [
+        {
+          "groupId": "0,0",
+          "groupSize": 4,
+          "shape": "circle",
+          "matchedCells": [
+            [
+              0,
+              0
+            ],
+            [
+              0,
+              1
+            ],
+            [
+              1,
+              0
+            ],
+            [
+              1,
+              1
+            ]
+          ]
+        }
+      ],
+      "clearedCells": [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "movedPieces": [
+        {
+          "sourceIndex": 35,
+          "from": [
+            4,
+            3
+          ],
+          "to": [
+            4,
+            4
+          ],
+          "shape": "diamond",
+          "direction": "right"
+        },
+        {
+          "sourceIndex": 38,
+          "from": [
+            4,
+            6
+          ],
+          "to": [
+            4,
+            5
+          ],
+          "shape": "diamond",
+          "direction": "left"
+        },
+        {
+          "sourceIndex": 52,
+          "from": [
+            6,
+            4
+          ],
+          "to": [
+            5,
+            4
+          ],
+          "shape": "diamond",
+          "direction": "up"
+        },
+        {
+          "sourceIndex": 53,
+          "from": [
+            6,
+            5
+          ],
+          "to": [
+            5,
+            5
+          ],
+          "shape": "diamond",
+          "direction": "up"
+        }
+      ],
+      "scoreDelta": 400,
+      "boardAfterClear": [
+        [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          null,
+          null,
+          null,
+          {
+            "shape": "diamond",
+            "direction": "right"
+          },
+          null,
+          null,
+          {
+            "shape": "diamond",
+            "direction": "left"
+          },
+          null
+        ],
+        [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          null,
+          null,
+          null,
+          null,
+          {
+            "shape": "diamond",
+            "direction": "up"
+          },
+          {
+            "shape": "diamond",
+            "direction": "up"
+          },
+          null,
+          null
+        ],
+        [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ]
+      ],
+      "boardAfterShift": [
+        [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          null,
+          null,
+          null,
+          null,
+          {
+            "shape": "diamond",
+            "direction": "right"
+          },
+          {
+            "shape": "diamond",
+            "direction": "left"
+          },
+          null,
+          null
+        ],
+        [
+          null,
+          null,
+          null,
+          null,
+          {
+            "shape": "diamond",
+            "direction": "up"
+          },
+          {
+            "shape": "diamond",
+            "direction": "up"
+          },
+          null,
+          null
+        ],
+        [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ]
+      ]
+    },
+    {
+      "waveIndex": 2,
+      "matchedGroups": [
+        {
+          "groupId": "4,4",
+          "groupSize": 4,
+          "shape": "diamond",
+          "matchedCells": [
+            [
+              4,
+              4
+            ],
+            [
+              4,
+              5
+            ],
+            [
+              5,
+              4
+            ],
+            [
+              5,
+              5
+            ]
+          ]
+        }
+      ],
+      "clearedCells": [
+        [
+          4,
+          4
+        ],
+        [
+          4,
+          5
+        ],
+        [
+          5,
+          4
+        ],
+        [
+          5,
+          5
+        ]
+      ],
+      "movedPieces": [],
+      "scoreDelta": 800,
+      "boardAfterClear": [
+        [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ]
+      ],
+      "boardAfterShift": [
+        [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ]
+      ]
+    }
+  ],
+  "finalState": {
+    "rulesetId": "core-001.wombo.v1",
+    "rulesetVersion": 1,
+    "boardSize": 8,
+    "moveLimit": null,
+    "moveLimitStatus": "unresolved",
+    "blocked": [],
+    "cells": [
+      [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ]
+    ],
+    "offers": [
+      null,
+      {
+        "shape": "diamond",
+        "direction": "up"
+      },
+      {
+        "shape": "triangle",
+        "direction": "up"
+      }
+    ],
+    "futurePieces": [],
+    "turnsUsed": 1,
+    "score": 1200,
+    "status": "in_progress"
+  }
+}

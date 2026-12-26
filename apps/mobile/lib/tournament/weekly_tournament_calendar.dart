@@ -11,17 +11,29 @@ final class WeeklyTournamentCalendar extends StatelessWidget {
     required this.selectedDate,
     required this.onSelect,
     required this.accountScoped,
+    this.compact = false,
   });
 
   final WeeklyTournamentOverview overview;
   final String? selectedDate;
   final ValueChanged<String> onSelect;
   final bool accountScoped;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
     final days = overview.days;
     if (days.length != 7) return const SizedBox.shrink();
+    if (compact) {
+      return _DayRow(
+        key: const Key('weekly-tournament-calendar'),
+        days: days,
+        selectedDate: selectedDate,
+        onSelect: onSelect,
+        accountScoped: accountScoped,
+        compact: true,
+      );
+    }
     final top = days.take(4).toList(growable: false);
     final bottom = days.skip(4).toList(growable: false);
     return Column(
@@ -47,16 +59,19 @@ final class WeeklyTournamentCalendar extends StatelessWidget {
 
 final class _DayRow extends StatelessWidget {
   const _DayRow({
+    super.key,
     required this.days,
     required this.selectedDate,
     required this.onSelect,
     required this.accountScoped,
+    this.compact = false,
   });
 
   final List<WeeklyTournamentDay> days;
   final String? selectedDate;
   final ValueChanged<String> onSelect;
   final bool accountScoped;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -72,6 +87,7 @@ final class _DayRow extends StatelessWidget {
                   selected: days[i].date == selectedDate,
                   onSelect: onSelect,
                   accountScoped: accountScoped,
+                  compact: compact,
                 ),
               ),
             ],
@@ -88,12 +104,14 @@ final class _DayCard extends StatelessWidget {
     required this.selected,
     required this.onSelect,
     required this.accountScoped,
+    this.compact = false,
   });
 
   final WeeklyTournamentDay day;
   final bool selected;
   final ValueChanged<String> onSelect;
   final bool accountScoped;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -129,32 +147,38 @@ final class _DayCard extends StatelessWidget {
               ),
             ),
             child: ConstrainedBox(
-              constraints: BoxConstraints(minHeight: selected ? 48 : 49.6),
+              constraints: BoxConstraints(
+                minHeight: compact ? 36 : (selected ? 48 : 49.6),
+              ),
               child: Padding(
                 // Ink includes the border in its implicit padding. Reserve the
                 // same 2px inset even for an unselected 1.2px border.
                 padding: EdgeInsets.symmetric(
                   horizontal: selected ? 2 : 2.8,
-                  vertical: selected ? 6 : 6.8,
+                  vertical: compact ? 3 : (selected ? 6 : 6.8),
                 ),
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
-                      title,
+                      compact ? weekday : title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         color: style.foreground,
                         fontWeight: FontWeight.w800,
-                        fontSize: 11,
+                        fontSize: compact ? 9 : 11,
                       ),
                     ),
-                    const SizedBox(height: 2),
-                    Icon(style.icon, size: 16, color: style.foreground),
-                    if (style.shortLabel != null) ...[
+                    SizedBox(height: compact ? 1 : 2),
+                    Icon(
+                      style.icon,
+                      size: compact ? 12 : 16,
+                      color: style.foreground,
+                    ),
+                    if (!compact && style.shortLabel != null) ...[
                       const SizedBox(height: 2),
                       Text(
                         style.shortLabel!(copy, day),
@@ -198,10 +222,7 @@ final class _DayVisual {
   shortLabel;
 }
 
-_DayVisual _styleFor(
-  WeeklyTournamentDay day, {
-  required bool accountScoped,
-}) {
+_DayVisual _styleFor(WeeklyTournamentDay day, {required bool accountScoped}) {
   // Guest/public: never imply personal completion or catch-up playability.
   if (!accountScoped) {
     if (day.status == WeeklyDayStatus.lockedFuture) {
