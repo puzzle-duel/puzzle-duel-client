@@ -1,5 +1,8 @@
 # PZD-20 cascades, scoring, and termination
 
+> **PZD-79 — current approved target / historical baseline below.** [Canonical shared rules](https://github.com/puzzle-duel/puzzle-duel-client/blob/feature/pzd-79-shared-pattern-resolver/docs/features/PZD-79-shared-geometric-resolver.md). Owner decision (2026-12-26): new Tournament, Practice and Wombo sessions must use the same geometric pattern catalog: straight horizontal/vertical runs of at least 3; scalable filled squares, L, T, S/Z, U and plus, including rotation and reflection. No arbitrary 4+ component, isolated diagonal triple or corner triple. Match by Shape; clear unique cells, then existing directional shift and rescan. Wombo alone gets group-size and extra-move bonuses (8×8); existing Celestial spawn rows remain. Ranked retains its current score/turn economy and cannot activate until paired 10,000+ seeds per difficulty, replay parity and owner fairness approval. This is the approved target, not proof of live activation; existing versioned contracts and historical evidence must remain immutable. New candidate wave order: scan one immutable snapshot, clear the union, apply one existing directional shift, rescan. Candidate pre-/post-state validation must use the shared catalog. Historical APIs and outcomes below remain version-specific.
+
+
 Jira: [PZD-20](https://puzzle-duel-app.atlassian.net/browse/PZD-20).
 
 Package: [`packages/puzzle_duel_rules`](../../packages/puzzle_duel_rules/README.md).

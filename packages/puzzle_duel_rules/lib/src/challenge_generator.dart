@@ -333,6 +333,7 @@ _BoardAttempt? _tryBuildBoard({
   required int boardSize,
   required int obstacleCount,
   required int occupiedCount,
+  bool sharedPattern = false,
 }) {
   final cells = _allCells(boardSize);
   final blockedSelected = _selectK(rng, cells, obstacleCount);
@@ -356,7 +357,11 @@ _BoardAttempt? _tryBuildBoard({
   for (final cell in occupiedSelected) {
     grid[cell.row][cell.column] = _drawPiece(rng);
   }
-  if (_orthogonalRun(grid)) return null;
+  if (sharedPattern
+      ? scanSharedPatternGroups(grid).foundMatch
+      : _orthogonalRun(grid)) {
+    return null;
+  }
   return _BoardAttempt(blocked: blocked, cells: grid);
 }
 

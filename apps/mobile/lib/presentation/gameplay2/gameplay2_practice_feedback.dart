@@ -159,7 +159,7 @@ final class Gameplay2PracticeFeedbackController extends ChangeNotifier {
     _resolutionId = script.resolutionId;
     _generation = script.generation;
     _waveCount = waveCountOverride ?? script.waves.length;
-    _cumulativeComboByWave = script.applied.cumulativeComboByWave;
+    _cumulativeComboByWave = script.presentationComboByWave;
     _peakRewardCombo = _cumulativeComboByWave.isEmpty
         ? 0
         : _cumulativeComboByWave.last;

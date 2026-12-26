@@ -1,5 +1,8 @@
 # PZD-21 — Accepted `gen-001.v1` challenge generator
 
+> **PZD-79 — current approved target / historical baseline below.** [Canonical shared rules](https://github.com/puzzle-duel/puzzle-duel-client/blob/feature/pzd-79-shared-pattern-resolver/docs/features/PZD-79-shared-geometric-resolver.md). Owner decision (2026-12-26): new Tournament, Practice and Wombo sessions must use the same geometric pattern catalog: straight horizontal/vertical runs of at least 3; scalable filled squares, L, T, S/Z, U and plus, including rotation and reflection. No arbitrary 4+ component, isolated diagonal triple or corner triple. Match by Shape; clear unique cells, then existing directional shift and rescan. Wombo alone gets group-size and extra-move bonuses (8×8); existing Celestial spawn rows remain. Ranked retains its current score/turn economy and cannot activate until paired 10,000+ seeds per difficulty, replay parity and owner fairness approval. This is the approved target, not proof of live activation; existing versioned contracts and historical evidence must remain immutable. For new IDs, generator stable-state validation and opportunity/supply evaluation use exactly the same shared-pattern scanner as gameplay; reject invalid starts without pregame scoring.
+
+
 Jira: [PZD-21](https://puzzle-duel-app.atlassian.net/browse/PZD-21).
 
 Decision record (Accepted): [PZD-21-GENERATOR-DECISIONS.md](PZD-21-GENERATOR-DECISIONS.md).
