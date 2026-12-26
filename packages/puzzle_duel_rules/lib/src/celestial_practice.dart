@@ -76,8 +76,7 @@ final class CelestialPracticeState {
   final List<List<Piece?>> queue;
   final int nextRowIndex;
   final String rulesId;
-  bool get usesFinalPatterns =>
-      rulesId == kFinalPatternCelestialPracticeRules;
+  bool get usesFinalPatterns => rulesId == kFinalPatternCelestialPracticeRules;
   bool get usesSharedPatterns =>
       rulesId == kSharedPatternCelestialPracticeRules || usesFinalPatterns;
 

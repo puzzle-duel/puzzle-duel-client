@@ -50,7 +50,10 @@ void main() {
           if (state.board.cells[row][column] != null) continue;
           final result = applyCelestialPracticeMove(
             state,
-            Move(offerIndex: 0, tap: Coordinate(row: row, column: column)),
+            Move(
+              offerIndex: 0,
+              tap: Coordinate(row: row, column: column),
+            ),
           );
           expect(result.result, isA<MoveApplied>());
           final applied = result.result as MoveApplied;
@@ -65,10 +68,7 @@ void main() {
       expect(next.board.blocked, isEmpty);
       expect(next.board.turnsUsed, 1);
       expect(next.queue, hasLength(4));
-      expect(
-        scanSharedPatternGroupsV2(next.board.cells).foundMatch,
-        false,
-      );
+      expect(scanSharedPatternGroupsV2(next.board.cells).foundMatch, false);
     });
   }
 }
