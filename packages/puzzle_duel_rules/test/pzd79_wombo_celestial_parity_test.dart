@@ -8,6 +8,10 @@ String _digest(Object? value) => sha256HexOfUtf8(canonicalJsonV3(value));
 
 String _stateDigest(WomboCelestialState state) {
   final play = state.play;
+  final queue = <List<Object?>>[];
+  for (final row in state.queue) {
+    queue.add([for (final piece in row) piece?.toJson()]);
+  }
   return _digest({
     'board': play.board.toJson(),
     'generatorId': play.board.config.generatorId,
@@ -15,40 +19,40 @@ String _stateDigest(WomboCelestialState state) {
     'profileId': play.profile.id,
     'bonusMovesGranted': play.bonusMovesGranted,
     'bestWaveCount': play.bestWaveCount,
-    'queue': [
-      for (final row in state.queue) [for (final piece in row) piece?.toJson()],
-    ],
+    'queue': queue,
     'nextRowIndex': state.nextRowIndex,
   });
 }
 
-String _traceDigest(
-  WomboCelestialMove result,
-  WomboPlayMoveApplied applied,
-) => _digest({
-  'landing': applied.core.landing.toJson(),
-  'turnsUsed': applied.core.turnsUsed,
-  'scoreDelta': applied.core.scoreDelta,
-  'bonusMovesAwarded': applied.bonusMovesAwarded,
-  'preFlowWaves': result.beforeFlow!.waves.length,
-  'waves': [for (final wave in applied.core.waves) wave.toJson()],
-  'rows': [
-    for (final step in result.flowSteps)
-      {
-        'entered': [for (final cell in step.entered) cell.toJson()],
-        'exited': [for (final cell in step.exited) cell.toJson()],
-        'board': [
-          for (final row in step.after.board)
-            [for (final cell in row) cell.toJson()],
-        ],
-        'queue': [
-          for (final row in step.after.queue)
-            [for (final cell in row) cell.toJson()],
-        ],
-        'nextRowIndex': step.after.nextRowIndex,
-      },
-  ],
-});
+String _traceDigest(WomboCelestialMove result, WomboPlayMoveApplied applied) {
+  final rows = <Map<String, Object?>>[];
+  for (final step in result.flowSteps) {
+    final board = <List<Object?>>[];
+    final queue = <List<Object?>>[];
+    for (final row in step.after.board) {
+      board.add([for (final cell in row) cell.toJson()]);
+    }
+    for (final row in step.after.queue) {
+      queue.add([for (final cell in row) cell.toJson()]);
+    }
+    rows.add({
+      'entered': [for (final cell in step.entered) cell.toJson()],
+      'exited': [for (final cell in step.exited) cell.toJson()],
+      'board': board,
+      'queue': queue,
+      'nextRowIndex': step.after.nextRowIndex,
+    });
+  }
+  return _digest({
+    'landing': applied.core.landing.toJson(),
+    'turnsUsed': applied.core.turnsUsed,
+    'scoreDelta': applied.core.scoreDelta,
+    'bonusMovesAwarded': applied.bonusMovesAwarded,
+    'preFlowWaves': result.beforeFlow!.waves.length,
+    'waves': [for (final wave in applied.core.waves) wave.toJson()],
+    'rows': rows,
+  });
+}
 
 void main() {
   final file = File('test/goldens/pzd79_wombo_celestial.json');

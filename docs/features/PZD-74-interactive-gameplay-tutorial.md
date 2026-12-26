@@ -56,3 +56,6 @@
 - Continuous engine chain and pinned session continuity: cumulative score, real combo labels, no generation reset.
 - Three-move widget playthrough on the real board: same board element, cumulative score 300 → 1200 → 5700, BRAVO!/HARİKA!/EFSANE!/İNANILMAZ!, Celestial Flow row entry, same-board ready overlay, Practice CTA, no Flutter framework exception.
 - Splash, gameplay layout, auth, ads, league request, diagnostics policy, and Log Gönder helper regressions.
+
+## PZD-79 shared tutorial checkpoint — 2026-12-26
+The new guided fixture (seed 7, shared Practice resolver and FIFO) differs from the historical fixture at one initial stone [1,4] (circle/up), and third offer index 2 instead of 1. Guided taps unchanged. TS mirror preflight reproduced historical 300/1200/5700 and new 300/1200/6100, with real 1/2/5 waves and sequential combos; old fixture remains pinned in a regression test. Actual Dart chain and full widget test queued; no physical UAT yet. All original controls, explanations, animation and isolation remain. Ready overlay includes the shared pattern reference.

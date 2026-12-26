@@ -163,6 +163,30 @@ CelestialPracticeState startPinnedCelestialPractice({
   required GameState board,
   required PracticeDynamicFunSupply supply,
   required int queueSeed,
+}) => _startPinnedCelestialPractice(
+  board: board,
+  supply: supply,
+  queueSeed: queueSeed,
+  sharedPattern: false,
+);
+
+/// Explicitly pin the real tutorial to the new Practice geometry.
+CelestialPracticeState startSharedPatternPinnedCelestialPractice({
+  required GameState board,
+  required PracticeDynamicFunSupply supply,
+  required int queueSeed,
+}) => _startPinnedCelestialPractice(
+  board: board,
+  supply: supply,
+  queueSeed: queueSeed,
+  sharedPattern: true,
+);
+
+CelestialPracticeState _startPinnedCelestialPractice({
+  required GameState board,
+  required PracticeDynamicFunSupply supply,
+  required int queueSeed,
+  required bool sharedPattern,
 }) {
   if (board.rulesVersion != RulesVersion.core001V2 ||
       board.turnsUsed != 0 ||
@@ -170,8 +194,11 @@ CelestialPracticeState startPinnedCelestialPractice({
       supply.sessionSeed != queueSeed) {
     throw ArgumentError('expected a fresh pinned celestial tutorial board');
   }
-  _requireResolvedFinal(board);
+  _requireResolvedFinal(board, sharedPattern: sharedPattern);
   return CelestialPracticeState._(
+    rulesId: sharedPattern
+        ? kSharedPatternCelestialPracticeRules
+        : kCelestialPracticeRules,
     board: board,
     supply: supply,
     queueSeed: queueSeed,

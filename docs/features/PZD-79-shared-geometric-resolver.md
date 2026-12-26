@@ -52,3 +52,6 @@ New offline Practice rounds now use an explicit `GameSession.startSharedPatternP
 
 ### Tutorial catalogue checkpoint
 The ready screen now shows all nine shared positive families, extended examples and three non-matching examples. A Dart test checks every displayed board against the authoritative resolver (including rotations/reflections). The approved three guided moves remain unchanged pending shared-engine fixture revalidation; ranked start reminder remains pending. No change to tutorial rewards, skip, or completion state.
+
+### Shared tutorial guided engine checkpoint
+Pinned tutorial now explicitly uses shared Practice geometry; one initial stone and the final offer slot change, preserves 1/2/5 sequential waves with expected cumulative 300/1200/6100. Source-backed TS mirror preflight reproduced both historical and candidate. Dart and widget tests required on CI; old fixture still regression-tested. No ranked activation.

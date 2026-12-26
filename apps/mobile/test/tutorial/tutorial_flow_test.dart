@@ -148,7 +148,7 @@ void main() {
   });
 
   test('tutorial fixture chain stays engine-true and continuous', () {
-    var celestial = startPinnedCelestialPractice(
+    var celestial = startSharedPatternPinnedCelestialPractice(
       board: kTutorialFixture.state,
       supply: PracticeDynamicFunSupply(
         sessionSeed: kTutorialFixture.queueSeed,
@@ -162,6 +162,7 @@ void main() {
       ),
       queueSeed: kTutorialFixture.queueSeed,
     );
+    expect(celestial.rulesId, kSharedPatternCelestialPracticeRules);
     var previousScore = 0;
     var previousTurns = 0;
     var previousQueue = celestial.nextRowIndex;
@@ -799,7 +800,7 @@ void main() {
     );
     expect(move3.headlines, ['BRAVO!', 'HARİKA!', 'EFSANE!', 'İNANILMAZ!']);
     expect(move3.lightning, isTrue);
-    expect(move3.score, 5700);
+    expect(move3.score, 6100);
     expect(find.byKey(const Key('play-board')), findsOneWidget);
     expect(find.byKey(const Key('tutorial-ready-title')), findsOneWidget);
     expect(find.text('Hazırsın!'), findsOneWidget);

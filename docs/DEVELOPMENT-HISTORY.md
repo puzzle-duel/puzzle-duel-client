@@ -847,3 +847,7 @@ Network-action coverage matrix (loading / single-flight / test):
 ### 2026-12-26 — PZD-79 CI follow-up
 - Practice checkpoint Flutter mobile PASS; Dart rules stopped at format of pzd79_wombo_celestial_parity_test.dart (no analyzer/test executed in that job). Normalized collection indentation without changing fixture or assertions; fresh CI required.
 - iOS unsigned verify failed during external Firebase grpc/grpcpp download (network connection lost). No dependency, signing or gameplay workaround. Backend quality, generator parity and guest auth PASS; PG, balance and paired fairness still pending at this check.
+
+- 2026-12-26 — PZD-79 shared guided tutorial. Checked accepted PZD-74 flow; old fixture under new matcher yielded 1/2/0 waves, third offer no longer diamond. TS mirror reproduced legacy scores 300/1200/5700, one stone changed [1,4] circle/up + third offer slot 2 gives 1/2/5 waves, 300/1200/6100. Pinned shared Practice entry, real fixture, engine and widget regressions updated; historical pinned API and old engine test remain. Local Dart unavailable; new CI pending. No new diagnostic, auth, XP, ad, persistence or backend contract. No merge/deploy/UAT. Ranked gate unchanged.
+
+- 2026-12-26 — Follow-up rules CI on f2969b6b still stopped at format (same Wombo parity test, no engine assertion executed). Refactored digest construction into explicit local row lists, preserving exact canonical map keys, ordering and assertions; no production change. Fresh CI required.
