@@ -837,7 +837,7 @@ final class GameSession extends ChangeNotifier {
     _selectedOffer = null;
     _clearFeedback();
     _generationFailure = null;
-    _generatorVersionId = kWomboHybridGeneratorId;
+    _generatorVersionId = play.board.config.generatorId;
     _balanceLabel = null;
     _adaptiveVariant = null;
     _dynamicFunSupply = null;

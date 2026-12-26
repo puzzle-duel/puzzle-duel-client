@@ -40,7 +40,11 @@ void main() {
         MaterialApp(
           home: TournamentLocale(
             locale: const Locale('tr'),
-            child: WomboComboFlow(controller: controller, seed: 42),
+            child: WomboComboFlow(
+              controller: controller,
+              seed: 42,
+              profile: WomboPlayableCandidate.uatProfile,
+            ),
           ),
         ),
       );
@@ -57,7 +61,7 @@ void main() {
       expect(find.byKey(const Key('offer-slot-0')), findsOneWidget);
       expect(find.byKey(const Key('offer-slot-2')), findsOneWidget);
 
-      final celestial = startWomboCelestialPlay(42);
+      final celestial = startSharedPatternWomboCelestialPlay(42);
       final play = celestial.play;
       int? row;
       int? column;
@@ -115,7 +119,7 @@ void main() {
     WomboPlayMoveApplied? selectedResult;
     outer:
     for (var seed = 0; seed < 20; seed++) {
-      final celestial = startWomboCelestialPlay(seed, profile: profile);
+      final celestial = startSharedPatternWomboCelestialPlay(seed, profile: profile);
       for (var offer = 0; offer < 3; offer++) {
         for (var row = 0; row < 8; row++) {
           for (var column = 0; column < 8; column++) {
@@ -163,6 +167,8 @@ void main() {
       find.byType(AccessibleBoard),
     ).session;
     expect(session.isWombo, isTrue);
+    expect(session.generatorVersionId, kWomboSharedGeneratorId);
+    expect(session.womboPlay!.board.config.rulesetId, kWomboSharedRulesetId);
     expect(session.applyMoveCallCount, 0);
     expect(session.womboMoves, [move]);
     expect(session.womboPlay!.board.cells, result.play.board.cells);
@@ -194,7 +200,7 @@ void main() {
   test('Wombo session cannot fall back to legacy applyMove', () {
     final session = GameSession();
     addTearDown(session.dispose);
-    final celestial = startWomboCelestialPlay(42);
+    final celestial = startSharedPatternWomboCelestialPlay(42);
     session.applyMoveOverride = (_, _) => throw StateError('legacy engine');
     session.startWomboPresentation(celestial);
     expect(session.view.celestialQueue, hasLength(4));

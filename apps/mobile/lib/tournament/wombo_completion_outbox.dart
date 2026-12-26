@@ -81,10 +81,15 @@ final class WomboCompletionProof {
         final replay = replayWomboMoves(seed, moves, profile: profile);
         if (!replay.ok) return false;
         replayed = replay.play;
-      } else if (rulesetId == kWomboHybridRulesetId &&
-          rulesetVersion == kWomboHybridRulesetVersion &&
-          generatorId == kWomboHybridGeneratorId) {
-        var state = startWomboCelestialPlay(seed, profile: profile);
+      } else if ((rulesetId == kWomboHybridRulesetId &&
+              rulesetVersion == kWomboHybridRulesetVersion &&
+              generatorId == kWomboHybridGeneratorId) ||
+          (rulesetId == kWomboSharedRulesetId &&
+              rulesetVersion == kWomboSharedRulesetVersion &&
+              generatorId == kWomboSharedGeneratorId)) {
+        var state = rulesetId == kWomboSharedRulesetId
+            ? startSharedPatternWomboCelestialPlay(seed, profile: profile)
+            : startWomboCelestialPlay(seed, profile: profile);
         for (final move in moves) {
           if (state.play.board.status == GameStatus.ended) return false;
           final applied = applyWomboCelestialMove(state, move);

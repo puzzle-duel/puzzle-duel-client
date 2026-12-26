@@ -27,7 +27,7 @@ import 'package:puzzle_duel_mobile/tournament/tournament_controller.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_copy.dart';
 import 'package:puzzle_duel_rules/puzzle_duel_rules.dart';
 
-/// Wombo uses the hybrid resolver and shared Celestial queue presentation.
+/// Wombo uses the shared geometric resolver and Celestial queue presentation.
 final class WomboComboFlow extends StatefulWidget {
   const WomboComboFlow({
     super.key,
@@ -79,12 +79,12 @@ final class _WomboComboFlowState extends State<WomboComboFlow>
     _completionScope = _captureScope();
     try {
       _session.startWomboPresentation(
-        startWomboCelestialPlay(_seed, profile: widget.profile),
+        startSharedPatternWomboCelestialPlay(_seed, profile: widget.profile),
       );
     } on StateError {
       _seed = 42;
       _session.startWomboPresentation(
-        startWomboCelestialPlay(_seed, profile: widget.profile),
+        startSharedPatternWomboCelestialPlay(_seed, profile: widget.profile),
       );
     }
     _completionId = _newCompletionId();
@@ -192,7 +192,7 @@ final class _WomboComboFlowState extends State<WomboComboFlow>
     if (!mounted || _session.view.generation != generation) return;
     final scope = _completionScope;
     var recorded = false;
-    // Gameplay UAT: retain the proof without sending v2 to the old backend.
+    // Gameplay UAT: retain the proof without sending v3 to the old backend.
     if (_currentAccount && scope != null) {
       try {
         final proof = WomboCompletionProof.verify(
@@ -269,7 +269,7 @@ final class _WomboComboFlowState extends State<WomboComboFlow>
     _xpPending = false;
     _seenFeedback = null;
     _session.startWomboPresentation(
-      startWomboCelestialPlay(_seed, profile: widget.profile),
+      startSharedPatternWomboCelestialPlay(_seed, profile: widget.profile),
     );
   }
 
