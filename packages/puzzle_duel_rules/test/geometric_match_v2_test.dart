@@ -119,42 +119,38 @@ void main() {
     );
     expect(clear(board(['a.a.', 'aaaa'])), [2, 8, 9, 10, 11]);
   });
-  test(
-    'exhaustive 4x4 final v2 digest, uniqueness and count symmetry',
-    () {
-      final serialized = StringBuffer();
-      for (var mask = 0; mask < 1 << 16; mask++) {
-        final b = [
-          for (var r = 0; r < 4; r++)
-            [
-              for (var c = 0; c < 4; c++)
-                if (mask & (1 << (r * 4 + c)) != 0) 'a' else null,
-            ],
-        ];
-        final before = jsonEncode(b);
-        final gs = scanGeometricMatchesV2(b);
-        final hits = gs.expand((g) => g.indices).toList();
-        final encoded = jsonEncode(gs.map((g) => g.indices).toList());
-        serialized.writeln(encoded);
-        expect(hits.toSet(), hasLength(hits.length));
-        expect(hits.every((i) => b[i ~/ 4][i % 4] == 'a'), isTrue);
-        expect(
-          scanGeometricMatches(b).expand((g) => g.indices).every(hits.contains),
-          isTrue,
-        );
-        expect(
-          jsonEncode(scanGeometricMatchesV2(b).map((g) => g.indices).toList()),
-          encoded,
-        );
-        expect(jsonEncode(b), before);
-        expect(clear(rotate(b)), hasLength(hits.length));
-        expect(clear(mirror(b)), hasLength(hits.length));
-      }
+  test('exhaustive 4x4 final v2 digest, uniqueness and count symmetry', () {
+    final serialized = StringBuffer();
+    for (var mask = 0; mask < 1 << 16; mask++) {
+      final b = [
+        for (var r = 0; r < 4; r++)
+          [
+            for (var c = 0; c < 4; c++)
+              if (mask & (1 << (r * 4 + c)) != 0) 'a' else null,
+          ],
+      ];
+      final before = jsonEncode(b);
+      final gs = scanGeometricMatchesV2(b);
+      final hits = gs.expand((g) => g.indices).toList();
+      final encoded = jsonEncode(gs.map((g) => g.indices).toList());
+      serialized.writeln(encoded);
+      expect(hits.toSet(), hasLength(hits.length));
+      expect(hits.every((i) => b[i ~/ 4][i % 4] == 'a'), isTrue);
       expect(
-        sha256.convert(utf8.encode(serialized.toString())).toString(),
-        '4b5e3f4b445dce0015e3d155dc19032850fe91c9dcf74894bd5ad68935c07270',
+        scanGeometricMatches(b).expand((g) => g.indices).every(hits.contains),
+        isTrue,
       );
-    },
-    timeout: const Timeout(Duration(minutes: 3)),
-  );
+      expect(
+        jsonEncode(scanGeometricMatchesV2(b).map((g) => g.indices).toList()),
+        encoded,
+      );
+      expect(jsonEncode(b), before);
+      expect(clear(rotate(b)), hasLength(hits.length));
+      expect(clear(mirror(b)), hasLength(hits.length));
+    }
+    expect(
+      sha256.convert(utf8.encode(serialized.toString())).toString(),
+      '4b5e3f4b445dce0015e3d155dc19032850fe91c9dcf74894bd5ad68935c07270',
+    );
+  }, timeout: const Timeout(Duration(minutes: 3)));
 }
