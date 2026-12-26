@@ -130,3 +130,194 @@ bool _isFamily(Set<int> cells, int n, Iterable<int> Function(int) neighbors) {
   }
   return visited == cells.length && (bends == 1 || bends == 2);
 }
+
+/// PZD-79 final candidate v2. The original scanner stays immutable for old
+/// replay evidence. Callers must pin the new rules identity before dispatch.
+List<GeometricMatch> scanGeometricMatchesV2<T extends Object>(
+  List<List<T?>> board,
+) {
+  final n = board.length;
+  final original = scanGeometricMatches(board);
+  final hits = original.expand((g) => g.indices).toSet();
+  final candidates = original.map((g) => g.indices.toSet()).toList();
+  T? at(int i) => board[i ~/ n][i % n];
+  const dr = [-1, 0, 1, 0];
+  const dc = [0, 1, 0, -1];
+  int step(int i, int d) {
+    final r = i ~/ n + dr[d];
+    final c = i % n + dc[d];
+    return r < 0 || r >= n || c < 0 || c >= n ? -1 : r * n + c;
+  }
+
+  Iterable<int> neighbors(int i) =>
+      [for (var d = 0; d < 4; d++) step(i, d)].where((j) => j >= 0);
+  final visited = <int>{};
+  for (var i = 0; i < n * n; i++) {
+    final shape = at(i);
+    if (shape == null || !visited.add(i)) continue;
+    final component = <int>{i};
+    final queue = <int>[i];
+    for (var index = 0; index < queue.length; index++) {
+      for (final next in neighbors(queue[index])) {
+        if (at(next) == shape && visited.add(next)) {
+          component.add(next);
+          queue.add(next);
+        }
+      }
+    }
+    if (component.length < 4 || _isFamily(component, n, neighbors)) continue;
+    int compare(List<int> a, List<int> b) {
+      for (var k = 0; k < a.length && k < b.length; k++) {
+        if (a[k] != b[k]) return a[k] - b[k];
+      }
+      return a.length - b.length;
+    }
+
+    List<int>? canonical;
+    var transforms = <Map<int, int>>[];
+    for (var t = 0; t < 8; t++) {
+      final points = <(int, int, int)>[];
+      for (final p in component) {
+        var r = p ~/ n;
+        var c = p % n;
+        if (t >= 4) c = -c;
+        for (var k = 0; k < t % 4; k++) {
+          final previousR = r;
+          r = c;
+          c = -previousR;
+        }
+        points.add((p, r, c));
+      }
+      final rows = points.map((x) => x.$2).toList()..sort();
+      final cols = points.map((x) => x.$3).toList()..sort();
+      final map = {
+        for (final x in points)
+          x.$1: (x.$2 - rows.first) * n + x.$3 - cols.first,
+      };
+      final key = map.values.toList()..sort();
+      final order = canonical == null ? -1 : compare(key, canonical);
+      if (order < 0) {
+        canonical = key;
+        transforms = [map];
+      } else if (order == 0) {
+        transforms.add(map);
+      }
+    }
+    List<int> canonicalKey(List<int> cells) {
+      final keys = [
+        for (final t in transforms) [for (final p in cells) t[p]!]..sort(),
+      ]..sort(compare);
+      return keys.first;
+    }
+
+    while (component.length >= 4) {
+      var best = <int>[];
+      var bestOverlap = -1;
+      var bestFamily = -1;
+      List<int>? bestKey;
+      void consider(List<int> raw, int family) {
+        if (raw.length < 4 || raw.length < best.length) return;
+        final sorted = [...raw]..sort();
+        final overlap = sorted.where(hits.contains).length;
+        if (sorted.length == best.length) {
+          if (overlap < bestOverlap) return;
+          if (overlap == bestOverlap && family < bestFamily) return;
+          if (overlap == bestOverlap && family == bestFamily) {
+            final key = canonicalKey(sorted);
+            final previousKey = bestKey ??= canonicalKey(best);
+            final order = compare(key, previousKey);
+            if (order > 0 || (order == 0 && compare(sorted, best) >= 0)) {
+              return;
+            }
+          }
+        }
+        best = sorted;
+        bestOverlap = overlap;
+        bestFamily = family;
+        bestKey = null;
+      }
+
+      List<int> ray(int p, int d) {
+        final out = <int>[];
+        for (var q = step(p, d); component.contains(q); q = step(q, d)) {
+          out.add(q);
+        }
+        return out;
+      }
+
+      final rays = {
+        for (final p in component) p: [for (var d = 0; d < 4; d++) ray(p, d)],
+      };
+      for (final p in component) {
+        final arms = rays[p]!;
+        final square = <int>[p];
+        for (var k = 1; p ~/ n + k < n && p % n + k < n; k++) {
+          final edge = [
+            for (var t = 0; t <= k; t++) p + k * n + t,
+            for (var t = 0; t < k; t++) p + t * n + k,
+          ];
+          if (!edge.every(component.contains)) break;
+          square.addAll(edge);
+          consider(square, 4);
+        }
+        for (var d = 0; d < 4; d++) {
+          final other = (d + 1) % 4;
+          if (arms[d].isNotEmpty && arms[other].isNotEmpty) {
+            consider([p, ...arms[d], ...arms[other]], 2);
+          }
+        }
+        if (arms.where((a) => a.isNotEmpty).length >= 3) {
+          consider([p, ...arms.expand((a) => a)], 5);
+        }
+        for (final d in [1, 2]) {
+          final middle = <int>[p];
+          for (final q in arms[d]) {
+            middle.add(q);
+            for (final a in [(d + 1) % 4, (d + 3) % 4]) {
+              for (final b in [(d + 1) % 4, (d + 3) % 4]) {
+                if (a == b && middle.length == 2) continue;
+                final first = arms[a];
+                final last = rays[q]![b];
+                if (first.isNotEmpty && last.isNotEmpty) {
+                  consider([...first, ...middle, ...last], 3);
+                }
+              }
+            }
+          }
+        }
+        for (final h in [1, 3]) {
+          for (final v in [0, 2]) {
+            for (final first in [h, v]) {
+              var q = p;
+              var d = first;
+              final path = <int>[p];
+              while (true) {
+                q = step(q, d);
+                if (!component.contains(q)) break;
+                path.add(q);
+                d = d == h ? v : h;
+              }
+              consider(path, 1);
+            }
+          }
+        }
+      }
+      if (best.isEmpty) break;
+      candidates.add(best.toSet());
+      component.removeAll(best);
+    }
+  }
+  final merged = <Set<int>>[];
+  for (final candidate in candidates) {
+    final group = <int>{...candidate};
+    for (var i = merged.length - 1; i >= 0; i--) {
+      if (merged[i].any(group.contains)) {
+        group.addAll(merged.removeAt(i));
+      }
+    }
+    merged.add(group);
+  }
+  final result = merged.map(GeometricMatch.new).toList()
+    ..sort((a, b) => a.indices.first.compareTo(b.indices.first));
+  return List<GeometricMatch>.unmodifiable(result);
+}
