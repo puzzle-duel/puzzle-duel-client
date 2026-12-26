@@ -21,11 +21,13 @@ import 'package:puzzle_duel_mobile/presentation/game/offer_tray.dart';
 import 'package:puzzle_duel_mobile/presentation/widgets/arcade_backdrop.dart';
 import 'package:puzzle_duel_mobile/theme/game_tokens.dart';
 import 'package:puzzle_duel_mobile/tournament/local_kv_store.dart';
+import 'package:puzzle_duel_mobile/tournament/practice_identity.dart';
+import 'package:puzzle_duel_mobile/tournament/wombo_completion_outbox.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_controller.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_copy.dart';
 import 'package:puzzle_duel_rules/puzzle_duel_rules.dart';
 
-/// Playable Wombo Combo. Board and score come only from core-001.wombo.v1.
+/// Wombo uses the hybrid resolver and shared Celestial queue presentation.
 final class WomboComboFlow extends StatefulWidget {
   const WomboComboFlow({
     super.key,
@@ -55,6 +57,8 @@ final class _WomboComboFlowState extends State<WomboComboFlow>
   late int _seed;
   late String _completionId;
   late int _accountEpoch;
+  PracticeIdentityScope? _completionScope;
+  bool _xpPending = false;
   bool _finishing = false;
   bool _finished = false;
   int? _adBoundary;
@@ -72,14 +76,15 @@ final class _WomboComboFlowState extends State<WomboComboFlow>
     );
     _seed = widget.seed ?? Random().nextInt(1 << 31);
     _accountEpoch = widget.controller.accountStateEpoch;
+    _completionScope = _captureScope();
     try {
       _session.startWomboPresentation(
-        startWomboPlay(_seed, profile: widget.profile),
+        startWomboCelestialPlay(_seed, profile: widget.profile),
       );
     } on StateError {
       _seed = 42;
       _session.startWomboPresentation(
-        startWomboPlay(_seed, profile: widget.profile),
+        startWomboCelestialPlay(_seed, profile: widget.profile),
       );
     }
     _completionId = _newCompletionId();
@@ -160,6 +165,14 @@ final class _WomboComboFlowState extends State<WomboComboFlow>
   bool get _currentAccount =>
       widget.controller.accountStateEpoch == _accountEpoch;
 
+  PracticeIdentityScope? _captureScope() {
+    try {
+      return widget.controller.identity.activeScope;
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<void> _finalize() async {
     final generation = _session.view.generation;
     final completionId = _completionId;
@@ -177,9 +190,26 @@ final class _WomboComboFlowState extends State<WomboComboFlow>
       _adBoundary = null;
     }
     if (!mounted || _session.view.generation != generation) return;
-    if (_currentAccount) {
-      unawaited(_submitReplay(completionId, play, moves));
+    final scope = _completionScope;
+    var recorded = false;
+    // Gameplay UAT: retain the proof without sending v2 to the old backend.
+    if (_currentAccount && scope != null) {
+      try {
+        final proof = WomboCompletionProof.verify(
+          completionId: completionId,
+          play: play,
+          moves: moves,
+        );
+        await WomboCompletionOutbox(
+          DirectoryKvStore(widget.controller.stateDirectory),
+        ).record(scope: scope, proof: proof);
+        recorded = true;
+      } catch (_) {
+        // No persisted proof means no XP claim in the result.
+      }
     }
+    if (!mounted || _session.view.generation != generation) return;
+    _xpPending = recorded && _currentAccount;
     void reveal() {
       if (!mounted || _session.view.generation != generation) return;
       setState(() {
@@ -191,29 +221,6 @@ final class _WomboComboFlowState extends State<WomboComboFlow>
       reveal();
     } else {
       _resultHold = Timer(kResolutionCompletionBeat, reveal);
-    }
-  }
-
-  Future<void> _submitReplay(
-    String completionId,
-    WomboPlayState play,
-    List<Move> moves,
-  ) async {
-    if (!_currentAccount) return;
-    try {
-      await widget.controller.api.post('/v1/wombo/replay', {
-        'completionId': completionId,
-        'seed': play.seed,
-        'rulesetId': kWomboRulesetId,
-        'rulesetVersion': kWomboRulesetVersion,
-        'generatorId': kWomboGeneratorId,
-        'profileId': play.profile.id,
-        'moves': [for (final move in moves) move.toJson()],
-        'claimedScore': play.board.score,
-        'claimedBonusMoves': play.bonusMovesGranted,
-      });
-    } catch (_) {
-      // Offline and guest play stay local. No local XP grant.
     }
   }
 
@@ -255,12 +262,14 @@ final class _WomboComboFlowState extends State<WomboComboFlow>
     _feedback.cancelActive();
     _completionId = _newCompletionId();
     _accountEpoch = widget.controller.accountStateEpoch;
+    _completionScope = _captureScope();
     _adBoundary = null;
     _finishing = false;
     _finished = false;
+    _xpPending = false;
     _seenFeedback = null;
     _session.startWomboPresentation(
-      startWomboPlay(_seed, profile: widget.profile),
+      startWomboCelestialPlay(_seed, profile: widget.profile),
     );
   }
 
@@ -396,6 +405,7 @@ final class _WomboComboFlowState extends State<WomboComboFlow>
                           score: _play.board.score,
                           bonus: _play.bonusMovesGranted,
                           bestWave: _play.bestWaveCount,
+                          xpPending: _xpPending && _currentAccount,
                           onAgain: _restart,
                           onHome: _leave,
                         )
@@ -450,6 +460,7 @@ final class _ResultBar extends StatelessWidget {
     required this.score,
     required this.bonus,
     required this.bestWave,
+    required this.xpPending,
     required this.onAgain,
     required this.onHome,
   });
@@ -458,6 +469,7 @@ final class _ResultBar extends StatelessWidget {
   final int score;
   final int bonus;
   final int bestWave;
+  final bool xpPending;
   final VoidCallback onAgain;
   final VoidCallback onHome;
 
@@ -483,6 +495,15 @@ final class _ResultBar extends StatelessWidget {
             ),
             style: const TextStyle(color: GameTokens.textSecondary),
           ),
+          if (xpPending)
+            Text(
+              copy.pick(
+                '+20 XP · Pending server confirmation',
+                '+20 XP · Sunucu onayı bekleniyor',
+              ),
+              key: const Key('wombo-pending-xp'),
+              style: const TextStyle(color: GameTokens.textSecondary),
+            ),
           const SizedBox(height: 12),
           Row(
             children: [

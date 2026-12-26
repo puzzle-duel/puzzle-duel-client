@@ -157,6 +157,7 @@ WomboCelestialMove applyWomboCelestialMove(
   final original = state.play.board;
   final config = original.config;
   final base = applyWomboCoreMove(original, move);
+  final WomboMoveApplied applied;
   switch (base) {
     case WomboMoveRejected():
       return WomboCelestialMove(
@@ -168,10 +169,9 @@ WomboCelestialMove applyWomboCelestialMove(
         result: WomboPlayMoveUnsafe(base),
         state: state,
       );
-    case WomboMoveApplied():
-      break;
+    case final WomboMoveApplied result:
+      applied = result;
   }
-  final applied = base as WomboMoveApplied;
   WomboCelestialMove unsafe(WomboMoveSafety reason) => WomboCelestialMove(
     result: WomboPlayMoveUnsafe(
       WomboMoveUnsafe(reason: reason, state: original),

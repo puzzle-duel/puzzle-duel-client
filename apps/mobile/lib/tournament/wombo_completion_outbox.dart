@@ -122,13 +122,16 @@ final class WomboCompletionProof {
     }
     final moves = <Move>[];
     for (final item in raw['moves'] as List) {
-      if (item is! Map || item['tap'] is! Map) {
+      if (item is! Map || item['tap'] is! List) {
         throw const FormatException('invalid Wombo move');
       }
-      final tap = item['tap'] as Map;
+      final tap = item['tap'] as List;
+      if (tap.length != 2 || tap[0] is! int || tap[1] is! int) {
+        throw const FormatException('invalid Wombo coordinate');
+      }
       moves.add(Move(
         offerIndex: item['offerIndex'] as int,
-        tap: Coordinate(row: tap['row'] as int, column: tap['column'] as int),
+        tap: Coordinate(row: tap[0] as int, column: tap[1] as int),
       ));
     }
     final proof = WomboCompletionProof._(

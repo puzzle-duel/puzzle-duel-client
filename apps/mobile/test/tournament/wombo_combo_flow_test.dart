@@ -51,13 +51,14 @@ void main() {
       expect(find.byType(AccessibleBoard), findsOneWidget);
       expect(find.byKey(const Key('level-board-frame')), findsOneWidget);
       expect(find.byKey(const Key('offer-tray-frame')), findsOneWidget);
-      expect(find.byKey(const ValueKey('celestial-queue-0')), findsNothing);
+      expect(find.byKey(const ValueKey('celestial-queue-0')), findsOneWidget);
       expect(find.byKey(const Key('board-cell-0-0')), findsOneWidget);
       expect(find.byKey(const Key('board-cell-7-7')), findsOneWidget);
       expect(find.byKey(const Key('offer-slot-0')), findsOneWidget);
       expect(find.byKey(const Key('offer-slot-2')), findsOneWidget);
 
-      final play = startWomboPlay(42);
+      final celestial = startWomboCelestialPlay(42);
+      final play = celestial.play;
       int? row;
       int? column;
       outer:
@@ -114,7 +115,7 @@ void main() {
     WomboPlayMoveApplied? selectedResult;
     outer:
     for (var seed = 0; seed < 20; seed++) {
-      final play = startWomboPlay(seed, profile: profile);
+      final celestial = startWomboCelestialPlay(seed, profile: profile);
       for (var offer = 0; offer < 3; offer++) {
         for (var row = 0; row < 8; row++) {
           for (var column = 0; column < 8; column++) {
@@ -122,7 +123,7 @@ void main() {
               offerIndex: offer,
               tap: Coordinate(row: row, column: column),
             );
-            final result = applyWomboPlayMove(play, move);
+            final result = applyWomboCelestialMove(celestial, move).result;
             if (result is WomboPlayMoveApplied &&
                 result.core.waveCount >= 2) {
               selectedSeed = seed;
@@ -166,9 +167,10 @@ void main() {
     expect(session.womboMoves, [move]);
     expect(session.womboPlay!.board.cells, result.play.board.cells);
     expect(session.womboPlay!.board.score, result.play.board.score);
-    expect(session.view.celestialQueue, isNull);
+    expect(session.view.celestialQueue, hasLength(4));
     final script = session.view.activeScript!;
     expect(script.womboMove!.core.waveCount, result.core.waveCount);
+    expect(script.celestialFlow!.flowSteps, isNotEmpty);
     expect(script.waves.length, result.core.waveCount);
     for (var i = 0; i < script.waves.length; i++) {
       expect(script.waves[i].cleared, result.core.waves[i].clearedCells);
@@ -181,7 +183,7 @@ void main() {
     );
     // Finish the shared animation with a bounded pump loop (ghost animation
     // repeats while playing, so pumpAndSettle is intentionally not used).
-    for (var i = 0; i < 160 && session.view.isResolving; i++) {
+    for (var i = 0; i < 1000 && session.view.isResolving; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
     expect(session.view.isResolving, isFalse);
@@ -192,10 +194,10 @@ void main() {
   test('Wombo session cannot fall back to legacy applyMove', () {
     final session = GameSession();
     addTearDown(session.dispose);
-    final play = startWomboPlay(42);
+    final celestial = startWomboCelestialPlay(42);
     session.applyMoveOverride = (_, _) => throw StateError('legacy engine');
-    session.startWomboPresentation(play);
-    expect(session.view.celestialQueue, isNull);
+    session.startWomboPresentation(celestial);
+    expect(session.view.celestialQueue, hasLength(4));
     Move? legal;
     outer:
     for (var offer = 0; offer < 3; offer++) {
@@ -205,7 +207,7 @@ void main() {
             offerIndex: offer,
             tap: Coordinate(row: row, column: column),
           );
-          if (applyWomboPlayMove(play, move) is WomboPlayMoveApplied) {
+          if (applyWomboCelestialMove(celestial, move).result is WomboPlayMoveApplied) {
             legal = move;
             break outer;
           }
@@ -214,7 +216,8 @@ void main() {
     }
     expect(legal, isNotNull);
     final move = legal!;
-    final expected = applyWomboPlayMove(play, move) as WomboPlayMoveApplied;
+    final expected = applyWomboCelestialMove(celestial, move).result
+        as WomboPlayMoveApplied;
     session.selectOffer(move.offerIndex);
     expect(session.submitTap(move.tap), isTrue);
     expect(session.applyMoveCallCount, 0);

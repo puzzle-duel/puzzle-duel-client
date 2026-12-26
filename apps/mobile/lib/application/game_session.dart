@@ -117,6 +117,7 @@ final class GameSession extends ChangeNotifier {
   PracticeDynamicFunSupply? _dynamicFunSupply;
   CelestialPracticeState? _celestialPractice;
   CelestialRankedPublicBoard? _rankedCelestialBoard;
+  WomboCelestialState? _womboCelestial;
   WomboPlayState? _womboPlay;
   final List<Move> _womboMoves = [];
 
@@ -393,7 +394,8 @@ final class GameSession extends ChangeNotifier {
           List<Piece?>.unmodifiable(row.map((cell) => cell.piece)),
       ]);
     }
-    return _rankedCelestialBoard?.preview ?? _celestialPractice?.queue;
+    return _womboCelestial?.queue ??
+        _rankedCelestialBoard?.preview ?? _celestialPractice?.queue;
   }
 
   /// Presentation-only queue progress; the full engine state is already committed.
@@ -822,18 +824,20 @@ final class GameSession extends ChangeNotifier {
 
   /// Binds the authoritative Wombo state to the shared presentation only.
   /// No legacy generator or CORE-001 match resolver is invoked on this path.
-  void startWomboPresentation(WomboPlayState play) {
+  void startWomboPresentation(WomboCelestialState celestial) {
+    final play = celestial.play;
     _invalidateResolutions();
     _clearWomboPresentation();
     _generation += 1;
     _profile = null;
     _seed = play.seed;
+    _womboCelestial = celestial;
     _womboPlay = play;
     _canonical = womboPresentationBoard(play.board);
     _selectedOffer = null;
     _clearFeedback();
     _generationFailure = null;
-    _generatorVersionId = kWomboGeneratorId;
+    _generatorVersionId = kWomboHybridGeneratorId;
     _balanceLabel = null;
     _adaptiveVariant = null;
     _dynamicFunSupply = null;
@@ -850,6 +854,7 @@ final class GameSession extends ChangeNotifier {
   }
 
   void _clearWomboPresentation() {
+    _womboCelestial = null;
     _womboPlay = null;
     _womboMoves.clear();
   }
@@ -872,7 +877,9 @@ final class GameSession extends ChangeNotifier {
     }
     final preState = _canonical!;
     final move = Move(offerIndex: selected, tap: tap);
-    final outcome = applyWomboPlayMove(play, move);
+    final previous = _womboCelestial!;
+    final celestial = applyWomboCelestialMove(previous, move);
+    final outcome = celestial.result;
     switch (outcome) {
       case WomboPlayMoveRejected(:final core):
         _feedbackKind = MoveFeedbackKind.rejected;
@@ -886,6 +893,7 @@ final class GameSession extends ChangeNotifier {
         return true;
       case WomboPlayMoveApplied():
         final projected = womboPresentationMove(outcome);
+        _womboCelestial = celestial.state;
         _womboPlay = outcome.play;
         _womboMoves.add(move);
         _canonical = projected.finalState;
@@ -900,7 +908,10 @@ final class GameSession extends ChangeNotifier {
           applied: projected,
           placedPiece: placedPiece,
           womboMove: outcome,
+          celestialFlow: celestial,
+          preFlowQueue: previous.queue,
         );
+        _visibleFlowSteps = 0;
         _armScorePresentation(_script!);
         _phase = GameScreenPhase.resolving;
         notifyListeners();
