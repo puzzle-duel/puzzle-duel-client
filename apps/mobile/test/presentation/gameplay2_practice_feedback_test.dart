@@ -64,7 +64,7 @@ void main() {
     PracticeCelestialFeedbackConfig.debugOverride = null;
   });
 
-  testWidgets('score digits ignite only at realized 6+ and expire after 4s', (
+  testWidgets('score heat escalates at 4/5/6 and expires after 4s', (
     tester,
   ) async {
     final feedback = Gameplay2PracticeFeedbackController(
@@ -90,24 +90,42 @@ void main() {
     );
     final initialSize = tester.getSize(find.byKey(scoreKey));
     feedback.beginResolution(packed.script, reducedMotion: false);
+    expect(feedback.scoreHeatTier, 0);
+    feedback.handleStep(AnimationStep.clear(4, const []));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 170));
+    expect(feedback.scoreHeatTier, 4);
+    expect(find.byKey(const Key('hud-score-heat-4')), findsOneWidget);
+    expect(find.byKey(flameKey), findsNothing);
     feedback.handleStep(AnimationStep.clear(5, const []));
     await tester.pump();
+    await tester.pump(const Duration(milliseconds: 170));
+    expect(feedback.scoreHeatTier, 5);
+    expect(find.byKey(const Key('hud-score-heat-5')), findsOneWidget);
     expect(find.byKey(flameKey), findsNothing);
     feedback.handleStep(AnimationStep.clear(6, const []));
     await tester.pump();
     expect(feedback.scoreFlameActive, isTrue);
+    expect(feedback.scoreHeatTier, 6);
     expect(find.byKey(flameKey), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 170));
+    expect(tester.widget<Text>(find.byKey(scoreKey)).style?.color,
+      const Color(0xFFFFF3DB));
+    expect(find.ancestor(of: find.byKey(scoreKey), matching: find.byType(ShaderMask)), findsNothing);
     expect(tester.widget<Text>(find.byKey(scoreKey)).data, '12345');
     expect(tester.getSize(find.byKey(scoreKey)), initialSize);
     final serial = feedback.scoreFlameSerial;
     feedback.handleStep(AnimationStep.clear(7, const []));
+    feedback.handleStep(AnimationStep.clear(4, const []));
+    expect(feedback.scoreHeatTier, 6);
     feedback.handleStep(const AnimationStep.settle());
     expect(feedback.scoreFlameSerial, serial);
-    await tester.pump(const Duration(milliseconds: 3999));
+    await tester.pump(const Duration(milliseconds: 3829));
     expect(find.byKey(flameKey), findsOneWidget);
     await tester.pump(const Duration(milliseconds: 2));
     expect(find.byKey(flameKey), findsNothing);
     expect(feedback.scoreFlameActive, isFalse);
+    expect(feedback.scoreHeatTier, 0);
     expect(tester.widget<Text>(find.byKey(scoreKey)).data, '12345');
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());

@@ -81,12 +81,14 @@ final class Gameplay2PracticeFeedbackController extends ChangeNotifier {
   Timer? _scoreFlameTimer;
   String? _scoreFlameResolution;
   int _scoreFlameSerial = 0;
-  bool _scoreFlameActive = false;
+  int _scoreHeatTier = 0;
+  int _scoreHeatResolutionTier = 0;
 
-  /// Score digits burn only after a realized 6+ reward, not a prediction.
+  /// Realized 4/5/6+ reward tiers, distinct from predicted wave counts.
   static const scoreFlameDuration = Duration(seconds: 4);
   int get scoreFlameSerial => _scoreFlameSerial;
-  bool get scoreFlameActive => _scoreFlameActive;
+  int get scoreHeatTier => _scoreHeatTier;
+  bool get scoreFlameActive => _scoreHeatTier >= 6;
   final Set<String> _playedAudioKeys = {};
   final Set<String> _playedHapticKeys = {};
 
@@ -114,7 +116,7 @@ final class Gameplay2PracticeFeedbackController extends ChangeNotifier {
   void enterBackground() {
     _audio.background();
     _haptics.cancel();
-    final wasBurning = _scoreFlameActive;
+    final wasBurning = _scoreHeatTier > 0;
     _clearScoreFlame();
     if (_alive && wasBurning) notifyListeners();
   }
@@ -129,6 +131,7 @@ final class Gameplay2PracticeFeedbackController extends ChangeNotifier {
     _comboClearTimer = null;
     _clearScoreFlame();
     _scoreFlameResolution = null;
+    _scoreHeatResolutionTier = 0;
     _audio.invalidate();
     _haptics.cancel();
     comboCue = null;
@@ -173,6 +176,7 @@ final class Gameplay2PracticeFeedbackController extends ChangeNotifier {
     if (_generation != script.generation) {
       _clearScoreFlame();
       _scoreFlameResolution = null;
+      _scoreHeatResolutionTier = 0;
     }
     _resolutionId = script.resolutionId;
     _generation = script.generation;
@@ -232,7 +236,7 @@ final class Gameplay2PracticeFeedbackController extends ChangeNotifier {
           _raiseCombo(rewardCombo);
         }
         _noteAtmosphere(physicalWave: physicalWave, rewardCombo: rewardCombo);
-        if (rewardCombo >= 6) _igniteScoreFlame();
+        if (rewardCombo >= 4) _raiseScoreHeat(rewardCombo);
         if (_visualReducedMotion) {
           // Keep readable typography; drop traveling FX.
           explosionFlash = null;
@@ -369,15 +373,22 @@ final class Gameplay2PracticeFeedbackController extends ChangeNotifier {
   void _clearScoreFlame() {
     _scoreFlameTimer?.cancel();
     _scoreFlameTimer = null;
-    _scoreFlameActive = false;
+    _scoreHeatTier = 0;
   }
 
-  void _igniteScoreFlame() {
+  void _raiseScoreHeat(int rewardCombo) {
     final identity = '$_generation|$_resolutionId';
-    if (_scoreFlameResolution == identity) return;
-    _scoreFlameResolution = identity;
-    _clearScoreFlame();
-    _scoreFlameActive = true;
+    final tier = rewardCombo.clamp(4, 6);
+    if (_scoreFlameResolution != identity) {
+      _scoreFlameResolution = identity;
+      _scoreHeatResolutionTier = 0;
+    }
+    if (tier <= _scoreHeatResolutionTier) return;
+    _scoreHeatResolutionTier = tier;
+    // A new lower combo must not cut short the preceding higher-tier effect.
+    if (tier < _scoreHeatTier) return;
+    _scoreFlameTimer?.cancel();
+    _scoreHeatTier = tier;
     final serial = ++_scoreFlameSerial;
     _scoreFlameTimer = Timer(scoreFlameDuration, () {
       if (!_alive || _scoreFlameSerial != serial) return;

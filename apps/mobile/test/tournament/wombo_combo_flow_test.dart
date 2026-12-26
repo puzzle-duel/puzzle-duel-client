@@ -250,10 +250,16 @@ void main() {
 
     await tapMove(3, 4);
     expect(session.view.activeScript!.waves.length, 5);
+    var sawIron = false;
+    var sawSparks = false;
     for (var i = 0; i < 1000 && session.view.isResolving; i++) {
       await tester.pump(const Duration(milliseconds: 100));
       expect(flame, findsNothing);
+      sawIron |= find.byKey(const Key('hud-score-heat-4')).evaluate().isNotEmpty;
+      sawSparks |= find.byKey(const Key('hud-score-heat-5')).evaluate().isNotEmpty;
     }
+    expect(sawIron, isTrue);
+    expect(sawSparks, isTrue);
     expect(session.view.isResolving, isFalse);
     await tapMove(5, 6);
     expect(session.view.activeScript!.waves.length, 8);
@@ -262,6 +268,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
     }
     expect(flame, findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 200));
     expect(find.byKey(const Key('wombo-score')), findsOneWidget);
     expect(session.womboPlay!.board.score, 20900);
     expect(tester.takeException(), isNull);
