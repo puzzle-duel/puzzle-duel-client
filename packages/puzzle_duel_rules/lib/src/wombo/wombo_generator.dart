@@ -69,7 +69,27 @@ const _womboNearGroupTemplates = <List<(int, int)>>[
 WomboGenerationResult generateWomboChallenge(
   int seed, {
   WomboGeneratorProfile profile = WomboPlayableCandidate.defaultProfile,
-}) {
+}) => _generateWomboWithConfig(
+  seed,
+  profile,
+  WomboPlayableCandidate.rulesetFor(profile),
+);
+
+/// Offline shared-pattern generator; historical v1 path remains unchanged.
+WomboGenerationResult generateSharedPatternWomboChallenge(
+  int seed, {
+  WomboGeneratorProfile profile = WomboPlayableCandidate.uatProfile,
+}) => _generateWomboWithConfig(
+  seed,
+  profile,
+  WomboPlayableCandidate.sharedRulesetFor(profile),
+);
+
+WomboGenerationResult _generateWomboWithConfig(
+  int seed,
+  WomboGeneratorProfile profile,
+  WomboRulesetConfig config,
+) {
   if (seed < 0 || seed > 4294967295) {
     return const WomboGenerationFailed('seed');
   }
@@ -80,14 +100,15 @@ WomboGenerationResult generateWomboChallenge(
   }
   if (profile.layout == WomboGeneratorLayout.nearGroups ||
       profile.layout == WomboGeneratorLayout.chainGroups) {
-    return _generateNearGroups(seed, profile);
+    return _generateNearGroups(seed, profile, config);
   }
-  return _generateScatter(seed, profile);
+  return _generateScatter(seed, profile, config);
 }
 
 WomboGenerationResult _generateScatter(
   int seed,
   WomboGeneratorProfile profile,
+  WomboRulesetConfig config,
 ) {
   final rng = Pcg32()..seed32(seed);
   WomboGeneratedChallenge? best;
@@ -120,13 +141,14 @@ WomboGenerationResult _generateScatter(
         direction: Direction.values[rng.randBound(4)],
       );
     }
-    if (scanWomboGroups(cells).foundGroup) continue;
-    _clusterSameShapes(rng, cells);
-    if (scanWomboGroups(cells).foundGroup) continue;
-    final metrics = measureWomboOpportunity(cells, blocked);
+    if (scanWomboGroups(cells, config: config).foundGroup) continue;
+    _clusterSameShapes(rng, cells, config);
+    if (scanWomboGroups(cells, config: config).foundGroup) continue;
+    final metrics = measureWomboOpportunity(cells, blocked, config: config);
     final candidate = _challengeFromBoard(
       seed: seed,
       profile: profile,
+      config: config,
       cells: cells,
       blocked: blocked,
       metrics: metrics,
@@ -146,6 +168,7 @@ WomboGenerationResult _generateScatter(
 WomboGenerationResult _generateNearGroups(
   int seed,
   WomboGeneratorProfile profile,
+  WomboRulesetConfig config,
 ) {
   final rng = Pcg32()..seed32(seed);
   WomboGeneratedChallenge? best;
@@ -177,6 +200,7 @@ WomboGenerationResult _generateNearGroups(
         cells,
         blockedKeys,
         shape,
+        config: config,
         preferredQuadrant: group % 4,
       )) {
         remaining -= 3;
@@ -189,16 +213,17 @@ WomboGenerationResult _generateNearGroups(
       blockedKeys,
       remaining,
       shapeCounts,
+      config,
     )) {
       lastReason = 'fill';
       continue;
     }
     _assignShiftDirections(cells, blockedKeys);
-    if (scanWomboGroups(cells).foundGroup) {
+    if (scanWomboGroups(cells, config: config).foundGroup) {
       lastReason = 'starting_group';
       continue;
     }
-    final metrics = measureWomboOpportunity(cells, blocked);
+    final metrics = measureWomboOpportunity(cells, blocked, config: config);
     if (metrics.completingCells < profile.minCompletingCells) {
       lastReason = 'completing';
       continue;
@@ -220,6 +245,7 @@ WomboGenerationResult _generateNearGroups(
             _challengeFromBoard(
               seed: seed,
               profile: profile,
+              config: config,
               cells: cells,
               blocked: blocked,
               metrics: metrics,
@@ -238,6 +264,7 @@ WomboGenerationResult _generateNearGroups(
     final candidate = _challengeFromBoard(
       seed: seed,
       profile: profile,
+      config: config,
       cells: cells,
       blocked: blocked,
       metrics: metrics,
@@ -264,6 +291,7 @@ WomboGenerationResult _generateNearGroups(
 WomboGeneratedChallenge _challengeFromBoard({
   required int seed,
   required WomboGeneratorProfile profile,
+  required WomboRulesetConfig config,
   required List<List<Piece?>> cells,
   required List<Coordinate> blocked,
   required WomboOpportunityMetrics metrics,
@@ -290,7 +318,7 @@ WomboGeneratedChallenge _challengeFromBoard({
       score: 0,
       status: GameStatus.inProgress,
       moveLimit: WomboPlayableCandidate.initialMoveCount,
-      config: WomboPlayableCandidate.rulesetFor(profile),
+      config: config,
     ),
     opportunityScore: opportunityScore,
     attempts: attempts,
@@ -359,7 +387,10 @@ WomboChainPreview previewWomboChains(WomboCoreState state) {
           for (final boardRow in state.cells) [...boardRow],
         ];
         probe[row][column] = piece;
-        if (!scanWomboGroups(probe).foundGroup) continue;
+        if (!state.config.usesSharedPatterns &&
+            !scanWomboGroups(probe).foundGroup) {
+          continue;
+        }
         tried += 1;
         final applied = applyWomboCoreMove(
           state,
@@ -392,8 +423,9 @@ WomboChainPreview previewWomboChains(WomboCoreState state) {
 
 WomboOpportunityMetrics measureWomboOpportunity(
   List<List<Piece?>> cells,
-  List<Coordinate> blocked,
-) {
+  List<Coordinate> blocked, {
+  WomboRulesetConfig config = WomboRulesetConfig.phase1,
+}) {
   final blockedKeys = {
     for (final cell in blocked) '${cell.row},${cell.column}',
   };
@@ -408,7 +440,7 @@ WomboOpportunityMetrics measureWomboOpportunity(
       var completes = false;
       for (final shape in Shape.values) {
         cells[row][column] = Piece(shape: shape, direction: Direction.up);
-        final found = scanWomboGroups(cells).foundGroup;
+        final found = scanWomboGroups(cells, config: config).foundGroup;
         cells[row][column] = null;
         if (found) {
           completes = true;
@@ -517,6 +549,7 @@ bool _plantNearGroup(
   List<List<Piece?>> cells,
   Set<String> blockedKeys,
   Shape shape, {
+  required WomboRulesetConfig config,
   int? preferredQuadrant,
 }) {
   for (var attempt = 0; attempt < 24; attempt++) {
@@ -552,7 +585,7 @@ bool _plantNearGroup(
         direction: Direction.values[rng.randBound(4)],
       );
     }
-    final grouped = scanWomboGroups(cells).foundGroup;
+    final grouped = scanWomboGroups(cells, config: config).foundGroup;
     final hasGap = _groupHasEmptyNeighbor(cells, blockedKeys, placed);
     if (grouped || !hasGap) {
       for (final cell in placed) {
@@ -589,13 +622,14 @@ bool _fillPairsThenSingles(
   Set<String> blockedKeys,
   int remaining,
   List<int> shapeCounts,
+  WomboRulesetConfig config,
 ) {
   if (remaining <= 0) return true;
   final needed = _neededShapes(remaining, shapeCounts);
 
   var index = 0;
   while (index + 1 < needed.length && needed[index] == needed[index + 1]) {
-    if (_plantPair(rng, cells, blockedKeys, needed[index])) {
+    if (_plantPair(rng, cells, blockedKeys, needed[index], config)) {
       index += 2;
     } else {
       break;
@@ -619,7 +653,7 @@ bool _fillPairsThenSingles(
         shape: shape,
         direction: Direction.values[rng.randBound(4)],
       );
-      if (scanWomboGroups(cells).foundGroup) {
+      if (scanWomboGroups(cells, config: config).foundGroup) {
         cells[cell.row][cell.column] = null;
         continue;
       }
@@ -658,6 +692,7 @@ bool _plantPair(
   List<List<Piece?>> cells,
   Set<String> blockedKeys,
   Shape shape,
+  WomboRulesetConfig config,
 ) {
   for (var attempt = 0; attempt < 16; attempt++) {
     final row = rng.randBound(8);
@@ -681,7 +716,7 @@ bool _plantPair(
       shape: shape,
       direction: Direction.values[rng.randBound(4)],
     );
-    if (scanWomboGroups(cells).foundGroup) {
+    if (scanWomboGroups(cells, config: config).foundGroup) {
       cells[row][column] = null;
       cells[nextRow][nextColumn] = null;
       continue;
@@ -768,7 +803,11 @@ void _shuffleCoords(Pcg32 rng, List<Coordinate> items) {
 
 /// Swap occupied cells when the swap raises same-shape adjacency and does not
 /// create a starting 4+ group. Global shape counts stay balanced.
-void _clusterSameShapes(Pcg32 rng, List<List<Piece?>> cells) {
+void _clusterSameShapes(
+  Pcg32 rng,
+  List<List<Piece?>> cells,
+  WomboRulesetConfig config,
+) {
   final occupied = <Coordinate>[
     for (var row = 0; row < 8; row++)
       for (var column = 0; column < 8; column++)
@@ -784,7 +823,7 @@ void _clusterSameShapes(Pcg32 rng, List<List<Piece?>> cells) {
     cells[left.row][left.column] = cells[right.row][right.column];
     cells[right.row][right.column] = leftPiece;
     final improved =
-        !scanWomboGroups(cells).foundGroup && _opportunityScore(cells) > before;
+        !scanWomboGroups(cells, config: config).foundGroup && _opportunityScore(cells) > before;
     if (!improved) {
       cells[right.row][right.column] = cells[left.row][left.column];
       cells[left.row][left.column] = leftPiece;

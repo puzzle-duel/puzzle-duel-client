@@ -298,7 +298,7 @@ WomboMoveResult _resolveWomboApplied(
 
   while (true) {
     final scan = scanWomboGroups(board, config: config);
-    if (scan.foundGroup) {
+    if (scan.foundGroup && !(config.usesSharedPatterns && clearedSinceShift)) {
       if (waves.length >= maxWaves) {
         return fail(WomboMoveSafety.waveBoundExceeded);
       }
@@ -316,7 +316,8 @@ WomboMoveResult _resolveWomboApplied(
         return fail(WomboMoveSafety.resolutionCorrupt);
       }
 
-      // Post-clear rescan happens on [afterClear] before any shift.
+      // Historical contracts rescan before shifting. Shared geometry shifts
+      // after every clear, before considering another eligible group.
       final waveIndex = waves.length + 1;
       late final int waveScore;
       try {

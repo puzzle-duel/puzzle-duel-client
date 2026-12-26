@@ -8,7 +8,8 @@ final class WomboCelestialState {
     required List<List<Piece?>> queue,
     required this.nextRowIndex,
   }) : queue = _freezeCells(queue) {
-    if (play.board.config.rulesetId != kWomboHybridRulesetId ||
+    if ((play.board.config.rulesetId != kWomboHybridRulesetId &&
+            play.board.config.rulesetId != kWomboSharedRulesetId) ||
         queue.length != kCelestialQueueDepth ||
         queue.any((row) => row.length != play.board.boardSize) ||
         nextRowIndex < queue.length) {
@@ -125,6 +126,40 @@ WomboCelestialState startWomboCelestialPlay(
   );
   if (!_womboHasLegalPlacement(board)) {
     throw StateError('hybrid Wombo layout has no legal placement');
+  }
+  return WomboCelestialState(
+    play: WomboPlayState(
+      seed: seed,
+      profile: profile,
+      board: board,
+      bonusMovesGranted: 0,
+      bestWaveCount: 0,
+    ),
+    queue: [
+      for (var index = 0; index < kCelestialQueueDepth; index++)
+        generateCelestialFlowRow(
+          seed: seed,
+          rowIndex: index,
+          boardSize: board.boardSize,
+        ),
+    ],
+    nextRowIndex: kCelestialQueueDepth,
+  );
+}
+
+/// Shared-pattern candidate; explicit identity and generator, no wire activation.
+WomboCelestialState startSharedPatternWomboCelestialPlay(
+  int seed, {
+  WomboGeneratorProfile profile = WomboPlayableCandidate.uatProfile,
+}) {
+  final generated = generateSharedPatternWomboChallenge(seed, profile: profile);
+  if (generated is! WomboGenerated) {
+    throw StateError('shared Wombo generation failed: $generated');
+  }
+  final board = generated.challenge.state;
+  if (scanWomboGroups(board.cells, config: board.config).foundGroup ||
+      !_womboHasLegalPlacement(board)) {
+    throw StateError('invalid shared Wombo start');
   }
   return WomboCelestialState(
     play: WomboPlayState(

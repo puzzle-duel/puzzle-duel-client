@@ -277,6 +277,30 @@ final class WomboPlayableCandidate {
     );
   }
 
+  /// Candidate retains Wombo economy, not the old unrestricted components.
+  static WomboRulesetConfig sharedRulesetFor(WomboGeneratorProfile profile) {
+    final base = rulesetFor(profile);
+    return WomboRulesetConfig(
+      rulesetId: kWomboSharedRulesetId,
+      rulesetVersion: kWomboSharedRulesetVersion,
+      generatorId: kWomboSharedGeneratorId,
+      boardWidth: base.boardWidth,
+      boardHeight: base.boardHeight,
+      minGroupSize: base.minGroupSize,
+      orthogonalAdjacency: base.orthogonalAdjacency,
+      diagonalAdjacency: base.diagonalAdjacency,
+      gravityEnabled: base.gravityEnabled,
+      multiGroupWave: base.multiGroupWave,
+      postClearRescan: false,
+      directionalShift: base.directionalShift,
+      score: base.score,
+      initialMoveCount: base.initialMoveCount,
+      bonusMoveThresholds: base.bonusMoveThresholds,
+      generatorParameters: base.generatorParameters,
+      straightTriples: true,
+    );
+  }
+
   static int bonusMovesForWaves(int waveCount, WomboRulesetConfig config) {
     final thresholds = config.bonusMoveThresholds;
     if (thresholds.isUnresolved || waveCount < 4) return 0;

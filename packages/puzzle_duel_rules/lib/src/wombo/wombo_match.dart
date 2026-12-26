@@ -55,6 +55,21 @@ WomboGroupScan scanWomboGroups(
     }
   }
 
+  if (config.usesSharedPatterns) {
+    final scan = scanSharedPatternGroups(cells);
+    return WomboGroupScan(
+      groups: [
+        for (final group in scan.groups)
+          WomboMatchGroup(
+            groupId: '${group.first.row},${group.first.column}',
+            cells: group,
+            shape: cells[group.first.row][group.first.column]!.shape,
+          ),
+      ],
+      clearedCells: scan.cleared,
+    );
+  }
+
   final seen = List<bool>.filled(size * size, false);
   final groups = <WomboMatchGroup>[];
 
