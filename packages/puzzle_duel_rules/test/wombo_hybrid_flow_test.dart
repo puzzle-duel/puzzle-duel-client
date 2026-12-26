@@ -12,28 +12,31 @@ void main() {
     WomboPlayableCandidate.uatProfile,
   );
 
-  test('v2 adds straight triples but never enables L triples or diagonal runs', () {
-    final cells = emptyBoard();
-    cells[0][0] = piece;
-    cells[0][1] = piece;
-    cells[0][2] = piece;
-    expect(scanWomboGroups(cells).foundGroup, isFalse);
-    final scan = scanWomboGroups(cells, config: config);
-    expect(scan.groups.single.groupSize, 3);
-    expect(womboGroupScore(groupSize: 3, waveIndex: 1, config: config), 300);
+  test(
+    'v2 adds straight triples but never enables L triples or diagonal runs',
+    () {
+      final cells = emptyBoard();
+      cells[0][0] = piece;
+      cells[0][1] = piece;
+      cells[0][2] = piece;
+      expect(scanWomboGroups(cells).foundGroup, isFalse);
+      final scan = scanWomboGroups(cells, config: config);
+      expect(scan.groups.single.groupSize, 3);
+      expect(womboGroupScore(groupSize: 3, waveIndex: 1, config: config), 300);
 
-    cells[0][2] = null;
-    cells[1][1] = piece;
-    expect(scanWomboGroups(cells, config: config).foundGroup, isFalse);
-    cells[1][0] = piece;
-    expect(scanWomboGroups(cells, config: config).groups.single.groupSize, 4);
+      cells[0][2] = null;
+      cells[1][1] = piece;
+      expect(scanWomboGroups(cells, config: config).foundGroup, isFalse);
+      cells[1][0] = piece;
+      expect(scanWomboGroups(cells, config: config).groups.single.groupSize, 4);
 
-    final diagonal = emptyBoard();
-    for (var i = 0; i < 4; i++) {
-      diagonal[i][i] = piece;
-    }
-    expect(scanWomboGroups(diagonal, config: config).foundGroup, isFalse);
-  });
+      final diagonal = emptyBoard();
+      for (var i = 0; i < 4; i++) {
+        diagonal[i][i] = piece;
+      }
+      expect(scanWomboGroups(diagonal, config: config).foundGroup, isFalse);
+    },
+  );
 
   test('overlapping line and connected group score once, same shape only', () {
     final cells = emptyBoard();
@@ -45,7 +48,10 @@ void main() {
     final scan = scanWomboGroups(cells, config: config);
     expect(scan.groups, hasLength(1));
     expect(scan.clearedCells, hasLength(5));
-    expect(womboWaveScore(groups: scan.groups, waveIndex: 1, config: config), 550);
+    expect(
+      womboWaveScore(groups: scan.groups, waveIndex: 1, config: config),
+      550,
+    );
   });
 
   test('hybrid generator preserves density and yields four 8-wide rows', () {
@@ -56,13 +62,21 @@ void main() {
       );
       final board = state.play.board;
       expect(board.config.rulesetId, kWomboHybridRulesetId);
-      expect(board.cells.expand((row) => row).whereType<Piece>(), hasLength(42));
+      expect(
+        board.cells.expand((row) => row).whereType<Piece>(),
+        hasLength(42),
+      );
       expect(board.blocked, hasLength(4));
       expect(scanWomboGroups(board.cells, config: config).foundGroup, isFalse);
       expect(state.queue, hasLength(kCelestialQueueDepth));
       expect(state.queue.every((row) => row.length == 8), isTrue);
-      expect(state.queue, startWomboCelestialPlay(seed,
-          profile: WomboPlayableCandidate.uatProfile).queue);
+      expect(
+        state.queue,
+        startWomboCelestialPlay(
+          seed,
+          profile: WomboPlayableCandidate.uatProfile,
+        ).queue,
+      );
     }
   });
 
@@ -80,7 +94,10 @@ void main() {
           for (var column = 0; column < 8; column++) {
             final candidate = applyWomboCelestialMove(
               state,
-              Move(offerIndex: slot, tap: Coordinate(row: row, column: column)),
+              Move(
+                offerIndex: slot,
+                tap: Coordinate(row: row, column: column),
+              ),
             );
             if (candidate.result is WomboPlayMoveApplied &&
                 candidate.flowSteps.isNotEmpty) {
@@ -97,20 +114,27 @@ void main() {
     final original = before!;
     final applied = flow.result as WomboPlayMoveApplied;
     expect(flow.state.play.board.turnsUsed, original.play.board.turnsUsed + 1);
-    expect(flow.state.nextRowIndex, original.nextRowIndex + flow.flowSteps.length);
+    expect(
+      flow.state.nextRowIndex,
+      original.nextRowIndex + flow.flowSteps.length,
+    );
     expect(flow.state.queue, hasLength(kCelestialQueueDepth));
     expect(
       applied.core.waves.fold<int>(0, (sum, wave) => sum + wave.scoreDelta),
       applied.core.scoreDelta,
     );
-    expect(applied.play.board.score,
-        original.play.board.score + applied.core.scoreDelta);
+    expect(
+      applied.play.board.score,
+      original.play.board.score + applied.core.scoreDelta,
+    );
     expect(
       scanWomboGroups(applied.play.board.cells, config: config).foundGroup,
       isFalse,
     );
-    expect(flow.flowSteps.first.entered.map((cell) => cell.piece).toList(),
-        original.queue.first);
+    expect(
+      flow.flowSteps.first.entered.map((cell) => cell.piece).toList(),
+      original.queue.first,
+    );
     expect(original.nextRowIndex, kCelestialQueueDepth);
   });
 }
