@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:puzzle_duel_mobile/presentation/widgets/piece_glyph.dart';
 import 'package:puzzle_duel_mobile/tournament/practice_identity.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_controller.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_copy.dart';
@@ -78,4 +79,108 @@ void main() {
       expect(find.byKey(const Key('wombo-hud')), findsOneWidget);
     },
   );
+
+  testWidgets('Wombo renders the actual multi-wave board snapshots', (
+    tester,
+  ) async {
+    final directory = Directory.systemTemp.createTempSync('pzd79-wombo-wave');
+    addTearDown(() {
+      if (directory.existsSync()) directory.deleteSync(recursive: true);
+    });
+    final controller = TournamentController(
+      config: const UatConfig(
+        baseUrl: 'http://127.0.0.1',
+        bearer: 'Bearer test',
+        playerLabel: 'wombo',
+      ),
+      stateDirectory: directory,
+      identity: PracticeIdentityStore(directory),
+      api: UatApi(baseUrl: 'http://127.0.0.1', bearer: 'Bearer test'),
+      haptics: const SilentTournamentHaptics(),
+    );
+    addTearDown(controller.dispose);
+
+    final profile = WomboPlayableCandidate.profileById('chain-4-42')!;
+    int? selectedSeed;
+    Move? selectedMove;
+    WomboPlayMoveApplied? selectedResult;
+    outer:
+    for (var seed = 0; seed < 20; seed++) {
+      final play = startWomboPlay(seed, profile: profile);
+      for (var offer = 0; offer < 3; offer++) {
+        for (var row = 0; row < 8; row++) {
+          for (var column = 0; column < 8; column++) {
+            final move = Move(
+              offerIndex: offer,
+              tap: Coordinate(row: row, column: column),
+            );
+            final result = applyWomboPlayMove(play, move);
+            if (result is WomboPlayMoveApplied &&
+                result.core.waveCount >= 2) {
+              selectedSeed = seed;
+              selectedMove = move;
+              selectedResult = result;
+              break outer;
+            }
+          }
+        }
+      }
+    }
+    expect(selectedResult, isNotNull);
+    final move = selectedMove!;
+    final result = selectedResult!;
+    final first = result.core.waves.first;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: TournamentLocale(
+          locale: const Locale('tr'),
+          child: WomboComboFlow(
+            controller: controller,
+            seed: selectedSeed,
+            profile: profile,
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.tap(find.byKey(Key('offer-slot-${move.offerIndex}')));
+    await tester.pump();
+    await tester.tap(
+      find.byKey(Key('wombo-cell-${move.tap.row}-${move.tap.column}')),
+    );
+    await tester.pump();
+
+    void expectBoard(List<List<Piece?>> cells) {
+      for (var row = 0; row < 8; row++) {
+        for (var column = 0; column < 8; column++) {
+          final glyph = find.descendant(
+            of: find.byKey(Key('wombo-cell-$row-$column')),
+            matching: find.byType(PieceGlyph),
+          );
+          final expected = cells[row][column];
+          if (expected == null) {
+            expect(glyph, findsNothing);
+          } else {
+            expect(glyph, findsOneWidget);
+            final actual = tester.widget<PieceGlyph>(glyph).piece;
+            expect(actual.shape, expected.shape);
+            expect(actual.direction, expected.direction);
+          }
+        }
+      }
+    }
+
+    await tester.pump(const Duration(milliseconds: 220));
+    expectBoard(first.boardAfterClear);
+    await tester.pump(const Duration(milliseconds: 160));
+    expectBoard(first.boardAfterShift);
+
+    for (var wave = 1; wave < result.core.waveCount; wave++) {
+      await tester.pump(const Duration(milliseconds: 220));
+      await tester.pump(const Duration(milliseconds: 160));
+    }
+    await tester.pumpAndSettle();
+    expectBoard(result.play.board.cells);
+  });
 }
