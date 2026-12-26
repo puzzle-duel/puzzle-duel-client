@@ -211,6 +211,18 @@ final class WomboPlayableCandidate {
     minLegalEmpties: 10,
   );
 
+  /// New obstacle-free profile, retaining the accepted 42-stone economy.
+  static const WomboGeneratorProfile finalProfile = WomboGeneratorProfile(
+    id: 'chain-0-42',
+    obstacleCount: 0,
+    occupiedCount: 42,
+    layout: WomboGeneratorLayout.chainGroups,
+    nearGroupCount: 8,
+    minCompletingCells: 5,
+    minOpportunityRegions: 2,
+    minLegalEmpties: 10,
+  );
+
   /// Stable baseline for historic fixtures and non-UAT callers.
   static const WomboGeneratorProfile defaultProfile = WomboGeneratorProfile(
     id: 'mid-5-40',
@@ -284,6 +296,29 @@ final class WomboPlayableCandidate {
       rulesetId: kWomboSharedRulesetId,
       rulesetVersion: kWomboSharedRulesetVersion,
       generatorId: kWomboSharedGeneratorId,
+      boardWidth: base.boardWidth,
+      boardHeight: base.boardHeight,
+      minGroupSize: base.minGroupSize,
+      orthogonalAdjacency: base.orthogonalAdjacency,
+      diagonalAdjacency: base.diagonalAdjacency,
+      gravityEnabled: base.gravityEnabled,
+      multiGroupWave: base.multiGroupWave,
+      postClearRescan: false,
+      directionalShift: base.directionalShift,
+      score: base.score,
+      initialMoveCount: base.initialMoveCount,
+      bonusMoveThresholds: base.bonusMoveThresholds,
+      generatorParameters: base.generatorParameters,
+      straightTriples: true,
+    );
+  }
+
+  static WomboRulesetConfig finalRuleset() {
+    final base = sharedRulesetFor(finalProfile);
+    return WomboRulesetConfig(
+      rulesetId: kWomboFinalRulesetId,
+      rulesetVersion: kWomboFinalRulesetVersion,
+      generatorId: kWomboFinalGeneratorId,
       boardWidth: base.boardWidth,
       boardHeight: base.boardHeight,
       minGroupSize: base.minGroupSize,

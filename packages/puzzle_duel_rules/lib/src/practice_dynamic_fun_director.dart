@@ -328,6 +328,28 @@ PracticeDynamicFunGenerationResult generateSharedPatternPracticeChallenge({
   sharedPattern: true,
 );
 
+/// New generator epoch: existing density/turn economy, no obstacles.
+PracticeDynamicFunGenerationResult generateFinalPatternPracticeChallenge({
+  required DifficultyProfile difficulty,
+  required int seed,
+  DynamicFunAblation ablation = DynamicFunAblation.full,
+  int maxBoardAttempts = 256,
+  int maxCandidates = 8,
+  int legalProbeBudget = 120,
+}) => _generatePracticeDynamicFunWithGeometry(
+  difficulty: difficulty,
+  seed: seed,
+  ablation: ablation,
+  maxBoardAttempts: maxBoardAttempts,
+  maxCandidates: maxCandidates,
+  legalProbeBudget: legalProbeBudget,
+  sharedPattern: true,
+  finalPattern: true,
+);
+
+const kFinalPatternPracticeSupplyGenerator =
+    'gen-001.practice.dynamic-fun.geometric.candidate.v2';
+
 const kSharedPatternPracticeSupplyGenerator =
     'gen-001.practice.dynamic-fun.geometric.candidate.v1';
 
@@ -339,6 +361,7 @@ PracticeDynamicFunGenerationResult _generatePracticeDynamicFunWithGeometry({
   required int maxCandidates,
   required int legalProbeBudget,
   required bool sharedPattern,
+  bool finalPattern = false,
 }) {
   if (seed < 0 ||
       seed > 4294967295 ||
@@ -349,7 +372,16 @@ PracticeDynamicFunGenerationResult _generatePracticeDynamicFunWithGeometry({
     );
   }
 
-  final balance = PracticeComboBalanceProfile.of(difficulty);
+  final originalBalance = PracticeComboBalanceProfile.of(difficulty);
+  final balance = finalPattern
+      ? PracticeComboBalanceProfile(
+          difficulty: originalBalance.difficulty,
+          boardSize: originalBalance.boardSize,
+          moveLimit: originalBalance.moveLimit,
+          obstacleCount: 0,
+          occupiedCount: originalBalance.occupiedCount,
+        )
+      : originalBalance;
   final best = _generateDynamicFunCore(
     balance: balance,
     seed: seed,
@@ -359,6 +391,7 @@ PracticeDynamicFunGenerationResult _generatePracticeDynamicFunWithGeometry({
     maxCandidates: maxCandidates,
     legalProbeBudget: legalProbeBudget,
     sharedPattern: sharedPattern,
+    finalPattern: finalPattern,
   );
   if (best == null) {
     return const PracticeDynamicFunGenerationFailure(
@@ -371,7 +404,9 @@ PracticeDynamicFunGenerationResult _generatePracticeDynamicFunWithGeometry({
     balance: balance,
     state: best.state,
     supply: best.supply,
-    generatorVersion: sharedPattern
+    generatorVersion: finalPattern
+        ? kFinalPatternPracticeSupplyGenerator
+        : sharedPattern
         ? kSharedPatternPracticeSupplyGenerator
         : kPracticeDynamicFunGeneratorV1,
     balanceLabel: kPracticeDynamicFunBalanceV1,
@@ -400,6 +435,7 @@ _generateDynamicFunCore({
   required int maxCandidates,
   required int legalProbeBudget,
   bool sharedPattern = false,
+  bool finalPattern = false,
 }) {
   final domain = Pcg32()..seed32(_dynFunDomainSeed(seed));
   ({
@@ -421,6 +457,7 @@ _generateDynamicFunCore({
       rulesVersion: rulesVersion,
       maxAttempts: maxBoardAttempts - attempts,
       sharedPattern: sharedPattern,
+      finalPattern: finalPattern,
     );
     attempts += built.attempts;
     final state = built.state;
@@ -431,6 +468,7 @@ _generateDynamicFunCore({
       legalProbeBudget: legalProbeBudget,
       probeRng: Pcg32()..seed32(_dynFunProbeSeed(seed, i)),
       sharedPattern: sharedPattern,
+      finalPattern: finalPattern,
     );
     if (best == null ||
         score > best.score ||
@@ -677,6 +715,7 @@ _buildDynamicFunCandidate({
   required RulesVersion rulesVersion,
   required int maxAttempts,
   bool sharedPattern = false,
+  bool finalPattern = false,
 }) {
   var attempts = 0;
   for (var attempt = 0; attempt < maxAttempts; attempt++) {
@@ -687,6 +726,7 @@ _buildDynamicFunCandidate({
       obstacleCount: balance.obstacleCount,
       occupiedCount: balance.occupiedCount,
       sharedPattern: sharedPattern,
+      finalPattern: finalPattern,
     );
     if (board == null) continue;
 
@@ -826,6 +866,7 @@ _DynFunPick _selectDynamicFunPiece({
   required PracticeDynamicFunSupply supply,
   required DfdMath fp,
   bool sharedPattern = false,
+  bool finalPattern = false,
 }) {
   final ready = _ensurePoolInventory(supply);
   final catalog = ready.remainingPool;
@@ -880,6 +921,7 @@ _DynFunPick _selectDynamicFunPiece({
         supply: ready,
         fp: fp,
         sharedPattern: sharedPattern,
+        finalPattern: finalPattern,
       ),
   ];
 
@@ -960,6 +1002,7 @@ _PieceFeatures _evaluatePieceFeatures({
   required PracticeDynamicFunSupply supply,
   required DfdMath fp,
   bool sharedPattern = false,
+  bool finalPattern = false,
 }) {
   final probeOffers = [
     for (var o = 0; o < settled.offers.length; o++)
@@ -998,7 +1041,9 @@ _PieceFeatures _evaluatePieceFeatures({
         offerIndex: fillOfferIndex,
         tap: Coordinate(row: row, column: col),
       );
-      final result = sharedPattern
+      final result = finalPattern
+          ? applyFinalPatternProbeMove(probe, move)
+          : sharedPattern
           ? applySharedPatternProbeMove(probe, move)
           : applyMove(probe, move);
       if (result is! MoveApplied) continue;

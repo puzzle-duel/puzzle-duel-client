@@ -56,7 +56,9 @@ WomboGroupScan scanWomboGroups(
   }
 
   if (config.usesSharedPatterns) {
-    final scan = scanSharedPatternGroups(cells);
+    final scan = config.usesFinalPatterns
+        ? scanSharedPatternGroupsV2(cells)
+        : scanSharedPatternGroups(cells);
     return WomboGroupScan(
       groups: [
         for (final group in scan.groups)

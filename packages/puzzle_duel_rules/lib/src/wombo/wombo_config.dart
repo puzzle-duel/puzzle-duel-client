@@ -16,6 +16,10 @@ const String kWomboSharedRulesetId = 'core-001.wombo.v3';
 const int kWomboSharedRulesetVersion = 3;
 const String kWomboSharedGeneratorId = 'gen-001.wombo.v3';
 
+const String kWomboFinalRulesetId = 'core-001.wombo.v4';
+const int kWomboFinalRulesetVersion = 4;
+const String kWomboFinalGeneratorId = 'gen-001.wombo.v4';
+
 /// Explicit unresolved marker. Callers must not treat this as a numeric default.
 enum WomboConfigStatus { unresolved, configured }
 
@@ -145,7 +149,9 @@ final class WomboRulesetConfig {
 
   /// Straight horizontal/vertical triples are eligible, not L-shaped triples.
   final bool straightTriples;
-  bool get usesSharedPatterns => rulesetId == kWomboSharedRulesetId;
+  bool get usesFinalPatterns => rulesetId == kWomboFinalRulesetId;
+  bool get usesSharedPatterns =>
+      rulesetId == kWomboSharedRulesetId || usesFinalPatterns;
   int get minimumClearSize => straightTriples ? 3 : minGroupSize;
   final bool orthogonalAdjacency;
   final bool diagonalAdjacency;

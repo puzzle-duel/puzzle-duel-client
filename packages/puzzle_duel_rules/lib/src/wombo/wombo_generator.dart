@@ -85,6 +85,13 @@ WomboGenerationResult generateSharedPatternWomboChallenge(
   WomboPlayableCandidate.sharedRulesetFor(profile),
 );
 
+WomboGenerationResult generateFinalPatternWomboChallenge(int seed) =>
+    _generateWomboWithConfig(
+      seed,
+      WomboPlayableCandidate.finalProfile,
+      WomboPlayableCandidate.finalRuleset(),
+    );
+
 WomboGenerationResult _generateWomboWithConfig(
   int seed,
   WomboGeneratorProfile profile,

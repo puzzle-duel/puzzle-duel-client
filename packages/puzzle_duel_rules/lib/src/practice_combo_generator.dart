@@ -224,6 +224,7 @@ int _scoreInitialBoard({
   required int legalProbeBudget,
   required Pcg32 probeRng,
   bool sharedPattern = false,
+  bool finalPattern = false,
 }) {
   var score = 0;
   var probed = 0;
@@ -249,7 +250,9 @@ int _scoreInitialBoard({
         if (state.cells[row][col] != null) continue;
         probed += 1;
         final move = Move(offerIndex: offer, tap: tap);
-        final result = sharedPattern
+        final result = finalPattern
+            ? applyFinalPatternProbeMove(state, move)
+            : sharedPattern
             ? applySharedPatternProbeMove(state, move)
             : applyMove(state, move);
         if (result is! MoveApplied) continue;

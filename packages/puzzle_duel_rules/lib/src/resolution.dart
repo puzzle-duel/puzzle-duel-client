@@ -217,7 +217,26 @@ MoveResult applyMove(GameState state, Move move) =>
 MoveResult applySharedPatternProbeMove(GameState state, Move move) =>
     _applyMoveWithGeometry(state, move, sharedPattern: true);
 
-bool _hasResolutionMatch(GameState state, bool sharedPattern) => sharedPattern
+/// Explicit obstacle-free final rules probe; old replay IDs unchanged.
+MoveResult applyFinalPatternProbeMove(GameState state, Move move) {
+  if (state.blocked.isNotEmpty) {
+    return MoveUnsafe(reason: MoveSafety.invalidFinalState, state: state);
+  }
+  return _applyMoveWithGeometry(
+    state,
+    move,
+    sharedPattern: true,
+    finalPattern: true,
+  );
+}
+
+bool _hasResolutionMatch(
+  GameState state,
+  bool sharedPattern, {
+  bool finalPattern = false,
+}) => finalPattern
+    ? scanSharedPatternGroupsV2(state.cells).foundMatch
+    : sharedPattern
     ? scanSharedPatternGroups(state.cells).foundMatch
     : state.hasOrthogonalRun;
 
@@ -225,6 +244,7 @@ MoveResult _applyMoveWithGeometry(
   GameState state,
   Move move, {
   required bool sharedPattern,
+  bool finalPattern = false,
 }) {
   final placement = applyPlacement(state, move);
   switch (placement) {
@@ -242,7 +262,7 @@ MoveResult _applyMoveWithGeometry(
     case final PlacementApplied applied:
       // Placement accepted, but a corrupt resume board must not score pre-existing
       // runs as part of this move's cascade. Check the pre-move snapshot only.
-      if (_hasResolutionMatch(state, sharedPattern)) {
+      if (_hasResolutionMatch(state, sharedPattern, finalPattern: finalPattern)) {
         return MoveUnsafe(
           reason: MoveSafety.unresolvedPreMoveMatch,
           state: state,
@@ -253,6 +273,7 @@ MoveResult _applyMoveWithGeometry(
         blocked: state.blocked,
         original: state,
         sharedPattern: sharedPattern,
+        finalPattern: finalPattern,
       )) {
         case _CascadeFail(:final result):
           return result;
@@ -272,6 +293,7 @@ MoveResult _applyMoveWithGeometry(
                 resolved: resolved,
                 committed: committed,
                 sharedPattern: sharedPattern,
+                finalPattern: finalPattern,
               );
           }
       }
@@ -284,6 +306,7 @@ MoveResult _finishApplied({
   required _CascadeOk resolved,
   required _OfferCommit committed,
   required bool sharedPattern,
+  bool finalPattern = false,
 }) {
   final turnsUsed = applied.turnsUsed;
   final scoreDelta = resolved.scoreDelta;
@@ -353,7 +376,11 @@ MoveResult _finishApplied({
       status: status,
       terminalReason: terminalReason,
     );
-    _requireResolvedFinal(finalState, sharedPattern: sharedPattern);
+    _requireResolvedFinal(
+      finalState,
+      sharedPattern: sharedPattern,
+      finalPattern: finalPattern,
+    );
     return MoveApplied(
       landing: applied.landing,
       turnsUsed: turnsUsed,
@@ -368,8 +395,15 @@ MoveResult _finishApplied({
   }
 }
 
-void _requireResolvedFinal(GameState state, {bool sharedPattern = false}) {
-  if (_hasResolutionMatch(state, sharedPattern)) {
+void _requireResolvedFinal(
+  GameState state, {
+  bool sharedPattern = false,
+  bool finalPattern = false,
+}) {
+  if (finalPattern && state.blocked.isNotEmpty) {
+    throw StateError('final geometry must not contain obstacles');
+  }
+  if (_hasResolutionMatch(state, sharedPattern, finalPattern: finalPattern)) {
     throw StateError('final state still contains a match');
   }
   final parsed = parseGameState(state.toJson());
@@ -406,6 +440,7 @@ _CascadeOutcome _resolveCascades({
   required List<Coordinate> blocked,
   required GameState original,
   bool sharedPattern = false,
+  bool finalPattern = false,
 }) {
   var board = _copyCells(cells);
   final waves = <WaveResult>[];
@@ -417,7 +452,9 @@ _CascadeOutcome _resolveCascades({
   while (true) {
     late final MatchClearResult match;
     try {
-      match = sharedPattern
+      match = finalPattern
+          ? clearSharedPatternMatchesV2(board)
+          : sharedPattern
           ? clearSharedPatternMatches(board)
           : clearMatches(board);
     } on ValidationFailure {

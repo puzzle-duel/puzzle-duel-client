@@ -9,7 +9,8 @@ final class WomboCelestialState {
     required this.nextRowIndex,
   }) : queue = _freezeCells(queue) {
     if ((play.board.config.rulesetId != kWomboHybridRulesetId &&
-            play.board.config.rulesetId != kWomboSharedRulesetId) ||
+            play.board.config.rulesetId != kWomboSharedRulesetId &&
+            play.board.config.rulesetId != kWomboFinalRulesetId) ||
         queue.length != kCelestialQueueDepth ||
         queue.any((row) => row.length != play.board.boardSize) ||
         nextRowIndex < queue.length) {
@@ -153,6 +154,22 @@ WomboCelestialState startSharedPatternWomboCelestialPlay(
   WomboGeneratorProfile profile = WomboPlayableCandidate.uatProfile,
 }) {
   final generated = generateSharedPatternWomboChallenge(seed, profile: profile);
+  return _startGeneratedSharedWombo(seed, profile, generated);
+}
+
+/// Explicitly pinned final geometry and obstacle-free generator.
+WomboCelestialState startFinalPatternWomboCelestialPlay(int seed) =>
+    _startGeneratedSharedWombo(
+      seed,
+      WomboPlayableCandidate.finalProfile,
+      generateFinalPatternWomboChallenge(seed),
+    );
+
+WomboCelestialState _startGeneratedSharedWombo(
+  int seed,
+  WomboGeneratorProfile profile,
+  WomboGenerationResult generated,
+) {
   if (generated is! WomboGenerated) {
     throw StateError('shared Wombo generation failed: $generated');
   }

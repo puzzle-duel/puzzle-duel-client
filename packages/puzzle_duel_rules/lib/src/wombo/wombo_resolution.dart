@@ -176,6 +176,9 @@ void _requireWomboBoard(
   List<Coordinate> blocked,
   WomboRulesetConfig config,
 ) {
+  if (config.usesFinalPatterns && blocked.isNotEmpty) {
+    throw ArgumentError('final Wombo board must not contain obstacles');
+  }
   if (config.gravityEnabled ||
       config.diagonalAdjacency ||
       !config.orthogonalAdjacency ||
