@@ -90,7 +90,8 @@ WomboGroupScan scanWomboGroups(
           stack.add(Coordinate._(nextRow, nextColumn));
         }
       }
-      final straightTriple = config.straightTriples &&
+      final straightTriple =
+          config.straightTriples &&
           component.length == 3 &&
           (component.every((cell) => cell.row == component.first.row) ||
               component.every((cell) => cell.column == component.first.column));
