@@ -5,6 +5,43 @@ import 'package:puzzle_duel_rules/puzzle_duel_rules.dart';
 import 'package:test/test.dart';
 
 void main() {
+  test('shared pattern probe clears square without changing legacy move', () {
+    final state = parseInitialGameState(
+      _blank()..['cells'] = [
+        for (var row = 0; row < 5; row++)
+          [
+            for (var column = 0; column < 5; column++)
+              if ((row == 1 && (column == 1 || column == 2)) ||
+                  (row == 2 && column == 1))
+                {'shape': 'circle', 'direction': 'up'}
+              else
+                null,
+          ],
+      ],
+    );
+    final move = parseMove({
+      'offerIndex': 0,
+      'tap': [2, 2],
+    });
+    // The up-facing offer stays at the tap because the cell above is occupied.
+    final raw = state.toJson();
+    raw['offers'] = [
+      {'shape': 'circle', 'direction': 'up'},
+      {'shape': 'diamond', 'direction': 'down'},
+      {'shape': 'triangle', 'direction': 'left'},
+    ];
+    final initial = parseInitialGameState(raw);
+    final legacy = applyMove(initial, move) as MoveApplied;
+    final candidate = applySharedPatternProbeMove(initial, move) as MoveApplied;
+    expect(legacy.scoreDelta, 0);
+    expect(candidate.scoreDelta, 400);
+    expect(candidate.waves.single.matchGroupCount, 1);
+    expect(candidate.turnsUsed, 1);
+    expect(candidate.waves.single.cleared.length, 4);
+    expect(scanSharedPatternGroups(candidate.finalState.cells).foundMatch, false);
+    expect(applySharedPatternProbeMove(initial, move), candidate);
+  });
+
   group('v1 fullMove golden fixtures', () {
     for (final name in const [
       '01-place-right-free.json',

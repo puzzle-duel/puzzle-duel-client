@@ -209,7 +209,23 @@ List<OfferSlot> _copyOfferSlots(List<OfferSlot> offers) {
 /// Never mutates [state]. Rejected and unsafe outcomes return the original
 /// snapshot. Successful outcomes validate the constructed final state before
 /// returning.
-MoveResult applyMove(GameState state, Move move) {
+MoveResult applyMove(GameState state, Move move) =>
+    _applyMoveWithGeometry(state, move, sharedPattern: false);
+
+/// Offline candidate probe; not a new persisted CORE-001 wire version.
+/// Uses the existing placement, shift and score/turn economy.
+MoveResult applySharedPatternProbeMove(GameState state, Move move) =>
+    _applyMoveWithGeometry(state, move, sharedPattern: true);
+
+bool _hasResolutionMatch(GameState state, bool sharedPattern) => sharedPattern
+    ? scanSharedPatternGroups(state.cells).foundMatch
+    : state.hasOrthogonalRun;
+
+MoveResult _applyMoveWithGeometry(
+  GameState state,
+  Move move, {
+  required bool sharedPattern,
+}) {
   final placement = applyPlacement(state, move);
   switch (placement) {
     case PlacementRejected(:final code, :final state):
@@ -226,7 +242,7 @@ MoveResult applyMove(GameState state, Move move) {
     case final PlacementApplied applied:
       // Placement accepted, but a corrupt resume board must not score pre-existing
       // runs as part of this move's cascade. Check the pre-move snapshot only.
-      if (state.hasOrthogonalRun) {
+      if (_hasResolutionMatch(state, sharedPattern)) {
         return MoveUnsafe(
           reason: MoveSafety.unresolvedPreMoveMatch,
           state: state,
@@ -236,6 +252,7 @@ MoveResult applyMove(GameState state, Move move) {
         cells: applied.cells,
         blocked: state.blocked,
         original: state,
+        sharedPattern: sharedPattern,
       )) {
         case _CascadeFail(:final result):
           return result;
@@ -254,6 +271,7 @@ MoveResult applyMove(GameState state, Move move) {
                 applied: applied,
                 resolved: resolved,
                 committed: committed,
+                sharedPattern: sharedPattern,
               );
           }
       }
@@ -265,6 +283,7 @@ MoveResult _finishApplied({
   required PlacementApplied applied,
   required _CascadeOk resolved,
   required _OfferCommit committed,
+  required bool sharedPattern,
 }) {
   final turnsUsed = applied.turnsUsed;
   final scoreDelta = resolved.scoreDelta;
@@ -334,7 +353,7 @@ MoveResult _finishApplied({
       status: status,
       terminalReason: terminalReason,
     );
-    _requireResolvedFinal(finalState);
+    _requireResolvedFinal(finalState, sharedPattern: sharedPattern);
     return MoveApplied(
       landing: applied.landing,
       turnsUsed: turnsUsed,
@@ -349,8 +368,8 @@ MoveResult _finishApplied({
   }
 }
 
-void _requireResolvedFinal(GameState state) {
-  if (state.hasOrthogonalRun) {
+void _requireResolvedFinal(GameState state, {bool sharedPattern = false}) {
+  if (_hasResolutionMatch(state, sharedPattern)) {
     throw StateError('final state still contains a match');
   }
   final parsed = parseGameState(state.toJson());
@@ -386,6 +405,7 @@ _CascadeOutcome _resolveCascades({
   required List<List<Piece?>> cells,
   required List<Coordinate> blocked,
   required GameState original,
+  bool sharedPattern = false,
 }) {
   var board = _copyCells(cells);
   final waves = <WaveResult>[];
@@ -397,7 +417,9 @@ _CascadeOutcome _resolveCascades({
   while (true) {
     late final MatchClearResult match;
     try {
-      match = clearMatches(board);
+      match = sharedPattern
+          ? clearSharedPatternMatches(board)
+          : clearMatches(board);
     } on ValidationFailure {
       return _CascadeFail(fail(MoveSafety.invalidShiftGeometry));
     }
