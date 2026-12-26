@@ -1,8 +1,8 @@
 # PZD-79 Phase 2.1 — Extreme combo generator candidates
 
-Status: candidate measurement only. No profile, starting-move count, or bonus table is locked for production or UAT.
+Status: owner-approved staging UAT candidate, production economy remains unlocked.
 
-Default playable profile remains `mid-5-40` until the owner chooses.
+On 2026-12-26 the owner selected `chain-4-42`, 18 initial moves and the current candidate bonus table for first staging UAT. The existing `PZD_APP_ENV=staging` selects this profile without a new opt-in. The historic engine default `mid-5-40` stays unchanged for fixtures and non-UAT callers.
 
 ## What changed
 
@@ -62,11 +62,11 @@ No generated board started with a 4+ group. No generated board started with zero
 
 No candidate currently beats `mid-5-40` on both explosion rate and 4+ wave frequency. `dense-6-44` comes closest on those two play metrics and fails 73 generations.
 
-This recommendation is not an approval.
+The owner approved `chain-4-42` for staging UAT on 2026-12-26; this is not production approval.
 
 ## Economy
 
-18 starting moves and the current bonus table stay unlocked.
+18 starting moves and the current bonus table are approved for staging UAT only; production values stay unlocked.
 
 On every profile the median game length is 18 moves. `chain-4-42` greedy average bonus is 0.141 and average moves 18.14, so extra moves appear more often than on `mid-5-40` without turning games into endless bonus loops. Games also do not end before the starting budget on the median path.
 
@@ -81,3 +81,7 @@ Unlocked alternatives for owner review:
 
 - `packages/puzzle_duel_rules/tool/wombo_simulation_report.json`
 - Backend `test/engine/wombo/profile-parity.json.gz` for 100 shared seeds on every profile
+
+## Takeover validation
+
+The exact backend fixture was materialized and verified against its Git blob SHA. Node 24 replay suite (including durable storage failure and seed-42 fixture): 6 PASS. The strengthened 17-profile × 100-seed test (unique seeds, all profiles, exact 12-piece offer stream and six-turn replay events) independently passed in 74 seconds on Node 24. Release Node 26 CI, final client CI, local Dart/Flutter tests and physical UAT remain separate gates. Backend workflow now includes the Wombo tests without removing any prior checks. No staging migration/deploy, Firebase upload, or merge.
