@@ -37,6 +37,7 @@ final class _CelestialComboAtmosphereOverlayState
   AtmosphereCue? _cue;
   var _dismissing = false;
   var _paintProgress = 0.0;
+  var _sourceUpdateQueued = false;
 
   @override
   void initState() {
@@ -119,6 +120,19 @@ final class _CelestialComboAtmosphereOverlayState
 
   void _onSource() {
     if (!mounted) return;
+    // Reduced-motion resolution can emit all cues while the board is building.
+    // AnimationController.forward/value notify AnimatedBuilder synchronously,
+    // so defer the entire update, not just the overlay's setState.
+    if (SchedulerBinding.instance.schedulerPhase ==
+        SchedulerPhase.persistentCallbacks) {
+      if (_sourceUpdateQueued) return;
+      _sourceUpdateQueued = true;
+      SchedulerBinding.instance.addPostFrameCallback((_) {
+        _sourceUpdateQueued = false;
+        if (mounted) _onSource();
+      });
+      return;
+    }
     final next = widget.readCue();
     if (next == null) {
       _beginDismiss();

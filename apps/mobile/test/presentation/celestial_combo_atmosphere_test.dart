@@ -401,6 +401,43 @@ void main() {
     await tester.pump();
   });
 
+  testWidgets('cue emitted during board build defers animation notification', (
+    tester,
+  ) async {
+    final source = AtmospherePreviewController();
+    addTearDown(source.dispose);
+    var emit = false;
+    Widget screen() => MaterialApp(
+      home: Stack(
+        children: [
+          CelestialComboAtmosphereOverlay(
+            source: source,
+            readCue: () => source.cue,
+          ),
+          Builder(
+            builder: (context) {
+              if (emit) {
+                emit = false;
+                source.playCombo(6, reducedMotion: true);
+              }
+              return const SizedBox.expand();
+            },
+          ),
+        ],
+      ),
+    );
+    await tester.pumpWidget(screen());
+    emit = true;
+    await tester.pumpWidget(screen());
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    expect(
+      find.byKey(const Key('celestial-atmosphere-reduced')),
+      findsOneWidget,
+    );
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('studio stage triggers the three effects', (tester) async {
     await tester.pumpWidget(
       MaterialApp(
