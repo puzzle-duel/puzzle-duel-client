@@ -800,12 +800,17 @@ void main() {
     );
     await tester.tap(find.byKey(const Key('profile')));
     await _pumpProfile(tester);
+    await tester.scrollUntilVisible(find.byKey(const Key('profile-best-hard')), 200);
     expect(find.textContaining('9,100'), findsWidgets);
 
+    await tester.drag(find.byType(ListView).first, const Offset(0, 2000));
+    await _pumpProfile(tester);
     await tester.fling(find.byType(ListView).first, const Offset(0, 400), 800);
     await _pumpProfile(tester);
     expect(find.textContaining('9,100'), findsWidgets);
+    await tester.scrollUntilVisible(find.byKey(const Key('profile-records-sync')), -200);
     expect(find.text('Could not refresh records.'), findsWidgets);
+    expect(getCount, greaterThanOrEqualTo(2));
   });
 
   testWidgets('RC8 logout while remote GET in flight discards stale records', (

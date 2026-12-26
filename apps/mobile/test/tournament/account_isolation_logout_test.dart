@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:puzzle_duel_mobile/league/adaptive_league_config.dart';
 import 'package:puzzle_duel_mobile/presentation/feedback/app_feedback.dart';
 import 'package:puzzle_duel_mobile/tournament/guest_auth.dart';
 import 'package:puzzle_duel_mobile/tournament/local_kv_store.dart';
@@ -562,6 +563,9 @@ void main() {
     test(
       'A20 stale loadMoreLeaderboard cannot append into guest state',
       () async {
+      // Exercise the retained historical leaderboard contract only.
+      debugAdaptiveLeagueEnabledOverride = false;
+      addTearDown(() => debugAdaptiveLeagueEnabledOverride = null);
         final dir = await Directory.systemTemp.createTemp('pzd54-a20');
         addTearDown(() {
           if (dir.existsSync()) dir.deleteSync(recursive: true);

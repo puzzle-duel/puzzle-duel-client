@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:puzzle_duel_mobile/league/adaptive_league_config.dart';
 import 'package:puzzle_duel_mobile/diagnostics/puzzle_duel_logger.dart';
 import 'package:puzzle_duel_mobile/tournament/practice_identity.dart';
 import 'package:puzzle_duel_mobile/tournament/same_device_recovery.dart';
@@ -20,6 +21,11 @@ const _sessionB = '22222222-2222-4222-8222-222222222222';
 const _sessionC = '33333333-3333-4333-8333-333333333333';
 
 void main() {
+  // Historical session-secret read/recovery contract; active league reads
+  // are covered separately by league_leaderboard_request_test.dart.
+  setUp(() => debugAdaptiveLeagueEnabledOverride = false);
+  tearDown(() => debugAdaptiveLeagueEnabledOverride = null);
+
   TestWidgetsFlutterBinding.ensureInitialized();
   const signer = MethodChannel('pzd/device_signing');
 

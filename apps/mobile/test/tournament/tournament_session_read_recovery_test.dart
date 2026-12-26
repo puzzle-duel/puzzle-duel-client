@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:puzzle_duel_mobile/league/adaptive_league_config.dart';
 import 'package:puzzle_duel_mobile/tournament/practice_identity.dart';
 import 'package:puzzle_duel_mobile/tournament/same_device_recovery.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_controller.dart';
@@ -15,6 +16,11 @@ const _player = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const _session = '11111111-1111-4111-8111-111111111111';
 
 void main() {
+  // Historical session-secret read/recovery contract; active league reads
+  // are covered separately by league_leaderboard_request_test.dart.
+  setUp(() => debugAdaptiveLeagueEnabledOverride = false);
+  tearDown(() => debugAdaptiveLeagueEnabledOverride = null);
+
   TestWidgetsFlutterBinding.ensureInitialized();
 
   test('expired session leaderboard recovers without Home refresh', () async {

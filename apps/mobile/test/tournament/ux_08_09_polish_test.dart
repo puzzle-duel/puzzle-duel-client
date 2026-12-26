@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:puzzle_duel_mobile/league/adaptive_league_config.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:puzzle_duel_mobile/theme/game_tokens.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_uat_app.dart';
@@ -103,9 +104,12 @@ void main() {
     expect(find.byKey(const Key('practice')), findsOneWidget);
   });
 
-  testWidgets('Home→Leaderboard first frame selects Weekly only', (
+  testWidgets('Legacy: Home→Leaderboard first frame selects Weekly only', (
     tester,
   ) async {
+    // Exercise the retained historical leaderboard contract only.
+    debugAdaptiveLeagueEnabledOverride = false;
+    addTearDown(() => debugAdaptiveLeagueEnabledOverride = null);
     final directory = Directory.systemTemp.createTempSync('pzd43-ux09-first');
     TutorialStore.forDirectory(directory).markCompleted();
     addTearDown(() {
@@ -158,9 +162,12 @@ void main() {
     expect(_segmentSelected(tester, 'board-weekly'), isTrue);
   });
 
-  testWidgets('manual Weekly↔Daily switch and Home cycles stay stable', (
+  testWidgets('Legacy: manual Weekly↔Daily switch and Home cycles stay stable', (
     tester,
   ) async {
+    // Exercise the retained historical leaderboard contract only.
+    debugAdaptiveLeagueEnabledOverride = false;
+    addTearDown(() => debugAdaptiveLeagueEnabledOverride = null);
     final directory = Directory.systemTemp.createTempSync('pzd43-ux09-cycle');
     TutorialStore.forDirectory(directory).markCompleted();
     addTearDown(() {
@@ -205,9 +212,12 @@ void main() {
     }
   });
 
-  testWidgets('Results→Leaderboard still opens Weekly and returns to Results', (
+  testWidgets('Legacy: Results→Leaderboard still opens Weekly and returns to Results', (
     tester,
   ) async {
+    // Exercise the retained historical leaderboard contract only.
+    debugAdaptiveLeagueEnabledOverride = false;
+    addTearDown(() => debugAdaptiveLeagueEnabledOverride = null);
     final directory = Directory.systemTemp.createTempSync('pzd43-ux09-results');
     TutorialStore.forDirectory(directory).markCompleted();
     addTearDown(() {

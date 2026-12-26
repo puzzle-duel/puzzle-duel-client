@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:puzzle_duel_mobile/league/adaptive_league_config.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:puzzle_duel_mobile/advertising/pzd_ad_configuration.dart';
 import 'package:puzzle_duel_mobile/advertising/pzd_ad_slot.dart';
@@ -13,7 +14,10 @@ import 'package:puzzle_duel_mobile/tutorial/tutorial_store.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('completed day stays on home and leaderboard back returns to results', (tester) async {
+  testWidgets('Legacy: completed day stays on home and leaderboard back returns to results', (tester) async {
+    // Historical weekly/daily layout contract, not the active league UI.
+    debugAdaptiveLeagueEnabledOverride = false;
+    addTearDown(() => debugAdaptiveLeagueEnabledOverride = null);
     final directory = Directory.systemTemp.createTempSync('pzd42-nav');
     TutorialStore.forDirectory(directory).markCompleted();
     final now = DateTime.now().toUtc();
@@ -256,7 +260,10 @@ void main() {
     expect(find.text('Turnuvaya başla'), findsOneWidget);
   });
 
-  testWidgets('home opens the current weekly board in All', (tester) async {
+  testWidgets('Legacy: home opens the current weekly board in All', (tester) async {
+      // Exercise the retained historical leaderboard contract only.
+      debugAdaptiveLeagueEnabledOverride = false;
+      addTearDown(() => debugAdaptiveLeagueEnabledOverride = null);
     final directory = Directory.systemTemp.createTempSync('pzd42-week');
     TutorialStore.forDirectory(directory).markCompleted();
     final paths = <String>[];

@@ -134,14 +134,14 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('leaderboard')));
     await _pumpFrames(tester);
-    expect(find.text('Provisional'), findsOneWidget);
+    expect(find.byKey(const Key('league-title')), findsOneWidget);
     expect(find.byKey(const Key('home-title')), findsNothing);
     final navigator = tester.state<NavigatorState>(find.byType(Navigator).first);
     expect(navigator.canPop(), isTrue);
-    await tester.tap(find.byKey(const Key('nav-back')));
+    await tester.tap(find.byKey(const Key('league-back')));
     await _pumpFrames(tester);
     expect(find.byKey(const Key('home-daily-card')), findsOneWidget);
-    expect(find.text('Provisional'), findsNothing);
+    expect(find.byKey(const Key('league-title')), findsNothing);
   });
 
   testWidgets('system back pops pushed leaderboard to home', (tester) async {
@@ -406,7 +406,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('leaderboard')));
       await _pumpFrames(tester);
-      await tester.tap(find.byKey(const Key('nav-back')));
+      await tester.tap(find.byKey(const Key('league-back')));
       await _pumpFrames(tester);
       expect(find.byKey(const Key('home-daily-card')), findsOneWidget);
       await tester.drag(

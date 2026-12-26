@@ -496,6 +496,7 @@ final class TournamentController extends ChangeNotifier {
   /// command submission. Automatic replacement checks this after every await.
   int _writerFence = 0;
   int _leaderboardRequest = 0;
+  int _leagueSummitRequest = 0;
 
   /// Test clock for session expiry. Production uses the device clock.
   @visibleForTesting
@@ -846,6 +847,7 @@ final class TournamentController extends ChangeNotifier {
     leaderboard = const {};
     leagueStandings = const {};
     leagueSummit = const {};
+    ++_leagueSummitRequest;
     leagueSummitInFlight = false;
     locallyBlockedPublicIds.clear();
     ProviderPhoto.clearImageCache();
@@ -4552,6 +4554,7 @@ final class TournamentController extends ChangeNotifier {
     route = opened;
     leagueStandings = const {};
     leagueSummit = const {};
+    ++_leagueSummitRequest;
     leagueSummitInFlight = false;
     busy = true;
     errorCode = null;
@@ -4600,6 +4603,7 @@ final class TournamentController extends ChangeNotifier {
     if (more && (cursor == null || cursor.isEmpty)) return;
     final tournamentEpoch = _tournamentEpoch;
     final accountEpoch = accountStateEpoch;
+    final request = ++_leagueSummitRequest;
     leagueSummitInFlight = true;
     errorCode = null;
     notifyListeners();
@@ -4607,9 +4611,10 @@ final class TournamentController extends ChangeNotifier {
         ? '/v1/tournament/league/summit'
         : '/v1/tournament/league/summit?cursor=${Uri.encodeQueryComponent(cursor)}';
     final response = await api.get(path);
-    if (tournamentEpoch != _tournamentEpoch ||
+    if (_disposed ||
+        request != _leagueSummitRequest ||
+        tournamentEpoch != _tournamentEpoch ||
         accountEpoch != accountStateEpoch) {
-      leagueSummitInFlight = false;
       return;
     }
     leagueSummitInFlight = false;

@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:puzzle_duel_mobile/application/game_session.dart';
+import 'package:puzzle_duel_mobile/presentation/game/board/game_board_level_frame.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_uat_app.dart';
 import 'package:puzzle_duel_mobile/tournament/uat_api.dart';
 import 'package:puzzle_duel_rules/puzzle_duel_rules.dart';
@@ -118,15 +119,14 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
 
-    final generated = generateChallenge(
-      ChallengeGenerationConfig.profile(DifficultyProfile.easy),
-      1,
-    );
-    var state = (generated as GeneratedChallenge).state;
+    final session = tester.widget<CelestialPlayBoard>(find.byType(CelestialPlayBoard)).session;
+    final limit = session.view.canonicalState!.moveLimit;
+    expect(limit, 21);
     var guard = 0;
     while (find.byKey(const Key('practice-result-score')).evaluate().isEmpty) {
       guard += 1;
-      expect(guard, lessThan(16));
+      expect(guard, lessThanOrEqualTo(limit));
+      final state = session.view.canonicalState!;
       final move = _legal(state);
       await tester.tap(find.byKey(ValueKey('offer-slot-${move.offer}')));
       await tester.pump();
@@ -139,7 +139,11 @@ void main() {
         expect(find.byKey(const Key('play-board')), findsOneWidget);
       }
       await tester.pump(const Duration(milliseconds: 50));
-      state = move.next;
+      expect(session.view.canonicalState!.turnsUsed, state.turnsUsed + 1);
+      for (var frame = 0; frame < 80 && session.view.isResolving; frame++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      await tester.pump();
     }
     expect(find.byKey(const Key('practice-result-score')), findsOneWidget);
   });
@@ -159,15 +163,14 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
 
-    final generated = generateChallenge(
-      ChallengeGenerationConfig.profile(DifficultyProfile.easy),
-      1,
-    );
-    var state = (generated as GeneratedChallenge).state;
+    final session = tester.widget<CelestialPlayBoard>(find.byType(CelestialPlayBoard)).session;
+    final limit = session.view.canonicalState!.moveLimit;
+    expect(limit, 21);
     var guard = 0;
     while (find.byKey(const Key('practice-result-score')).evaluate().isEmpty) {
       guard += 1;
-      expect(guard, lessThan(16));
+      expect(guard, lessThanOrEqualTo(limit));
+      final state = session.view.canonicalState!;
       final move = _legal(state);
       await tester.tap(find.byKey(ValueKey('offer-slot-${move.offer}')));
       await tester.pump();
@@ -176,7 +179,11 @@ void main() {
       );
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 50));
-      state = move.next;
+      expect(session.view.canonicalState!.turnsUsed, state.turnsUsed + 1);
+      for (var frame = 0; frame < 80 && session.view.isResolving; frame++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      await tester.pump();
     }
 
     await tester.tap(find.byKey(const Key('practice-change-difficulty')));
@@ -191,7 +198,7 @@ void main() {
     await tester.tap(find.byKey(const Key('practice-medium')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
-    expect(find.textContaining('6×6 board, 12 moves'), findsOneWidget);
+    expect(find.textContaining('6×6 board, 18 moves'), findsOneWidget);
   });
 
   test('GameSession completeResolution gates ended phase', () {

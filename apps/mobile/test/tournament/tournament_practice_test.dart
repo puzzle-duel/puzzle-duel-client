@@ -5,6 +5,9 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_uat_app.dart';
+import 'package:puzzle_duel_mobile/presentation/game/board/game_board_level_frame.dart';
+import 'package:puzzle_duel_mobile/presentation/gameplay2/practice_combo_friendly_config.dart';
+import 'package:puzzle_duel_mobile/league/adaptive_league_config.dart';
 import 'package:puzzle_duel_mobile/tournament/uat_api.dart';
 import 'package:puzzle_duel_rules/puzzle_duel_rules.dart';
 
@@ -47,21 +50,21 @@ void main() {
       await tester.tap(find.byKey(const Key('practice-easy')));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 50));
-      expect(find.textContaining('5×5 board, 15 moves'), findsOneWidget);
+      expect(find.textContaining('7×7 board, 21 moves'), findsOneWidget);
 
       await tester.tap(find.byKey(const Key('practice-change')));
       await _pumpFrames(tester);
       await tester.tap(find.byKey(const Key('practice-medium')));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 50));
-      expect(find.textContaining('6×6 board, 12 moves'), findsOneWidget);
+      expect(find.textContaining('6×6 board, 18 moves'), findsOneWidget);
 
       await tester.tap(find.byKey(const Key('practice-change')));
       await _pumpFrames(tester);
       await tester.tap(find.byKey(const Key('practice-hard')));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 50));
-      expect(find.textContaining('7×7 board, 10 moves'), findsOneWidget);
+      expect(find.textContaining('5×5 board, 15 moves'), findsOneWidget);
 
       await tester.tap(find.byKey(const Key('nav-back')));
       await tester.pump();
@@ -77,8 +80,15 @@ void main() {
   );
 
   testWidgets(
-    'a finished practice puzzle is local, replayable, and absent from the ranked board',
+    'Legacy record-share contract stays local and replayable',
     (tester) async {
+      // The old share provenance is deliberately isolated from Celestial.
+      PracticeComboFriendlyConfig.debugOverride = false;
+      debugAdaptiveLeagueEnabledOverride = false;
+      addTearDown(() {
+        PracticeComboFriendlyConfig.debugOverride = null;
+        debugAdaptiveLeagueEnabledOverride = null;
+      });
       final api = _api(completed: true);
       final directory = Directory.systemTemp.createTempSync(
         'pzd42-practice-play',
@@ -218,6 +228,58 @@ void main() {
     },
   );
 
+  testWidgets('current Celestial Practice completes locally and replays the same board',
+      (tester) async {
+    final directory = Directory.systemTemp.createTempSync('pzd79-celestial-practice');
+    addTearDown(() => directory.deleteSync(recursive: true));
+    TutorialStore.forDirectory(directory).markCompleted();
+    final api = _api(completed: true);
+    await _pumpHome(tester, api, directory);
+    await tester.tap(find.byKey(const Key('practice')));
+    await _pumpFrames(tester);
+    await tester.tap(find.byKey(const Key('practice-hard')));
+    await _pumpFrames(tester);
+    final session = tester.widget<CelestialPlayBoard>(find.byType(CelestialPlayBoard)).session;
+    final initial = session.view.canonicalState!;
+    expect(initial.boardSize, 5);
+    expect(initial.moveLimit, 15);
+    expect(session.generatorVersionId, kCelestialPracticeGenerator);
+    final fingerprint = celestialPracticeInitialBoardFingerprint(initial);
+    for (var turn = 0; turn < initial.moveLimit; turn++) {
+      final current = session.view.canonicalState!;
+      if (current.status == GameStatus.ended) break;
+      final move = _legal(current);
+      await tester.tap(find.byKey(ValueKey('offer-slot-${move.offer}')));
+      await tester.pump();
+      await tester.tap(find.byKey(ValueKey('board-ink-${move.tap.row}-${move.tap.column}')));
+      await _pumpFrames(tester);
+      expect(session.view.canonicalState!.turnsUsed, current.turnsUsed + 1);
+    }
+    await _pumpFrames(tester);
+    expect(find.byKey(const Key('practice-result-score')), findsOneWidget);
+    final finished = session.view.canonicalState!;
+    expect(finished.status, GameStatus.ended);
+    final recordFile = directory.listSync().whereType<File>().singleWhere(
+      (file) => file.path.contains('practice-records-'),
+    );
+    final records = jsonDecode(recordFile.readAsStringSync()) as List;
+    final record = records.single as Map;
+    expect(record['verifiedRank'], isFalse);
+    expect(record['difficulty'], 'hard');
+    expect(record['rulesVersion'], kCelestialPracticeRules);
+    expect(record['generatorVersion'], kCelestialPracticeGenerator);
+    expect(record['score'], finished.score);
+    expect(record['moveCount'], finished.turnsUsed);
+    await tester.ensureVisible(find.byKey(const Key('practice-replay')));
+    await tester.tap(find.byKey(const Key('practice-replay')));
+    await _pumpFrames(tester);
+    final replay = tester.widget<CelestialPlayBoard>(find.byType(CelestialPlayBoard)).session.view.canonicalState!;
+    expect(celestialPracticeInitialBoardFingerprint(replay), fingerprint);
+    expect(replay.turnsUsed, 0);
+    expect(api.claimPosts, 0);
+    expect(api.commandBodies, isEmpty);
+  });
+
   testWidgets(
     'leaving an unfinished practice asks first and backgrounding keeps the board',
     (tester) async {
@@ -233,11 +295,9 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 50));
 
-      final generated = generateChallenge(
-        ChallengeGenerationConfig.profile(DifficultyProfile.easy),
-        1,
-      );
-      final state = (generated as GeneratedChallenge).state;
+      final session = tester.widget<CelestialPlayBoard>(find.byType(CelestialPlayBoard)).session;
+      final state = session.view.canonicalState!;
+      expect(state.boardSize, 7);
       final move = _legal(state);
       await tester.tap(find.byKey(ValueKey('offer-slot-${move.offer}')));
       await tester.pump();
@@ -246,6 +306,8 @@ void main() {
       );
       await tester.pump();
       await tester.pump();
+
+      expect(session.view.canonicalState!.turnsUsed, state.turnsUsed + 1);
 
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
       await tester.pump();

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:puzzle_duel_mobile/league/adaptive_league_config.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_uat_app.dart';
 import 'package:puzzle_duel_mobile/tournament/uat_api.dart';
@@ -13,8 +14,11 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   testWidgets(
-    'home leaderboard shows loading and ignores ten rapid taps while deferred',
+    'legacy weekly leaderboard shows loading and ignores ten rapid taps while deferred',
     (tester) async {
+      // Exercise the retained historical leaderboard contract only.
+      debugAdaptiveLeagueEnabledOverride = false;
+      addTearDown(() => debugAdaptiveLeagueEnabledOverride = null);
       final directory = Directory.systemTemp.createTempSync('pzd67-lb-load');
       TutorialStore.forDirectory(directory).markCompleted();
       addTearDown(() {

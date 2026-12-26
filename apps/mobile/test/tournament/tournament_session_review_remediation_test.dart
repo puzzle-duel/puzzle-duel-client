@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:puzzle_duel_mobile/league/adaptive_league_config.dart';
 import 'package:puzzle_duel_mobile/diagnostics/puzzle_duel_logger.dart';
 import 'package:puzzle_duel_mobile/tournament/practice_identity.dart';
 import 'package:puzzle_duel_mobile/tournament/same_device_recovery.dart';
@@ -17,6 +18,11 @@ const _otherPlayer = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const _session = '11111111-1111-4111-8111-111111111111';
 
 void main() {
+  // Historical session-secret read/recovery contract; active league reads
+  // are covered separately by league_leaderboard_request_test.dart.
+  setUp(() => debugAdaptiveLeagueEnabledOverride = false);
+  tearDown(() => debugAdaptiveLeagueEnabledOverride = null);
+
   TestWidgetsFlutterBinding.ensureInitialized();
 
   Future<_Probe> probe(int status, {bool timeout = false}) async {
