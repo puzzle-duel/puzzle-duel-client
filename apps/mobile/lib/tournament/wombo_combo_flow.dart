@@ -37,7 +37,8 @@ final class WomboComboFlow extends StatefulWidget {
 final class _WomboComboFlowState extends State<WomboComboFlow> {
   late WomboPlayState _play;
   late int _seed;
-  late final String _completionId;
+  late String _completionId;
+  List<List<Piece?>>? _presentationCells;
   final List<Move> _moves = [];
   int? _selected;
   bool _resolving = false;
@@ -51,13 +52,13 @@ final class _WomboComboFlowState extends State<WomboComboFlow> {
   void initState() {
     super.initState();
     _seed = widget.seed ?? Random().nextInt(1 << 31);
-    _completionId = 'wombo-$_seed-${DateTime.now().microsecondsSinceEpoch}';
     try {
       _play = startWomboPlay(_seed, profile: widget.profile);
     } on StateError {
       _seed = 42;
       _play = startWomboPlay(_seed, profile: widget.profile);
     }
+    _completionId = _newCompletionId();
     unawaited(
       DiagnosticRuntime.logger.log(
         LogEvent(
@@ -68,6 +69,10 @@ final class _WomboComboFlowState extends State<WomboComboFlow> {
       ),
     );
   }
+
+  String _newCompletionId() =>
+      'wombo-$_seed-${DateTime.now().microsecondsSinceEpoch}-'
+      '${Random.secure().nextInt(1 << 32).toRadixString(16)}';
 
   Future<void> _place(int row, int column) async {
     if (_resolving || _finished || _selected == null) return;
@@ -105,7 +110,12 @@ final class _WomboComboFlowState extends State<WomboComboFlow> {
 
   Future<void> _present(WomboPlayMoveApplied applied, Move move) async {
     final generation = ++_generation;
+    final placed = [for (final row in _play.board.cells) List<Piece?>.of(row)];
+    final landing = applied.core.landing;
+    placed[landing.row][landing.column] =
+        _play.board.offers[move.offerIndex].pieceOrNull;
     setState(() {
+      _presentationCells = placed;
       _resolving = true;
       _selected = null;
     });
@@ -132,27 +142,38 @@ final class _WomboComboFlowState extends State<WomboComboFlow> {
         await Future<void>.delayed(const Duration(milliseconds: 220));
       }
       if (!mounted || generation != _generation) return;
-      setState(() => _clearing = {});
+      setState(() {
+        _clearing = {};
+        _presentationCells = wave.boardAfterClear;
+      });
       if (wave.movedPieces.isNotEmpty && !reduceMotion) {
         await Future<void>.delayed(const Duration(milliseconds: 160));
       }
+      if (!mounted || generation != _generation) return;
+      setState(() => _presentationCells = wave.boardAfterShift);
     }
     if (!mounted || generation != _generation) return;
     if (applied.core.waveCount > 0) {
       sfx?.play(GameSfxEvent.chainComplete);
     }
     _moves.add(move);
+    final ended = applied.play.board.status == GameStatus.ended;
     setState(() {
       _play = applied.play;
-      _resolving = false;
+      _presentationCells = null;
+      _resolving = ended;
       _comboBanner = applied.comboLevel == 'Normal' ? null : applied.comboLevel;
-      _finished = applied.play.board.status == GameStatus.ended;
     });
-    if (_finished) {
+    if (ended) {
       widget.controller.haptics.completed();
       sfx?.play(GameSfxEvent.roundEnd);
       await _recordCompletion();
+      if (!mounted || generation != _generation) return;
       unawaited(_submitReplay());
+      setState(() {
+        _resolving = false;
+        _finished = true;
+      });
     }
   }
 
@@ -187,6 +208,7 @@ final class _WomboComboFlowState extends State<WomboComboFlow> {
   }
 
   Future<void> _leave() async {
+    if (_resolving) return;
     final manager = widget.controller.ads;
     if (!_finished || manager == null) {
       if (mounted) Navigator.of(context).pop();
@@ -202,9 +224,28 @@ final class _WomboComboFlowState extends State<WomboComboFlow> {
     );
   }
 
-  void _restart() {
+  Future<void> _restart() async {
+    if (!_finished || _resolving) return;
+    final manager = widget.controller.ads;
+    if (manager == null) {
+      _startAgain();
+      return;
+    }
+    await manager.continueAfterWomboResult(
+      ledger: WomboAdLedger(DirectoryKvStore(widget.controller.stateDirectory)),
+      boundary: _adBoundary,
+      stillCurrent: () => mounted && _finished,
+      action: _startAgain,
+    );
+  }
+
+  void _startAgain() {
+    if (!mounted) return;
     setState(() {
       _play = startWomboPlay(_seed, profile: widget.profile);
+      _completionId = _newCompletionId();
+      _adBoundary = null;
+      _presentationCells = null;
       _moves.clear();
       _selected = null;
       _resolving = false;
@@ -236,6 +277,7 @@ final class _WomboComboFlowState extends State<WomboComboFlow> {
                   padding: const EdgeInsets.symmetric(horizontal: 12),
                   child: _WomboBoard(
                     play: _play,
+                    cells: _presentationCells ?? _play.board.cells,
                     clearing: _clearing,
                     enabled: !_resolving && !_finished,
                     onTap: _place,
@@ -337,12 +379,14 @@ final class _Hud extends StatelessWidget {
 final class _WomboBoard extends StatelessWidget {
   const _WomboBoard({
     required this.play,
+    required this.cells,
     required this.clearing,
     required this.enabled,
     required this.onTap,
   });
 
   final WomboPlayState play;
+  final List<List<Piece?>> cells;
   final Set<String> clearing;
   final bool enabled;
   final void Function(int row, int column) onTap;
@@ -372,7 +416,7 @@ final class _WomboBoard extends StatelessWidget {
                             child: _Cell(
                               key: Key('wombo-cell-$row-$column'),
                               size: cell,
-                              piece: play.board.cells[row][column],
+                              piece: cells[row][column],
                               blocked: blocked.contains('$row,$column'),
                               clearing: clearing.contains('$row,$column'),
                               enabled: enabled,
