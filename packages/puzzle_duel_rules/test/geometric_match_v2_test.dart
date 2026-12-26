@@ -1,4 +1,5 @@
 import 'dart:convert';
+
 import 'package:crypto/crypto.dart';
 import 'package:puzzle_duel_rules/src/geometric_match.dart';
 import 'package:test/test.dart';
@@ -31,13 +32,24 @@ List<List<String?>> mirror(List<List<String?>> b) => [
 
 void main() {
   const families = [
-    ['aaa'], ['a', 'a', 'a'], ['aa', 'aa'], ['aaa', 'aaa', 'aaa'],
-    ['a', 'a', 'aa'], ['a', 'a', 'a', 'aaa'], ['aaa', '.a'],
-    ['aaaaa', '.a', '.a'], ['.aa', 'aa'], ['aa', '.aa'],
-    ['aaa', '..a', '..aaaa'], ['.a', 'aaa', '.a'],
-    ['..a', '..a', 'aaaaa', '..a'], ['a.a', 'aaa'],
-    ['a....a', 'a....a', 'aaaaaa'], ['.aa', 'aa', 'a'],
-    ['aa', '.aa', '..aa'], ['aa', '.aa', '..aa', '...a'],
+    ['aaa'],
+    ['a', 'a', 'a'],
+    ['aa', 'aa'],
+    ['aaa', 'aaa', 'aaa'],
+    ['a', 'a', 'aa'],
+    ['a', 'a', 'a', 'aaa'],
+    ['aaa', '.a'],
+    ['aaaaa', '.a', '.a'],
+    ['.aa', 'aa'],
+    ['aa', '.aa'],
+    ['aaa', '..a', '..aaaa'],
+    ['.a', 'aaa', '.a'],
+    ['..a', '..a', 'aaaaa', '..a'],
+    ['a.a', 'aaa'],
+    ['a....a', 'a....a', 'aaaaaa'],
+    ['.aa', 'aa', 'a'],
+    ['aa', '.aa', '..aa'],
+    ['aa', '.aa', '..aa', '...a'],
     ['aa', '.aa', '..aa', '...aa', '....aa', '.....aa', '......aa', '.......a'],
   ];
   test('all families, scales, rotations and reflections on 5–8 boards', () {
@@ -56,8 +68,14 @@ void main() {
   });
   test('actual UAT screenshot: opposing staircases', () {
     final b = board([
-      '........', '........', '........', '........',
-      '....ggp.', '...ggpp.', '...gpp..', '........',
+      '........',
+      '........',
+      '........',
+      '........',
+      '....ggp.',
+      '...ggpp.',
+      '...gpp..',
+      '........',
     ]);
     expect(scanGeometricMatches(b), isEmpty);
     expect(scanGeometricMatchesV2(b).map((g) => g.indices), [
@@ -85,40 +103,58 @@ void main() {
   });
   test('negative families and independent straight runs', () {
     for (final rows in [
-      ['a..', '.a.', '..a'], ['aa', 'a.'], ['ab', 'ba'], ['..'],
+      ['a..', '.a.', '..a'],
+      ['aa', 'a.'],
+      ['ab', 'ba'],
+      ['..'],
     ]) {
       expect(clear(board(rows)), isEmpty);
     }
-    expect(scanGeometricMatchesV2(board(['aaa...', '...bbb'])).map((g) => g.indices), [
-      [0, 1, 2],
-      [11, 12, 13],
-    ]);
+    expect(
+      scanGeometricMatchesV2(board(['aaa...', '...bbb'])).map((g) => g.indices),
+      [
+        [0, 1, 2],
+        [11, 12, 13],
+      ],
+    );
     expect(clear(board(['a.a.', 'aaaa'])), [2, 8, 9, 10, 11]);
   });
-  test('exhaustive 4x4 final v2 digest, uniqueness and count symmetry', () {
-    final serialized = StringBuffer();
-    for (var mask = 0; mask < 1 << 16; mask++) {
-      final b = [
-        for (var r = 0; r < 4; r++)
-          [
-            for (var c = 0; c < 4; c++)
-              if (mask & (1 << (r * 4 + c)) != 0) 'a' else null,
-          ],
-      ];
-      final before = jsonEncode(b);
-      final gs = scanGeometricMatchesV2(b);
-      final hits = gs.expand((g) => g.indices).toList();
-      final encoded = jsonEncode(gs.map((g) => g.indices).toList());
-      serialized.writeln(encoded);
-      expect(hits.toSet(), hasLength(hits.length));
-      expect(hits.every((i) => b[i ~/ 4][i % 4] == 'a'), isTrue);
-      expect(scanGeometricMatches(b).expand((g) => g.indices).every(hits.contains), isTrue);
-      expect(jsonEncode(scanGeometricMatchesV2(b).map((g) => g.indices).toList()), encoded);
-      expect(jsonEncode(b), before);
-      expect(clear(rotate(b)), hasLength(hits.length));
-      expect(clear(mirror(b)), hasLength(hits.length));
-    }
-    expect(sha256.convert(utf8.encode(serialized.toString())).toString(),
-      '4b5e3f4b445dce0015e3d155dc19032850fe91c9dcf74894bd5ad68935c07270');
-  }, timeout: const Timeout(Duration(minutes: 3)));
+  test(
+    'exhaustive 4x4 final v2 digest, uniqueness and count symmetry',
+    () {
+      final serialized = StringBuffer();
+      for (var mask = 0; mask < 1 << 16; mask++) {
+        final b = [
+          for (var r = 0; r < 4; r++)
+            [
+              for (var c = 0; c < 4; c++)
+                if (mask & (1 << (r * 4 + c)) != 0) 'a' else null,
+            ],
+        ];
+        final before = jsonEncode(b);
+        final gs = scanGeometricMatchesV2(b);
+        final hits = gs.expand((g) => g.indices).toList();
+        final encoded = jsonEncode(gs.map((g) => g.indices).toList());
+        serialized.writeln(encoded);
+        expect(hits.toSet(), hasLength(hits.length));
+        expect(hits.every((i) => b[i ~/ 4][i % 4] == 'a'), isTrue);
+        expect(
+          scanGeometricMatches(b).expand((g) => g.indices).every(hits.contains),
+          isTrue,
+        );
+        expect(
+          jsonEncode(scanGeometricMatchesV2(b).map((g) => g.indices).toList()),
+          encoded,
+        );
+        expect(jsonEncode(b), before);
+        expect(clear(rotate(b)), hasLength(hits.length));
+        expect(clear(mirror(b)), hasLength(hits.length));
+      }
+      expect(
+        sha256.convert(utf8.encode(serialized.toString())).toString(),
+        '4b5e3f4b445dce0015e3d155dc19032850fe91c9dcf74894bd5ad68935c07270',
+      );
+    },
+    timeout: const Timeout(Duration(minutes: 3)),
+  );
 }

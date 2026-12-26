@@ -71,7 +71,9 @@ SharedPatternScan scanSharedPatternGroupsV2(List<List<Piece?>> cells) {
 
 MatchClearResult clearSharedPatternMatchesV2(List<List<Piece?>> cells) {
   final scan = scanSharedPatternGroupsV2(cells);
-  final after = [for (final row in cells) [...row]];
+  final after = [
+    for (final row in cells) [...row],
+  ];
   for (final cell in scan.cleared) {
     after[cell.row][cell.column] = null;
   }
