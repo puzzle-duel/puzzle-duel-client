@@ -90,6 +90,7 @@ final class _WomboComboFlowState extends State<WomboComboFlow>
     }
     _completionId = _newCompletionId();
     _session.addListener(_onSession);
+    widget.controller.addListener(_onWomboSync);
     unawaited(
       DiagnosticRuntime.logger.log(
         LogEvent(
@@ -136,6 +137,7 @@ final class _WomboComboFlowState extends State<WomboComboFlow>
     WidgetsBinding.instance.removeObserver(this);
     _boundSfx?.removeListener(_syncMute);
     _resultHold?.cancel();
+    widget.controller.removeListener(_onWomboSync);
     _session.removeListener(_onSession);
     _session.dispose();
     _feedback.dispose();
@@ -161,6 +163,10 @@ final class _WomboComboFlowState extends State<WomboComboFlow>
       unawaited(_finalize());
     }
     setState(() {});
+  }
+
+  void _onWomboSync() {
+    if (mounted && _finished && _xpPending) setState(() {});
   }
 
   bool get _currentAccount =>
@@ -193,7 +199,7 @@ final class _WomboComboFlowState extends State<WomboComboFlow>
     if (!mounted || _session.view.generation != generation) return;
     final scope = _completionScope;
     var recorded = false;
-    // Gameplay UAT: retain the proof without sending v3 to the old backend.
+    // Persist locally before attempting any account-bound network sync.
     if (_currentAccount && scope != null) {
       try {
         final proof = WomboCompletionProof.verify(
@@ -201,9 +207,10 @@ final class _WomboComboFlowState extends State<WomboComboFlow>
           play: play,
           moves: moves,
         );
-        await WomboCompletionOutbox(
-          DirectoryKvStore(widget.controller.stateDirectory),
-        ).record(scope: scope, proof: proof);
+        await widget.controller.womboCompletions.record(
+          scope: scope,
+          proof: proof,
+        );
         recorded = true;
       } catch (_) {
         // No persisted proof means no XP claim in the result.
@@ -211,6 +218,7 @@ final class _WomboComboFlowState extends State<WomboComboFlow>
     }
     if (!mounted || _session.view.generation != generation) return;
     _xpPending = recorded && _currentAccount;
+    if (_xpPending) unawaited(widget.controller.syncWomboCompletions());
     void reveal() {
       if (!mounted || _session.view.generation != generation) return;
       setState(() {
@@ -416,7 +424,10 @@ final class _WomboComboFlowState extends State<WomboComboFlow>
                           score: _play.board.score,
                           bonus: _play.bonusMovesGranted,
                           bestWave: _play.bestWaveCount,
-                          xpPending: _xpPending && _currentAccount,
+                          xpState: _xpPending && _currentAccount
+                              ? widget.controller.womboCompletionState(_completionId) ??
+                                    WomboCompletionState.pending
+                              : null,
                           onAgain: _restart,
                           onHome: _leave,
                         )
@@ -471,7 +482,7 @@ final class _ResultBar extends StatelessWidget {
     required this.score,
     required this.bonus,
     required this.bestWave,
-    required this.xpPending,
+    required this.xpState,
     required this.onAgain,
     required this.onHome,
   });
@@ -480,7 +491,7 @@ final class _ResultBar extends StatelessWidget {
   final int score;
   final int bonus;
   final int bestWave;
-  final bool xpPending;
+  final WomboCompletionState? xpState;
   final VoidCallback onAgain;
   final VoidCallback onHome;
 
@@ -506,7 +517,19 @@ final class _ResultBar extends StatelessWidget {
             ),
             style: const TextStyle(color: GameTokens.textSecondary),
           ),
-          if (xpPending)
+          if (xpState == WomboCompletionState.confirmed)
+            Text(
+              copy.pick('+20 XP · Earned', '+20 XP · Kazanıldı'),
+              key: const Key('wombo-confirmed-xp'),
+              style: const TextStyle(color: GameTokens.textPrimary),
+            )
+          else if (xpState == WomboCompletionState.rejected)
+            Text(
+              copy.pick('XP could not be verified', 'XP doğrulanamadı'),
+              key: const Key('wombo-rejected-xp'),
+              style: const TextStyle(color: GameTokens.textSecondary),
+            )
+          else if (xpState == WomboCompletionState.pending)
             Text(
               copy.pick(
                 '+20 XP · Pending server confirmation',

@@ -297,6 +297,19 @@ class UatApi {
     String? sessionSecretOverride,
   ]) => _send('POST', path, body, sessionSecretOverride: sessionSecretOverride);
 
+  /// Wombo proof is account-bound: never read a new account's mutable token
+  /// or ranked session secret after the asynchronous HTTP connection opens.
+  Future<UatHttpResult> postWomboReplay(
+    Map<String, Object?> body, {
+    required String accessToken,
+  }) => _send(
+    'POST',
+    '/v1/wombo/replay',
+    body,
+    bearerOverride: normalizeBearer(accessToken),
+    sessionSecretOverride: '',
+  );
+
   /// Same HTTP operation, with a safe per-move correlation ID.
   ///
   /// [sessionSecretOverride] is sent only on this request. It does not replace
@@ -358,6 +371,7 @@ class UatApi {
     String? traceId,
     String? sessionSecretOverride,
     List<int>? rawBody,
+    String? bearerOverride,
   }) async {
     final started = Stopwatch()..start();
     final requestId = _newDiagnosticId();
@@ -383,9 +397,10 @@ class UatApi {
             _connectTimeout,
             onTimeout: () => throw const _UatTimeout('connect'),
           );
-      final token = accessTokenProvider == null
-          ? bearer
-          : normalizeBearer(await accessTokenProvider!());
+      final token = bearerOverride ??
+          (accessTokenProvider == null
+              ? bearer
+              : normalizeBearer(await accessTokenProvider!()));
       request.headers.set(HttpHeaders.authorizationHeader, token);
       request.headers.set('x-request-id', requestId);
       if (tournamentPathname(path).startsWith('/v1/tournament/')) {

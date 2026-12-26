@@ -317,6 +317,7 @@ final class WomboCompletionOutbox {
     required bool Function() stillCurrent,
     required WomboReplayPost post,
     required void Function(Map<String, Object?> receipt) onConfirmed,
+    void Function(String completionId)? onRejected,
   }) async {
     if (scope.kind != PracticeIdentityKind.player || !stillCurrent()) return;
     for (final record in await records(scope)) {
@@ -367,6 +368,7 @@ final class WomboCompletionOutbox {
             state: WomboCompletionState.rejected,
             rejection: body['error'] as String,
           ));
+          if (stillCurrent()) onRejected?.call(fresh.proof.completionId);
         }
       });
     }

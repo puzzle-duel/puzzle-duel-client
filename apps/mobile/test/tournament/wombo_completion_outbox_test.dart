@@ -181,6 +181,34 @@ void main() {
     expect(await reopened.pendingXp(account), 20);
     expect(await reopened.pendingXp(other), 0);
     expect((await reopened.records(account)).single.proof.toJson(), proof.toJson());
+    var current = true;
+    var rejected = 0;
+    await reopened.sync(
+      scope: account,
+      stillCurrent: () => current,
+      post: (_) async {
+        current = false;
+        return const WomboReplayReply(409, {'error': 'WOMBO_SCORE_MISMATCH'});
+      },
+      onConfirmed: (_) => fail('must not confirm'),
+      onRejected: (_) => rejected++,
+    );
+    expect(rejected, 0);
+    expect(await reopened.pendingXp(account), 20);
+    current = true;
+    await reopened.sync(
+      scope: account,
+      stillCurrent: () => current,
+      post: (_) async => const WomboReplayReply(409, {'error': 'WOMBO_SCORE_MISMATCH'}),
+      onConfirmed: (_) => fail('must not confirm'),
+      onRejected: (id) {
+        expect(id, proof.completionId);
+        rejected++;
+      },
+    );
+    expect(rejected, 1);
+    expect(await reopened.pendingXp(account), 0);
+    expect((await reopened.records(account)).single.state, WomboCompletionState.rejected);
     expect(
       () => WomboCompletionProof.parse({
         ...proof.toJson(),

@@ -28,4 +28,37 @@ void main() {
     expect(claim.status, 426);
     expect(claim.error, 'CLIENT_UPGRADE_REQUIRED');
   });
+  test('Wombo replay pins verified bearer and excludes ranked secret', () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => server.close(force: true));
+    var providerCalls = 0;
+    server.listen((request) async {
+      expect(request.uri.path, '/v1/wombo/replay');
+      expect(request.headers.value('authorization'), 'Bearer old-player-token');
+      expect(request.headers.value('x-pzd-session-secret'), isNull);
+      expect(request.headers.value('x-pzd-ranked-rules'), isNull);
+      expect(request.headers.value('x-request-id'), isNotEmpty);
+      expect(jsonDecode(await utf8.decoder.bind(request).join()), {'seed': 7});
+      request.response.statusCode = 201;
+      request.response.write(jsonEncode({'verified': true}));
+      await request.response.close();
+    });
+    final api = UatApi(
+      baseUrl: 'http://127.0.0.1:${server.port}',
+      bearer: 'new-player-token',
+      sessionSecret: 'new-player-ranked-secret',
+      accessTokenProvider: () async {
+        providerCalls++;
+        return 'new-player-token';
+      },
+    );
+    addTearDown(api.close);
+    final reply = await api.postWomboReplay(
+      {'seed': 7},
+      accessToken: 'old-player-token',
+    );
+    expect(reply.status, 201);
+    expect(reply.map['verified'], true);
+    expect(providerCalls, 0);
+  });
 }
