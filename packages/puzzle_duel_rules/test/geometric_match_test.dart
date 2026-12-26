@@ -1,3 +1,6 @@
+import 'dart:convert';
+
+import 'package:crypto/crypto.dart';
 import 'package:puzzle_duel_rules/src/geometric_match.dart';
 import 'package:test/test.dart';
 
@@ -111,6 +114,26 @@ void main() {
         ['a', null],
       ]),
       throwsArgumentError,
+    );
+  });
+
+  test('exhaustive 4x4 geometry agrees with TypeScript digest', () {
+    const n = 4;
+    final output = StringBuffer();
+    for (var mask = 0; mask < (1 << 16); mask++) {
+      final b = [
+        for (var y = 0; y < n; y++)
+          [
+            for (var x = 0; x < n; x++)
+              (mask & (1 << (y * n + x))) != 0 ? 'a' : null,
+          ],
+      ];
+      final groups = scanGeometricMatches(b);
+      output.writeln(jsonEncode(groups.map((g) => g.indices).toList()));
+    }
+    expect(
+      sha256.convert(utf8.encode(output.toString())).toString(),
+      '41ad885a5813e7ba67130ecb5184fc2058e0317206f9c18f539cf8baacd92f37',
     );
   });
 }
