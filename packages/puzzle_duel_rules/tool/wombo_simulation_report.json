@@ -1,0 +1,170 @@
+{
+  "seeds": 10000,
+  "candidateInitialMoves": 18,
+  "note": "Candidate economy only. Production phase1 config stays unresolved until owner approval.",
+  "profiles": [
+    {
+      "profile": "sparse-4-32",
+      "obstacleCount": 4,
+      "occupiedCount": 32,
+      "random": {
+        "generated": 10000,
+        "failed": 0,
+        "averageScore": 1995.386,
+        "medianScore": 1900,
+        "p90Score": 3200,
+        "averageMoves": 18.0088,
+        "averageWavesPerMove": 0.19215605703878105,
+        "explosionRate": 0.1513704411176758,
+        "averageBonusMoves": 0.0088,
+        "waveHistogram": {
+          "0": 152828,
+          "2": 5567,
+          "1": 20848,
+          "3": 763,
+          "4": 76,
+          "5": 6
+        },
+        "bonusHistogram": {
+          "0": 180006,
+          "1": 76,
+          "2": 6
+        }
+      },
+      "greedy": {
+        "generated": 10000,
+        "failed": 0,
+        "averageScore": 3774.524,
+        "medianScore": 3710,
+        "p90Score": 4660,
+        "averageMoves": 18.0127,
+        "averageWavesPerMove": 0.3881650169047394,
+        "explosionRate": 0.343113469940653,
+        "averageBonusMoves": 0.0127,
+        "waveHistogram": {
+          "2": 5458,
+          "1": 55081,
+          "0": 118323,
+          "3": 1148,
+          "4": 107,
+          "5": 10
+        },
+        "bonusHistogram": {
+          "0": 180010,
+          "1": 107,
+          "2": 10
+        }
+      }
+    },
+    {
+      "profile": "mid-5-40",
+      "obstacleCount": 5,
+      "occupiedCount": 40,
+      "random": {
+        "generated": 9999,
+        "failed": 1,
+        "averageScore": 2618.626862686269,
+        "medianScore": 2470,
+        "p90Score": 4000,
+        "averageMoves": 18.015801580158016,
+        "averageWavesPerMove": 0.23993560564005773,
+        "explosionRate": 0.18502276007549684,
+        "averageBonusMoves": 0.0158015801580158,
+        "waveHistogram": {
+          "0": 146810,
+          "1": 24989,
+          "3": 1245,
+          "2": 6948,
+          "4": 138,
+          "5": 10
+        },
+        "bonusHistogram": {
+          "0": 179992,
+          "1": 138,
+          "2": 10
+        }
+      },
+      "greedy": {
+        "generated": 9999,
+        "failed": 1,
+        "averageScore": 4887.906790679068,
+        "medianScore": 4790,
+        "p90Score": 6050,
+        "averageMoves": 18.044304430443045,
+        "averageWavesPerMove": 0.4655674102812803,
+        "explosionRate": 0.3933933767493418,
+        "averageBonusMoves": 0.0443044304430443,
+        "waveHistogram": {
+          "1": 61106,
+          "0": 109447,
+          "3": 2300,
+          "2": 7165,
+          "4": 375,
+          "5": 28,
+          "6": 4
+        },
+        "bonusHistogram": {
+          "0": 180018,
+          "1": 375,
+          "2": 28,
+          "3": 4
+        }
+      }
+    },
+    {
+      "profile": "dense-6-44",
+      "obstacleCount": 6,
+      "occupiedCount": 44,
+      "random": {
+        "generated": 9927,
+        "failed": 73,
+        "averageScore": 2858.566535710688,
+        "medianScore": 2720,
+        "p90Score": 4310,
+        "averageMoves": 18.014203686914474,
+        "averageWavesPerMove": 0.2606094158041012,
+        "explosionRate": 0.20247501775458962,
+        "averageBonusMoves": 0.0182331016419865,
+        "waveHistogram": {
+          "0": 142619,
+          "1": 27426,
+          "2": 7349,
+          "3": 1264,
+          "4": 157,
+          "5": 12
+        },
+        "bonusHistogram": {
+          "0": 178658,
+          "1": 157,
+          "2": 12
+        }
+      },
+      "greedy": {
+        "generated": 9927,
+        "failed": 73,
+        "averageScore": 5358.249219300897,
+        "medianScore": 5250,
+        "p90Score": 6600,
+        "averageMoves": 18.054397098821397,
+        "averageWavesPerMove": 0.502432682758082,
+        "explosionRate": 0.4217803220514881,
+        "averageBonusMoves": 0.05439709882139619,
+        "waveHistogram": {
+          "2": 7865,
+          "1": 64704,
+          "0": 103632,
+          "4": 455,
+          "3": 2529,
+          "5": 38,
+          "6": 3
+        },
+        "bonusHistogram": {
+          "0": 178730,
+          "1": 455,
+          "2": 38,
+          "3": 3
+        }
+      }
+    }
+  ]
+}
