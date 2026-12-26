@@ -180,16 +180,7 @@ final class WomboPlayableCandidate {
       minOpportunityRegions: 3,
       minLegalEmpties: 12,
     ),
-    WomboGeneratorProfile(
-      id: 'chain-4-42',
-      obstacleCount: 4,
-      occupiedCount: 42,
-      layout: WomboGeneratorLayout.chainGroups,
-      nearGroupCount: 8,
-      minCompletingCells: 5,
-      minOpportunityRegions: 2,
-      minLegalEmpties: 10,
-    ),
+    uatProfile,
     WomboGeneratorProfile(
       id: 'chain-5-42',
       obstacleCount: 5,
@@ -208,7 +199,19 @@ final class WomboPlayableCandidate {
     ...chainProfiles,
   ];
 
-  /// Default UAT profile until owner locks generator density.
+  /// Owner-approved staging UAT candidate; not a production economy lock.
+  static const WomboGeneratorProfile uatProfile = WomboGeneratorProfile(
+    id: 'chain-4-42',
+    obstacleCount: 4,
+    occupiedCount: 42,
+    layout: WomboGeneratorLayout.chainGroups,
+    nearGroupCount: 8,
+    minCompletingCells: 5,
+    minOpportunityRegions: 2,
+    minLegalEmpties: 10,
+  );
+
+  /// Stable baseline for historic fixtures and non-UAT callers.
   static const WomboGeneratorProfile defaultProfile = WomboGeneratorProfile(
     id: 'mid-5-40',
     obstacleCount: 5,
