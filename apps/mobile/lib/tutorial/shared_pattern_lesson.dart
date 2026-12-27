@@ -61,10 +61,14 @@ const sharedPatternExamples = [
     'XX',
     'X.',
   ], clears: false),
-  SharedPatternExample('irregular', 'Düzensiz grup', 'Irregular cluster', [
+  SharedPatternExample('staircase', 'Merdiven', 'Staircase', [
     '.XX',
     'XX.',
     'X..',
+  ]),
+  SharedPatternExample('separate-pairs', 'Ayrık ikililer', 'Separate pairs', [
+    'XX..',
+    '..XX',
   ], clears: false),
 ];
 

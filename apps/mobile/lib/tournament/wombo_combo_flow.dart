@@ -34,15 +34,10 @@ final class WomboComboFlow extends StatefulWidget {
     super.key,
     required this.controller,
     this.seed,
-    this.profile =
-        const String.fromEnvironment('PZD_APP_ENV') == 'staging'
-        ? WomboPlayableCandidate.uatProfile
-        : WomboPlayableCandidate.defaultProfile,
   });
 
   final TournamentController controller;
   final int? seed;
-  final WomboGeneratorProfile profile;
 
   @override
   State<WomboComboFlow> createState() => _WomboComboFlowState();
@@ -80,12 +75,12 @@ final class _WomboComboFlowState extends State<WomboComboFlow>
     _completionScope = _captureScope();
     try {
       _session.startWomboPresentation(
-        startSharedPatternWomboCelestialPlay(_seed, profile: widget.profile),
+        startFinalPatternWomboCelestialPlay(_seed),
       );
     } on StateError {
       _seed = 42;
       _session.startWomboPresentation(
-        startSharedPatternWomboCelestialPlay(_seed, profile: widget.profile),
+        startFinalPatternWomboCelestialPlay(_seed),
       );
     }
     _completionId = _newCompletionId();
@@ -278,7 +273,7 @@ final class _WomboComboFlowState extends State<WomboComboFlow>
     _xpPending = false;
     _seenFeedback = null;
     _session.startWomboPresentation(
-      startSharedPatternWomboCelestialPlay(_seed, profile: widget.profile),
+      startFinalPatternWomboCelestialPlay(_seed),
     );
   }
 

@@ -50,7 +50,18 @@ final class ChallengeFactory {
     );
   }
 
-  /// Shared geometry for new offline Practice rounds only.
+  /// Final shared geometry without fixed obstacles.
+  PracticeDynamicFunGenerationResult generateFinalPatternPractice({
+    required DifficultyProfile profile,
+    required int seed,
+  }) {
+    return generateFinalPatternPracticeChallenge(
+      difficulty: profile,
+      seed: seed,
+    );
+  }
+
+  /// Historical shared geometry.
   PracticeDynamicFunGenerationResult generateSharedPatternPractice({
     required DifficultyProfile profile,
     required int seed,

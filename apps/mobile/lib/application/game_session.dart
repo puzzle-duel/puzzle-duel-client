@@ -704,6 +704,27 @@ final class GameSession extends ChangeNotifier {
     );
   }
 
+  /// Only entry for new Practice rounds; legacy helpers remain for replay tests.
+  bool startFinalPatternPracticeRound({
+    required DifficultyProfile profile,
+    required int seed,
+  }) {
+    if (onAuthoritativeTap != null || predictionEnabled) {
+      throw StateError('final Practice must remain offline');
+    }
+    return _startRound(
+      profile: profile,
+      seed: seed,
+      practiceComboFriendly: true,
+      practiceDynamicFun: true,
+      practiceCelestialFlow: true,
+      practiceAdaptiveVariant: PracticeAdaptiveVariant.standard,
+      practiceDynamicFunAblation: DynamicFunAblation.full,
+      sharedPattern: true,
+      finalPattern: true,
+    );
+  }
+
   bool _startRound({
     required DifficultyProfile profile,
     required int seed,
@@ -713,6 +734,7 @@ final class GameSession extends ChangeNotifier {
     required PracticeAdaptiveVariant practiceAdaptiveVariant,
     required DynamicFunAblation practiceDynamicFunAblation,
     required bool sharedPattern,
+    bool finalPattern = false,
   }) {
     _clearWomboPresentation();
     InteractionPerf.mark('session.startRound.begin');
@@ -733,6 +755,12 @@ final class GameSession extends ChangeNotifier {
       final dynamicFun = InteractionPerf.spanSync(
         'session.generatePracticeDynamicFun',
         () {
+          if (finalPattern) {
+            return _factory.generateFinalPatternPractice(
+              profile: profile,
+              seed: seed,
+            );
+          }
           return sharedPattern
               ? _factory.generateSharedPatternPractice(
                   profile: profile,
@@ -759,11 +787,15 @@ final class GameSession extends ChangeNotifier {
           if (practiceCelestialFlow &&
               onAuthoritativeTap == null &&
               !predictionEnabled) {
-            _celestialPractice = sharedPattern
+            _celestialPractice = finalPattern
+                ? startFinalPatternCelestialPractice(challenge)
+                : sharedPattern
                 ? startSharedPatternCelestialPractice(challenge)
                 : startCelestialPractice(challenge);
             _canonical = _celestialPractice!.board;
-            _generatorVersionId = sharedPattern
+            _generatorVersionId = finalPattern
+                ? kFinalPatternCelestialPracticeGenerator
+                : sharedPattern
                 ? kSharedPatternCelestialPracticeGenerator
                 : kCelestialPracticeGenerator;
             _balanceLabel = _celestialPractice!.rulesId;
@@ -1359,7 +1391,9 @@ final class GameSession extends ChangeNotifier {
       returnToMenu();
       return;
     }
-    if (_celestialPractice?.usesSharedPatterns == true) {
+    if (_celestialPractice?.usesFinalPatterns == true) {
+      startFinalPatternPracticeRound(profile: profile, seed: seed);
+    } else if (_celestialPractice?.usesSharedPatterns == true) {
       startSharedPatternPracticeRound(profile: profile, seed: seed);
     } else {
       startRound(profile: profile, seed: seed);

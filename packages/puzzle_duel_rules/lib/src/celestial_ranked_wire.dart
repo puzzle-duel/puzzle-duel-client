@@ -6,6 +6,14 @@ const kCelestialRankedRules = 'core-001.v3.celestial-flow.v1';
 const kCelestialRankedGenerator = 'gen-001.tournament.celestial-flow.v1';
 const kCelestialRankedBalance = 'tournament.celestial-flow.balance.v1';
 const kCelestialRankedPresentation = 'celestial-flow.presentation.v1';
+const kFinalCelestialRankedRules = 'core-001.v3.celestial-flow.geometric.v2';
+const kFinalCelestialRankedGenerator =
+    'gen-001.tournament.celestial-flow.geometric.v2';
+const kFinalCelestialRankedBalance =
+    'tournament.celestial-flow.balance.geometric.v2';
+const kFinalCelestialRankedPresentation =
+    'celestial-flow.presentation.geometric.v2';
+
 
 // Explicit candidate receipt identity. Never accepted by legacy live dispatch.
 const kSharedPatternCelestialRankedRules =
@@ -84,6 +92,7 @@ final class CelestialRankedPublicBoard {
     this.planDigest,
     this.stateHash,
     this._sharedPattern,
+    this._finalPattern,
   );
   final GameState board;
   final int cursor;
@@ -91,10 +100,15 @@ final class CelestialRankedPublicBoard {
   final String planDigest;
   final String stateHash;
   final bool _sharedPattern;
+  final bool _finalPattern;
 }
 
 CelestialRankedPublicBoard parseCelestialRankedPublicBoard(Object? raw) =>
-    _parseCelestialRankedPublicBoard(raw, sharedPattern: false);
+    _parseCelestialRankedPublicBoard(
+      raw,
+      sharedPattern: false,
+      finalPattern: raw is Map && raw['contract'] == kFinalCelestialRankedRules,
+    );
 
 /// Explicit offline candidate entry. The active ranked parser remains pinned
 /// to the legacy wire identity until replay and fairness gates are approved.
@@ -105,6 +119,7 @@ CelestialRankedPublicBoard parseSharedPatternCelestialRankedPublicBoard(
 CelestialRankedPublicBoard _parseCelestialRankedPublicBoard(
   Object? raw, {
   required bool sharedPattern,
+  bool finalPattern = false,
 }) {
   final map = _rankedWireObject(raw, {
     'contract',
@@ -116,15 +131,20 @@ CelestialRankedPublicBoard _parseCelestialRankedPublicBoard(
     'board',
     'stateHash',
   });
-  final contract = sharedPattern
+  final contract = finalPattern
+      ? kFinalCelestialRankedRules
+      : sharedPattern
       ? kSharedPatternCelestialRankedRules
       : kCelestialRankedRules;
-  final generator = sharedPattern
+  final generator = finalPattern
+      ? kFinalCelestialRankedGenerator
+      : sharedPattern
       ? kSharedPatternCelestialRankedGenerator
       : kCelestialRankedGenerator;
   if (map['contract'] != contract ||
       map['generatorVersion'] != generator ||
-      map['balanceVersion'] != kCelestialRankedBalance) {
+      map['balanceVersion'] !=
+          (finalPattern ? kFinalCelestialRankedBalance : kCelestialRankedBalance)) {
     _rankedWireFail();
   }
   final visible = _rankedWireObject(map['board'], {
@@ -158,6 +178,11 @@ CelestialRankedPublicBoard _parseCelestialRankedPublicBoard(
       for (final piece in placeholders.skip(turns)) piece.toJson(),
     ],
   });
+  if (finalPattern &&
+      (board.blocked.isNotEmpty ||
+          scanSharedPatternGroupsV2(board.cells).foundMatch)) {
+    _rankedWireFail();
+  }
   if (sharedPattern && scanSharedPatternGroups(board.cells).foundMatch) {
     _rankedWireFail();
   }
@@ -173,6 +198,7 @@ CelestialRankedPublicBoard _parseCelestialRankedPublicBoard(
     _rankedWireHash(map['rowPlanDigest']),
     _rankedWireHash(map['stateHash']),
     sharedPattern,
+    finalPattern,
   );
 }
 
@@ -218,6 +244,7 @@ CelestialRankedPresentation parseCelestialRankedPresentation(
   move: move,
   expectedAfterHash: expectedAfterHash,
   sharedPattern: false,
+  finalPattern: pre._finalPattern,
 );
 
 /// Candidate-only receipt verifier, using the same chronology as legacy
@@ -241,10 +268,20 @@ CelestialRankedPresentation _parseCelestialRankedPresentation(
   required Move move,
   required String expectedAfterHash,
   required bool sharedPattern,
+  bool finalPattern = false,
 }) {
-  if (pre._sharedPattern != sharedPattern) _rankedWireFail();
-  final clear = sharedPattern ? clearSharedPatternMatches : clearMatches;
-  final version = sharedPattern
+  if (pre._sharedPattern != sharedPattern ||
+      pre._finalPattern != finalPattern) {
+    _rankedWireFail();
+  }
+  final clear = finalPattern
+      ? clearSharedPatternMatchesV2
+      : sharedPattern
+      ? clearSharedPatternMatches
+      : clearMatches;
+  final version = finalPattern
+      ? kFinalCelestialRankedPresentation
+      : sharedPattern
       ? kSharedPatternCelestialRankedPresentation
       : kCelestialRankedPresentation;
   final map = _rankedWireObject(raw, {
@@ -260,6 +297,7 @@ CelestialRankedPresentation _parseCelestialRankedPresentation(
   final post = _parseCelestialRankedPublicBoard(
     map['snapshot'],
     sharedPattern: sharedPattern,
+    finalPattern: finalPattern,
   );
   final original = pre.board;
   final size = original.boardSize;

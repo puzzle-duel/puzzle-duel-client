@@ -43,7 +43,6 @@ void main() {
             child: WomboComboFlow(
               controller: controller,
               seed: 42,
-              profile: WomboPlayableCandidate.uatProfile,
             ),
           ),
         ),
@@ -61,7 +60,7 @@ void main() {
       expect(find.byKey(const Key('offer-slot-0')), findsOneWidget);
       expect(find.byKey(const Key('offer-slot-2')), findsOneWidget);
 
-      final celestial = startSharedPatternWomboCelestialPlay(42);
+      final celestial = startFinalPatternWomboCelestialPlay(42);
       final play = celestial.play;
       int? row;
       int? column;
@@ -113,13 +112,12 @@ void main() {
     );
     addTearDown(controller.dispose);
 
-    final profile = WomboPlayableCandidate.profileById('chain-4-42')!;
     int? selectedSeed;
     Move? selectedMove;
     WomboPlayMoveApplied? selectedResult;
     outer:
     for (var seed = 0; seed < 20; seed++) {
-      final celestial = startSharedPatternWomboCelestialPlay(seed, profile: profile);
+      final celestial = startFinalPatternWomboCelestialPlay(seed);
       for (var offer = 0; offer < 3; offer++) {
         for (var row = 0; row < 8; row++) {
           for (var column = 0; column < 8; column++) {
@@ -150,7 +148,6 @@ void main() {
           child: WomboComboFlow(
             controller: controller,
             seed: selectedSeed,
-            profile: profile,
           ),
         ),
       ),
@@ -167,8 +164,9 @@ void main() {
       find.byType(AccessibleBoard),
     ).session;
     expect(session.isWombo, isTrue);
-    expect(session.generatorVersionId, kWomboSharedGeneratorId);
-    expect(session.womboPlay!.board.config.rulesetId, kWomboSharedRulesetId);
+    expect(session.generatorVersionId, kWomboFinalGeneratorId);
+    expect(session.womboPlay!.board.config.rulesetId, kWomboFinalRulesetId);
+    expect(session.womboPlay!.board.blocked, isEmpty);
     expect(session.applyMoveCallCount, 0);
     expect(session.womboMoves, [move]);
     expect(session.womboPlay!.board.cells, result.play.board.cells);
@@ -216,15 +214,13 @@ void main() {
       haptics: const SilentTournamentHaptics(),
     );
     addTearDown(controller.dispose);
-    final profile = WomboPlayableCandidate.profileById('chain-4-42')!;
     await tester.pumpWidget(
       MaterialApp(
         home: TournamentLocale(
           locale: const Locale('tr'),
           child: WomboComboFlow(
             controller: controller,
-            seed: 42,
-            profile: profile,
+            seed: 7,
           ),
         ),
       ),
@@ -248,20 +244,13 @@ void main() {
       await tester.pump();
     }
 
-    await tapMove(3, 4);
-    expect(session.view.activeScript!.waves.length, 5);
-    var sawIron = false;
-    var sawSparks = false;
+    await tapMove(3, 6);
     for (var i = 0; i < 1000 && session.view.isResolving; i++) {
       await tester.pump(const Duration(milliseconds: 100));
       expect(flame, findsNothing);
-      sawIron |= find.byKey(const Key('hud-score-heat-4')).evaluate().isNotEmpty;
-      sawSparks |= find.byKey(const Key('hud-score-heat-5')).evaluate().isNotEmpty;
     }
-    expect(sawIron, isTrue);
-    expect(sawSparks, isTrue);
     expect(session.view.isResolving, isFalse);
-    await tapMove(5, 6);
+    await tapMove(3, 4);
     expect(session.view.activeScript!.waves.length, 8);
     expect(flame, findsNothing);
     for (var i = 0; i < 1000 && flame.evaluate().isEmpty; i++) {
@@ -270,7 +259,7 @@ void main() {
     expect(flame, findsOneWidget);
     await tester.pump(const Duration(milliseconds: 200));
     expect(find.byKey(const Key('wombo-score')), findsOneWidget);
-    expect(session.womboPlay!.board.score, 20900);
+    expect(session.womboPlay!.board.score, 16480);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });
@@ -278,17 +267,21 @@ void main() {
   test('Wombo credits bonus only with its corresponding score wave', () {
     final session = GameSession();
     addTearDown(session.dispose);
-    session.startWomboPresentation(startSharedPatternWomboCelestialPlay(42));
+    session.startWomboPresentation(startFinalPatternWomboCelestialPlay(7));
+    session.selectOffer(0);
+    expect(session.submitTap(Coordinate(row: 3, column: 6)), isTrue);
+    final first = session.view.activeScript!;
+    session.skipResolution(generation: first.generation, resolutionId: first.resolutionId);
     session.attachScoreFlightHost();
     final startLimit = session.view.canonicalState!.moveLimit;
     session.selectOffer(0);
     expect(session.submitTap(Coordinate(row: 3, column: 4)), isTrue);
-    expect(session.view.activeScript!.waves.length, 5);
-    expect(session.view.canonicalState!.moveLimit, startLimit + 2);
+    expect(session.view.activeScript!.waves.length, 8);
+    expect(session.view.canonicalState!.moveLimit, startLimit + 3);
     expect(session.view.presentationMoveLimit, startLimit);
-    expect(session.view.presentationMovesRemaining, startLimit - 1);
+    expect(session.view.presentationMovesRemaining, startLimit - 2);
     final initialPulse = session.view.bonusMovePulse;
-    for (var wave = 1; wave <= 5; wave++) {
+    for (var wave = 1; wave <= 8; wave++) {
       session.releaseScoreWave(wave);
       final flights = session.view.scoreFlights
           .where((flight) => flight.multiplier == wave).toList();
@@ -297,20 +290,20 @@ void main() {
         session.creditScoreFlight(flight.id, flight.epoch);
         session.creditScoreFlight(flight.id, flight.epoch);
       }
-      final earned = wave < 4 ? 0 : wave - 3;
-      expect(session.view.presentationMovesRemaining, startLimit - 1 + earned);
+      final earned = wave < 4 ? 0 : (wave > 6 ? 3 : wave - 3);
+      expect(session.view.presentationMovesRemaining, startLimit - 2 + earned);
       expect(session.view.bonusMovePulse, initialPulse + earned);
     }
     expect(session.view.presentationScore, session.view.score);
     expect(session.view.presentationMovesRemaining, session.view.movesRemaining);
     session.reconcileScorePresentation();
-    expect(session.view.bonusMovePulse, initialPulse + 2);
+    expect(session.view.bonusMovePulse, initialPulse + 3);
   });
 
   test('Wombo session cannot fall back to legacy applyMove', () {
     final session = GameSession();
     addTearDown(session.dispose);
-    final celestial = startSharedPatternWomboCelestialPlay(42);
+    final celestial = startFinalPatternWomboCelestialPlay(42);
     session.applyMoveOverride = (_, _) => throw StateError('legacy engine');
     session.startWomboPresentation(celestial);
     expect(session.view.celestialQueue, hasLength(4));

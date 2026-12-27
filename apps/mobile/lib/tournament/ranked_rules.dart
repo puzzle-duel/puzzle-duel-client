@@ -19,7 +19,7 @@ final class TournamentCelestialConfig {
 }
 
 String get clientRankedRulesHeader => TournamentCelestialConfig.enabled
-    ? '$kClientRankedRulesHeader,$kCelestialRankedRules'
+    ? '$kClientRankedRulesHeader,$kCelestialRankedRules,$kFinalCelestialRankedRules'
     : kClientRankedRulesHeader;
 
 /// Authoritative board snapshot: CORE-001.v3 board plus, for the ranked
@@ -39,7 +39,8 @@ final class RankedBoardSnapshot {
 RankedBoardSnapshot parseRankedBoardState(Object? raw, {bool allowCelestial = false}) {
   if (raw is! Map) throw const FormatException('ranked_state_not_object');
   if (raw.containsKey('contract')) {
-    if (raw['contract'] == kCelestialRankedRules) {
+    if (raw['contract'] == kCelestialRankedRules ||
+        raw['contract'] == kFinalCelestialRankedRules) {
       if (!allowCelestial) throw const FormatException('celestial_capability_disabled');
       final snapshot = parseCelestialRankedPublicBoard(raw);
       return RankedBoardSnapshot(snapshot.board, null, celestial: snapshot);

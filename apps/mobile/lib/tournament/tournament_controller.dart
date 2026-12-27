@@ -4235,7 +4235,7 @@ final class TournamentController extends ChangeNotifier {
         throw const FormatException('celestial_board_hash');
       }
     } catch (_) {
-      if (preCelestial != null || raw['contract'] == kCelestialRankedRules) {
+      if (preCelestial != null || (raw['contract'] == kCelestialRankedRules || raw['contract'] == kFinalCelestialRankedRules)) {
         session.returnToMenu();
       }
       noticeCode = 'BOARD_UNREADABLE';
@@ -4853,7 +4853,7 @@ final class TournamentController extends ChangeNotifier {
       } catch (_) {}
     }
     if (state is Map &&
-        state['contract'] == kCelestialRankedRules &&
+        (state['contract'] == kCelestialRankedRules || state['contract'] == kFinalCelestialRankedRules) &&
         snapshot == null) {
       _rankedEnvelope = null;
       _rankedPublicBoard = null;

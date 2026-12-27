@@ -23,7 +23,6 @@ import 'package:puzzle_duel_mobile/league/league_frame.dart';
 import 'package:puzzle_duel_mobile/tournament/public_profile.dart';
 import 'package:puzzle_duel_mobile/presentation/gameplay2/gameplay2_practice_feedback.dart';
 import 'package:puzzle_duel_mobile/presentation/gameplay2/practice_celestial_feedback_config.dart';
-import 'package:puzzle_duel_mobile/presentation/gameplay2/practice_celestial_flow_config.dart';
 import 'package:puzzle_duel_mobile/presentation/gameplay2/practice_combo_friendly_config.dart';
 import 'package:puzzle_duel_mobile/presentation/gameplay2/practice_dynamic_fun_config.dart';
 import 'package:puzzle_duel_mobile/presentation/widgets/arcade_backdrop.dart';
@@ -255,11 +254,7 @@ final class _PracticeFlowState extends State<PracticeFlow>
         mounted &&
         round == _adRound &&
         accountEpoch == widget.controller.accountStateEpoch;
-    final celestial =
-        PracticeCelestialFlowConfig.enabled &&
-        PracticeComboFriendlyConfig.enabled &&
-        PracticeDynamicFunConfig.enabled;
-    final freshCelestial = celestial && seed == null && !replay;
+    final freshCelestial = !_historicalPracticeTestOnly && seed == null && !replay;
     final difficulty = celestialPracticeDisplayDifficulty(profile).wire;
     final recent = freshCelestial
         ? await store.recentCelestialBoardHashes(difficulty)
@@ -274,16 +269,16 @@ final class _PracticeFlowState extends State<PracticeFlow>
     String? acceptedHash;
     for (var attempt = 0; attempt < (freshCelestial ? 8 : 1); attempt++) {
       if (attempt > 0) issued = store.freshCelestialSeed();
-      started = celestial
-          ? _session.startSharedPatternPracticeRound(
-              profile: profile,
-              seed: issued,
-            )
-          : _session.startRound(
+      started = _historicalPracticeTestOnly
+          ? _session.startRound(
               profile: profile,
               seed: issued,
               practiceComboFriendly: PracticeComboFriendlyConfig.enabled,
               practiceDynamicFun: PracticeDynamicFunConfig.enabled,
+            )
+          : _session.startFinalPatternPracticeRound(
+              profile: profile,
+              seed: issued,
             );
       if (!started) continue;
       if (!freshCelestial) break;
@@ -388,9 +383,13 @@ final class _PracticeFlowState extends State<PracticeFlow>
       final record = PracticeRecord(
         sessionId: 'practice-$seed-$when',
         difficulty: celestialPracticeDisplayDifficulty(profile).wire,
-        rulesVersion: generatorVersion == kSharedPatternCelestialPracticeGenerator
-            ? kSharedPatternCelestialPracticeRules
-            : kCelestialPracticeRules,
+        rulesVersion: switch (generatorVersion) {
+          kFinalPatternCelestialPracticeGenerator =>
+            kFinalPatternCelestialPracticeRules,
+          kSharedPatternCelestialPracticeGenerator =>
+            kSharedPatternCelestialPracticeRules,
+          _ => kCelestialPracticeRules,
+        },
         generatorVersion: generatorVersion,
         seed: seed,
         score: state.score,
@@ -690,7 +689,7 @@ final class _PracticeFlowState extends State<PracticeFlow>
     if (_profile == null || view.phase == GameScreenPhase.menu) {
       return PracticeDifficultyPicker(
         copy: copy,
-        celestialFlow: PracticeCelestialFlowConfig.enabled,
+        celestialFlow: !_historicalPracticeTestOnly,
         onPick: _start,
         onClose: () => Navigator.pop(context),
       );
@@ -719,9 +718,21 @@ final class _PracticeFlowState extends State<PracticeFlow>
   }
 }
 
+// Historical regression fixtures only; no release feature switch.
+bool get _historicalPracticeTestOnly {
+  var enabled = false;
+  assert(() {
+    enabled = PracticeComboFriendlyConfig.debugOverride == false ||
+        PracticeDynamicFunConfig.debugOverride == false;
+    return true;
+  }());
+  return enabled;
+}
+
 bool _isCelestialPracticeGenerator(String version) =>
     version == kCelestialPracticeGenerator ||
-    version == kSharedPatternCelestialPracticeGenerator;
+    version == kSharedPatternCelestialPracticeGenerator ||
+    version == kFinalPatternCelestialPracticeGenerator;
 
 String _practiceDifficultyLabel(
   TournamentCopy copy,

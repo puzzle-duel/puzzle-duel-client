@@ -14,7 +14,7 @@ void main() {
         ]) {
           final count = variant.expand((row) => row).whereType<Piece>().length;
           expect(
-            scanSharedPatternGroups(variant).cleared.length,
+            scanSharedPatternGroupsV2(variant).cleared.length,
             example.clears ? count : 0,
             reason: '${example.id}, rotation $rotation',
           );

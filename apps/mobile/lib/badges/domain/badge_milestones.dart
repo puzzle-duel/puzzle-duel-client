@@ -32,17 +32,22 @@ final class BadgeMilestones {
   static const sharedPracticeGenerator =
       kSharedPatternCelestialPracticeGenerator;
 
+  static const finalPracticeRules = kFinalPatternCelestialPracticeRules;
+  static const finalPracticeGenerator = kFinalPatternCelestialPracticeGenerator;
+
   static const supportedPracticeRules = {
     'core-001.v1',
     'core-001.v2',
     'core-001.v3',
     celestialPracticeRules,
     sharedPracticeRules,
+    finalPracticeRules,
   };
   static const supportedPracticeGenerators = {
     legacyPracticeGenerator,
     celestialPracticeGenerator,
     sharedPracticeGenerator,
+    finalPracticeGenerator,
   };
 
   /// Canonical rules/generator pairs only. Cross-epoch combinations are rejected.
@@ -57,7 +62,9 @@ final class BadgeMilestones {
     return (rulesVersion == celestialPracticeRules &&
             generatorVersion == celestialPracticeGenerator) ||
         (rulesVersion == sharedPracticeRules &&
-            generatorVersion == sharedPracticeGenerator);
+            generatorVersion == sharedPracticeGenerator) ||
+        (rulesVersion == finalPracticeRules &&
+            generatorVersion == finalPracticeGenerator);
   }
 
   static String assertUtcDate(String value) {
