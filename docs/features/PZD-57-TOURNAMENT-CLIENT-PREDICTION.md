@@ -26,3 +26,7 @@ Rollback: rebuild without the define (or set `false`). No backend contract chang
 ## Guards preserved
 
 PZD-54 account isolation, PZD-55 week-bound resume / no cross-subgame until queue drained, PZD-56 badges, writer fencing, hard cutoff, Log Gönder / Crash Test / Inspector correlation.
+
+## PZD-79 final ranked boundary
+
+Final ranked public wire exposes four visible rows only. An accepted server receipt is the authoritative final move/score; do not predict unknown private rows, future pieces, supply or score from incomplete data. Client capability header declares the exact final rules identity alongside historical supported versions; incompatible contracts fail closed. Existing preview/animation is presentation-only, not ranking authority.

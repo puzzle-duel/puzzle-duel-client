@@ -1,6 +1,6 @@
 # puzzle_duel_rules
 
-> **PZD-79 — current approved target / historical baseline below.** [Canonical shared rules](https://github.com/puzzle-duel/puzzle-duel-client/blob/feature/pzd-79-shared-pattern-resolver/docs/features/PZD-79-shared-geometric-resolver.md). Owner decision (2026-12-26): new Tournament, Practice and Wombo sessions must use the same geometric pattern catalog: straight horizontal/vertical runs of at least 3; scalable filled squares, L, T, S/Z, U and plus, including rotation and reflection. No arbitrary 4+ component, isolated diagonal triple or corner triple. Match by Shape; clear unique cells, then existing directional shift and rescan. Wombo alone gets group-size and extra-move bonuses (8×8); existing Celestial spawn rows remain. Ranked retains its current score/turn economy and cannot activate until paired 10,000+ seeds per difficulty, replay parity and owner fairness approval. This is the approved target, not proof of live activation; existing versioned contracts and historical evidence must remain immutable.
+> **PZD-79 — final owner-approved rules, 2026-12-27.** [Current canonical contract](../../docs/features/PZD-79-shared-geometric-resolver.md). All new Practice, Tournament and Wombo sessions use the V2 pattern-first geometric matcher: horizontal/vertical runs ≥3, square, L, T, S/Z, U, plus and monotone staircase (rotations/reflections). Valid subpatterns may clear inside irregular groups; arbitrary connected 4+ never qualifies by size alone. Every cell is playable: zero fixed obstacles in generators and authoritative state, not a visual mask. Match by Shape; unique simultaneous clear, existing directional shift, FIFO row entry and rescan. Preserve existing board sizes, initial stone counts, scoring and moves; Wombo alone has group-size and wave-based move bonuses. Fairness and public replay parity are verified for the integrated source; staging activation, device UAT and diagnostics are separate gates. No new product flag or legacy fallback for new sessions. Historical contracts, data and evidence below are version-specific, not current defaults.
 
 
 Pure Dart rules package for Puzzle Duel.
@@ -9,7 +9,15 @@ Location: `packages/puzzle_duel_rules`. Named by [ADR-001](../../docs/adr/ADR-00
 
 Jira: [PZD-17](https://puzzle-duel-app.atlassian.net/browse/PZD-17), [PZD-18](https://puzzle-duel-app.atlassian.net/browse/PZD-18), [PZD-19](https://puzzle-duel-app.atlassian.net/browse/PZD-19), [PZD-20](https://puzzle-duel-app.atlassian.net/browse/PZD-20), [PZD-21](https://puzzle-duel-app.atlassian.net/browse/PZD-21).
 
-## Public API
+## Current pinned V2 entry points
+
+- `generateFinalPatternPracticeChallenge`, `startFinalPatternCelestialPractice`, `startFinalPatternPinnedCelestialPractice`: final zero-obstacle Practice and tutorial.
+- `startFinalPatternWomboCelestialPlay`: exact Wombo v4 profile and FIFO; legacy proof paths remain separate.
+- `scanGeometricMatchesV2`, `scanSharedPatternGroupsV2`, `clearSharedPatternMatchesV2`: shared shape catalog and deterministic subpattern resolution.
+- `parseCelestialRankedPublicBoard`, `parseCelestialRankedPresentation`: exact legacy/final ranked envelope and authoritative receipt verification (no private supply or local ranked score authority).
+- `test/pzd79_final_ranked_receipt_test.dart` pins 54 full server-generated final receipts. Final Wombo and geometry fixtures are separate from historic ones. Use `dart test`; CI requires format/analyze/test.
+
+## Historical CORE-001 v1/v2 public API
 
 | Symbol | Role |
 | --- | --- |
@@ -36,7 +44,7 @@ Jira: [PZD-17](https://puzzle-duel-app.atlassian.net/browse/PZD-17), [PZD-18](ht
 
 Details: [`docs/engine/PZD-18-PLACEMENT.md`](../../docs/engine/PZD-18-PLACEMENT.md), [`docs/engine/PZD-19-MATCH-SHIFT.md`](../../docs/engine/PZD-19-MATCH-SHIFT.md), [`docs/engine/PZD-20-RESOLUTION.md`](../../docs/engine/PZD-20-RESOLUTION.md), [`docs/engine/PZD-21-GENERATOR.md`](../../docs/engine/PZD-21-GENERATOR.md).
 
-`core-001.v1` and `core-001.v2` are the only rulesets. Lists returned by a state are unmodifiable copies.
+The following base API describes historical `core-001.v1` and `core-001.v2`; newer ranked, Practice, Wombo and CORE-001.v3/v4 identities are versioned separately. Lists returned by a state are unmodifiable copies.
 
 ## Full-move resolution
 
