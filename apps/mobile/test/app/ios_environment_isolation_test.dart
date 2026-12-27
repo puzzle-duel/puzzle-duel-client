@@ -157,18 +157,12 @@ void main() {
     expect(script, contains('pzd_pubspec_marketing_version.py'));
     expect(script, contains('--build-name='));
     expect(script, contains('--build-number='));
-    expect(
-      script,
-      contains(
-        'Owner-approved adaptive league is mandatory for staging on both platforms.',
-      ),
-    );
-    expect(
-      script,
-      contains(
-        'Do not permit a caller\'s environment to disable an approved feature.',
-      ),
-    );
+    // League is permanent: there is no league define to override. Assert
+    // actual staging arguments rather than a historical rollout comment.
+    expect(script, contains('--dart-define=PZD_PUBLIC_PROFILE_ENABLED=true'));
+    expect(script, contains('--dart-define=PZD_PLAYER_PROGRESSION_ENABLED=true'));
+    expect(script, contains('--dart-define=PZD_APP_ENV=staging'));
+    expect(script, contains('--dart-define=PZD_TEST_ADS=true'));
     expect(script, isNot(contains('PZD_ADAPTIVE_LEAGUE_ENABLED')));
     expect(script, contains('pzd_ios_staging_distribution_gate.sh'));
     expect(

@@ -85,23 +85,25 @@ void main() {
         if (find.byKey(const Key('leaderboard')).evaluate().isNotEmpty) break;
         await tester.pump(const Duration(milliseconds: 50));
       }
-      await tester.drag(
-        find.byKey(const Key('home-scroll')),
-        const Offset(0, -480),
-      );
+      final card = find.byKey(const Key('leaderboard'));
+      await tester.scrollUntilVisible(card, 200);
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('leaderboard')));
-      await tester.pump();
-      expect(find.byKey(const Key('league-loading')), findsOneWidget);
-      expect(standingsGets, 1);
+      expect(card.hitTestable(), findsOneWidget);
+      final tapPosition = tester.getCenter(card);
+
+      // Dispatch all ten taps before advancing the frame, while the first
+      // request is still deferred. The synchronous action guard must prevent
+      // duplicate requests even before the card can rebuild as disabled.
+      await tester.tapAt(tapPosition);
       for (var i = 0; i < 9; i++) {
-        await tester.tap(
-          find.byKey(const Key('leaderboard')),
-          warnIfMissed: false,
-        );
+        await tester.tapAt(tapPosition);
       }
       await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(find.byKey(const Key('league-tab-standings')), findsOneWidget);
+      expect(find.byKey(const Key('league-loading')), findsOneWidget);
       expect(standingsGets, 1);
+      expect(legacyGets, 0);
       gate.complete();
       for (var i = 0; i < 80; i++) {
         if (standingsGets >= 1 &&
