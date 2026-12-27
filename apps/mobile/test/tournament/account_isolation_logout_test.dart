@@ -4,7 +4,6 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:puzzle_duel_mobile/league/adaptive_league_config.dart';
 import 'package:puzzle_duel_mobile/presentation/feedback/app_feedback.dart';
 import 'package:puzzle_duel_mobile/tournament/guest_auth.dart';
 import 'package:puzzle_duel_mobile/tournament/local_kv_store.dart';
@@ -498,7 +497,7 @@ void main() {
         });
         final gate = Completer<void>();
         final api = ScriptedUatApi((method, path, body) async {
-          if (path.contains('/leaderboards/daily')) {
+          if (path.contains('/league/standings')) {
             await gate.future;
             return const UatHttpResult(200, {
               'rows': [
@@ -519,10 +518,10 @@ void main() {
         final pending = controller.openDaily();
         await Future<void>.delayed(Duration.zero);
         controller.applyGuestSessionAfterLogout(rankedAuthRequired: true);
-        expect(controller.leaderboard, isEmpty);
+        expect(controller.leagueStandings, isEmpty);
         gate.complete();
         await pending;
-        expect(controller.leaderboard, isEmpty);
+        expect(controller.leagueStandings, isEmpty);
         expect(controller.busy, isFalse);
         expect(controller.tournamentNoticeCode, isNull);
       },
@@ -537,7 +536,7 @@ void main() {
         });
         final gate = Completer<void>();
         final api = ScriptedUatApi((method, path, body) async {
-          if (path.contains('/leaderboards/daily')) {
+          if (path.contains('/league/standings')) {
             await gate.future;
             return const UatHttpResult(0, {'error': 'OFFLINE'});
           }
@@ -554,25 +553,22 @@ void main() {
         controller.applyGuestSessionAfterLogout(rankedAuthRequired: true);
         gate.complete();
         await pending;
-        expect(controller.leaderboard, isEmpty);
+        expect(controller.leagueStandings, isEmpty);
         expect(controller.tournamentNoticeCode, isNull);
         expect(controller.errorCode, isNull);
       },
     );
 
     test(
-      'A20 stale loadMoreLeaderboard cannot append into guest state',
+      'A20 stale summit pagination cannot append into guest state',
       () async {
-      // Exercise the retained historical leaderboard contract only.
-      debugAdaptiveLeagueEnabledOverride = false;
-      addTearDown(() => debugAdaptiveLeagueEnabledOverride = null);
         final dir = await Directory.systemTemp.createTemp('pzd54-a20');
         addTearDown(() {
           if (dir.existsSync()) dir.deleteSync(recursive: true);
         });
         final moreGate = Completer<void>();
         final api = ScriptedUatApi((method, path, body) async {
-          if (path.contains('/leaderboards/daily') &&
+          if (path.contains('/league/summit') &&
               path.contains('cursor=')) {
             await moreGate.future;
             return const UatHttpResult(200, {
@@ -583,7 +579,7 @@ void main() {
               'state': 'FINAL',
             });
           }
-          if (path.contains('/leaderboards/daily')) {
+          if (path.contains('/league/summit')) {
             return const UatHttpResult(200, {
               'rows': [
                 {'playerId': 'acct-a', 'score': 10200},
@@ -600,22 +596,23 @@ void main() {
           accountType: 'verified',
           api: api,
         );
-        await controller.openDaily();
-        expect((controller.leaderboard['rows'] as List?)?.length, 1);
-        expect(controller.nextCursor, 'cursor-a');
-        final pending = controller.loadMoreLeaderboard();
+        await controller.openWeekly();
+        await controller.loadLeagueSummit();
+        expect((controller.leagueSummit['rows'] as List?)?.length, 1);
+        expect(controller.leagueSummit['nextCursor'], 'cursor-a');
+        final pending = controller.loadLeagueSummit(more: true);
         await Future<void>.delayed(Duration.zero);
         controller.applyGuestSessionAfterLogout(rankedAuthRequired: true);
-        expect(controller.leaderboard, isEmpty);
+        expect(controller.leagueSummit, isEmpty);
         moreGate.complete();
         await pending;
-        expect(controller.leaderboard, isEmpty);
-        expect(controller.nextCursor, isNull);
+        expect(controller.leagueSummit, isEmpty);
+        expect(controller.leagueSummit['nextCursor'], isNull);
       },
     );
 
     test(
-      'A21 account switch discards in-flight weekly weeks+board responses',
+      'A21 account switch discards in-flight league standings',
       () async {
         final dir = await Directory.systemTemp.createTemp('pzd54-a21');
         addTearDown(() {
@@ -623,13 +620,8 @@ void main() {
         });
         final weeksGate = Completer<void>();
         final api = ScriptedUatApi((method, path, body) async {
-          if (path.contains('/leaderboards/weeks')) {
+          if (path.contains('/league/standings')) {
             await weeksGate.future;
-            return const UatHttpResult(200, {
-              'weeks': ['2026-11-17'],
-            });
-          }
-          if (path.contains('/leaderboards/weekly')) {
             return const UatHttpResult(200, {
               'rows': [
                 {'playerId': 'acct-a', 'score': 500},
@@ -654,7 +646,7 @@ void main() {
         weeksGate.complete();
         await pending;
         expect(controller.weeks, isEmpty);
-        expect(controller.leaderboard, isEmpty);
+        expect(controller.leagueStandings, isEmpty);
         expect(controller.weekStart, isNull);
       },
     );
@@ -668,7 +660,7 @@ void main() {
         });
         final gate = Completer<void>();
         final api = ScriptedUatApi((method, path, body) async {
-          if (path.contains('/leaderboards/daily')) {
+          if (path.contains('/league/standings')) {
             await gate.future;
             return const UatHttpResult(200, {
               'rows': [
@@ -694,7 +686,7 @@ void main() {
         controller.markAccountStateUpdated();
         gate.complete();
         await pending;
-        expect(controller.leaderboard, isEmpty);
+        expect(controller.leagueStandings, isEmpty);
       },
     );
 

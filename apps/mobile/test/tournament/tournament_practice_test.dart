@@ -7,7 +7,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_uat_app.dart';
 import 'package:puzzle_duel_mobile/presentation/game/board/game_board_level_frame.dart';
 import 'package:puzzle_duel_mobile/presentation/gameplay2/practice_combo_friendly_config.dart';
-import 'package:puzzle_duel_mobile/league/adaptive_league_config.dart';
 import 'package:puzzle_duel_mobile/tournament/uat_api.dart';
 import 'package:puzzle_duel_rules/puzzle_duel_rules.dart';
 
@@ -84,10 +83,8 @@ void main() {
     (tester) async {
       // The old share provenance is deliberately isolated from Celestial.
       PracticeComboFriendlyConfig.debugOverride = false;
-      debugAdaptiveLeagueEnabledOverride = false;
       addTearDown(() {
         PracticeComboFriendlyConfig.debugOverride = null;
-        debugAdaptiveLeagueEnabledOverride = null;
       });
       final api = _api(completed: true);
       final directory = Directory.systemTemp.createTempSync(
@@ -221,7 +218,7 @@ void main() {
       );
       await tester.tap(find.byKey(const Key('leaderboard')));
       await _pumpFrames(tester);
-      expect(find.textContaining('no verified rank'), findsOneWidget);
+      expect(find.byKey(const Key('league-tab-standings')), findsOneWidget);
       expect(find.text('Player'), findsNothing);
       expect(api.claimPosts, 0);
       expect(api.commandBodies, isEmpty);

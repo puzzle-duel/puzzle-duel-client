@@ -27,9 +27,8 @@ test "$PZD_STAGING_BASE_URL" = "https://84-13-66-211.sslip.io" || {
   exit 1
 }
 
-# Approved league is mandatory, including for the distribution gate.
-export PZD_ADAPTIVE_LEAGUE_ENABLED=true
-bash "$ROOT/scripts/pzd_ios_league_distribution_gate.sh"
+# Protect signing independently of product behavior.
+bash "$ROOT/scripts/pzd_ios_staging_distribution_gate.sh"
 
 echo "== Trusted HTTPS /healthz preflight =="
 code="$(curl -sS -o /tmp/pzd-healthz.json -w '%{http_code}' --connect-timeout 5 --max-time 15 \
@@ -62,8 +61,7 @@ echo "staging version=$MARKETING_VERSION build=$BUILD_NUMBER"
 echo "== iOS staging flavor release compile =="
 # Last successful physical UAT recipe:
 # Combo Friendly / Dynamic Fun / Celestial Feedback default ON on staging.
-# Practice Celestial Flow and Tournament Celestial Flow default OFF and must
-# be passed explicitly. Do not uninstall the existing production-bundle app.
+# Practice and Tournament Celestial Flow are mandatory on staging. Do not uninstall the existing production-bundle app.
 # CI Ad Hoc export compiles unsigned here; archive/export later signs with
 # Apple Distribution only. Local device UAT keeps the signed Development build.
 BUILD_ARGS=(--release --flavor staging)
@@ -77,9 +75,6 @@ if [ "${PZD_AD_UAT_SEED_COMPLETED_GAMES:-}" = "9" ]; then
   SEED_DEFINE=(--dart-define=PZD_AD_UAT_SEED_COMPLETED_GAMES=9)
   echo "staging-only 9-game interstitial UAT seed enabled"
 fi
-# Owner-approved adaptive league is mandatory for staging on both platforms.
-# Do not permit a caller's environment to disable an approved feature.
-export PZD_ADAPTIVE_LEAGUE_ENABLED=true
 flutter build ios "${BUILD_ARGS[@]}" \
   --build-name="$MARKETING_VERSION" \
   --build-number="$BUILD_NUMBER" \
@@ -98,7 +93,6 @@ flutter build ios "${BUILD_ARGS[@]}" \
   --dart-define=PZD_GOOGLE_SERVER_CLIENT_ID="$GOOGLE_SERVER_CLIENT_ID" \
   --dart-define=PZD_GOOGLE_IOS_CLIENT_ID="$GOOGLE_IOS_CLIENT_ID" \
   --dart-define=PZD_TEST_ADS=true \
-  --dart-define=PZD_ADAPTIVE_LEAGUE_ENABLED=true \
   "${SEED_DEFINE[@]}"
 
 # Prefer the flavor-specific product. build/ios/iphoneos/Runner.app can be a

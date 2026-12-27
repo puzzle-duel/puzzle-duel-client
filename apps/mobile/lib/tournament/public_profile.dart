@@ -251,20 +251,15 @@ final class PublicProfileCache extends ChangeNotifier {
 
   ProfileFrameTier? tierForEpoch(int epoch) {
     if (this.epoch != epoch) return null;
-    if (adaptiveLeagueFramesEnabled()) {
-      return presentationFrameTier(
-        leagueEnabled: true,
-        verified: true,
-        leagueId: own?.leagueId,
-        levelTier: own?.progression?.frameTier ?? awardTier,
-      );
-    }
-    return own?.progression?.frameTier ?? awardTier;
+    return presentationFrameTier(
+      verified: true,
+      leagueId: own?.leagueId,
+    );
   }
 
   bool hidesLeagueOrnamentForEpoch(int epoch) {
     if (this.epoch != epoch) return false;
-    return adaptiveLeagueFramesEnabled() && leagueHidesOrnament(own?.leagueId);
+    return leagueHidesOrnament(own?.leagueId);
   }
 }
 

@@ -3,7 +3,6 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:puzzle_duel_mobile/league/adaptive_league_config.dart';
 import 'package:puzzle_duel_mobile/tournament/practice_identity.dart';
 import 'package:puzzle_duel_mobile/tournament/same_device_recovery.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_controller.dart';
@@ -18,8 +17,6 @@ const _session = '11111111-1111-4111-8111-111111111111';
 void main() {
   // Historical session-secret read/recovery contract; active league reads
   // are covered separately by league_leaderboard_request_test.dart.
-  setUp(() => debugAdaptiveLeagueEnabledOverride = false);
-  tearDown(() => debugAdaptiveLeagueEnabledOverride = null);
 
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -30,7 +27,7 @@ void main() {
     harness.controller.weeks = const ['2026-11-23'];
     harness.controller.weekStart = '2026-11-23';
 
-    await harness.controller.openWeekly();
+    await harness.controller.readHistoricalRankingForTest(weekly: true);
 
     expect(harness.sessionPosts(), 2);
     expect(harness.commandPosts(), 0);
@@ -50,7 +47,7 @@ void main() {
     harness.controller.weekStart = '2026-11-23';
 
     await Future.wait([
-      for (var i = 0; i < 5; i++) harness.controller.openWeekly(),
+      for (var i = 0; i < 5; i++) harness.controller.readHistoricalRankingForTest(weekly: true),
     ]);
 
     expect(harness.sessionPosts(), 2);
@@ -64,7 +61,7 @@ void main() {
     harness.controller.weeks = const ['2026-11-23'];
     harness.controller.weekStart = '2026-11-23';
 
-    await harness.controller.openWeekly();
+    await harness.controller.readHistoricalRankingForTest(weekly: true);
 
     expect(harness.weeklyGets(), 2);
     expect(harness.sessionPosts(), 2);
@@ -80,7 +77,7 @@ void main() {
     harness.controller.weeks = const ['2026-11-23'];
     harness.controller.weekStart = '2026-11-23';
 
-    await harness.controller.openWeekly();
+    await harness.controller.readHistoricalRankingForTest(weekly: true);
 
     expect(harness.weeklyGets(), 2);
     expect(harness.sessionPosts(), 2);
@@ -93,7 +90,7 @@ void main() {
     harness.controller.weeks = const ['2026-11-23'];
     harness.controller.weekStart = '2026-11-23';
 
-    await harness.controller.openWeekly();
+    await harness.controller.readHistoricalRankingForTest(weekly: true);
 
     expect(harness.weeklyGets(), 1);
     expect(harness.sessionPosts(), 1);
@@ -140,7 +137,7 @@ void main() {
     harness.controller.weeks = const ['2026-11-23'];
     harness.controller.weekStart = '2026-11-23';
 
-    await harness.controller.openWeekly();
+    await harness.controller.readHistoricalRankingForTest(weekly: true);
 
     expect(harness.registerPosts(), greaterThan(0));
     expect(harness.controller.debugSameDeviceRegistered, isFalse);
@@ -160,7 +157,7 @@ void main() {
     harness.controller.weekStart = '2026-11-23';
     final secret = harness.api.sessionSecret;
 
-    await harness.controller.openWeekly();
+    await harness.controller.readHistoricalRankingForTest(weekly: true);
 
     expect(harness.sessionPosts(), 1);
     expect(harness.commandPosts(), 0);
@@ -175,7 +172,7 @@ void main() {
     harness.controller.weeks = const ['2026-11-23'];
     harness.controller.weekStart = '2026-11-23';
 
-    final pending = harness.controller.openWeekly();
+    final pending = harness.controller.readHistoricalRankingForTest(weekly: true);
     await harness.waitForPosts(2);
     await harness.controller.invalidateTournamentGameplaySession(
       reason: 'logout',

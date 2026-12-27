@@ -10,28 +10,15 @@ void main() {
     expect(leagueHidesOrnament('nothingness'), isTrue);
     expect(
       presentationFrameTier(
-        leagueEnabled: true,
         verified: true,
         leagueId: 'gold',
-        levelTier: ProfileFrameTier.infinity,
       ),
       ProfileFrameTier.gold,
     );
     expect(
       presentationFrameTier(
-        leagueEnabled: false,
-        verified: true,
-        leagueId: 'gold',
-        levelTier: ProfileFrameTier.infinity,
-      ),
-      ProfileFrameTier.infinity,
-    );
-    expect(
-      presentationFrameTier(
-        leagueEnabled: true,
         verified: false,
         leagueId: 'gold',
-        levelTier: ProfileFrameTier.gold,
       ),
       ProfileFrameTier.neutral,
     );

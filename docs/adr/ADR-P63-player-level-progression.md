@@ -56,7 +56,7 @@ boundaries (99/100/101, 249/250, 499/500, 999/1000/1001, large values).
 
 Owner-approved PZD-71 supersedes **only** the Level→frame presentation mapping
 below. Level/XP economy, uncapped Level, award rules, storage, and PZD-56 badge
-prestige are unchanged. When `PZD_ADAPTIVE_LEAGUE_ENABLED` is ON, the profile
+prestige are unchanged. League is permanent (owner 2026-12-27); the profile
 photo frame follows the player's current main league. The existing Neutral PNG
 is the Demir frame; other owner-approved PNGs map by main league; subdivisions
 share the main-league frame; Hiçlik has no league ring, icon, glow, or

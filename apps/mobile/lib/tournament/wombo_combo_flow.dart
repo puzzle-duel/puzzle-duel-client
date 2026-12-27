@@ -278,24 +278,13 @@ final class _WomboComboFlowState extends State<WomboComboFlow>
   }
 
   ProfileFrameTier _frameTier() {
-    final epoch = widget.controller.accountStateEpoch;
     final verified =
         widget.controller.sessionAuth?.cachedAccess?.isVerified == true;
-    if (adaptiveLeagueFramesEnabled()) {
-      return presentationFrameTier(
-            leagueEnabled: true,
-            verified: verified,
-            leagueId: PublicProfileCache.instance.own?.leagueId,
-            levelTier: PublicProfileCache.instance.tierForEpoch(epoch),
-          ) ??
-          ProfileFrameTier.neutral;
-    }
-    return resolvePracticeBoardFrame(
-      verified: verified,
-      progressionEnabled: playerProgressionFeatureEnabled(),
-      cacheMatchesAccount: PublicProfileCache.instance.epoch == epoch,
-      tier: PublicProfileCache.instance.tierForEpoch(epoch),
-    );
+    return presentationFrameTier(
+          verified: verified,
+          leagueId: PublicProfileCache.instance.own?.leagueId,
+        ) ??
+        ProfileFrameTier.neutral;
   }
 
   @override

@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:puzzle_duel_mobile/league/adaptive_league_config.dart';
 import 'package:puzzle_duel_mobile/tournament/guest_auth.dart';
 import 'package:puzzle_duel_mobile/tournament/practice_identity.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_controller.dart';
@@ -98,14 +97,10 @@ bool _isDailyOrCategoryLeaderboard(String path) {
 }
 
 void main() {
-  tearDown(() {
-    debugAdaptiveLeagueEnabledOverride = null;
-  });
 
   test(
     'Leaderboard V2 issues zero daily and category leaderboard requests',
     () async {
-      debugAdaptiveLeagueEnabledOverride = true;
       final dir = await Directory.systemTemp.createTemp('pzd71-league-req');
       addTearDown(() => dir.delete(recursive: true));
       final requested = <String>[];
@@ -309,36 +304,24 @@ void main() {
   });
 
   test(
-    'legacy daily leaderboard path remains available when flag is OFF',
+    'weekly and daily compatibility entrypoints always use League',
     () async {
-      debugAdaptiveLeagueEnabledOverride = false;
-      final dir = await Directory.systemTemp.createTemp('pzd71-legacy-daily');
+      final dir = await Directory.systemTemp.createTemp('pzd79-permanent-league');
       addTearDown(() => dir.delete(recursive: true));
       final requested = <String>[];
       final api = ScriptedUatApi((method, path, body) async {
         requested.add(path);
         return const UatHttpResult(200, {'rows': []});
       });
-      final controller = TournamentController(
-        config: const UatConfig(
-          baseUrl: 'https://staging.puzzle-duel.app',
-          bearer: 'Bearer test',
-          playerLabel: 'Verified',
-        ),
-        api: api,
-        stateDirectory: dir,
-        identity: PracticeIdentityStore(dir),
-        haptics: const SilentTournamentHaptics(),
-      );
+      final controller = _verifiedController(dir, api);
       addTearDown(controller.dispose);
 
       await controller.openDaily();
-      expect(
-        requested.where(
-          (path) => path.contains('/v1/tournament/leaderboards/daily'),
-        ),
-        isNotEmpty,
-      );
+      await controller.openWeekly();
+      expect(requested, [
+        '/v1/tournament/league/standings',
+        '/v1/tournament/league/standings',
+      ]);
     },
   );
 }

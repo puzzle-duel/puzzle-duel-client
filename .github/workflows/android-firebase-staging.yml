@@ -155,7 +155,6 @@ jobs:
             --dart-define=PZD_PRACTICE_CELESTIAL_FEEDBACK=true \
             --dart-define=PZD_PRACTICE_CELESTIAL_FLOW_ENABLED=true \
             --dart-define=PZD_TOURNAMENT_CELESTIAL_FLOW_ENABLED=true \
-            --dart-define=PZD_ADAPTIVE_LEAGUE_ENABLED=true \
             --dart-define=PZD_TEST_ADS=true
           APK=build/app/outputs/flutter-apk/app-release.apk
           test -s "$APK"
@@ -196,6 +195,8 @@ jobs:
             --build "$PZD_STAGING_BUILD_NUMBER" \
             --platform android \
             --mode distribute)"
+          printf '%s\n' "$NOTES" | grep -Eq '^PZD-(71|78) — ' || { echo "BLOCKED: verified staging league release note missing" >&2; exit 1; }
+          printf '%s\n' "$NOTES" | grep -q '^PZD-79 — ' || { echo "BLOCKED: PZD-79 verified staging release note missing" >&2; exit 1; }
           npm install --global firebase-tools@14
           firebase appdistribution:distribute apps/mobile/build/app/outputs/flutter-apk/app-release.apk \
             --app "$FIREBASE_APP_ID" \

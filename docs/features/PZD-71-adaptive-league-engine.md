@@ -1,8 +1,8 @@
 # PZD-71 — Adaptive League Engine / Leaderboard V2 / Career Profile V2
 
 Jira: https://puzzle-duel-app.atlassian.net/browse/PZD-71  
-Target: `version/0.0.9`  
-Flag: `PZD_ADAPTIVE_LEAGUE_ENABLED` default **OFF** on client and backend.
+Original delivery: `version/0.0.9`; current integration: `version/0.0.10`.  
+**Owner 2026-12-27: permanent league, no product flag.** Legacy leaderboard is not selectable in the application.
 
 ## Contract
 
@@ -41,24 +41,15 @@ Legacy daily/category/On-Time APIs remain for old clients.
 New routes: `GET /v1/tournament/league/standings`, `GET /v1/tournament/league/summit`.
 `GET /v1/tournament/league/today` stays available for legacy compatibility and is unused by Leaderboard V2.
 Log routes: `league_standings`, `league_today`, `league_summit`. Fail-closed codes include
-`LEAGUE_DISABLED`, `LEAGUE_SEASON_MISSING`, `PROJECTION_TAMPERED`.
+`SCHEMA_NOT_READY`, `LEAGUE_SEASON_MISSING`, `PROJECTION_TAMPERED`. The historical disabled error remains diagnostic-compatible.
 League GET never calls the global F2-C leaderboard path and never replays gameplay.
 Zirve shows only the highest populated active tier; there is no league selector.
 
-## iOS staging UAT opt-in
+## Staging UAT and distribution
 
-`apps/mobile/scripts/ios_staging_release_build.sh` keeps
-`PZD_ADAPTIVE_LEAGUE_ENABLED` default OFF. Staging-only opt-in:
-
-```sh
-PZD_ADAPTIVE_LEAGUE_ENABLED=true bash scripts/ios_staging_release_build.sh --install
-```
-
-CI signing permits the opt-in only with the dedicated `ios-firebase-staging.yml` owner-approved first-attempt dispatch on `version/0.0.9` for `internal-testers` and `adaptive_league_enabled=true`. Production and ordinary CI remain OFF. The signed archive pins the validated staging Dart defines. A distribution requires the verified 0.0.9 manifest to include PZD-71 with backend staging readiness evidence; a flag-OFF package cannot list PZD-71. Do not submit until live preflight/bootstrap/reconcile and backend flag ON are verified.
-Do not enable the client flag before the matching backend source is deployed and
-the owner opens the runtime flag.
+The signed local iOS staging build uses the standard script with no league define. The dedicated iOS distribution workflow still requires the first attempt on the exact release branch, per-package owner approval and the internal-testers group. Native verification and signed iOS/Android packages retain the approved staging environment/feature configuration; no league setting exists. The archive always pins the same validated Flutter defines. Verified release notes must include the cumulative league evidence (PZD-71 or PZD-78) and PZD-79 staging evidence before distribution; never invent readiness. Existing migration 0018, policy/season bootstrap and verified-account requirements remain intact. Physical UAT and Log Gönder/Inspector are separate gates.
 
 ## Out of scope
 
-PZD-26 account deletion. Live migration apply, flag ON, merge, deploy, Firebase
+PZD-26 account deletion. Live migration apply, merge, deploy, Firebase
 distribution.

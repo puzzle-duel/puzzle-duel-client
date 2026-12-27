@@ -29,11 +29,11 @@ if [ "${1:-}" = "--distribute" ] && [ -n "${GITHUB_RUN_ATTEMPT:-}" ] && [ "${GIT
   exit 2
 fi
 
-if [ "${1:-}" = "--distribute" ] && [ "${PZD_ADAPTIVE_LEAGUE_ENABLED:-false}" = "true" ] && [ "${PZD_IOS_CI_SIGNING:-0}" != "1" ]; then
-  echo "league distribution requires the dedicated owner-approved iOS workflow" >&2
+if [ "${1:-}" = "--distribute" ] && [ "${PZD_IOS_CI_SIGNING:-0}" != "1" ]; then
+  echo "distribution requires the dedicated owner-approved iOS workflow" >&2
   exit 2
 fi
-bash "$ROOT/scripts/pzd_ios_league_distribution_gate.sh"
+bash "$ROOT/scripts/pzd_ios_staging_distribution_gate.sh"
 
 CI_KEYCHAIN=""
 PROFILE_UUID=""
@@ -154,15 +154,13 @@ fi
 NOTES="$(python3 "$ROOT/scripts/pzd_staging_release_notes.py" --version "$MARKETING_VERSION" --build "$BUILD_NUMBER" --platform ios --mode "$NOTES_MODE")"
 
 if [ "$NOTES_MODE" = "distribute" ]; then
-  # The verified commit manifest must match the actual opt-in and backend
-  # readiness evidence. Do not advertise league on a flag-OFF build.
-  if [ "${PZD_ADAPTIVE_LEAGUE_ENABLED:-false}" = "true" ]; then
-    printf '%s\n' "$NOTES" | grep -q '^PZD-71 — ' || {
-      echo "BLOCKED: PZD-71 verified staging release note missing" >&2; exit 1;
-    }
-  elif printf '%s\n' "$NOTES" | grep -q '^PZD-71 — '; then
-    echo "BLOCKED: release notes include PZD-71 but league flag is OFF" >&2; exit 1
-  fi
+  # Verified current release evidence. PZD-78 is the cumulative league entry.
+  printf '%s\n' "$NOTES" | grep -Eq '^PZD-(71|78) — ' || {
+    echo "BLOCKED: verified staging league release note missing" >&2; exit 1;
+  }
+  printf '%s\n' "$NOTES" | grep -q '^PZD-79 — ' || {
+    echo "BLOCKED: PZD-79 verified staging release note missing" >&2; exit 1;
+  }
 fi
 
 bash "$ROOT/scripts/ios_staging_release_build.sh"
@@ -187,26 +185,30 @@ ARCHIVE_ARGS+=(
   MARKETING_VERSION="$MARKETING_VERSION"
   CURRENT_PROJECT_VERSION="$BUILD_NUMBER"
 )
-if [ "${PZD_ADAPTIVE_LEAGUE_ENABLED:-false}" = "true" ]; then
-  # Pin the same validated Flutter defines for the second (Xcode archive)
-  # compile rather than relying on an incidental cached build configuration.
-  LEAGUE_DART_DEFINES="$(python3 - "$ROOT/ios/Flutter/Generated.xcconfig" <<'PY'
+# Pin the same validated Flutter defines for the second (Xcode archive)
+# compile rather than relying on an incidental cached build configuration.
+STAGING_DART_DEFINES="$(python3 - "$ROOT/ios/Flutter/Generated.xcconfig" <<'PY'
 import base64, pathlib, sys
 lines = pathlib.Path(sys.argv[1]).read_text().splitlines()
 values = [line.split("=", 1)[1] for line in lines if line.startswith("DART_DEFINES=")]
 if len(values) != 1:
     raise SystemExit("Missing or ambiguous generated DART_DEFINES")
 defines = [base64.b64decode(value, validate=True).decode() for value in values[0].split(",")]
-for required in ("PZD_ADAPTIVE_LEAGUE_ENABLED=true", "PZD_APP_ENV=staging", "PZD_STAGING_BASE_URL=https://84-13-66-211.sslip.io"):
+for required in ("PZD_APP_ENV=staging", "PZD_STAGING_BASE_URL=https://84-13-66-211.sslip.io",
+                 "PZD_FIREBASE_CONFIGURED=true", "PZD_DIAGNOSTIC_ENV=staging",
+                 "PZD_STAGING_DIAGNOSTICS=true", "PZD_PUBLIC_PROFILE_ENABLED=true",
+                 "PZD_PLAYER_PROGRESSION_ENABLED=true", "PZD_PRACTICE_COMBO_FRIENDLY_ENABLED=true",
+                 "PZD_PRACTICE_DYNAMIC_FUN_ENABLED=true", "PZD_PRACTICE_CELESTIAL_FEEDBACK=true",
+                 "PZD_PRACTICE_CELESTIAL_FLOW_ENABLED=true",
+                 "PZD_TOURNAMENT_CELESTIAL_FLOW_ENABLED=true", "PZD_TEST_ADS=true"):
     key = required.split("=", 1)[0]
     if [value for value in defines if value.split("=", 1)[0] == key] != [required]:
         raise SystemExit("Missing or conflicting archive define: " + key)
 print(values[0])
 PY
 )"
-  ARCHIVE_ARGS+=("DART_DEFINES=$LEAGUE_DART_DEFINES")
-  echo "staging league archive defines verified"
-fi
+ARCHIVE_ARGS+=("DART_DEFINES=$STAGING_DART_DEFINES")
+echo "staging archive defines verified"
 if [ "${PZD_IOS_CI_SIGNING:-0}" = "1" ]; then
   # Apply Manual Distribution signing only to Runner. A global
   # provisioning profile breaks SPM/CocoaPods targets, and a

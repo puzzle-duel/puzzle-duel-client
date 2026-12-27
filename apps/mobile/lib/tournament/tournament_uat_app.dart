@@ -35,12 +35,10 @@ import 'package:puzzle_duel_mobile/tournament/guest_auth.dart';
 import 'package:puzzle_duel_mobile/tournament/guest_session_recovery.dart';
 import 'package:puzzle_duel_mobile/tournament/local_settings.dart';
 import 'package:puzzle_duel_mobile/tournament/app_state_directory.dart';
-import 'package:puzzle_duel_mobile/league/adaptive_league_config.dart';
 import 'package:puzzle_duel_mobile/league/league_frame.dart';
 import 'package:puzzle_duel_mobile/progression/domain/profile_frame_tier.dart';
 import 'package:puzzle_duel_mobile/tournament/league_leaderboard_view.dart';
 import 'package:puzzle_duel_mobile/tournament/player_profile_screen.dart';
-import 'package:puzzle_duel_mobile/tournament/public_player_profile_screen.dart';
 import 'package:puzzle_duel_mobile/tournament/public_profile.dart';
 import 'package:puzzle_duel_mobile/presentation/icons/pzd_lucide_icons.dart';
 import 'package:puzzle_duel_mobile/tournament/practice_flow.dart';
@@ -49,7 +47,6 @@ import 'package:puzzle_duel_mobile/tournament/practice_identity.dart';
 import 'package:puzzle_duel_mobile/tournament/practice_store.dart';
 import 'package:puzzle_duel_mobile/tournament/provider_sign_in.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_controller.dart';
-import 'package:puzzle_duel_mobile/tournament/tournament_leaderboard_view.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_page_route.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_settings.dart';
 import 'package:puzzle_duel_mobile/tournament/uat_api.dart';
@@ -732,20 +729,9 @@ final class _TournamentShell extends StatelessWidget {
       TournamentPlace.daily || TournamentPlace.weekly =>
         controller.route.leaderboardReturn == TournamentPlace.home
             ? _HomeScreen(controller: controller, crashReporter: crashReporter)
-            : adaptiveLeagueFeatureEnabled()
-            ? LeagueLeaderboardView(
+            : LeagueLeaderboardView(
                 controller: controller,
                 onOpenOwnProfile: () => _openProfile(context, controller),
-              )
-            : TournamentLeaderboardView(
-                controller: controller,
-                onOpenPlayer: ({required self, publicId}) =>
-                    _openLeaderboardPlayer(
-                      context,
-                      controller,
-                      self: self,
-                      publicId: publicId,
-                    ),
               ),
       TournamentPlace.overview => _OverviewScreen(controller: controller),
       TournamentPlace.recovery => _RecoveryScreen(controller: controller),
@@ -822,46 +808,6 @@ void _openSettings(
   );
 }
 
-void _openLeaderboardPlayer(
-  BuildContext context,
-  TournamentController controller, {
-  required bool self,
-  String? publicId,
-}) {
-  if (!publicProfileFeatureEnabled()) {
-    if (self) {
-      _openProfile(context, controller);
-      return;
-    }
-    controller.presentAppFeedback(
-      kind: AppFeedbackKind.info,
-      message: TournamentCopy.of(context).profileUnavailable,
-    );
-    return;
-  }
-  final verified = controller.sessionAuth?.cachedAccess?.isVerified == true;
-  if (self || !verified) {
-    if (!self) {
-      controller.presentAppFeedback(
-        kind: AppFeedbackKind.info,
-        message: TournamentCopy.of(context).guestPublicDenied,
-      );
-      return;
-    }
-    _openProfile(context, controller);
-    return;
-  }
-  if (publicId == null || publicId.isEmpty) return;
-  controller.haptics.selection();
-  Navigator.of(context).push(
-    tournamentPageRoute<void>(
-      settings: const RouteSettings(name: 'public-player-profile'),
-      builder: (context) =>
-          PublicPlayerProfileScreen(controller: controller, publicId: publicId),
-    ),
-  );
-}
-
 void _openProfile(BuildContext context, TournamentController controller) {
   controller.haptics.selection();
   Navigator.of(context).push(
@@ -905,23 +851,11 @@ void _openLeaderboardFromHome(
           settings: const RouteSettings(name: 'leaderboard'),
           builder: (context) => ListenableBuilder(
             listenable: controller,
-            builder: (context, _) => adaptiveLeagueFeatureEnabled()
-                ? LeagueLeaderboardView(
-                    controller: controller,
-                    onClose: () => Navigator.of(context).pop(),
-                    onOpenOwnProfile: () => _openProfile(context, controller),
-                  )
-                : TournamentLeaderboardView(
-                    controller: controller,
-                    onClose: () => Navigator.of(context).pop(),
-                    onOpenPlayer: ({required self, publicId}) =>
-                        _openLeaderboardPlayer(
-                          context,
-                          controller,
-                          self: self,
-                          publicId: publicId,
-                        ),
-                  ),
+            builder: (context, _) => LeagueLeaderboardView(
+              controller: controller,
+              onClose: () => Navigator.of(context).pop(),
+              onOpenOwnProfile: () => _openProfile(context, controller),
+            ),
           ),
         ),
       )
@@ -2349,24 +2283,14 @@ final class _RankedBoardSlotState extends State<_RankedBoardSlot> {
 
   @override
   Widget build(BuildContext context) {
-    final epoch = widget.controller.accountStateEpoch;
     final verified =
         widget.controller.sessionAuth?.cachedAccess?.isVerified == true;
-    final leagueOn = adaptiveLeagueFeatureEnabled();
-    final tier = leagueOn
-        ? (presentationFrameTier(
-                leagueEnabled: true,
-                verified: verified,
-                leagueId: PublicProfileCache.instance.own?.leagueId,
-                levelTier: PublicProfileCache.instance.tierForEpoch(epoch),
-              ) ??
-              ProfileFrameTier.neutral)
-        : resolvePracticeBoardFrame(
-            verified: verified,
-            progressionEnabled: playerProgressionFeatureEnabled(),
-            cacheMatchesAccount: PublicProfileCache.instance.epoch == epoch,
-            tier: PublicProfileCache.instance.tierForEpoch(epoch),
-          );
+    final tier = presentationFrameTier(
+          verified: verified,
+          leagueId: PublicProfileCache.instance.own?.leagueId,
+        ) ??
+        ProfileFrameTier.neutral;
+    final epoch = widget.controller.accountStateEpoch;
     return ListenableBuilder(
       listenable: widget.controller.session,
       builder: (context, _) => CelestialPlayBoard(

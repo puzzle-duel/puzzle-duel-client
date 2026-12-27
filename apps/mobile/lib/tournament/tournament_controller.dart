@@ -33,7 +33,6 @@ import 'package:puzzle_duel_mobile/tournament/personal_records_repository.dart';
 import 'package:puzzle_duel_mobile/tournament/practice_store.dart';
 import 'package:puzzle_duel_mobile/tournament/ranked_rules.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_home_snapshot.dart';
-import 'package:puzzle_duel_mobile/league/adaptive_league_config.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_copy.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_nav.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_request_policy.dart';
@@ -2233,32 +2232,24 @@ final class TournamentController extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> openDaily() {
-    if (adaptiveLeagueFeatureEnabled()) {
-      return openWeekly(fromHome: true);
-    }
-    return _runLeaderboardOpen(() => _openLeaderboard(weekly: false));
-  }
+  // Historical entry names remain for callers, but always open League.
+  Future<void> openDaily() => openWeekly(fromHome: true);
 
-  /// [fromHome] selects WEEKLY / ALL and the server's current week, which is
-  /// the first week in the canonical visible-week list.
   Future<void> openWeekly({String? week, bool fromHome = false}) =>
-      _runLeaderboardOpen(
-        () => _openLeaderboard(weekly: true, week: week, fromHome: fromHome),
-      );
+      _runLeaderboardOpen(_openLeagueStandings);
 
-  Future<void> setCategory(String next) {
-    if (adaptiveLeagueFeatureEnabled()) {
-      return Future<void>.value();
-    }
-    return _runLeaderboardOpen(() async {
-      category = next;
-      await _openLeaderboard(
-        weekly: route.place == TournamentPlace.weekly,
-        preserveReturn: true,
-      );
-    });
-  }
+  Future<void> setCategory(String next) => Future<void>.value();
+
+  /// Historical session-secret/read contract for tests only.
+  /// No product route or switch selects this reader.
+  @visibleForTesting
+  Future<void> readHistoricalRankingForTest({
+    required bool weekly,
+    String? week,
+    bool fromHome = false,
+  }) => _runLeaderboardOpen(
+    () => _readHistoricalRanking(weekly: weekly, week: week, fromHome: fromHome),
+  );
 
   /// Tracks overlapping leaderboard opens for the loading button without
   /// joining the whole read. Concurrent recovery reads must keep their own
@@ -4533,10 +4524,34 @@ final class TournamentController extends ChangeNotifier {
     return true;
   }
 
-  Future<void> _openLeaderboard({
+  Future<void> _openLeagueStandings() async {
+    final request = ++_leaderboardRequest;
+    final tournamentEpoch = _tournamentEpoch;
+    final accountEpoch = accountStateEpoch;
+    bool stillCurrent() =>
+        request == _leaderboardRequest &&
+        _ownsAccountPresentation(
+          tournamentEpoch: tournamentEpoch,
+          accountEpoch: accountEpoch,
+        );
+    void abandonIfCurrent() {
+      if (request != _leaderboardRequest) return;
+      if (stillCurrent()) return;
+      busy = false;
+      notifyListeners();
+    }
+
+    _cancelPendingResolutionNav();
+    await _openLeagueBoard(
+      preserveReturn: false,
+      stillCurrent: stillCurrent,
+      abandonIfCurrent: abandonIfCurrent,
+    );
+  }
+
+  Future<void> _readHistoricalRanking({
     required bool weekly,
     String? week,
-    bool preserveReturn = false,
     bool fromHome = false,
   }) async {
     final request = ++_leaderboardRequest;
@@ -4557,21 +4572,10 @@ final class TournamentController extends ChangeNotifier {
     }
 
     _cancelPendingResolutionNav();
-    if (adaptiveLeagueFeatureEnabled()) {
-      await _openLeagueBoard(
-        preserveReturn: preserveReturn,
-        stillCurrent: stillCurrent,
-        abandonIfCurrent: abandonIfCurrent,
-      );
-      return;
-    }
     if (fromHome) category = 'ALL';
-    final opened = preserveReturn
-        ? TournamentRoute(
-            place: weekly ? TournamentPlace.weekly : TournamentPlace.daily,
-            leaderboardReturn: route.leaderboardReturn ?? TournamentPlace.home,
-          )
-        : route.open(weekly ? TournamentPlace.weekly : TournamentPlace.daily);
+    final opened = route.open(
+      weekly ? TournamentPlace.weekly : TournamentPlace.daily,
+    );
     // Commit tab/place before any await so the first painted frame matches
     // the requested board (Home → Weekly must not flash Daily).
     final switching = route.place != opened.place;
@@ -4695,7 +4699,6 @@ final class TournamentController extends ChangeNotifier {
     bool more = false,
     bool refresh = false,
   }) async {
-    if (!adaptiveLeagueFeatureEnabled()) return;
     if (leagueSummitInFlight) return;
     if (!more && !refresh && leagueSummit.isNotEmpty) return;
     final verified = sessionAuth?.cachedAccess?.isVerified == true;
@@ -4752,9 +4755,12 @@ final class TournamentController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Appends the next server page. It does not invent rows.
-  Future<void> loadMoreLeaderboard() async {
-    if (adaptiveLeagueFeatureEnabled()) return;
+  // Old UI callers cannot request global pagination.
+  Future<void> loadMoreLeaderboard() => Future<void>.value();
+
+  /// Historical pagination contract exercised only by compatibility tests.
+  @visibleForTesting
+  Future<void> loadMoreHistoricalRankingForTest() async {
     final cursor = nextCursor;
     if (cursor == null || busy) return;
     final request = ++_leaderboardRequest;

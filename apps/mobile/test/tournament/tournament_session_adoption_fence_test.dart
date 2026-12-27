@@ -4,7 +4,6 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:puzzle_duel_mobile/league/adaptive_league_config.dart';
 import 'package:puzzle_duel_mobile/diagnostics/puzzle_duel_logger.dart';
 import 'package:puzzle_duel_mobile/tournament/practice_identity.dart';
 import 'package:puzzle_duel_mobile/tournament/same_device_recovery.dart';
@@ -23,8 +22,6 @@ const _sessionC = '33333333-3333-4333-8333-333333333333';
 void main() {
   // Historical session-secret read/recovery contract; active league reads
   // are covered separately by league_leaderboard_request_test.dart.
-  setUp(() => debugAdaptiveLeagueEnabledOverride = false);
-  tearDown(() => debugAdaptiveLeagueEnabledOverride = null);
 
   TestWidgetsFlutterBinding.ensureInitialized();
   const signer = MethodChannel('pzd/device_signing');
@@ -58,7 +55,7 @@ void main() {
       addTearDown(harness.dispose);
       harness.armLeaderboard();
       harness.expire();
-      final pending = harness.controller.openWeekly();
+      final pending = harness.controller.readHistoricalRankingForTest(weekly: true);
       await harness.waitUntil(() => harness.registers >= 2);
       expect(harness.api.sessionSecret, 'secret-initial');
       expect(harness.controller.debugVerifiedSessionId, _sessionA);
@@ -91,7 +88,7 @@ void main() {
     addTearDown(harness.dispose);
     harness.armLeaderboard();
     harness.expire();
-    final pending = harness.controller.openWeekly();
+    final pending = harness.controller.readHistoricalRankingForTest(weekly: true);
     await harness.waitUntil(() => harness.registers >= 2);
     expect(harness.api.sessionSecret, 'secret-initial');
 
@@ -113,7 +110,7 @@ void main() {
     addTearDown(harness.dispose);
     harness.armLeaderboard();
     harness.expire();
-    final first = harness.controller.openWeekly();
+    final first = harness.controller.readHistoricalRankingForTest(weekly: true);
     await harness.waitUntil(() => harness.registers >= 2);
 
     harness.controller.markAccountStateUpdated();
@@ -126,7 +123,7 @@ void main() {
       'sessionId': _sessionC,
       'sessionSecret': 'secret-new',
     };
-    final second = harness.controller.openWeekly();
+    final second = harness.controller.readHistoricalRankingForTest(weekly: true);
     await second;
 
     expect(harness.api.sessionSecret, 'secret-new');
@@ -155,7 +152,7 @@ void main() {
     harness.expire();
     final gate = Completer<void>();
     harness.controller.debugBeforeIdentityBind = () => gate.future;
-    final pending = harness.controller.openWeekly();
+    final pending = harness.controller.readHistoricalRankingForTest(weekly: true);
     await harness.waitUntil(() => harness.registers >= 2);
     for (
       var i = 0;
@@ -185,7 +182,7 @@ void main() {
     final harness = await _Fence.start(holdSecondRegister: true);
     harness.armLeaderboard();
     harness.expire();
-    final pending = harness.controller.openWeekly();
+    final pending = harness.controller.readHistoricalRankingForTest(weekly: true);
     await harness.waitUntil(() => harness.registers >= 2);
     expect(harness.api.sessionSecret, 'secret-initial');
     harness.controller.dispose();
@@ -208,7 +205,7 @@ void main() {
       harness.expire();
       final gate = Completer<void>();
       harness.controller.debugBeforeIdentityBind = () => gate.future;
-      final pending = harness.controller.openWeekly();
+      final pending = harness.controller.readHistoricalRankingForTest(weekly: true);
       await harness.waitUntil(() => harness.registers >= 2);
       for (
         var i = 0;
@@ -236,7 +233,7 @@ void main() {
     addTearDown(harness.dispose);
     harness.armLeaderboard();
     harness.expire();
-    final first = harness.controller.openWeekly();
+    final first = harness.controller.readHistoricalRankingForTest(weekly: true);
     await harness.waitUntil(() => harness.registers >= 2);
     final seen = harness.api.sessionSecret;
     harness.controller.seriesId = _sessionA;
@@ -244,7 +241,7 @@ void main() {
       place: TournamentPlace.playing,
     );
     await harness.controller.advance();
-    final second = harness.controller.openWeekly();
+    final second = harness.controller.readHistoricalRankingForTest(weekly: true);
     await Future<void>.delayed(Duration.zero);
 
     expect(seen, 'secret-initial');
@@ -256,7 +253,7 @@ void main() {
     harness.controller.route = const TournamentRoute(
       place: TournamentPlace.weekly,
     );
-    final joined = harness.controller.openWeekly();
+    final joined = harness.controller.readHistoricalRankingForTest(weekly: true);
     await Future<void>.delayed(Duration.zero);
     expect(harness.posts, 2);
     harness.releaseRegister();
@@ -270,7 +267,7 @@ void main() {
     addTearDown(harness.dispose);
     _seedRows(harness);
     harness.expire();
-    await harness.controller.openWeekly();
+    await harness.controller.readHistoricalRankingForTest(weekly: true);
     _expectReadFailed(harness, 'MALFORMED_REQUEST', observed: 200);
     expect(harness.posts, 1);
   });
@@ -286,7 +283,7 @@ void main() {
     addTearDown(harness.dispose);
     _seedRows(harness);
     harness.expire();
-    await harness.controller.openWeekly();
+    await harness.controller.readHistoricalRankingForTest(weekly: true);
     _expectReadFailed(harness, 'PLAYER_MISMATCH', observed: 200);
   });
 
@@ -302,7 +299,7 @@ void main() {
       };
       _seedRows(harness);
       harness.expire();
-      await harness.controller.openWeekly();
+      await harness.controller.readHistoricalRankingForTest(weekly: true);
       _expectReadFailed(harness, 'MALFORMED_REQUEST', observed: 201);
       expect(harness.api.sessionSecret, 'secret-initial');
       expect(harness.identity.activePlayerId, _playerA);
@@ -314,7 +311,7 @@ void main() {
     addTearDown(harness.dispose);
     _seedRows(harness);
     harness.expire();
-    final pending = harness.controller.openWeekly();
+    final pending = harness.controller.readHistoricalRankingForTest(weekly: true);
     await harness.waitUntil(() => harness.sessionGets >= 1);
     harness.controller.markAccountStateUpdated();
     harness.releaseGet();
@@ -335,7 +332,7 @@ void main() {
     harness.api.postTraces.clear();
     harness.controller.debugSessionEvents = [];
     harness.armLeaderboard();
-    await harness.controller.openWeekly();
+    await harness.controller.readHistoricalRankingForTest(weekly: true);
 
     final http = UatApi.capturedTransportDiagnostics
         .where((event) => event.traceId != null)
@@ -365,9 +362,9 @@ void main() {
     harness.controller.debugSessionEvents = [];
     harness.armLeaderboard();
     harness.expire();
-    final first = harness.controller.openWeekly();
+    final first = harness.controller.readHistoricalRankingForTest(weekly: true);
     await harness.waitUntil(() => harness.posts >= 2);
-    final second = harness.controller.openWeekly();
+    final second = harness.controller.readHistoricalRankingForTest(weekly: true);
     await Future<void>.delayed(Duration.zero);
     harness.releasePost();
     await Future.wait([first, second]);

@@ -2,31 +2,28 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:puzzle_duel_mobile/league/adaptive_league_config.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_uat_app.dart';
 import 'package:puzzle_duel_mobile/tournament/uat_api.dart';
 
 import 'tournament_command_test.dart' show ScriptedUatApi;
+import '../league/verified_league_test_session.dart';
 import 'package:puzzle_duel_mobile/tutorial/tutorial_store.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   testWidgets(
-    'legacy weekly leaderboard shows loading and ignores ten rapid taps while deferred',
+    'league standings shows loading and ignores ten rapid taps while deferred',
     (tester) async {
-      // Exercise the retained historical leaderboard contract only.
-      debugAdaptiveLeagueEnabledOverride = false;
-      addTearDown(() => debugAdaptiveLeagueEnabledOverride = null);
       final directory = Directory.systemTemp.createTempSync('pzd67-lb-load');
       TutorialStore.forDirectory(directory).markCompleted();
       addTearDown(() {
         if (directory.existsSync()) directory.deleteSync(recursive: true);
       });
       final gate = Completer<void>();
-      var weeklyGets = 0;
-      var weeksGets = 0;
+      var standingsGets = 0;
+      var legacyGets = 0;
       final api = ScriptedUatApi((method, path, body) async {
         if (path.endsWith('/session') && method == 'POST') {
           return const UatHttpResult(201, {
@@ -51,23 +48,16 @@ void main() {
             'state': {'turnsUsed': 0, 'moveLimit': 15, 'boardSize': 5},
           });
         }
-        if (path.endsWith('/weeks')) {
-          weeksGets += 1;
+        if (path.contains('/leaderboards/')) legacyGets += 1;
+        if (path == '/v1/tournament/league/standings') {
+          standingsGets += 1;
           await gate.future;
           return const UatHttpResult(200, {
-            'weeks': ['2026-11-17'],
-          });
-        }
-        if (path.contains('/leaderboards/weekly')) {
-          weeklyGets += 1;
-          await gate.future;
-          return const UatHttpResult(200, {
-            'state': 'PROVISIONAL',
+            'state': 'OPEN',
+            'membership': {'leagueId': 'iron', 'division': 0},
             'rows': [
-              {'rank': 1, 'score': 10, 'displayName': 'A', 'self': true},
+              {'rank': 1, 'score': 10, 'nickname': 'Ada', 'self': true},
             ],
-            'self': {'rank': 1, 'score': 10},
-            'period': '2026-11-17',
           });
         }
         return const UatHttpResult(404, {'error': 'NOT_FOUND'});
@@ -85,6 +75,7 @@ void main() {
             playerLabel: 'pzd67-load',
           ),
           api: api,
+          sessionAuth: verifiedLeagueTestSession(),
           stateDirectory: directory,
           haptics: const SilentTournamentHaptics(),
         ),
@@ -101,8 +92,8 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('leaderboard')));
       await tester.pump();
-      expect(find.byType(CircularProgressIndicator), findsWidgets);
-      expect(weeksGets, 1);
+      expect(find.byKey(const Key('league-loading')), findsOneWidget);
+      expect(standingsGets, 1);
       for (var i = 0; i < 9; i++) {
         await tester.tap(
           find.byKey(const Key('leaderboard')),
@@ -110,17 +101,18 @@ void main() {
         );
       }
       await tester.pump();
-      expect(weeksGets, 1);
+      expect(standingsGets, 1);
       gate.complete();
       for (var i = 0; i < 80; i++) {
-        if (weeklyGets >= 1 &&
-            find.byKey(const Key('board-weekly')).evaluate().isNotEmpty) {
+        if (standingsGets >= 1 &&
+            find.byKey(const Key('league-self-row')).evaluate().isNotEmpty) {
           break;
         }
         await tester.pump(const Duration(milliseconds: 50));
       }
-      expect(weeklyGets, 1);
-      expect(find.byKey(const Key('board-weekly')), findsOneWidget);
+      expect(standingsGets, 1);
+      expect(legacyGets, 0);
+      expect(find.byKey(const Key('league-self-row')), findsOneWidget);
     },
   );
 }
