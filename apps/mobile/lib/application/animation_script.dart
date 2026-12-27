@@ -27,6 +27,7 @@ final class AnimationScript {
     this.celestialFlow,
     this.preFlowQueue,
     this.pendingRankedPlacement,
+    this.womboMove,
   });
 
   /// Round / session generation. Invalidates work after restart or menu.
@@ -41,6 +42,12 @@ final class AnimationScript {
   final CelestialFlowPresentation? celestialFlow;
   final List<List<Piece?>>? preFlowQueue;
   final PendingRankedPlacement? pendingRankedPlacement;
+  final WomboPlayMoveApplied? womboMove;
+
+  /// Wombo's combo economy is physical waves, not simultaneous group count.
+  List<int> get presentationComboByWave => womboMove == null
+      ? applied.cumulativeComboByWave
+      : [for (final wave in waves) wave.wave];
 
   Coordinate get landing => applied.landing;
   List<WaveResult> get waves => applied.waves;

@@ -106,7 +106,7 @@ void main() {
     );
   });
 
-  test('an award updates the tier without another profile read', () {
+  test('an XP award updates progression without changing the league frame', () {
     final snap = ProgressionMath.snapshotForXp(
       ProgressionMath.thresholdXp(ProfileFrameTier.silver.minLevel),
     );
@@ -123,7 +123,8 @@ void main() {
         revision: 5,
       ),
     );
-    expect(PublicProfileCache.instance.tierForEpoch(2), snap.frameTier);
+    expect(PublicProfileCache.instance.tierForEpoch(2), ProfileFrameTier.neutral);
+    expect(PublicProfileCache.instance.own?.progression?.revision, 5);
     PublicProfileCache.instance.replaceProgression(
       9,
       PrivateProgression(
@@ -136,7 +137,8 @@ void main() {
         revision: 3,
       ),
     );
-    expect(PublicProfileCache.instance.tierForEpoch(2), snap.frameTier);
+    expect(PublicProfileCache.instance.tierForEpoch(2), ProfileFrameTier.neutral);
+    expect(PublicProfileCache.instance.own?.progression?.revision, 5);
     expect(PublicProfileCache.instance.epoch, 2);
   });
 
@@ -414,6 +416,7 @@ Map<String, Object?> _body(ProfileFrameTier tier) {
     'visibilityTermsApproved': false,
     'blockedPublicIds': <Object?>[],
     'progression': _progressionJson(tier),
+    'league': {'leagueId': tier == ProfileFrameTier.neutral ? 'iron' : tier.wire, 'division': 0},
   };
 }
 

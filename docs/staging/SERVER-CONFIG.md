@@ -1,5 +1,9 @@
 # Puzzle Duel iOS staging — server and local-build runbook
 
+## PZD-79 final game epoch — staging release preflight (2026-12-27)
+
+Source candidate is integrated; **not a live activation or deployment authorization**. No game-feature flag added. New Practice/Wombo use final identities without product opt-in; Tournament is server-authoritative. The existing staging-only exact version pin must be `PZD_RANKED_CELESTIAL_FLOW_RULES=core-001.v3.celestial-flow.geometric.v2` with `PZD_RANKED_CELESTIAL_FLOW_FROM_UTC_DATE` an operator-authorized UTC Monday. Preserve `PZD_RUNTIME_PROFILE=staging`, `PZD_STAGING_TOURNAMENT_ENABLED=true`, production deny and TLS/auth/observability protections. Prepare seven homogeneous unpinned days (42 private row plans) using the reviewed whole-week preparation tool **before** enabling the epoch; do not overwrite pinned days or strip existing obstacles from stored snapshots. If an active/pinned week prevents cutover, record blocker and request explicit owner decision; no unauthorized reset. Wombo v4 requires staging migrations 0019 (Wombo completion/append-only grants) then 0020 (v4 replay uniqueness), both applied and verified **before backend deployment**. The backend CD checks the actual applied SQL checksum and live schema for every required migration; a missing/failed/skipped gate prevents deployment. Do not build UAT packages before a verified backend deployment and the separately authorized ranked epoch preparation/activation. Verify actual client capability/board contract, zero obstacles, all three modes, exact proof/receipt and Log Gönder 201 + reportId / Inspector on both device packages, same source/configuration. Distribution/manual migration/deploy approvals are separate.
+
 **Updated:** 2026-11-28  
 **Environment:** staging / `version/0.0.2`  
 **Authoritative infrastructure reference:** [Backend Oracle server config](https://github.com/puzzle-duel/puzzle-duel-backend/blob/version/0.0.2/docs/staging/SERVER-CONFIG.md)
@@ -16,7 +20,7 @@
 | Backend runtime | Node 26, `pzd-staging.service` |
 | Backend listener | **`127.0.0.1:8787` on Oracle only**, not from Mac/iPhone |
 | Database | PostgreSQL 18 / isolated DB `pzd_staging` |
-| Auto CD | Backend `version/**` push via `puzzle-duel-backend/.github/workflows/staging-cd.yml`. Current staging release: `version/0.0.9` @ `9dd4b4428714695bc0cd57c6cd9afe21c84320ac` (PZD-73 code from merge `8088b4dfbd48a0610d73e9f47d57cb6da6aae715`; CD 51153170386 healthy). PZD-69 Apple audience `PZD_STAGING_APPLE_AUDIENCES=app.puzzleduel.puzzleDuelMobile.staging` is enabled by authorized CD; production Bundle ID is rejected. Adaptive league flag remains ON. Latest owner-approved iOS staging package: `0.0.9 (5)`, client `e5232e5451f33963e7ed95f67a235490db0ec463`, Firebase release `463felcdahra0`. |
+| Auto CD | Backend `version/**` push via `puzzle-duel-backend/.github/workflows/staging-cd.yml`. Current staging release: `version/0.0.9` @ `9dd4b4428714695bc0cd57c6cd9afe21c84320ac` (PZD-73 code from merge `8088b4dfbd48a0610d73e9f47d57cb6da6aae715`; CD 51153170386 healthy). PZD-69 Apple audience `PZD_STAGING_APPLE_AUDIENCES=app.puzzleduel.puzzleDuelMobile.staging` is enabled by authorized CD; production Bundle ID is rejected. Historical deployment had league enabled; current source has no league switch. Latest owner-approved iOS staging package: `0.0.9 (5)`, client `e5232e5451f33963e7ed95f67a235490db0ec463`, Firebase release `463felcdahra0`. |
 | Client marketing version | `apps/mobile/pubspec.yaml` is the single source; current value `0.0.10`. Signed staging build numbers / Android `versionCode` are allocated as Firebase `max(buildVersion) + 1` and do not reset when the marketing version changes. Firebase App Distribution requires explicit owner approval for each package; see `docs/staging/PZD-70-JIRA-RELEASE-NOTES.md`. |
 | iOS local build | Physical iPhone ID `00008160-001C5C993E80000A` |
 | iOS branch | `puzzle-duel-client/version/0.0.2` |
@@ -111,8 +115,7 @@ flutter pub get --enforce-lockfile
 # production-bundle install. Do not uninstall the existing app.
 bash scripts/ios_staging_release_build.sh --install
 
-# PZD-71 league UAT only, after owner-approved backend deploy. Default remains OFF.
-# PZD_ADAPTIVE_LEAGUE_ENABLED=true bash scripts/ios_staging_release_build.sh --install
+# League is permanent; use the standard staging build after the matching backend deploy.
 
 # Equivalent two-step method; do NOT use flutter run for persistent device UAT.
 # bash scripts/ios_staging_release_build.sh

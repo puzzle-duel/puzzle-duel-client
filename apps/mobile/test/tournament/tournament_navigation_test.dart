@@ -13,7 +13,7 @@ import 'package:puzzle_duel_mobile/tutorial/tutorial_store.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('completed day stays on home and leaderboard back returns to results', (tester) async {
+  testWidgets('completed day stays on home and League back returns to results', (tester) async {
     final directory = Directory.systemTemp.createTempSync('pzd42-nav');
     TutorialStore.forDirectory(directory).markCompleted();
     final now = DateTime.now().toUtc();
@@ -159,21 +159,11 @@ void main() {
 
     await tester.tap(find.byKey(const Key('leaderboard')));
     await _pumpFrames(tester);
-    expect(find.byKey(const Key('board-weekly')), findsOneWidget);
+    expect(find.byKey(const Key('league-tab-standings')), findsOneWidget);
+    expect(find.byKey(const Key('league-tab-summit')), findsOneWidget);
+    expect(find.byKey(const Key('board-daily')), findsNothing);
     expect(resultSlot, findsNothing);
-    expect(find.text('Provisional'), findsOneWidget);
-    final weeklyPeriod = tester.getRect(find.byKey(const Key('period-row')));
-    final weeklyRank = tester.getTopLeft(find.byKey(const Key('self-rank')));
-    await tester.tap(find.byKey(const Key('board-daily')));
-    await _pumpFrames(tester);
-    expect(find.text('18 November 2026'), findsOneWidget);
-    final dailyPeriod = tester.getRect(find.byKey(const Key('period-row')));
-    final dailyRank = tester.getTopLeft(find.byKey(const Key('self-rank')));
-    expect(dailyPeriod.height, weeklyPeriod.height);
-    expect(dailyPeriod.top, weeklyPeriod.top);
-    expect(dailyRank.dy, weeklyRank.dy);
-
-    await tester.tap(find.byKey(const Key('nav-back')));
+    await tester.tap(find.byKey(const Key('league-back')));
     await _pumpFrames(tester);
     expect(find.byKey(const Key('results-score')), findsOneWidget);
 
@@ -186,8 +176,8 @@ void main() {
     await tester.scrollUntilVisible(find.byKey(const Key('leaderboard')), 120);
     await tester.tap(find.byKey(const Key('leaderboard')));
     await _pumpFrames(tester);
-    expect(find.text('Provisional'), findsOneWidget);
-    await tester.tap(find.byKey(const Key('nav-back')));
+    expect(find.byKey(const Key('league-tab-standings')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('league-back')));
     await _pumpFrames(tester);
     expect(find.byKey(const Key('home-title')), findsOneWidget);
     expect(find.text('Tournament complete'), findsNothing);
@@ -256,7 +246,7 @@ void main() {
     expect(find.text('Turnuvaya başla'), findsOneWidget);
   });
 
-  testWidgets('home opens the current weekly board in All', (tester) async {
+  testWidgets('Home always opens League and never requests global ranking for guests', (tester) async {
     final directory = Directory.systemTemp.createTempSync('pzd42-week');
     TutorialStore.forDirectory(directory).markCompleted();
     final paths = <String>[];
@@ -322,28 +312,19 @@ void main() {
     await tester.scrollUntilVisible(find.byKey(const Key('leaderboard')), 120);
     await tester.tap(find.byKey(const Key('leaderboard')));
     await _pumpFrames(tester);
-    expect(paths.last, contains('weekStart=2026-11-16'));
-    expect(paths.last, contains('category=ALL'));
-    expect(find.textContaining('no verified rank'), findsOneWidget);
-    expect(find.text('Player'), findsNothing);
-    expect(find.textContaining('No verified scores'), findsOneWidget);
-
-    await tester.tap(find.text('Hard'));
-    await _pumpFrames(tester);
-    expect(paths.last, contains('category=HARD'));
-    await tester.tap(find.byKey(const Key('week-older')));
-    await _pumpFrames(tester);
-    expect(paths.last, contains('weekStart=2026-11-09'));
-    expect(paths.last, contains('category=HARD'));
-
-    await tester.tap(find.byKey(const Key('nav-back')));
+    expect(find.byKey(const Key('league-tab-standings')), findsOneWidget);
+    expect(find.byKey(const Key('league-tab-summit')), findsOneWidget);
+    expect(find.byKey(const Key('board-weekly')), findsNothing);
+    expect(find.byKey(const Key('board-daily')), findsNothing);
+    expect(paths.where((p) => p.contains('/leaderboards/')), isEmpty);
+    expect(paths.where((p) => p.contains('/league/standings')), isEmpty);
+    await tester.tap(find.byKey(const Key('league-back')));
     await _pumpFrames(tester);
     await tester.scrollUntilVisible(find.byKey(const Key('leaderboard')), 120);
     await tester.tap(find.byKey(const Key('leaderboard')));
     await _pumpFrames(tester);
-    expect(paths.last, contains('weekStart=2026-11-16'));
-    expect(paths.last, contains('category=ALL'));
-    expect(find.text('16–22 November 2026'), findsOneWidget);
+    expect(find.byKey(const Key('league-tab-standings')), findsOneWidget);
+    expect(paths.where((p) => p.contains('/leaderboards/')), isEmpty);
   });
 }
 

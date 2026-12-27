@@ -20,14 +20,6 @@ on:
         description: "Firebase App Distribution group. Staging distribution uses internal-testers."
         required: true
         default: "internal-testers"
-      adaptive_league_enabled:
-        description: "PZD-71: enable league only after staging activation is verified; defaults OFF."
-        required: true
-        default: "false"
-        type: choice
-        options:
-          - "false"
-          - "true"
       owner_approved_distribute:
         description: "Owner Gökhan must set true for this package only. Push, CI PASS, merge and Jira Done are not approval."
         required: true
@@ -93,7 +85,6 @@ jobs:
           PZD_FIREBASE_IOS_APP_ID: "1:450107669068:ios:86859a85eb442fc77052e9"
           PZD_IOS_CI_SIGNING: "1"
           PZD_OWNER_DISTRIBUTE: "1"
-          PZD_ADAPTIVE_LEAGUE_ENABLED: ${{ inputs.adaptive_league_enabled == 'true' && 'true' || 'false' }}
           PZD_FIREBASE_TESTER_GROUP: ${{ github.event.inputs.tester_group || 'internal-testers' }}
         run: bash ../../.github/scripts/pzd_ios_staging_ci_verify.sh --distribution-preflight
       - name: Validate required secrets without printing values
@@ -121,7 +112,6 @@ jobs:
         env:
           PZD_IOS_CI_SIGNING: "1"
           PZD_OWNER_DISTRIBUTE: "1"
-          PZD_ADAPTIVE_LEAGUE_ENABLED: ${{ inputs.adaptive_league_enabled == 'true' && 'true' || 'false' }}
           PZD_FIREBASE_TESTER_GROUP: ${{ github.event.inputs.tester_group || 'internal-testers' }}
           PZD_IOS_DISTRIBUTION_P12_BASE64: ${{ secrets.PZD_IOS_DISTRIBUTION_P12_BASE64 }}
           PZD_IOS_DISTRIBUTION_P12_PASSWORD: ${{ secrets.PZD_IOS_DISTRIBUTION_P12_PASSWORD }}
@@ -130,7 +120,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$PZD_FIREBASE_TESTER_GROUP" = "internal-testers"
-          bash scripts/pzd_ios_league_distribution_gate.sh
+          bash scripts/pzd_ios_staging_distribution_gate.sh
           npm install --global firebase-tools@14
           bash scripts/ios_staging_adhoc_distribution.sh --distribute
       - name: Clean ephemeral signing material

@@ -109,7 +109,7 @@ void main() {
         findsOneWidget,
       );
       expect(
-        find.text(copy.profileFramePrestigeName(ProfileFrameTier.neutral)),
+        find.text('Iron'),
         findsOneWidget,
       );
     });

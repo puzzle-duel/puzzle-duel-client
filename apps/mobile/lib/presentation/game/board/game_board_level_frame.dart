@@ -187,10 +187,11 @@ final class _CelestialPlayBoardState extends State<CelestialPlayBoard> {
                     ghostMovementPreview:
                         widget.allowGhostPreview &&
                         session.view.canonicalState != null &&
-                        ghostMovementPreviewEnabled(
-                          ranked: session.isRankedCelestial,
-                          boardSize: session.view.canonicalState!.boardSize,
-                        ),
+                        (session.isWombo ||
+                            ghostMovementPreviewEnabled(
+                              ranked: session.isRankedCelestial,
+                              boardSize: session.view.canonicalState!.boardSize,
+                            )),
                   ),
                   if (!widget.hideLeagueFrame)
                     Positioned(

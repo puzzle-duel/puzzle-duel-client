@@ -49,4 +49,26 @@ final class ChallengeFactory {
       ablation: ablation,
     );
   }
+
+  /// Final shared geometry without fixed obstacles.
+  PracticeDynamicFunGenerationResult generateFinalPatternPractice({
+    required DifficultyProfile profile,
+    required int seed,
+  }) {
+    return generateFinalPatternPracticeChallenge(
+      difficulty: profile,
+      seed: seed,
+    );
+  }
+
+  /// Historical shared geometry.
+  PracticeDynamicFunGenerationResult generateSharedPatternPractice({
+    required DifficultyProfile profile,
+    required int seed,
+  }) {
+    return generateSharedPatternPracticeChallenge(
+      difficulty: profile,
+      seed: seed,
+    );
+  }
 }

@@ -33,3 +33,7 @@ Guest-first startup needs no network, backend URL, authentication, ads, or analy
 Flame is used only for a rendering smoke probe. It does not own rules state.
 
 See [docs/mobile/PZD-22-BOOTSTRAP.md](../../docs/mobile/PZD-22-BOOTSTRAP.md).
+
+## Gameplay source of truth
+
+New games use the [PZD-79 final shared resolver](../../docs/features/PZD-79-shared-geometric-resolver.md): all cells playable, no fixed obstacles, unchanged budgets and shared FIFO. Practice and Wombo are deterministic local sessions; Tournament server owns the exact final manifest and receipt. See the rules package for identities and replay tests.

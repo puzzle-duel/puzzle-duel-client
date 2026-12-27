@@ -34,6 +34,8 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  shaders:
+    - shaders/score_thermal.frag
   assets:
     - assets/sfx/place.wav
     - assets/sfx/reject.wav

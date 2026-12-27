@@ -20,16 +20,18 @@ if [ "$mode" = "--distribution-preflight" ]; then
   MARKETING_VERSION="$(python3 scripts/pzd_pubspec_marketing_version.py)"
   test "${GITHUB_REF:-}" = "refs/heads/version/$MARKETING_VERSION"
   test "${GITHUB_SHA:-}" = "$(git -C "$ROOT" rev-parse HEAD)"
-  bash scripts/pzd_ios_league_distribution_gate.sh
+  bash scripts/pzd_ios_staging_distribution_gate.sh
   # Validate the exact release manifest and ancestry before secrets are loaded.
   # The actual version/build and notes are allocated by the signed script.
-  python3 scripts/pzd_staging_release_notes.py --version "$MARKETING_VERSION" --build 1 --platform ios --mode distribute >/dev/null
+  NOTES="$(python3 scripts/pzd_staging_release_notes.py --version "$MARKETING_VERSION" --build 1 --platform ios --mode distribute)"
+  printf '%s\n' "$NOTES" | grep -Eq '^PZD-(71|78) — ' || { echo "BLOCKED: verified staging league release note missing" >&2; exit 1; }
+  printf '%s\n' "$NOTES" | grep -q '^PZD-79 — ' || { echo "BLOCKED: PZD-79 verified staging release note missing" >&2; exit 1; }
 fi
 
 flutter pub get --enforce-lockfile
 python3 scripts/test_pzd_staging_version.py
 python3 scripts/test_pzd_release_notes.py
-python3 scripts/test_pzd_ios_league_distribution_gate.py
+python3 scripts/test_pzd_ios_staging_distribution_gate.py
 flutter analyze
 flutter test test/app/ios_environment_isolation_test.dart test/advertising/pzd_ad_foundation_test.dart
 MARKETING_VERSION="$(python3 scripts/pzd_pubspec_marketing_version.py)"

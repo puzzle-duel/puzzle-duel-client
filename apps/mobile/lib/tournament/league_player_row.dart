@@ -1,10 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:puzzle_duel_mobile/league/league_frame.dart';
-import 'package:puzzle_duel_mobile/progression/domain/profile_frame_tier.dart';
 import 'package:puzzle_duel_mobile/progression/presentation/profile_frame.dart';
 import 'package:puzzle_duel_mobile/theme/game_tokens.dart';
 import 'package:puzzle_duel_mobile/tournament/provider_photo.dart';
-import 'package:puzzle_duel_mobile/tournament/public_profile.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_copy.dart';
 
 /// Shared League / Summit row. Rank, identity and score occupy the same slots.
@@ -37,12 +35,9 @@ final class LeaguePlayerRow extends StatelessWidget {
     final nickname = row['nickname']?.toString();
     final leagueId = row['leagueId']?.toString();
     final hideOrnament = leagueHidesOrnament(leagueId);
-    final progression = parseRowProgression(row);
     final presented = presentationFrameTier(
-      leagueEnabled: adaptiveLeagueFramesEnabled(),
       verified: true,
       leagueId: leagueId,
-      levelTier: progression?.frameTier ?? ProfileFrameTier.neutral,
     );
     final nicknameLabel = hidden
         ? copy.verifiedPlayer

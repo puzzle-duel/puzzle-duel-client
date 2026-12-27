@@ -14,6 +14,7 @@ import 'pzd_ad_completion_recovery.dart';
 import 'pzd_ad_configuration.dart';
 import 'pzd_ad_frequency_controller.dart';
 import 'pzd_ad_sdk.dart';
+import 'wombo_ad_ledger.dart';
 
 /// One installation-level manager. Widget tests inject fake SDK + memory store;
 /// real SDK construction is limited to the native entrypoint.
@@ -598,6 +599,72 @@ final class PzdAdManager extends ChangeNotifier with WidgetsBindingObserver {
         } catch (_) {
           log('ads_navigation_failed', failed: true);
         }
+      }
+    } finally {
+      _navigationBusy = false;
+    }
+  }
+
+  /// Wombo result continuation. Uses the Wombo ledger only.
+  Future<void> continueAfterWomboResult({
+    required WomboAdLedger ledger,
+    required int? boundary,
+    required bool Function() stillCurrent,
+    required FutureOr<void> Function() action,
+  }) async {
+    if (_navigationBusy || _disposed || !stillCurrent()) return;
+    _navigationBusy = true;
+    var actionStarted = false;
+    Future<void> continueOnce() async {
+      if (actionStarted || !stillCurrent()) return;
+      actionStarted = true;
+      await action();
+    }
+
+    try {
+      final id = unitId(PzdAdPlacement.gameInterstitial);
+      final ad = _ready;
+      if (boundary == null ||
+          id == null ||
+          ad == null ||
+          _loadedAt == null ||
+          DateTime.now().difference(_loadedAt!) >=
+              const Duration(minutes: 45)) {
+        log('ads_wombo_interstitial_skipped');
+        await continueOnce();
+        unawaited(preload());
+        return;
+      }
+      final reserved = await ledger.reserve(boundary);
+      if (!reserved) {
+        await continueOnce();
+        return;
+      }
+      _ready = null;
+      _presenting = true;
+      var shown = false;
+      try {
+        await ad.show(
+          onShown: () {
+            shown = true;
+            log('ads_wombo_interstitial_shown');
+          },
+        );
+      } catch (_) {
+        log('ads_wombo_interstitial_show_failed', failed: true);
+      } finally {
+        ad.dispose();
+        _presenting = false;
+        if (!shown) await ledger.release(boundary);
+      }
+      await continueOnce();
+      unawaited(preload());
+    } catch (_) {
+      log('ads_wombo_result_continuation_failed', failed: true);
+      if (!actionStarted) {
+        try {
+          await continueOnce();
+        } catch (_) {}
       }
     } finally {
       _navigationBusy = false;

@@ -1,4 +1,3 @@
-import 'package:puzzle_duel_mobile/league/adaptive_league_config.dart';
 import 'package:puzzle_duel_mobile/progression/domain/profile_frame_tier.dart';
 
 /// League presentation is independent of PZD-63 Level/XP.
@@ -14,14 +13,11 @@ ProfileFrameTier? frameTierForLeague(String? leagueId) {
 bool leagueHidesOrnament(String? leagueId) => leagueId == 'nothingness';
 
 /// Career Profile V2: league presentation is independent of Level/XP.
-/// Flag OFF keeps the PZD-63 level frame. Guest Practice uses Demir/neutral.
+/// League is permanent. Guest Practice uses Demir/neutral.
 ProfileFrameTier? presentationFrameTier({
-  required bool leagueEnabled,
   required bool verified,
   String? leagueId,
-  ProfileFrameTier? levelTier,
 }) {
-  if (!leagueEnabled) return levelTier;
   if (!verified) return ProfileFrameTier.neutral;
   if (leagueHidesOrnament(leagueId)) return null;
   return frameTierForLeague(leagueId ?? 'iron');
@@ -33,8 +29,6 @@ String? parseLeagueId(Object? raw) {
   if (id == null || id.isEmpty) return null;
   return id;
 }
-
-bool adaptiveLeagueFramesEnabled() => adaptiveLeagueFeatureEnabled();
 
 String leagueDisplayName(String leagueId, {required bool turkish}) {
   const en = {

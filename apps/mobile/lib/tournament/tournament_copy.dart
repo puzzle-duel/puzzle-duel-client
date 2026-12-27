@@ -789,6 +789,29 @@ final class TournamentCopy {
   String get competitionUnavailable =>
       pick('Ranking unavailable.', 'Sıralama bilgisi yok.');
   String get closeProfilePreview => pick('Close', 'Kapat');
+  String get tournamentMode => pick('Tournament', 'Turnuva');
+  String get tournamentModeBlurb =>
+      pick('Daily ranked series', 'Günlük sıralamalı seri');
+  String get womboCombo => 'Wombo Combo';
+  String get womboComboBlurb => pick('8×8 combo hunt', '8×8 combo avı');
+  String get womboComboNew => pick('NEW MODE', 'YENİ MOD');
+  String get womboComboIntro => pick(
+    'Chain combos on an 8×8 board. Connect four or more matching shapes horizontally or vertically.',
+    '8×8 tahtada combo zincirle. Aynı şekilden dört veya daha fazla taşı yatay ya da dikey bağla.',
+  );
+  String get womboComboStart => pick('Start Wombo Combo', 'Wombo Combo başlat');
+  String get womboComboDone =>
+      pick('Wombo Combo complete', 'Wombo Combo bitti');
+  String get womboComboXpPending => pick(
+    'XP is confirmed by the server after this session.',
+    'XP bu oturumdan sonra sunucu tarafından onaylanır.',
+  );
+  String womboComboXpAwarded(int xp) => pick('+$xp XP', '+$xp XP');
+  String womboComboExtraMoves(int moves) =>
+      pick('+$moves extra moves', '+$moves ekstra hamle');
+  String get leagueRanking => pick('League / Ranking', 'Lig / Sıralama');
+  String get leagueRankingBlurb =>
+      pick('Weekly league table', 'Haftalık lig tablosu');
   String get practice => pick('Practice', 'Pratik Yap');
   String get practiceTitle => pick('Practice', 'Pratik Yap');
   String get practiceBlurb => pick(

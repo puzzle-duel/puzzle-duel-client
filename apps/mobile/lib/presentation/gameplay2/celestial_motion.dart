@@ -458,6 +458,29 @@ List<ScoreFlightLaunch> buildScoreFlights({
   bool reducedMotion = false,
 }) {
   final size = script.preState.boardSize;
+  final wombo = script.womboMove;
+  if (wombo != null) {
+    var stagger = 0;
+    return [
+      for (final wave in wombo.core.waves)
+        for (final group in wave.matchedGroups)
+          ScoreFlightLaunch(
+            id: '${script.resolutionId}:${wave.waveIndex}:${group.groupId}',
+            epoch: 0,
+            points: womboGroupScore(
+              groupSize: group.groupSize,
+              waveIndex: wave.waveIndex,
+              config: wombo.play.board.config,
+            ),
+            multiplier: wave.waveIndex,
+            cells: group.cells,
+            boardSize: size,
+            spawnDelayMs: reducedMotion
+                ? (stagger++ * CelestialMotion.reducedScoreStaggerMs)
+                : 0,
+          ),
+    ];
+  }
   final board = [
     for (final row in script.preState.cells) [for (final cell in row) cell],
   ];

@@ -8,6 +8,7 @@ import 'package:puzzle_duel_mobile/tournament/tournament_uat_app.dart';
 import 'package:puzzle_duel_mobile/tournament/uat_api.dart';
 
 import 'tournament_command_test.dart' show ScriptedUatApi;
+import '../league/verified_league_test_session.dart';
 import 'package:puzzle_duel_mobile/tutorial/tutorial_store.dart';
 
 void main() {
@@ -103,109 +104,73 @@ void main() {
     expect(find.byKey(const Key('practice')), findsOneWidget);
   });
 
-  testWidgets('Home→Leaderboard first frame selects Weekly only', (
-    tester,
-  ) async {
+  testWidgets('Home→League first frame selects standings only', (tester) async {
     final directory = Directory.systemTemp.createTempSync('pzd43-ux09-first');
     TutorialStore.forDirectory(directory).markCompleted();
-    addTearDown(() {
-      if (directory.existsSync()) directory.deleteSync(recursive: true);
-    });
-    var dailyGets = 0;
-    var weeklyGets = 0;
-    var weeksGets = 0;
+    addTearDown(() => directory.deleteSync(recursive: true));
     final gate = Completer<void>();
+    final requested = <String>[];
     final api = ScriptedUatApi((method, path, body) async {
-      if (path.contains('/leaderboards/daily')) {
-        dailyGets += 1;
-        return _dailyBoard();
-      }
-      if (path.endsWith('/weeks')) {
-        weeksGets += 1;
+      requested.add(path);
+      if (path == '/v1/tournament/league/standings') {
         await gate.future;
-        return const UatHttpResult(200, {
-          'weeks': ['2026-11-17'],
-        });
-      }
-      if (path.contains('/leaderboards/weekly')) {
-        weeklyGets += 1;
-        await gate.future;
-        return _weeklyBoard();
+        return _leagueBoard();
       }
       return _ok(method, path);
     });
-    await _pumpHome(tester, api, directory);
+    await _pumpHome(tester, api, directory, verified: true);
     await tester.scrollUntilVisible(find.byKey(const Key('leaderboard')), 200);
     await tester.tap(find.byKey(const Key('leaderboard')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 350));
-
-    expect(find.byKey(const Key('board-weekly')), findsOneWidget);
-    expect(_segmentSelected(tester, 'board-weekly'), isTrue);
-    expect(_segmentSelected(tester, 'board-daily'), isFalse);
-    expect(dailyGets, 0);
-
-    expect(weeksGets, 1);
-    expect(weeklyGets, 0);
+    expect(find.byKey(const Key('league-tab-standings')), findsOneWidget);
+    expect(find.byKey(const Key('league-loading')), findsOneWidget);
+    expect(find.byKey(const Key('board-daily')), findsNothing);
+    expect(requested.where((p) => p == '/v1/tournament/league/standings'), hasLength(1));
+    expect(requested.where((p) => p.contains('/league/summit')), isEmpty);
     gate.complete();
-    for (var i = 0; i < 80; i++) {
-      if (weeklyGets >= 1) break;
-      await tester.pump(const Duration(milliseconds: 50));
-    }
-    expect(weeklyGets, 1);
-    expect(dailyGets, 0);
-    expect(weeksGets, 1);
-    expect(_segmentSelected(tester, 'board-weekly'), isTrue);
+    await _pumpFrames(tester);
+    expect(find.byKey(const Key('league-self-row')), findsOneWidget);
+    expect(requested.where((p) => p.contains('/leaderboards/')), isEmpty);
   });
 
-  testWidgets('manual Weekly↔Daily switch and Home cycles stay stable', (
-    tester,
-  ) async {
+  testWidgets('League standings↔Summit and Home cycles stay stable', (tester) async {
     final directory = Directory.systemTemp.createTempSync('pzd43-ux09-cycle');
     TutorialStore.forDirectory(directory).markCompleted();
-    addTearDown(() {
-      if (directory.existsSync()) directory.deleteSync(recursive: true);
-    });
-    var dailyGets = 0;
+    addTearDown(() => directory.deleteSync(recursive: true));
+    final requested = <String>[];
     final api = ScriptedUatApi((method, path, body) async {
-      if (path.contains('/leaderboards/daily')) {
-        dailyGets += 1;
-        return _dailyBoard();
-      }
-      if (path.endsWith('/weeks')) {
+      requested.add(path);
+      if (path == '/v1/tournament/league/standings') return _leagueBoard();
+      if (path == '/v1/tournament/league/summit') {
         return const UatHttpResult(200, {
-          'weeks': ['2026-11-17', '2026-11-10'],
+          'state': 'OPEN',
+          'summit': {'leagueId': 'silver', 'division': 0},
+          'rows': [{'rank': 1, 'score': 20, 'nickname': 'Top', 'leagueId': 'silver'}],
         });
-      }
-      if (path.contains('/leaderboards/weekly')) {
-        return _weeklyBoard();
       }
       return _ok(method, path);
     });
-    await _pumpHome(tester, api, directory);
-
+    await _pumpHome(tester, api, directory, verified: true);
     for (var cycle = 0; cycle < 2; cycle++) {
       await tester.scrollUntilVisible(find.byKey(const Key('leaderboard')), 200);
       await tester.tap(find.byKey(const Key('leaderboard')));
       await _pumpFrames(tester);
-      expect(_segmentSelected(tester, 'board-weekly'), isTrue);
-
-      await tester.tap(find.byKey(const Key('board-daily')));
+      expect(find.byKey(const Key('league-self-row')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('league-tab-summit')));
       await _pumpFrames(tester);
-      expect(_segmentSelected(tester, 'board-daily'), isTrue);
-      expect(dailyGets, greaterThan(0));
-
-      await tester.tap(find.byKey(const Key('board-weekly')));
+      expect(find.text('Top'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('league-tab-standings')));
       await _pumpFrames(tester);
-      expect(_segmentSelected(tester, 'board-weekly'), isTrue);
-
-      await tester.tap(find.byKey(const Key('nav-back')));
+      expect(find.byKey(const Key('league-self-row')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('league-back')));
       await _pumpFrames(tester);
       expect(find.byKey(const Key('home-title')), findsOneWidget);
     }
+    expect(requested.where((p) => p.contains('/leaderboards/')), isEmpty);
   });
 
-  testWidgets('Results→Leaderboard still opens Weekly and returns to Results', (
+  testWidgets('Results→League returns to Results', (
     tester,
   ) async {
     final directory = Directory.systemTemp.createTempSync('pzd43-ux09-results');
@@ -266,22 +231,12 @@ void main() {
     await tester.tap(find.byKey(const Key('leaderboard')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
-    expect(_segmentSelected(tester, 'board-weekly'), isTrue);
+    expect(find.byKey(const Key('league-tab-standings')), findsOneWidget);
     await _pumpFrames(tester);
-    await tester.tap(find.byKey(const Key('nav-back')));
+    await tester.tap(find.byKey(const Key('league-back')));
     await _pumpFrames(tester);
     expect(find.byKey(const Key('results-score')), findsOneWidget);
   });
-}
-
-bool _segmentSelected(WidgetTester tester, String key) {
-  final material = tester.widget<Material>(
-    find.descendant(
-      of: find.byKey(Key(key)),
-      matching: find.byType(Material),
-    ).first,
-  );
-  return material.color == GameTokens.accent;
 }
 
 Color _bannerFill(WidgetTester tester) {
@@ -327,6 +282,12 @@ UatHttpResult _ok(String method, String path) {
   return const UatHttpResult(404, {'error': 'NOT_FOUND'});
 }
 
+UatHttpResult _leagueBoard() => const UatHttpResult(200, {
+  'state': 'OPEN',
+  'membership': {'leagueId': 'iron', 'division': 0},
+  'rows': [{'rank': 1, 'score': 10, 'nickname': 'Ada', 'self': true}],
+});
+
 UatHttpResult _weeklyBoard() {
   return const UatHttpResult(200, {
     'state': 'PROVISIONAL',
@@ -366,8 +327,9 @@ Future<void> _pumpFrames(WidgetTester tester, [int frames = 20]) async {
 Future<void> _pumpHome(
   WidgetTester tester,
   ScriptedUatApi api,
-  Directory directory,
-) async {
+  Directory directory, {
+  bool verified = false,
+}) async {
   tester.view.physicalSize = const Size(390, 844);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
@@ -380,6 +342,7 @@ Future<void> _pumpHome(
         playerLabel: 'ux0809',
       ),
       api: api,
+      sessionAuth: verified ? verifiedLeagueTestSession() : null,
       stateDirectory: directory,
       haptics: const SilentTournamentHaptics(),
     ),

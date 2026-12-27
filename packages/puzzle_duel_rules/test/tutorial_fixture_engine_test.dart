@@ -4,7 +4,10 @@ import 'package:test/test.dart';
 Piece p(Shape shape, Direction direction) =>
     Piece(shape: shape, direction: direction);
 
-GameState startBoard() {
+GameState startBoard({bool sharedPattern = false}) {
+  final changedStone = sharedPattern
+      ? p(Shape.circle, Direction.up)
+      : p(Shape.diamond, Direction.down);
   return parseInitialGameState({
     'rulesVersion': 'core-001.v2',
     'boardSize': 5,
@@ -23,7 +26,7 @@ GameState startBoard() {
         p(Shape.triangle, Direction.up).toJson(),
         p(Shape.triangle, Direction.down).toJson(),
         p(Shape.circle, Direction.up).toJson(),
-        p(Shape.diamond, Direction.down).toJson(),
+        changedStone.toJson(),
       ],
       [
         null,
@@ -124,5 +127,48 @@ void main() {
     }
     expect(state.board.turnsUsed, 3);
     expect(state.board.score, 5700);
+  });
+
+  test('shared tutorial keeps three moves and five-wave finale', () {
+    var state = startSharedPatternPinnedCelestialPractice(
+      board: startBoard(sharedPattern: true),
+      supply: supplyFor(seed),
+      queueSeed: seed,
+    );
+    expect(state.rulesId, kSharedPatternCelestialPracticeRules);
+    expect(scanSharedPatternGroups(state.board.cells).foundMatch, isFalse);
+    final sharedMoves = [
+      moves[0],
+      moves[1],
+      Move(offerIndex: 2, tap: Coordinate(row: 0, column: 2)),
+    ];
+    final scores = [300, 1200, 6100];
+    final cumulative = [
+      [1],
+      [1, 2],
+      [1, 2, 3, 4, 5],
+    ];
+    for (var i = 0; i < sharedMoves.length; i++) {
+      final before = state;
+      if (i == 2) {
+        expect(
+          state.board.offers[sharedMoves[i].offerIndex].pieceOrNull?.shape,
+          Shape.diamond,
+        );
+      }
+      final outcome = applyCelestialPracticeMove(state, sharedMoves[i]);
+      expect(outcome.result, isA<MoveApplied>());
+      final applied = outcome.result as MoveApplied;
+      expectSequential(applied, cumulative[i]);
+      expect(applied.finalState.score, scores[i]);
+      expect(applied.finalState.turnsUsed, i + 1);
+      expect(outcome.state.nextRowIndex, greaterThan(before.nextRowIndex));
+      expect(outcome.state.rulesId, kSharedPatternCelestialPracticeRules);
+      expect(
+        scanSharedPatternGroups(outcome.state.board.cells).foundMatch,
+        isFalse,
+      );
+      state = outcome.state;
+    }
   });
 }

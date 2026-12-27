@@ -1,5 +1,8 @@
 # PZD-74 — Interactive Gameplay Tutorial
 
+> **PZD-79 — final owner-approved rules, 2026-12-27.** [Current canonical contract](../../docs/features/PZD-79-shared-geometric-resolver.md). All new Practice, Tournament and Wombo sessions use the V2 pattern-first geometric matcher: horizontal/vertical runs ≥3, square, L, T, S/Z, U, plus and monotone staircase (rotations/reflections). Valid subpatterns may clear inside irregular groups; arbitrary connected 4+ never qualifies by size alone. Every cell is playable: zero fixed obstacles in generators and authoritative state, not a visual mask. Match by Shape; unique simultaneous clear, existing directional shift, FIFO row entry and rescan. Preserve existing board sizes, initial stone counts, scoring and moves; Wombo alone has group-size and wave-based move bonuses. Fairness and public replay parity are verified for the integrated source; staging activation, device UAT and diagnostics are separate gates. No new product flag or legacy fallback for new sessions. Historical contracts, data and evidence below are version-specific, not current defaults.
+
+
 **Status:** Seamless continuous-session rewrite on `feature/PZD-74-seamless-tutorial`. Physical iPhone UAT, Log Gönder HTTP 201 + reportId, and Inspector correlation remain NOT_RUN.  
 **Date:** 2026-12-23.  
 **Target:** client `version/0.0.9`.  
@@ -19,7 +22,11 @@
 - Tutorial uses the same Practice board renderer, full league frame, spawn queue, offer tray height, score HUD, and Ghost Stone preview. Dual Line LED remains the guided target cue.
 - Completion stays on the same board: `Hazırsın!` / `Pratiğe başla` overlay. No separate empty completion screen.
 
-## Continuous fixture
+## Current PZD-79 tutorial fixture
+
+The final Practice adapter is now used for the continuous 5×5, zero-obstacle tutorial. `tutorial-continuous-final-pattern-v2`, seed **1669**; the three guided legal moves continue one board, not three scripted boards. Green, green, purple: offer 0 tap [3,2] → 1 wave / combo 1 / cumulative score 300; offer 1 tap [0,0] → 2 waves / combo 2 / 1300; offer 0 tap [2,0] → 5 waves / combo 5 / 6300. Every score is calculated by the engine; no formula change. The common catalogue contains straight H/V, square, L, T, S/Z, U, plus, monotone staircase and valid partial geometry / true negatives. V2 treats previously negative staircase as positive; arbitrary size alone does not clear. Preserve guidance, skip, accessibility, completion and existing presentation; physical UAT remains required.
+
+## Historical continuous fixture (PZD-74 baseline; superseded for new sessions)
 - Deterministic CORE-001 board, validated with `applyCelestialPracticeMove` as one chain. Each move continues from the previous engine result. Board, score, offers, and Celestial Flow queue are not reset.
 - Tutorial celestial start uses `startPinnedCelestialPractice` once. Later guides use `GameSession.setTutorialGuide` and do not call `startPinnedTutorialRound` again.
 - Celestial seed 7. Start offers: circle/down, circle/up, diamond/up.
@@ -53,3 +60,6 @@
 - Continuous engine chain and pinned session continuity: cumulative score, real combo labels, no generation reset.
 - Three-move widget playthrough on the real board: same board element, cumulative score 300 → 1200 → 5700, BRAVO!/HARİKA!/EFSANE!/İNANILMAZ!, Celestial Flow row entry, same-board ready overlay, Practice CTA, no Flutter framework exception.
 - Splash, gameplay layout, auth, ads, league request, diagnostics policy, and Log Gönder helper regressions.
+
+## PZD-79 shared tutorial checkpoint — 2026-12-26
+The new guided fixture (seed 7, shared Practice resolver and FIFO) differs from the historical fixture at one initial stone [1,4] (circle/up), and third offer index 2 instead of 1. Guided taps unchanged. TS mirror preflight reproduced historical 300/1200/5700 and new 300/1200/6100, with real 1/2/5 waves and sequential combos; old fixture remains pinned in a regression test. Actual Dart chain and full widget test queued; no physical UAT yet. All original controls, explanations, animation and isolation remain. Ready overlay includes the shared pattern reference.

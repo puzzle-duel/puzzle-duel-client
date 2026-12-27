@@ -28,7 +28,6 @@ final class ProfileHero extends StatelessWidget {
     this.privateProgression,
     this.leagueId,
     this.leagueDivision = 0,
-    this.leagueEnabled,
     this.onShowcaseBadgeTap,
   });
 
@@ -53,7 +52,6 @@ final class ProfileHero extends StatelessWidget {
   final PrivateProgression? privateProgression;
   final String? leagueId;
   final int leagueDivision;
-  final bool? leagueEnabled;
   final ValueChanged<PublicShowcaseBadge>? onShowcaseBadgeTap;
 
   @override
@@ -65,14 +63,11 @@ final class ProfileHero extends StatelessWidget {
     final own = privateProgression;
     final pub = publicProgression ?? own?.asPublic;
     final showProgression = progressionOn && pub != null;
-    final leagueOn = leagueEnabled ?? adaptiveLeagueFramesEnabled();
     final presented = presentationFrameTier(
-      leagueEnabled: leagueOn,
       verified: verified || publicProgression != null || leagueId != null,
       leagueId: leagueId,
-      levelTier: pub?.frameTier,
     );
-    final hideOrnament = leagueOn && leagueHidesOrnament(leagueId);
+    final hideOrnament = leagueHidesOrnament(leagueId);
     return Column(
       key: const Key('profile-hero'),
       children: [
@@ -118,13 +113,11 @@ final class ProfileHero extends StatelessWidget {
           ProfileLevelChip(level: pub.level, maxWidth: 140),
           const SizedBox(height: 4),
           Text(
-            leagueOn
-                ? leagueTierLabel(
-                    leagueId: leagueId ?? 'iron',
-                    division: leagueDivision,
-                    turkish: copy.isTurkish,
-                  )
-                : copy.profileFramePrestigeName(pub.frameTier),
+            leagueTierLabel(
+              leagueId: leagueId ?? 'iron',
+              division: leagueDivision,
+              turkish: copy.isTurkish,
+            ),
             key: const Key('profile-hero-prestige-label'),
             textAlign: TextAlign.center,
             style: const TextStyle(

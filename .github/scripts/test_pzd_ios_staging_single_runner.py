@@ -11,7 +11,7 @@ import unittest
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 WORKFLOW = (ROOT / ".github/workflows/ios-firebase-staging.yml").read_text()
 SCRIPT = ROOT / ".github/scripts/pzd_ios_staging_ci_verify.sh"
-GATE = ROOT / "apps/mobile/scripts/pzd_ios_league_distribution_gate.sh"
+GATE = ROOT / "apps/mobile/scripts/pzd_ios_staging_distribution_gate.sh"
 SIGNED = ROOT / "apps/mobile/scripts/ios_staging_adhoc_distribution.sh"
 SHA = "a" * 40
 
@@ -59,7 +59,32 @@ class SingleRunnerWorkflowTest(unittest.TestCase):
         self.assertNotIn(" --unsigned", distribute)
         self.assertIn("|| 'pzd-ios-firebase-staging-distribute'", WORKFLOW)
         self.assertIn("cancel-in-progress: ${{ github.event_name == 'pull_request' }}", WORKFLOW)
-        self.assertIn("default: \"false\"", WORKFLOW)
+        self.assertIn("default: \"false\"", WORKFLOW)  # Owner approval only.
+        self.assertNotIn("adaptive_league_enabled:", WORKFLOW)
+        self.assertNotIn("PZD_ADAPTIVE_LEAGUE_ENABLED", WORKFLOW)
+        self.assertIn("PZD-79 verified staging release note missing", SCRIPT.read_text())
+        self.assertIn("PZD-79 verified staging release note missing", SIGNED.read_text())
+
+    def test_permanent_league_has_no_build_switch_and_staging_configs_match(self):
+        paths = [
+            ".github/workflows/pzd52-native-firebase.yml",
+            ".github/workflows/android-firebase-staging.yml",
+            ".github/scripts/pzd_ios_staging_ci_verify.sh",
+            "apps/mobile/scripts/ios_staging_adhoc_distribution.sh",
+            "apps/mobile/scripts/ios_staging_release_build.sh",
+        ]
+        required = (
+            "PZD_PUBLIC_PROFILE_ENABLED", "PZD_PLAYER_PROGRESSION_ENABLED",
+            "PZD_PRACTICE_COMBO_FRIENDLY_ENABLED", "PZD_PRACTICE_DYNAMIC_FUN_ENABLED",
+            "PZD_PRACTICE_CELESTIAL_FEEDBACK", "PZD_PRACTICE_CELESTIAL_FLOW_ENABLED",
+            "PZD_TOURNAMENT_CELESTIAL_FLOW_ENABLED", "PZD_TEST_ADS",
+        )
+        for path in paths:
+            with self.subTest(path=path):
+                source = (ROOT / path).read_text()
+                self.assertNotIn("PZD_ADAPTIVE_LEAGUE_ENABLED", source)
+                for flag in required:
+                    self.assertIn(flag + "=true", source)
 
     def test_signed_ipa_remains_verified_before_upload(self):
         signed = SIGNED.read_text()
@@ -89,9 +114,12 @@ class PreflightTest(unittest.TestCase):
         shutil.copyfile(GATE, scripts / GATE.name)
         (scripts / "pzd_pubspec_marketing_version.py").write_text('print("0.0.10")\n')
         for name in ("test_pzd_staging_version.py", "test_pzd_release_notes.py",
-                     "test_pzd_ios_league_distribution_gate.py",
+                     "test_pzd_ios_staging_distribution_gate.py",
                      "pzd_staging_release_notes.py"):
             (scripts / name).write_text("pass\n")
+        (scripts / "pzd_staging_release_notes.py").write_text(
+            'import os\nprint(os.environ.get("PZD_TEST_NOTES", "PZD-78 — league\\nPZD-79 — final engine"))\n'
+        )
         (ci / pathlib.Path(__file__).name).write_text("pass\n")
         (scripts / "ios_staging_release_build.sh").write_text("# PZD_IOS_CI_SIGNING\n")
         (scripts / "ios_staging_adhoc_distribution.sh").write_text("# pzd_next_staging_build_number.py\n")
@@ -113,7 +141,6 @@ class PreflightTest(unittest.TestCase):
             "GITHUB_RUN_ATTEMPT": "1", "GITHUB_REF": "refs/heads/version/0.0.10",
             "GITHUB_SHA": SHA, "PZD_OWNER_DISTRIBUTE": "1",
             "PZD_IOS_CI_SIGNING": "1", "PZD_FIREBASE_TESTER_GROUP": "internal-testers",
-            "PZD_ADAPTIVE_LEAGUE_ENABLED": "true",
             "PZD_FIREBASE_IOS_APP_ID": "1:450107669068:ios:86859a85eb442fc77052e9",
             "GITHUB_WORKFLOW_REF": "puzzle-duel/puzzle-duel-client/.github/workflows/ios-firebase-staging.yml@refs/heads/version/0.0.10",
         }
@@ -146,6 +173,13 @@ class PreflightTest(unittest.TestCase):
         }.items():
             with self.subTest(key=key):
                 self.assertNotEqual(self.run_preflight(**{key: value}).returncode, 0)
+                self.assertFalse(self.trace.exists())
+
+    def test_missing_staging_ready_release_items_stops_before_quality(self):
+        for notes in ("PZD-78 — league", "PZD-79 — final engine", ""):
+            with self.subTest(notes=notes):
+                result = self.run_preflight(PZD_TEST_NOTES=notes)
+                self.assertNotEqual(result.returncode, 0)
                 self.assertFalse(self.trace.exists())
 
     def test_quality_failure_stops_following_steps(self):

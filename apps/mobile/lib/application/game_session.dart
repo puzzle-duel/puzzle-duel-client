@@ -48,6 +48,9 @@ final class GameSessionView {
     this.scorePulse = 0,
     this.scoreEpoch = 0,
     this.scoreFlights = const [],
+    this.presentationMoveLimit,
+    this.bonusMovePulse = 0,
+    this.bonusMoveDelta = 0,
   });
 
   final GameScreenPhase phase;
@@ -75,6 +78,16 @@ final class GameSessionView {
   final int scorePulse;
   final int scoreEpoch;
   final List<ScoreFlightLaunch> scoreFlights;
+  final int? presentationMoveLimit;
+  final int bonusMovePulse;
+  final int bonusMoveDelta;
+
+  int get presentationMovesRemaining {
+    final state = canonicalState;
+    if (state == null) return 0;
+    final limit = presentationMoveLimit ?? state.moveLimit;
+    return (limit - state.turnsUsed).clamp(0, limit);
+  }
 
   bool get isResolving => phase == GameScreenPhase.resolving;
   bool get acceptsInput =>
@@ -117,6 +130,13 @@ final class GameSession extends ChangeNotifier {
   PracticeDynamicFunSupply? _dynamicFunSupply;
   CelestialPracticeState? _celestialPractice;
   CelestialRankedPublicBoard? _rankedCelestialBoard;
+  WomboCelestialState? _womboCelestial;
+  WomboPlayState? _womboPlay;
+  final List<Move> _womboMoves = [];
+
+  bool get isWombo => _womboPlay != null;
+  WomboPlayState? get womboPlay => _womboPlay;
+  List<Move> get womboMoves => List<Move>.unmodifiable(_womboMoves);
 
   /// True while this session is bound to a ranked/tournament celestial board.
   bool get isRankedCelestial => _rankedCelestialBoard != null;
@@ -133,6 +153,10 @@ final class GameSession extends ChangeNotifier {
   List<ScoreFlightLaunch> _scoreFlights = const [];
   final Set<String> _releasedFlightIds = {};
   int _receivedFlights = 0;
+  int? _presentationMoveLimit;
+  int _bonusMovePulse = 0;
+  int _bonusMoveDelta = 0;
+  final Map<int, int> _bonusByWave = {};
 
   /// Optional hook for tests: count of applyMove invocations.
   @visibleForTesting
@@ -259,6 +283,9 @@ final class GameSession extends ChangeNotifier {
     scorePulse: _scorePulse,
     scoreEpoch: _scoreEpoch,
     scoreFlights: _scoreFlights,
+    presentationMoveLimit: _presentationOpen ? _presentationMoveLimit : null,
+    bonusMovePulse: _bonusMovePulse,
+    bonusMoveDelta: _bonusMoveDelta,
   );
 
   /// The play HUD mounts one flight layer. Without it, score stays canonical.
@@ -327,6 +354,16 @@ final class GameSession extends ChangeNotifier {
     _presentationScore += launch.points;
     _scorePulse += 1;
     _receivedFlights += 1;
+    final wave = launch.multiplier;
+    if (_plannedFlights.every((item) =>
+        item.multiplier != wave || _creditedFlightIds.contains(item.id))) {
+      final bonus = _bonusByWave.remove(wave) ?? 0;
+      if (bonus > 0 && _presentationMoveLimit != null) {
+        _presentationMoveLimit = _presentationMoveLimit! + bonus;
+        _bonusMoveDelta = bonus;
+        _bonusMovePulse += 1;
+      }
+    }
     if (_receivedFlights >= _plannedFlights.length) {
       _presentationScore = _canonical?.score ?? _presentationScore;
       _presentationOpen = false;
@@ -359,6 +396,9 @@ final class GameSession extends ChangeNotifier {
     _releasedFlightIds.clear();
     _creditedFlightIds.clear();
     _receivedFlights = 0;
+    _presentationMoveLimit = null;
+    _bonusByWave.clear();
+    _bonusMoveDelta = 0;
   }
 
   void _armScorePresentation(AnimationScript script) {
@@ -375,6 +415,25 @@ final class GameSession extends ChangeNotifier {
     );
     if (plannedPoints != script.applied.scoreDelta) return;
     _presentationScore = script.preState.score;
+    final wombo = script.womboMove;
+    if (wombo != null && wombo.bonusMovesAwarded > 0) {
+      final config = wombo.play.board.config;
+      var granted = 0;
+      for (final wave in script.waves) {
+        final total = WomboPlayableCandidate.bonusMovesForWaves(wave.wave, config);
+        final delta = total - granted;
+        if (delta > 0) _bonusByWave[wave.wave] = delta;
+        granted = total;
+      }
+      // Never let the UI invent or lose a canonical bonus.
+      if (granted == wombo.bonusMovesAwarded &&
+          _bonusByWave.keys.every((wave) =>
+              _plannedFlights.any((flight) => flight.multiplier == wave))) {
+        _presentationMoveLimit = script.preState.moveLimit;
+      } else {
+        _bonusByWave.clear();
+      }
+    }
     _presentationOpen = true;
   }
 
@@ -387,7 +446,8 @@ final class GameSession extends ChangeNotifier {
           List<Piece?>.unmodifiable(row.map((cell) => cell.piece)),
       ]);
     }
-    return _rankedCelestialBoard?.preview ?? _celestialPractice?.queue;
+    return _womboCelestial?.queue ??
+        _rankedCelestialBoard?.preview ?? _celestialPractice?.queue;
   }
 
   /// Presentation-only queue progress; the full engine state is already committed.
@@ -412,6 +472,7 @@ final class GameSession extends ChangeNotifier {
   }
 
   void returnToMenu() {
+    _clearWomboPresentation();
     _invalidateResolutions();
     _generation += 1;
     _phase = GameScreenPhase.menu;
@@ -442,6 +503,7 @@ final class GameSession extends ChangeNotifier {
     GameState state, {
     CelestialRankedPublicBoard? celestial,
   }) {
+    _clearWomboPresentation();
     if (celestial != null && state != celestial.board) {
       throw ArgumentError('ranked public board mismatch');
     }
@@ -555,7 +617,7 @@ final class GameSession extends ChangeNotifier {
   }) {
     // Ranked Celestial must use a validated server receipt, never CORE-001
     // resolution with structural placeholder offers.
-    if (_rankedCelestialBoard != null) return null;
+    if (_rankedCelestialBoard != null || isWombo) return null;
     _authoritativeBusy = false;
     authoritativeOutcomeUnknown = false;
     _selectedOffer = null;
@@ -610,7 +672,71 @@ final class GameSession extends ChangeNotifier {
     PracticeAdaptiveVariant practiceAdaptiveVariant =
         PracticeAdaptiveVariant.standard,
     DynamicFunAblation practiceDynamicFunAblation = DynamicFunAblation.full,
+  }) => _startRound(
+    profile: profile,
+    seed: seed,
+    practiceComboFriendly: practiceComboFriendly,
+    practiceDynamicFun: practiceDynamicFun,
+    practiceCelestialFlow: practiceCelestialFlow,
+    practiceAdaptiveVariant: practiceAdaptiveVariant,
+    practiceDynamicFunAblation: practiceDynamicFunAblation,
+    sharedPattern: false,
+  );
+
+  /// New offline Practice rounds always use the common geometry and FIFO.
+  /// Historical callers remain pinned to their own generator/replay identity.
+  bool startSharedPatternPracticeRound({
+    required DifficultyProfile profile,
+    required int seed,
   }) {
+    if (onAuthoritativeTap != null || predictionEnabled) {
+      throw StateError('shared Practice must remain offline');
+    }
+    return _startRound(
+      profile: profile,
+      seed: seed,
+      practiceComboFriendly: true,
+      practiceDynamicFun: true,
+      practiceCelestialFlow: true,
+      practiceAdaptiveVariant: PracticeAdaptiveVariant.standard,
+      practiceDynamicFunAblation: DynamicFunAblation.full,
+      sharedPattern: true,
+    );
+  }
+
+  /// Only entry for new Practice rounds; legacy helpers remain for replay tests.
+  bool startFinalPatternPracticeRound({
+    required DifficultyProfile profile,
+    required int seed,
+  }) {
+    if (onAuthoritativeTap != null || predictionEnabled) {
+      throw StateError('final Practice must remain offline');
+    }
+    return _startRound(
+      profile: profile,
+      seed: seed,
+      practiceComboFriendly: true,
+      practiceDynamicFun: true,
+      practiceCelestialFlow: true,
+      practiceAdaptiveVariant: PracticeAdaptiveVariant.standard,
+      practiceDynamicFunAblation: DynamicFunAblation.full,
+      sharedPattern: true,
+      finalPattern: true,
+    );
+  }
+
+  bool _startRound({
+    required DifficultyProfile profile,
+    required int seed,
+    required bool practiceComboFriendly,
+    required bool practiceDynamicFun,
+    required bool practiceCelestialFlow,
+    required PracticeAdaptiveVariant practiceAdaptiveVariant,
+    required DynamicFunAblation practiceDynamicFunAblation,
+    required bool sharedPattern,
+    bool finalPattern = false,
+  }) {
+    _clearWomboPresentation();
     InteractionPerf.mark('session.startRound.begin');
     _invalidateResolutions();
     _generation += 1;
@@ -629,11 +755,22 @@ final class GameSession extends ChangeNotifier {
       final dynamicFun = InteractionPerf.spanSync(
         'session.generatePracticeDynamicFun',
         () {
-          return _factory.generatePracticeDynamicFun(
-            profile: profile,
-            seed: seed,
-            ablation: practiceDynamicFunAblation,
-          );
+          if (finalPattern) {
+            return _factory.generateFinalPatternPractice(
+              profile: profile,
+              seed: seed,
+            );
+          }
+          return sharedPattern
+              ? _factory.generateSharedPatternPractice(
+                  profile: profile,
+                  seed: seed,
+                )
+              : _factory.generatePracticeDynamicFun(
+                  profile: profile,
+                  seed: seed,
+                  ablation: practiceDynamicFunAblation,
+                );
         },
       );
       switch (dynamicFun) {
@@ -650,10 +787,18 @@ final class GameSession extends ChangeNotifier {
           if (practiceCelestialFlow &&
               onAuthoritativeTap == null &&
               !predictionEnabled) {
-            _celestialPractice = startCelestialPractice(challenge);
+            _celestialPractice = finalPattern
+                ? startFinalPatternCelestialPractice(challenge)
+                : sharedPattern
+                ? startSharedPatternCelestialPractice(challenge)
+                : startCelestialPractice(challenge);
             _canonical = _celestialPractice!.board;
-            _generatorVersionId = kCelestialPracticeGenerator;
-            _balanceLabel = kCelestialPracticeRules;
+            _generatorVersionId = finalPattern
+                ? kFinalPatternCelestialPracticeGenerator
+                : sharedPattern
+                ? kSharedPatternCelestialPracticeGenerator
+                : kCelestialPracticeGenerator;
+            _balanceLabel = _celestialPractice!.rulesId;
           }
           _phase = state.status == GameStatus.ended
               ? GameScreenPhase.ended
@@ -751,6 +896,7 @@ final class GameSession extends ChangeNotifier {
     required int guidedOfferIndex,
     required Coordinate guidedTap,
   }) {
+    _clearWomboPresentation();
     InteractionPerf.mark('session.startPinnedTutorialRound.begin');
     _invalidateResolutions();
     _generation += 1;
@@ -775,7 +921,7 @@ final class GameSession extends ChangeNotifier {
         recentShapes: const [],
         generatedCount: 0,
       );
-      _celestialPractice = startPinnedCelestialPractice(
+      _celestialPractice = startFinalPatternPinnedCelestialPractice(
         board: board,
         supply: supply,
         queueSeed: queueSeed,
@@ -783,8 +929,8 @@ final class GameSession extends ChangeNotifier {
       _canonical = _celestialPractice!.board;
       _dynamicFunSupply = supply;
       _generationFailure = null;
-      _generatorVersionId = kCelestialPracticeGenerator;
-      _balanceLabel = kCelestialPracticeRules;
+      _generatorVersionId = kFinalPatternCelestialPracticeGenerator;
+      _balanceLabel = kFinalPatternCelestialPracticeRules;
       _phase = GameScreenPhase.playing;
       notifyListeners();
       InteractionPerf.mark('session.startPinnedTutorialRound.ready');
@@ -810,6 +956,103 @@ final class GameSession extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Binds the authoritative Wombo state to the shared presentation only.
+  /// No legacy generator or CORE-001 match resolver is invoked on this path.
+  void startWomboPresentation(WomboCelestialState celestial) {
+    final play = celestial.play;
+    _invalidateResolutions();
+    _clearWomboPresentation();
+    _generation += 1;
+    _profile = null;
+    _seed = play.seed;
+    _womboCelestial = celestial;
+    _womboPlay = play;
+    _canonical = womboPresentationBoard(play.board);
+    _selectedOffer = null;
+    _clearFeedback();
+    _generationFailure = null;
+    _generatorVersionId = play.board.config.generatorId;
+    _balanceLabel = null;
+    _adaptiveVariant = null;
+    _dynamicFunSupply = null;
+    _celestialPractice = null;
+    _rankedCelestialBoard = null;
+    _tutorialOfferIndex = null;
+    _tutorialTap = null;
+    _authoritativeBusy = false;
+    authoritativeOutcomeUnknown = false;
+    _phase = play.board.status == GameStatus.ended
+        ? GameScreenPhase.ended
+        : GameScreenPhase.playing;
+    notifyListeners();
+  }
+
+  void _clearWomboPresentation() {
+    _womboCelestial = null;
+    _womboPlay = null;
+    _womboMoves.clear();
+  }
+
+  bool _submitWomboTap(Coordinate tap) {
+    final play = _womboPlay!;
+    final selected = _selectedOffer;
+    if (selected == null) {
+      _feedbackKind = MoveFeedbackKind.rejected;
+      _feedbackCode = 'select_offer_first';
+      notifyListeners();
+      return false;
+    }
+    final placedPiece = play.board.offers[selected].pieceOrNull;
+    if (placedPiece == null) {
+      _feedbackKind = MoveFeedbackKind.unsafe;
+      _feedbackCode = MoveSafety.offerUnavailable.wire;
+      notifyListeners();
+      return false;
+    }
+    final preState = _canonical!;
+    final move = Move(offerIndex: selected, tap: tap);
+    final previous = _womboCelestial!;
+    final celestial = applyWomboCelestialMove(previous, move);
+    final outcome = celestial.result;
+    switch (outcome) {
+      case WomboPlayMoveRejected(:final core):
+        _feedbackKind = MoveFeedbackKind.rejected;
+        _feedbackCode = core.code.wire;
+        notifyListeners();
+        return true;
+      case WomboPlayMoveUnsafe(:final core):
+        _feedbackKind = MoveFeedbackKind.unsafe;
+        _feedbackCode = core.reason.name;
+        notifyListeners();
+        return true;
+      case WomboPlayMoveApplied():
+        final projected = womboPresentationMove(outcome);
+        _womboCelestial = celestial.state;
+        _womboPlay = outcome.play;
+        _womboMoves.add(move);
+        _canonical = projected.finalState;
+        _selectedOffer = null;
+        _clearFeedback();
+        _resolutionSeq += 1;
+        _activeResolutionId = _resolutionSeq;
+        _script = AnimationScript(
+          generation: _generation,
+          resolutionId: _activeResolutionId,
+          preState: preState,
+          applied: projected,
+          placedPiece: placedPiece,
+          womboMove: outcome,
+          celestialFlow: celestial,
+          preFlowQueue: previous.queue,
+        );
+        _visibleFlowSteps = 0;
+        _armScorePresentation(_script!);
+        _phase = GameScreenPhase.resolving;
+        notifyListeners();
+        return true;
+    }
+  }
+
   void clearTutorialGuide() {
     _tutorialOfferIndex = null;
     _tutorialTap = null;
@@ -831,6 +1074,7 @@ final class GameSession extends ChangeNotifier {
   /// Single serialized move path. Returns false when the tap is ignored.
   bool submitTap(Coordinate tap) {
     if (!view.acceptsInput) return false;
+    if (_womboPlay != null) return _submitWomboTap(tap);
     if (_tutorialTap != null && tap != _tutorialTap) return false;
     if (_rankedCelestialBoard != null && onAuthoritativeTap == null) {
       return false;
@@ -1147,7 +1391,13 @@ final class GameSession extends ChangeNotifier {
       returnToMenu();
       return;
     }
-    startRound(profile: profile, seed: seed);
+    if (_celestialPractice?.usesFinalPatterns == true) {
+      startFinalPatternPracticeRound(profile: profile, seed: seed);
+    } else if (_celestialPractice?.usesSharedPatterns == true) {
+      startSharedPatternPracticeRound(profile: profile, seed: seed);
+    } else {
+      startRound(profile: profile, seed: seed);
+    }
   }
 
   void _invalidateResolutions() {

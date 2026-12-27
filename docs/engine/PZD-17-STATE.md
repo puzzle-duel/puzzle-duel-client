@@ -1,5 +1,8 @@
 # PZD-17 immutable state and input validation
 
+> **PZD-79 — final owner-approved rules, 2026-12-27.** [Current canonical contract](../../docs/features/PZD-79-shared-geometric-resolver.md). All new Practice, Tournament and Wombo sessions use the V2 pattern-first geometric matcher: horizontal/vertical runs ≥3, square, L, T, S/Z, U, plus and monotone staircase (rotations/reflections). Valid subpatterns may clear inside irregular groups; arbitrary connected 4+ never qualifies by size alone. Every cell is playable: zero fixed obstacles in generators and authoritative state, not a visual mask. Match by Shape; unique simultaneous clear, existing directional shift, FIFO row entry and rescan. Preserve existing board sizes, initial stone counts, scoring and moves; Wombo alone has group-size and wave-based move bonuses. Fairness and public replay parity are verified for the integrated source; staging activation, device UAT and diagnostics are separate gates. No new product flag or legacy fallback for new sessions. Historical contracts, data and evidence below are version-specific, not current defaults.
+
+
 The first rules module is the pure Dart package [`packages/puzzle_duel_rules`](../../packages/puzzle_duel_rules/README.md). It validates `core-001.v1` and `core-001.v2` state and move documents. It does not place, match, clear, shift, score, or generate a puzzle.
 
 [ADR-001](../adr/ADR-001-client-stack.md) stays Accepted. This change does not accept another ADR and does not edit [the gameplay fixtures](../contracts/gameplay/v1/README.md) or [the v2 terminal-offer suite](../contracts/gameplay/v2/README.md).

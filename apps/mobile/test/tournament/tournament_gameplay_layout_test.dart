@@ -173,7 +173,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
     expect(find.byKey(const Key('practice-budget')), findsOneWidget);
-    expect(find.textContaining('5×5 board, 15 moves'), findsOneWidget);
+    expect(find.textContaining('7×7 board, 21 moves'), findsOneWidget);
     expect(find.text('Hamle kaldı'), findsNothing);
   });
 }

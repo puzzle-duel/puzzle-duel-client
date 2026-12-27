@@ -1,4 +1,7 @@
 # PUZZLE DUEL — GAMEPLAY 2.0
+
+> **PZD-79 — final owner-approved rules, 2026-12-27.** [Current canonical contract](../../docs/features/PZD-79-shared-geometric-resolver.md). All new Practice, Tournament and Wombo sessions use the V2 pattern-first geometric matcher: horizontal/vertical runs ≥3, square, L, T, S/Z, U, plus and monotone staircase (rotations/reflections). Valid subpatterns may clear inside irregular groups; arbitrary connected 4+ never qualifies by size alone. Every cell is playable: zero fixed obstacles in generators and authoritative state, not a visual mask. Match by Shape; unique simultaneous clear, existing directional shift, FIFO row entry and rescan. Preserve existing board sizes, initial stone counts, scoring and moves; Wombo alone has group-size and wave-based move bonuses. Fairness and public replay parity are verified for the integrated source; staging activation, device UAT and diagnostics are separate gates. No new product flag or legacy fallback for new sessions. Historical contracts, data and evidence below are version-specific, not current defaults.
+
 ## Deterministik oyun motoru, özel taşlar, combo, animasyon, ses ve haptic tasarım şartnamesi
 
 **Tarih:** 6 Aralık 2026 · **Revizyon:** 1.1 · **Durum:** Geliştirme tasarım adayı / denge değerleri UAT onayına tabi  

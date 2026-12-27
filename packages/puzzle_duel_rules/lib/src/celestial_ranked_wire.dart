@@ -6,6 +6,21 @@ const kCelestialRankedRules = 'core-001.v3.celestial-flow.v1';
 const kCelestialRankedGenerator = 'gen-001.tournament.celestial-flow.v1';
 const kCelestialRankedBalance = 'tournament.celestial-flow.balance.v1';
 const kCelestialRankedPresentation = 'celestial-flow.presentation.v1';
+const kFinalCelestialRankedRules = 'core-001.v3.celestial-flow.geometric.v2';
+const kFinalCelestialRankedGenerator =
+    'gen-001.tournament.celestial-flow.geometric.v2';
+const kFinalCelestialRankedBalance =
+    'tournament.celestial-flow.balance.geometric.v2';
+const kFinalCelestialRankedPresentation =
+    'celestial-flow.presentation.geometric.v2';
+
+// Explicit candidate receipt identity. Never accepted by legacy live dispatch.
+const kSharedPatternCelestialRankedRules =
+    'core-001.v3.celestial-flow.geometric.candidate.v1';
+const kSharedPatternCelestialRankedGenerator =
+    'gen-001.tournament.celestial-flow.geometric.candidate.v1';
+const kSharedPatternCelestialRankedPresentation =
+    'celestial-flow.presentation.geometric.candidate.v1';
 
 Never _rankedWireFail() =>
     throw const FormatException('invalid_celestial_ranked_wire');
@@ -75,15 +90,36 @@ final class CelestialRankedPublicBoard {
     this.preview,
     this.planDigest,
     this.stateHash,
+    this._sharedPattern,
+    this._finalPattern,
   );
   final GameState board;
   final int cursor;
   final List<List<Piece?>> preview;
   final String planDigest;
   final String stateHash;
+  final bool _sharedPattern;
+  final bool _finalPattern;
 }
 
-CelestialRankedPublicBoard parseCelestialRankedPublicBoard(Object? raw) {
+CelestialRankedPublicBoard parseCelestialRankedPublicBoard(Object? raw) =>
+    _parseCelestialRankedPublicBoard(
+      raw,
+      sharedPattern: false,
+      finalPattern: raw is Map && raw['contract'] == kFinalCelestialRankedRules,
+    );
+
+/// Explicit offline candidate entry. The active ranked parser remains pinned
+/// to the legacy wire identity until replay and fairness gates are approved.
+CelestialRankedPublicBoard parseSharedPatternCelestialRankedPublicBoard(
+  Object? raw,
+) => _parseCelestialRankedPublicBoard(raw, sharedPattern: true);
+
+CelestialRankedPublicBoard _parseCelestialRankedPublicBoard(
+  Object? raw, {
+  required bool sharedPattern,
+  bool finalPattern = false,
+}) {
   final map = _rankedWireObject(raw, {
     'contract',
     'generatorVersion',
@@ -94,9 +130,22 @@ CelestialRankedPublicBoard parseCelestialRankedPublicBoard(Object? raw) {
     'board',
     'stateHash',
   });
-  if (map['contract'] != kCelestialRankedRules ||
-      map['generatorVersion'] != kCelestialRankedGenerator ||
-      map['balanceVersion'] != kCelestialRankedBalance) {
+  final contract = finalPattern
+      ? kFinalCelestialRankedRules
+      : sharedPattern
+      ? kSharedPatternCelestialRankedRules
+      : kCelestialRankedRules;
+  final generator = finalPattern
+      ? kFinalCelestialRankedGenerator
+      : sharedPattern
+      ? kSharedPatternCelestialRankedGenerator
+      : kCelestialRankedGenerator;
+  if (map['contract'] != contract ||
+      map['generatorVersion'] != generator ||
+      map['balanceVersion'] !=
+          (finalPattern
+              ? kFinalCelestialRankedBalance
+              : kCelestialRankedBalance)) {
     _rankedWireFail();
   }
   final visible = _rankedWireObject(map['board'], {
@@ -130,6 +179,14 @@ CelestialRankedPublicBoard parseCelestialRankedPublicBoard(Object? raw) {
       for (final piece in placeholders.skip(turns)) piece.toJson(),
     ],
   });
+  if (finalPattern &&
+      (board.blocked.isNotEmpty ||
+          scanSharedPatternGroupsV2(board.cells).foundMatch)) {
+    _rankedWireFail();
+  }
+  if (sharedPattern && scanSharedPatternGroups(board.cells).foundMatch) {
+    _rankedWireFail();
+  }
   final cursor = _rankedWireInt(
     map['cursor'],
     0,
@@ -141,6 +198,8 @@ CelestialRankedPublicBoard parseCelestialRankedPublicBoard(Object? raw) {
     _rankedWirePreview(map['preview'], size),
     _rankedWireHash(map['rowPlanDigest']),
     _rankedWireHash(map['stateHash']),
+    sharedPattern,
+    finalPattern,
   );
 }
 
@@ -180,7 +239,52 @@ CelestialRankedPresentation parseCelestialRankedPresentation(
   required CelestialRankedPublicBoard pre,
   required Move move,
   required String expectedAfterHash,
+}) => _parseCelestialRankedPresentation(
+  raw,
+  pre: pre,
+  move: move,
+  expectedAfterHash: expectedAfterHash,
+  sharedPattern: false,
+  finalPattern: pre._finalPattern,
+);
+
+/// Candidate-only receipt verifier, using the same chronology as legacy
+/// ranked play and the approved shared geometric clear operation.
+CelestialRankedPresentation parseSharedPatternCelestialRankedPresentation(
+  Object? raw, {
+  required CelestialRankedPublicBoard pre,
+  required Move move,
+  required String expectedAfterHash,
+}) => _parseCelestialRankedPresentation(
+  raw,
+  pre: pre,
+  move: move,
+  expectedAfterHash: expectedAfterHash,
+  sharedPattern: true,
+);
+
+CelestialRankedPresentation _parseCelestialRankedPresentation(
+  Object? raw, {
+  required CelestialRankedPublicBoard pre,
+  required Move move,
+  required String expectedAfterHash,
+  required bool sharedPattern,
+  bool finalPattern = false,
 }) {
+  if (pre._sharedPattern != sharedPattern ||
+      pre._finalPattern != finalPattern) {
+    _rankedWireFail();
+  }
+  final clear = finalPattern
+      ? clearSharedPatternMatchesV2
+      : sharedPattern
+      ? clearSharedPatternMatches
+      : clearMatches;
+  final version = finalPattern
+      ? kFinalCelestialRankedPresentation
+      : sharedPattern
+      ? kSharedPatternCelestialRankedPresentation
+      : kCelestialRankedPresentation;
   final map = _rankedWireObject(raw, {
     'version',
     'beforeHash',
@@ -191,10 +295,14 @@ CelestialRankedPresentation parseCelestialRankedPresentation(
     'events',
     'snapshot',
   });
-  final post = parseCelestialRankedPublicBoard(map['snapshot']);
+  final post = _parseCelestialRankedPublicBoard(
+    map['snapshot'],
+    sharedPattern: sharedPattern,
+    finalPattern: finalPattern,
+  );
   final original = pre.board;
   final size = original.boardSize;
-  if (map['version'] != kCelestialRankedPresentation ||
+  if (map['version'] != version ||
       map['beforeHash'] != pre.stateHash ||
       map['afterHash'] != expectedAfterHash ||
       post.stateHash != expectedAfterHash ||
@@ -258,7 +366,7 @@ CelestialRankedPresentation parseCelestialRankedPresentation(
         'moved',
         'scoreDelta',
       });
-      final match = clearMatches(cells);
+      final match = clear(cells);
       final groups = match.matchGroupCount;
       if (!match.foundMatch ||
           groups < 1 ||
@@ -325,7 +433,7 @@ CelestialRankedPresentation parseCelestialRankedPresentation(
       final nextQueue = _rankedWirePreview(event['preview'], size);
       if (pending <= 0 ||
           steps.length >= kCelestialMaxRowsPerTurn ||
-          clearMatches(cells).foundMatch ||
+          clear(cells).foundMatch ||
           event['rowIndex'] != cursor ||
           !_rankedWireRowEqual(entered, queue.first) ||
           !_rankedWireRowEqual(exited, cells.last) ||
@@ -373,7 +481,7 @@ CelestialRankedPresentation parseCelestialRankedPresentation(
       score != map['scoreDelta'] ||
       original.score + score != post.board.score ||
       cursor != post.cursor ||
-      clearMatches(cells).foundMatch ||
+      clear(cells).foundMatch ||
       !_rankedWireRowsEqual(cells, post.board.cells) ||
       !_sameCoordinates(blocked, post.board.blocked) ||
       !_rankedWireRowsEqual(queue, post.preview))

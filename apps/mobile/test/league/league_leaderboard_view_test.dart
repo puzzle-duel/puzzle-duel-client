@@ -3,7 +3,6 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:puzzle_duel_mobile/league/adaptive_league_config.dart';
 import 'package:puzzle_duel_mobile/tournament/guest_auth.dart';
 import 'package:puzzle_duel_mobile/tournament/league_leaderboard_view.dart';
 import 'package:puzzle_duel_mobile/tournament/league_player_row.dart';
@@ -58,9 +57,6 @@ TournamentController _controller({
 }
 
 void main() {
-  tearDown(() {
-    debugAdaptiveLeagueEnabledOverride = null;
-  });
 
   testWidgets('league board has standings and summit tabs only', (
     tester,
@@ -547,7 +543,6 @@ void main() {
   testWidgets('summit pagination pins self only while off the visible page', (
     tester,
   ) async {
-    debugAdaptiveLeagueEnabledOverride = true;
     final dir = Directory.systemTemp.createTempSync('pzd73-league-page');
     addTearDown(() {
       if (dir.existsSync()) dir.deleteSync(recursive: true);
@@ -650,7 +645,6 @@ void main() {
   testWidgets(
     'summit does not insert a league-only self into the summit list',
     (tester) async {
-      debugAdaptiveLeagueEnabledOverride = true;
       final dir = Directory.systemTemp.createTempSync('pzd73-summit-outsider');
       addTearDown(() {
         if (dir.existsSync()) dir.deleteSync(recursive: true);

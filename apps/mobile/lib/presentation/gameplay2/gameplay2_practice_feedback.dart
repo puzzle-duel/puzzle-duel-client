@@ -78,6 +78,17 @@ final class Gameplay2PracticeFeedbackController extends ChangeNotifier {
   PendingRankedPlacement? _lastPendingPlacement;
   bool _skipConfirmedPlacementCue = false;
   Timer? _comboClearTimer;
+  Timer? _scoreFlameTimer;
+  String? _scoreFlameResolution;
+  int _scoreFlameSerial = 0;
+  int _scoreHeatTier = 0;
+  int _scoreHeatResolutionTier = 0;
+
+  /// Realized 4/5/6+ reward tiers, distinct from predicted wave counts.
+  static const scoreFlameDuration = Duration(seconds: 4);
+  int get scoreFlameSerial => _scoreFlameSerial;
+  int get scoreHeatTier => _scoreHeatTier;
+  bool get scoreFlameActive => _scoreHeatTier >= 6;
   final Set<String> _playedAudioKeys = {};
   final Set<String> _playedHapticKeys = {};
 
@@ -105,6 +116,9 @@ final class Gameplay2PracticeFeedbackController extends ChangeNotifier {
   void enterBackground() {
     _audio.background();
     _haptics.cancel();
+    final wasBurning = _scoreHeatTier > 0;
+    _clearScoreFlame();
+    if (_alive && wasBurning) notifyListeners();
   }
 
   void leaveBackground() {
@@ -115,6 +129,9 @@ final class Gameplay2PracticeFeedbackController extends ChangeNotifier {
   void cancelActive({bool bumpGeneration = true}) {
     _comboClearTimer?.cancel();
     _comboClearTimer = null;
+    _clearScoreFlame();
+    _scoreFlameResolution = null;
+    _scoreHeatResolutionTier = 0;
     _audio.invalidate();
     _haptics.cancel();
     comboCue = null;
@@ -156,10 +173,15 @@ final class Gameplay2PracticeFeedbackController extends ChangeNotifier {
     explosionFlash = null;
     _resetAtmosphere();
     _visualReducedMotion = reducedMotion;
+    if (_generation != script.generation) {
+      _clearScoreFlame();
+      _scoreFlameResolution = null;
+      _scoreHeatResolutionTier = 0;
+    }
     _resolutionId = script.resolutionId;
     _generation = script.generation;
     _waveCount = waveCountOverride ?? script.waves.length;
-    _cumulativeComboByWave = script.applied.cumulativeComboByWave;
+    _cumulativeComboByWave = script.presentationComboByWave;
     _peakRewardCombo = _cumulativeComboByWave.isEmpty
         ? 0
         : _cumulativeComboByWave.last;
@@ -214,6 +236,7 @@ final class Gameplay2PracticeFeedbackController extends ChangeNotifier {
           _raiseCombo(rewardCombo);
         }
         _noteAtmosphere(physicalWave: physicalWave, rewardCombo: rewardCombo);
+        if (rewardCombo >= 4) _raiseScoreHeat(rewardCombo);
         if (_visualReducedMotion) {
           // Keep readable typography; drop traveling FX.
           explosionFlash = null;
@@ -345,6 +368,33 @@ final class Gameplay2PracticeFeedbackController extends ChangeNotifier {
     if (decision == null) return;
     _atmosphereLedger = decision.ledger;
     if (decision.cue != null) atmosphereCue = decision.cue;
+  }
+
+  void _clearScoreFlame() {
+    _scoreFlameTimer?.cancel();
+    _scoreFlameTimer = null;
+    _scoreHeatTier = 0;
+  }
+
+  void _raiseScoreHeat(int rewardCombo) {
+    final identity = '$_generation|$_resolutionId';
+    final tier = rewardCombo.clamp(4, 6);
+    if (_scoreFlameResolution != identity) {
+      _scoreFlameResolution = identity;
+      _scoreHeatResolutionTier = 0;
+    }
+    if (tier <= _scoreHeatResolutionTier) return;
+    _scoreHeatResolutionTier = tier;
+    // A new lower combo must not cut short the preceding higher-tier effect.
+    if (tier < _scoreHeatTier) return;
+    _scoreFlameTimer?.cancel();
+    _scoreHeatTier = tier;
+    final serial = ++_scoreFlameSerial;
+    _scoreFlameTimer = Timer(scoreFlameDuration, () {
+      if (!_alive || _scoreFlameSerial != serial) return;
+      _clearScoreFlame();
+      notifyListeners();
+    });
   }
 
   void _raiseCombo(int rewardCombo) {

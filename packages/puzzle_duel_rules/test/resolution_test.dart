@@ -5,6 +5,37 @@ import 'package:puzzle_duel_rules/puzzle_duel_rules.dart';
 import 'package:test/test.dart';
 
 void main() {
+  test('candidate clears square, legacy does not', () {
+    final piece = {'shape': 'circle', 'direction': 'up'};
+    final raw = _blank();
+    raw['cells'] = [
+      [null, null, null, null, null],
+      [null, piece, piece, null, null],
+      [null, piece, null, null, null],
+      [null, null, null, null, null],
+      [null, null, null, null, null],
+    ];
+    raw['offers'] = [
+      piece,
+      {'shape': 'diamond', 'direction': 'down'},
+      {'shape': 'triangle', 'direction': 'left'},
+    ];
+    final state = parseInitialGameState(raw);
+    final move = parseMove({
+      'offerIndex': 0,
+      'tap': [2, 2],
+    });
+    final legacy = applyMove(state, move) as MoveApplied;
+    final result = applySharedPatternProbeMove(state, move) as MoveApplied;
+    expect(legacy.scoreDelta, 0);
+    expect(result.scoreDelta, 400);
+    expect(result.waves.single.matchGroupCount, 1);
+    expect(result.turnsUsed, 1);
+    expect(result.waves.single.cleared.length, 4);
+    expect(scanSharedPatternGroups(result.finalState.cells).foundMatch, false);
+    expect(applySharedPatternProbeMove(state, move), result);
+  });
+
   group('v1 fullMove golden fixtures', () {
     for (final name in const [
       '01-place-right-free.json',

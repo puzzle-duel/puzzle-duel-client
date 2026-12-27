@@ -58,3 +58,7 @@ python3 apps/mobile/scripts/pzd_staging_release_notes.py \
 ```
 
 Firebase upload still requires explicit owner approval for that package. Manifest updates are not distribution approval.
+
+## PZD-79 release gate
+
+Do not mark new engine complete solely from simulation or CI. Release manifest/source must include exact final Practice/Tournament/Wombo rules and generator identities, obstacle-free boards, updated tutorial, and required tests; confirm accepted PR ancestry. Owner fairness approval retains economy, not distribution approval. Both staging packages use matching release source/configuration and authorized staging epoch, with physical UAT + Log Gönder/Inspector before promotion.

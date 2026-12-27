@@ -81,7 +81,7 @@ void main() {
     await tester.tap(find.byKey(const Key('practice-easy')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
-    expect(find.textContaining('5×5 board'), findsOneWidget);
+    expect(find.textContaining('7×7 board, 21 moves'), findsOneWidget);
 
     final identity = PracticeIdentityStore(directory, random: Random(1));
     await identity.load();

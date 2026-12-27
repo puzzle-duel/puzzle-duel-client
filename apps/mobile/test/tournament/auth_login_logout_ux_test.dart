@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:puzzle_duel_mobile/presentation/feedback/app_top_banner.dart';
 import 'package:puzzle_duel_mobile/tournament/auth_coordinator.dart';
+import 'package:puzzle_duel_mobile/tournament/own_public_identity_card.dart';
 import 'package:puzzle_duel_mobile/tournament/guest_auth.dart';
 import 'package:puzzle_duel_mobile/tournament/provider_auth.dart';
 import 'package:puzzle_duel_mobile/tournament/provider_sign_in.dart';
@@ -297,7 +298,8 @@ void main() {
     await _pumpApp(tester, verified: true);
     await tester.tap(find.byKey(const Key('profile')));
     await _settle(tester);
-    expect(find.byKey(const Key('profile-account-verified')), findsOneWidget);
+    expect(find.byKey(const Key('profile-sign-out')), findsOneWidget);
+    expect(find.byType(OwnPublicIdentityCard), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('profile-sign-out')));
     await _settle(tester);
@@ -306,8 +308,8 @@ void main() {
     await tester.tap(find.byKey(const Key('profile-sign-out-cancel')));
     await _settle(tester);
     expect(find.byKey(const Key('profile-sign-out-dialog')), findsNothing);
-    expect(find.byKey(const Key('profile-account-verified')), findsOneWidget);
-    expect(find.byKey(const Key('profile-header')), findsOneWidget);
+    expect(find.byKey(const Key('profile-sign-out')), findsOneWidget);
+    expect(find.byType(OwnPublicIdentityCard), findsOneWidget);
   });
 
   testWidgets('logout confirm shows loading and updates to guest live', (
@@ -387,7 +389,8 @@ void main() {
     await tester.tap(find.byKey(const Key('profile-sign-out-confirm')));
     await _settle(tester);
     expect(find.byKey(const Key('auth-logout-failure')), findsOneWidget);
-    expect(find.byKey(const Key('profile-account-verified')), findsOneWidget);
+    expect(find.byKey(const Key('profile-sign-out')), findsOneWidget);
+    expect(find.byType(OwnPublicIdentityCard), findsOneWidget);
   });
 
   testWidgets('auth sheet shows only unified provider buttons', (tester) async {
@@ -425,12 +428,13 @@ void main() {
       await _settle(tester);
 
       expect(find.byKey(const Key('auth-sheet-title')), findsNothing);
-      expect(find.byKey(const Key('profile-account-verified')), findsOneWidget);
+      expect(find.byKey(const Key('profile-sign-out')), findsOneWidget);
+      expect(find.byType(OwnPublicIdentityCard), findsOneWidget);
       expect(providers.continueCalls, 1);
       expect(providers.linkCalls, 0);
       expect(providers.loginCalls, 0);
       expect(find.byKey(const Key('offer-tray')), findsNothing);
-      expect(find.byKey(const Key('profile-header')), findsOneWidget);
+      expect(find.byType(OwnPublicIdentityCard), findsOneWidget);
     },
   );
 
@@ -447,7 +451,8 @@ void main() {
       await _settle(tester);
 
       expect(find.byKey(const Key('account-switch-dialog')), findsNothing);
-      expect(find.byKey(const Key('profile-account-verified')), findsOneWidget);
+      expect(find.byKey(const Key('profile-sign-out')), findsOneWidget);
+      expect(find.byType(OwnPublicIdentityCard), findsOneWidget);
       expect(providers.continueCalls, 1);
       expect(providers.confirmContinueCalls, 0);
     },
@@ -477,7 +482,8 @@ void main() {
       await _settle(tester);
 
       expect(find.byKey(const Key('auth-sheet-title')), findsNothing);
-      expect(find.byKey(const Key('profile-account-verified')), findsOneWidget);
+      expect(find.byKey(const Key('profile-sign-out')), findsOneWidget);
+      expect(find.byType(OwnPublicIdentityCard), findsOneWidget);
       expect(providers.continueCalls, 1);
       expect(providers.confirmContinueCalls, 1);
     },
@@ -494,9 +500,10 @@ void main() {
     await _settle(tester);
     await tester.tap(find.byKey(const Key('auth-google')));
     await _settle(tester);
-    expect(find.byKey(const Key('profile-account-verified')), findsOneWidget);
+    expect(find.byKey(const Key('profile-sign-out')), findsOneWidget);
+    expect(find.byType(OwnPublicIdentityCard), findsOneWidget);
     expect(find.byKey(const Key('offer-tray')), findsNothing);
-    expect(find.byKey(const Key('profile-header')), findsOneWidget);
+    expect(find.byType(OwnPublicIdentityCard), findsOneWidget);
     expect(providers.continueCalls, 1);
   });
 
@@ -507,9 +514,10 @@ void main() {
     await _pumpApp(tester, verified: true, playerLabel: 'Verified');
     await tester.tap(find.byKey(const Key('profile')));
     await _settle(tester);
-    expect(find.byKey(const Key('profile-header-verified')), findsOneWidget);
-    expect(find.byKey(const Key('profile-account-verified')), findsOneWidget);
-    expect(find.text('Doğrulanmış hesap'), findsNWidgets(2));
+    expect(find.byType(OwnPublicIdentityCard), findsOneWidget);
+    expect(find.byKey(const Key('profile-sign-out')), findsOneWidget);
+    expect(find.byType(OwnPublicIdentityCard), findsOneWidget);
+    expect(find.byKey(const Key('profile-account-guest')), findsNothing);
 
     await tester.tap(find.byKey(const Key('profile-sign-out')));
     await _settle(tester);
@@ -519,7 +527,7 @@ void main() {
     expect(find.byKey(const Key('profile-header-guest')), findsOneWidget);
     expect(find.byKey(const Key('profile-account-guest')), findsOneWidget);
     expect(find.text('Misafir hesap'), findsNWidgets(2));
-    expect(find.byKey(const Key('profile-header-verified')), findsNothing);
+    expect(find.byType(OwnPublicIdentityCard), findsNothing);
     expect(find.text('Verified'), findsNothing);
   });
 

@@ -35,25 +35,25 @@ import 'package:puzzle_duel_mobile/tournament/guest_auth.dart';
 import 'package:puzzle_duel_mobile/tournament/guest_session_recovery.dart';
 import 'package:puzzle_duel_mobile/tournament/local_settings.dart';
 import 'package:puzzle_duel_mobile/tournament/app_state_directory.dart';
-import 'package:puzzle_duel_mobile/league/adaptive_league_config.dart';
 import 'package:puzzle_duel_mobile/league/league_frame.dart';
 import 'package:puzzle_duel_mobile/progression/domain/profile_frame_tier.dart';
 import 'package:puzzle_duel_mobile/tournament/league_leaderboard_view.dart';
 import 'package:puzzle_duel_mobile/tournament/player_profile_screen.dart';
-import 'package:puzzle_duel_mobile/tournament/public_player_profile_screen.dart';
 import 'package:puzzle_duel_mobile/tournament/public_profile.dart';
+import 'package:puzzle_duel_mobile/presentation/icons/pzd_lucide_icons.dart';
 import 'package:puzzle_duel_mobile/tournament/practice_flow.dart';
+import 'package:puzzle_duel_mobile/tournament/wombo_combo_flow.dart';
 import 'package:puzzle_duel_mobile/tournament/practice_identity.dart';
 import 'package:puzzle_duel_mobile/tournament/practice_store.dart';
 import 'package:puzzle_duel_mobile/tournament/provider_sign_in.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_controller.dart';
-import 'package:puzzle_duel_mobile/tournament/tournament_leaderboard_view.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_page_route.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_settings.dart';
 import 'package:puzzle_duel_mobile/tournament/uat_api.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_copy.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_nav.dart';
 import 'package:puzzle_duel_mobile/tutorial/tutorial_flow.dart';
+import 'package:puzzle_duel_mobile/tutorial/shared_pattern_lesson.dart';
 import 'package:puzzle_duel_mobile/tutorial/tutorial_store.dart';
 import 'package:puzzle_duel_mobile/tournament/weekly_tournament_calendar.dart';
 import 'package:puzzle_duel_mobile/tournament/weekly_tournament_overview.dart';
@@ -729,20 +729,9 @@ final class _TournamentShell extends StatelessWidget {
       TournamentPlace.daily || TournamentPlace.weekly =>
         controller.route.leaderboardReturn == TournamentPlace.home
             ? _HomeScreen(controller: controller, crashReporter: crashReporter)
-            : adaptiveLeagueFeatureEnabled()
-            ? LeagueLeaderboardView(
+            : LeagueLeaderboardView(
                 controller: controller,
                 onOpenOwnProfile: () => _openProfile(context, controller),
-              )
-            : TournamentLeaderboardView(
-                controller: controller,
-                onOpenPlayer: ({required self, publicId}) =>
-                    _openLeaderboardPlayer(
-                      context,
-                      controller,
-                      self: self,
-                      publicId: publicId,
-                    ),
               ),
       TournamentPlace.overview => _OverviewScreen(controller: controller),
       TournamentPlace.recovery => _RecoveryScreen(controller: controller),
@@ -819,46 +808,6 @@ void _openSettings(
   );
 }
 
-void _openLeaderboardPlayer(
-  BuildContext context,
-  TournamentController controller, {
-  required bool self,
-  String? publicId,
-}) {
-  if (!publicProfileFeatureEnabled()) {
-    if (self) {
-      _openProfile(context, controller);
-      return;
-    }
-    controller.presentAppFeedback(
-      kind: AppFeedbackKind.info,
-      message: TournamentCopy.of(context).profileUnavailable,
-    );
-    return;
-  }
-  final verified = controller.sessionAuth?.cachedAccess?.isVerified == true;
-  if (self || !verified) {
-    if (!self) {
-      controller.presentAppFeedback(
-        kind: AppFeedbackKind.info,
-        message: TournamentCopy.of(context).guestPublicDenied,
-      );
-      return;
-    }
-    _openProfile(context, controller);
-    return;
-  }
-  if (publicId == null || publicId.isEmpty) return;
-  controller.haptics.selection();
-  Navigator.of(context).push(
-    tournamentPageRoute<void>(
-      settings: const RouteSettings(name: 'public-player-profile'),
-      builder: (context) =>
-          PublicPlayerProfileScreen(controller: controller, publicId: publicId),
-    ),
-  );
-}
-
 void _openProfile(BuildContext context, TournamentController controller) {
   controller.haptics.selection();
   Navigator.of(context).push(
@@ -879,6 +828,16 @@ void _openPractice(BuildContext context, TournamentController controller) {
   );
 }
 
+void _openWomboCombo(BuildContext context, TournamentController controller) {
+  controller.haptics.selection();
+  Navigator.of(context).push(
+    tournamentPageRoute<void>(
+      settings: const RouteSettings(name: 'wombo-combo'),
+      builder: (context) => WomboComboFlow(controller: controller),
+    ),
+  );
+}
+
 void _openLeaderboardFromHome(
   BuildContext context,
   TournamentController controller,
@@ -892,23 +851,11 @@ void _openLeaderboardFromHome(
           settings: const RouteSettings(name: 'leaderboard'),
           builder: (context) => ListenableBuilder(
             listenable: controller,
-            builder: (context, _) => adaptiveLeagueFeatureEnabled()
-                ? LeagueLeaderboardView(
-                    controller: controller,
-                    onClose: () => Navigator.of(context).pop(),
-                    onOpenOwnProfile: () => _openProfile(context, controller),
-                  )
-                : TournamentLeaderboardView(
-                    controller: controller,
-                    onClose: () => Navigator.of(context).pop(),
-                    onOpenPlayer: ({required self, publicId}) =>
-                        _openLeaderboardPlayer(
-                          context,
-                          controller,
-                          self: self,
-                          publicId: publicId,
-                        ),
-                  ),
+            builder: (context, _) => LeagueLeaderboardView(
+              controller: controller,
+              onClose: () => Navigator.of(context).pop(),
+              onOpenOwnProfile: () => _openProfile(context, controller),
+            ),
           ),
         ),
       )
@@ -1346,6 +1293,15 @@ final class _HomeScreen extends StatelessWidget {
                               ),
                             ),
                             IconButton(
+                              key: const Key('home-pattern-help'),
+                              tooltip: copy.isTurkish ? 'Patlama şekilleri ve eğitim' : 'Matching patterns and tutorial',
+                              onPressed: () => showSharedPatternCatalog(context,
+                                turkish: copy.isTurkish,
+                                onTutorial: () => openHowToPlayTutorial(context, controller, popSourceOnStartPractice: false),
+                              ),
+                              icon: const Icon(Icons.help_outline),
+                            ),
+                            IconButton(
                               key: const Key('profile'),
                               tooltip: copy.profile,
                               onPressed: () =>
@@ -1367,6 +1323,7 @@ final class _HomeScreen extends StatelessWidget {
                         const SizedBox(height: 12),
                         _DailyCard(
                           key: const Key('home-daily-card'),
+                          compact: true,
                           copy: copy,
                           day: day,
                           score: score,
@@ -1394,8 +1351,14 @@ final class _HomeScreen extends StatelessWidget {
                           selectedOrdinal: manifest.ordinal,
                           selectedStatus: selected?.status,
                         ),
+                        _HomeActions(
+                          controller: controller,
+                          onTournament: onPrimary,
+                          tournamentLoading:
+                              controller.busy ||
+                              controller.manifestActionInFlight,
+                        ),
                         const PzdHomeNativeAd(),
-                        _HomeActions(controller: controller),
                       ],
                     ),
                   ),
@@ -1410,44 +1373,81 @@ final class _HomeScreen extends StatelessWidget {
 }
 
 final class _HomeActions extends StatelessWidget {
-  const _HomeActions({required this.controller});
+  const _HomeActions({
+    required this.controller,
+    required this.onTournament,
+    this.tournamentLoading = false,
+  });
 
   final TournamentController controller;
+  final VoidCallback? onTournament;
+  final bool tournamentLoading;
 
   @override
   Widget build(BuildContext context) {
     final copy = TournamentCopy.of(context);
-    final scale = MediaQuery.textScalerOf(context).scale(1);
-    final stacked = MediaQuery.sizeOf(context).width < 360 || scale > 1.25;
-    final leaderboard = _ActionCard(
-      cardKey: const Key('leaderboard'),
-      icon: Icons.emoji_events_rounded,
-      iconColor: GameTokens.scoreGlow,
-      title: copy.leaderboard,
-      subtitle: copy.weeklyRankings,
-      loading: controller.leaderboardActionInFlight,
-      onTap: () => _openLeaderboardFromHome(context, controller),
+    final tournament = _ActionCard(
+      cardKey: const Key('tournament'),
+      glyph: PzdLucideGlyph.trophy,
+      iconColor: const Color(0xFF5B9CFF),
+      title: copy.tournamentMode,
+      subtitle: copy.tournamentModeBlurb,
+      loading: tournamentLoading,
+      onTap: onTournament ?? () {},
+      enabled: onTournament != null,
+    );
+    final wombo = _ActionCard(
+      cardKey: const Key('wombo-combo'),
+      glyph: PzdLucideGlyph.zap,
+      iconColor: const Color(0xFFC084FC),
+      title: copy.womboCombo,
+      subtitle: copy.womboComboBlurb,
+      badge: copy.womboComboNew,
+      cosmic: true,
+      onTap: () => _openWomboCombo(context, controller),
     );
     final practice = _ActionCard(
       cardKey: const Key('practice'),
-      icon: Icons.sports_esports_rounded,
-      iconColor: GameTokens.diamondFill,
+      glyph: PzdLucideGlyph.gamepad,
+      iconColor: GameTokens.accent,
       title: copy.practice,
       subtitle: copy.practiceLevels,
       onTap: () => _openPractice(context, controller),
     );
-    if (stacked) {
-      return Column(
-        children: [leaderboard, const SizedBox(height: 12), practice],
-      );
-    }
-    return IntrinsicHeight(
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+    final leaderboard = _ActionCard(
+      cardKey: const Key('leaderboard'),
+      glyph: PzdLucideGlyph.medal,
+      iconColor: GameTokens.scoreGlow,
+      title: copy.leagueRanking,
+      subtitle: copy.leagueRankingBlurb,
+      loading: controller.leaderboardActionInFlight,
+      onTap: () => _openLeaderboardFromHome(context, controller),
+    );
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Column(
         children: [
-          Expanded(child: leaderboard),
-          const SizedBox(width: 12),
-          Expanded(child: practice),
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(child: tournament),
+                const SizedBox(width: 10),
+                Expanded(child: wombo),
+              ],
+            ),
+          ),
+          const SizedBox(height: 10),
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(child: practice),
+                const SizedBox(width: 10),
+                Expanded(child: leaderboard),
+              ],
+            ),
+          ),
         ],
       ),
     );
@@ -1457,77 +1457,133 @@ final class _HomeActions extends StatelessWidget {
 final class _ActionCard extends StatelessWidget {
   const _ActionCard({
     required this.cardKey,
-    required this.icon,
+    required this.glyph,
     required this.iconColor,
     required this.title,
     required this.subtitle,
     required this.onTap,
     this.loading = false,
+    this.enabled = true,
+    this.badge,
+    this.cosmic = false,
   });
 
   final Key cardKey;
-  final IconData icon;
+  final PzdLucideGlyph glyph;
   final Color iconColor;
   final String title;
   final String subtitle;
   final VoidCallback onTap;
   final bool loading;
+  final bool enabled;
+  final String? badge;
+  final bool cosmic;
 
   @override
   Widget build(BuildContext context) {
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final active = enabled && !loading;
     return Semantics(
       button: true,
-      enabled: !loading,
-      label: '$title. $subtitle',
+      enabled: active,
+      label: badge == null ? '$title. $subtitle' : '$title. $badge. $subtitle',
       liveRegion: loading,
       child: Material(
-        color: GameTokens.surface.withValues(alpha: 0.96),
+        color: cosmic
+            ? const Color(0xFF24143F).withValues(alpha: 0.96)
+            : GameTokens.surface.withValues(alpha: 0.96),
         borderRadius: BorderRadius.circular(GameTokens.radiusLg),
         child: InkWell(
           key: cardKey,
-          onTap: loading ? null : onTap,
+          onTap: active ? onTap : null,
           borderRadius: BorderRadius.circular(GameTokens.radiusLg),
           child: Ink(
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(GameTokens.radiusLg),
-              border: Border.all(color: iconColor.withValues(alpha: 0.7)),
+              border: Border.all(color: iconColor.withValues(alpha: 0.78)),
+              gradient: cosmic
+                  ? const LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [Color(0xFF3B1D6E), Color(0xFF152038)],
+                    )
+                  : null,
             ),
             child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 136),
+              constraints: const BoxConstraints(minHeight: 118, maxHeight: 148),
               child: Padding(
-                padding: const EdgeInsets.all(16),
+                padding: const EdgeInsets.fromLTRB(12, 12, 12, 10),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    loading
-                        ? SizedBox(
-                            width: 32,
-                            height: 32,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              value: reduceMotion ? 0.75 : null,
-                              color: iconColor,
+                    Row(
+                      children: [
+                        loading
+                            ? SizedBox(
+                                width: 28,
+                                height: 28,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  value: reduceMotion ? 0.75 : null,
+                                  color: iconColor,
+                                ),
+                              )
+                            : PzdLucideIcon(
+                                glyph: glyph,
+                                color: iconColor,
+                                size: 28,
+                              ),
+                        if (badge != null) ...[
+                          const SizedBox(width: 6),
+                          Flexible(
+                            child: Align(
+                              alignment: Alignment.centerRight,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: iconColor.withValues(alpha: 0.18),
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                                child: Text(
+                                  badge!,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: iconColor,
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: 0.4,
+                                  ),
+                                ),
+                              ),
                             ),
-                          )
-                        : Icon(icon, color: iconColor, size: 32),
-                    const SizedBox(height: 12),
+                          ),
+                        ],
+                      ],
+                    ),
+                    const Spacer(),
                     Text(
                       title,
-                      maxLines: 2,
+                      maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                         fontWeight: FontWeight.w800,
-                        fontSize: 18,
+                        fontSize: 16,
                         color: GameTokens.textPrimary,
                       ),
                     ),
-                    const SizedBox(height: 4),
+                    const SizedBox(height: 2),
                     Text(
                       subtitle,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: GameTokens.textSecondary),
+                      style: const TextStyle(
+                        color: GameTokens.textSecondary,
+                        fontSize: 12,
+                      ),
                     ),
                   ],
                 ),
@@ -1543,6 +1599,7 @@ final class _ActionCard extends StatelessWidget {
 final class _DailyCard extends StatelessWidget {
   const _DailyCard({
     super.key,
+    this.compact = false,
     required this.copy,
     required this.day,
     required this.score,
@@ -1566,6 +1623,7 @@ final class _DailyCard extends StatelessWidget {
     this.selectedStatus,
   });
 
+  final bool compact;
   final TournamentCopy copy;
   final TournamentDay? day;
   final int? score;
@@ -1650,7 +1708,9 @@ final class _DailyCard extends StatelessWidget {
       child: Stack(
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(18, 18, 18, 16),
+            padding: compact
+                ? const EdgeInsets.fromLTRB(12, 8, 12, 8)
+                : const EdgeInsets.fromLTRB(18, 18, 18, 16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -1660,14 +1720,27 @@ final class _DailyCard extends StatelessWidget {
                     color: tone,
                     fontWeight: FontWeight.w800,
                     letterSpacing: 1.1,
+                    fontSize: compact ? 12 : null,
                   ),
                 ),
-                const SizedBox(height: 8),
-                Text(headline, style: Theme.of(context).textTheme.titleLarge),
-                const SizedBox(height: 6),
-                Text(body, maxLines: 3, overflow: TextOverflow.ellipsis),
+                SizedBox(height: compact ? 4 : 8),
+                Text(
+                  headline,
+                  maxLines: compact ? 1 : 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: compact
+                      ? Theme.of(context).textTheme.titleMedium
+                            ?.copyWith(fontWeight: FontWeight.w800)
+                      : Theme.of(context).textTheme.titleLarge,
+                ),
+                SizedBox(height: compact ? 4 : 6),
+                Text(
+                  body,
+                  maxLines: compact ? 1 : 3,
+                  overflow: TextOverflow.ellipsis,
+                ),
                 if (progressLine != null) ...[
-                  const SizedBox(height: 8),
+                  SizedBox(height: compact ? 4 : 8),
                   Text(
                     progressLine,
                     style: const TextStyle(
@@ -1684,16 +1757,17 @@ final class _DailyCard extends StatelessWidget {
                   ),
                 ],
                 if (overview != null) ...[
-                  const SizedBox(height: 14),
+                  SizedBox(height: compact ? 6 : 14),
                   WeeklyTournamentCalendar(
                     overview: overview!,
                     selectedDate: selectedDate,
                     onSelect: onSelectDay,
                     accountScoped: overview!.accountScoped,
+                    compact: compact,
                   ),
                 ],
                 if (showPips) ...[
-                  const SizedBox(height: 14),
+                  SizedBox(height: compact ? 6 : 14),
                   _Pips(
                     completed: pipCompleted,
                     current:
@@ -1706,26 +1780,56 @@ final class _DailyCard extends StatelessWidget {
                   ),
                 ],
                 if (showScore) ...[
-                  const SizedBox(height: 14),
-                  Text(
-                    scoreLabel,
-                    style: TextStyle(
-                      color: scoreLabel == copy.verifiedScore
-                          ? GameTokens.scoreGlow
-                          : GameTokens.textMuted,
-                    ),
-                  ),
-                  FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      score == null ? '—' : copy.groupedScore(score!),
-                      style: Theme.of(context).textTheme.displaySmall?.copyWith(
-                        color: GameTokens.scoreGlow,
-                        fontWeight: FontWeight.w800,
+                  SizedBox(height: compact ? 6 : 14),
+                  if (compact)
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            scoreLabel,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: scoreLabel == copy.verifiedScore
+                                  ? GameTokens.scoreGlow
+                                  : GameTokens.textMuted,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ),
+                        Text(
+                          score == null ? '—' : copy.groupedScore(score!),
+                          key: const Key('home-daily-score'),
+                          style: Theme.of(context).textTheme.titleMedium
+                              ?.copyWith(
+                                color: GameTokens.scoreGlow,
+                                fontWeight: FontWeight.w800,
+                              ),
+                        ),
+                      ],
+                    )
+                  else ...[
+                    Text(
+                      scoreLabel,
+                      style: TextStyle(
+                        color: scoreLabel == copy.verifiedScore
+                            ? GameTokens.scoreGlow
+                            : GameTokens.textMuted,
                       ),
                     ),
-                  ),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        score == null ? '—' : copy.groupedScore(score!),
+                        style: Theme.of(context).textTheme.displaySmall
+                            ?.copyWith(
+                              color: GameTokens.scoreGlow,
+                              fontWeight: FontWeight.w800,
+                            ),
+                      ),
+                    ),
+                  ],
                 ],
                 if (guestMode) ...[
                   const SizedBox(height: 12),
@@ -1734,7 +1838,7 @@ final class _DailyCard extends StatelessWidget {
                     style: const TextStyle(color: GameTokens.textSecondary),
                   ),
                 ],
-                const SizedBox(height: 16),
+                SizedBox(height: compact ? 8 : 16),
                 SizedBox(
                   width: double.infinity,
                   child: PzdLoadingButton(
@@ -1961,6 +2065,7 @@ final class _PlayScreenState extends State<_PlayScreen> {
                                   alignment: Alignment.centerRight,
                                   child: HudScoreReadout(
                                     key: _scoreKey,
+                                    feedback: controller.rankedCelestial,
                                     score: shown,
                                     pulse: live.scorePulse,
                                     textKey: const Key('play-score'),
@@ -2178,24 +2283,14 @@ final class _RankedBoardSlotState extends State<_RankedBoardSlot> {
 
   @override
   Widget build(BuildContext context) {
-    final epoch = widget.controller.accountStateEpoch;
     final verified =
         widget.controller.sessionAuth?.cachedAccess?.isVerified == true;
-    final leagueOn = adaptiveLeagueFeatureEnabled();
-    final tier = leagueOn
-        ? (presentationFrameTier(
-                leagueEnabled: true,
-                verified: verified,
-                leagueId: PublicProfileCache.instance.own?.leagueId,
-                levelTier: PublicProfileCache.instance.tierForEpoch(epoch),
-              ) ??
-              ProfileFrameTier.neutral)
-        : resolvePracticeBoardFrame(
-            verified: verified,
-            progressionEnabled: playerProgressionFeatureEnabled(),
-            cacheMatchesAccount: PublicProfileCache.instance.epoch == epoch,
-            tier: PublicProfileCache.instance.tierForEpoch(epoch),
-          );
+    final tier = presentationFrameTier(
+          verified: verified,
+          leagueId: PublicProfileCache.instance.own?.leagueId,
+        ) ??
+        ProfileFrameTier.neutral;
+    final epoch = widget.controller.accountStateEpoch;
     return ListenableBuilder(
       listenable: widget.controller.session,
       builder: (context, _) => CelestialPlayBoard(

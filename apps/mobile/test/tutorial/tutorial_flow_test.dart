@@ -148,7 +148,7 @@ void main() {
   });
 
   test('tutorial fixture chain stays engine-true and continuous', () {
-    var celestial = startPinnedCelestialPractice(
+    var celestial = startFinalPatternPinnedCelestialPractice(
       board: kTutorialFixture.state,
       supply: PracticeDynamicFunSupply(
         sessionSeed: kTutorialFixture.queueSeed,
@@ -162,6 +162,7 @@ void main() {
       ),
       queueSeed: kTutorialFixture.queueSeed,
     );
+    expect(celestial.rulesId, kFinalPatternCelestialPracticeRules);
     var previousScore = 0;
     var previousTurns = 0;
     var previousQueue = celestial.nextRowIndex;
@@ -349,7 +350,12 @@ void main() {
       expect(session.view.selectedOfferIndex, isNull);
       session.selectOffer(move.offerIndex);
       expect(session.view.selectedOfferIndex, move.offerIndex);
-      expect(session.submitTap(Coordinate(row: 2, column: 0)), isFalse);
+      expect(
+        session.submitTap(
+          Coordinate(row: move.tap.row, column: (move.tap.column + 1) % 5),
+        ),
+        isFalse,
+      );
       expect(session.submitTap(move.tap), isTrue);
       expect(session.view.generation, generation);
       expect(
@@ -787,7 +793,7 @@ void main() {
       lastMove: false,
     );
     expect(move2.headlines, ['BRAVO!']);
-    expect(move2.score, 1200);
+    expect(move2.score, 1300);
     expect(find.text('3 / 3'), findsOneWidget);
 
     final move3 = await playGuidedMove(
@@ -799,7 +805,7 @@ void main() {
     );
     expect(move3.headlines, ['BRAVO!', 'HARİKA!', 'EFSANE!', 'İNANILMAZ!']);
     expect(move3.lightning, isTrue);
-    expect(move3.score, 5700);
+    expect(move3.score, 6300);
     expect(find.byKey(const Key('play-board')), findsOneWidget);
     expect(find.byKey(const Key('tutorial-ready-title')), findsOneWidget);
     expect(find.text('Hazırsın!'), findsOneWidget);

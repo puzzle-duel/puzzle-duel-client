@@ -23,7 +23,6 @@ import 'package:puzzle_duel_mobile/league/league_frame.dart';
 import 'package:puzzle_duel_mobile/tournament/public_profile.dart';
 import 'package:puzzle_duel_mobile/presentation/gameplay2/gameplay2_practice_feedback.dart';
 import 'package:puzzle_duel_mobile/presentation/gameplay2/practice_celestial_feedback_config.dart';
-import 'package:puzzle_duel_mobile/presentation/gameplay2/practice_celestial_flow_config.dart';
 import 'package:puzzle_duel_mobile/presentation/gameplay2/practice_combo_friendly_config.dart';
 import 'package:puzzle_duel_mobile/presentation/gameplay2/practice_dynamic_fun_config.dart';
 import 'package:puzzle_duel_mobile/presentation/widgets/arcade_backdrop.dart';
@@ -147,24 +146,13 @@ final class _PracticeFlowState extends State<PracticeFlow>
   }
 
   ProfileFrameTier _practiceFrameTier() {
-    final epoch = widget.controller.accountStateEpoch;
     final verified =
         widget.controller.sessionAuth?.cachedAccess?.isVerified == true;
-    if (adaptiveLeagueFramesEnabled()) {
-      return presentationFrameTier(
-            leagueEnabled: true,
-            verified: verified,
-            leagueId: PublicProfileCache.instance.own?.leagueId,
-            levelTier: PublicProfileCache.instance.tierForEpoch(epoch),
-          ) ??
-          ProfileFrameTier.neutral;
-    }
-    return resolvePracticeBoardFrame(
-      verified: verified,
-      progressionEnabled: playerProgressionFeatureEnabled(),
-      cacheMatchesAccount: PublicProfileCache.instance.epoch == epoch,
-      tier: PublicProfileCache.instance.tierForEpoch(epoch),
-    );
+    return presentationFrameTier(
+          verified: verified,
+          leagueId: PublicProfileCache.instance.own?.leagueId,
+        ) ??
+        ProfileFrameTier.neutral;
   }
 
   bool _hidePracticeLeagueFrame() {
@@ -255,11 +243,7 @@ final class _PracticeFlowState extends State<PracticeFlow>
         mounted &&
         round == _adRound &&
         accountEpoch == widget.controller.accountStateEpoch;
-    final celestial =
-        PracticeCelestialFlowConfig.enabled &&
-        PracticeComboFriendlyConfig.enabled &&
-        PracticeDynamicFunConfig.enabled;
-    final freshCelestial = celestial && seed == null && !replay;
+    final freshCelestial = !_historicalPracticeTestOnly && seed == null && !replay;
     final difficulty = celestialPracticeDisplayDifficulty(profile).wire;
     final recent = freshCelestial
         ? await store.recentCelestialBoardHashes(difficulty)
@@ -274,13 +258,17 @@ final class _PracticeFlowState extends State<PracticeFlow>
     String? acceptedHash;
     for (var attempt = 0; attempt < (freshCelestial ? 8 : 1); attempt++) {
       if (attempt > 0) issued = store.freshCelestialSeed();
-      started = _session.startRound(
-        profile: profile,
-        seed: issued,
-        practiceComboFriendly: PracticeComboFriendlyConfig.enabled,
-        practiceDynamicFun: PracticeDynamicFunConfig.enabled,
-        practiceCelestialFlow: celestial,
-      );
+      started = _historicalPracticeTestOnly
+          ? _session.startRound(
+              profile: profile,
+              seed: issued,
+              practiceComboFriendly: PracticeComboFriendlyConfig.enabled,
+              practiceDynamicFun: PracticeDynamicFunConfig.enabled,
+            )
+          : _session.startFinalPatternPracticeRound(
+              profile: profile,
+              seed: issued,
+            );
       if (!started) continue;
       if (!freshCelestial) break;
       final state = _session.view.canonicalState!;
@@ -303,7 +291,7 @@ final class _PracticeFlowState extends State<PracticeFlow>
       _profile = profile;
       _seed = issued;
       _recorded = false;
-      if (_session.generatorVersionId == kCelestialPracticeGenerator) {
+      if (_isCelestialPracticeGenerator(_session.generatorVersionId)) {
         _deviceBest = null;
         _shareData = null;
         _shareAccountEpoch = null;
@@ -325,8 +313,15 @@ final class _PracticeFlowState extends State<PracticeFlow>
   }
 
   /// Shared legacy + Celestial completion path. Never blocks the result screen.
-  void _recordPracticeBadgeCompletion(PracticeRecord record) {
-    if (record.terminalReason.trim().isEmpty) return;
+  void _recordPracticeBadgeCompletion(
+    PracticeRecord record, {
+    required int expectedEpoch,
+  }) {
+    if (!mounted || expectedEpoch != _roundAccountEpoch ||
+        expectedEpoch != widget.controller.accountStateEpoch ||
+        record.terminalReason.trim().isEmpty) {
+      return;
+    }
     if (!BadgeMilestones.isSupportedPracticePair(
       record.rulesVersion,
       record.generatorVersion,
@@ -370,15 +365,21 @@ final class _PracticeFlowState extends State<PracticeFlow>
     final recordStore = _store;
     final when = DateTime.now().toUtc().toIso8601String();
     final generatorVersion = _session.generatorVersionId;
-    if (generatorVersion == kCelestialPracticeGenerator) {
+    if (_isCelestialPracticeGenerator(generatorVersion)) {
       // Celestial Practice is a supported badge epoch when the canonical pair matches.
       // Persist into the round's pinned account store, never the active account
       // selected after an asynchronous logout or login.
       final record = PracticeRecord(
         sessionId: 'practice-$seed-$when',
         difficulty: celestialPracticeDisplayDifficulty(profile).wire,
-        rulesVersion: kCelestialPracticeRules,
-        generatorVersion: kCelestialPracticeGenerator,
+        rulesVersion: switch (generatorVersion) {
+          kFinalPatternCelestialPracticeGenerator =>
+            kFinalPatternCelestialPracticeRules,
+          kSharedPatternCelestialPracticeGenerator =>
+            kSharedPatternCelestialPracticeRules,
+          _ => kCelestialPracticeRules,
+        },
+        generatorVersion: generatorVersion,
         seed: seed,
         score: state.score,
         terminalReason: state.terminalReason?.wire ?? 'ended',
@@ -389,7 +390,7 @@ final class _PracticeFlowState extends State<PracticeFlow>
       if (appended) {
         _recordPracticeAdCompletion(recordStore, record.sessionId, adRound);
       }
-      _recordPracticeBadgeCompletion(record);
+      _recordPracticeBadgeCompletion(record, expectedEpoch: accountEpoch);
       final best = await recordStore.bestScore(
         record.difficulty,
         rulesVersion: record.rulesVersion,
@@ -441,7 +442,7 @@ final class _PracticeFlowState extends State<PracticeFlow>
         improved: improved,
       ),
     );
-    _recordPracticeBadgeCompletion(record);
+    _recordPracticeBadgeCompletion(record, expectedEpoch: accountEpoch);
     final best = await recordStore.bestScore(
       profile.wire,
       rulesVersion: state.rulesVersion.id,
@@ -641,7 +642,7 @@ final class _PracticeFlowState extends State<PracticeFlow>
         copy: copy,
         state: _finished!,
         profile: _profile!,
-        celestialFlow: view.generatorVersionId == kCelestialPracticeGenerator,
+        celestialFlow: _isCelestialPracticeGenerator(view.generatorVersionId),
         onReplay: () => _start(_profile!, seed: _seed, replay: true),
         onNew: () => _start(_profile!),
         onDifficulty: _openDifficultyPicker,
@@ -662,7 +663,7 @@ final class _PracticeFlowState extends State<PracticeFlow>
         copy: copy,
         state: resultState,
         profile: _profile!,
-        celestialFlow: view.generatorVersionId == kCelestialPracticeGenerator,
+        celestialFlow: _isCelestialPracticeGenerator(view.generatorVersionId),
         onReplay: () => unawaited(
           _continueResult(() => _start(_profile!, seed: _seed, replay: true)),
         ),
@@ -677,7 +678,7 @@ final class _PracticeFlowState extends State<PracticeFlow>
     if (_profile == null || view.phase == GameScreenPhase.menu) {
       return PracticeDifficultyPicker(
         copy: copy,
-        celestialFlow: PracticeCelestialFlowConfig.enabled,
+        celestialFlow: !_historicalPracticeTestOnly,
         onPick: _start,
         onClose: () => Navigator.pop(context),
       );
@@ -705,6 +706,21 @@ final class _PracticeFlowState extends State<PracticeFlow>
     );
   }
 }
+
+// Historical regression fixtures only; no release feature switch.
+bool get _historicalPracticeTestOnly {
+  var enabled = false;
+  assert(() {
+    enabled = !PracticeDynamicFunConfig.enabled;
+    return true;
+  }());
+  return enabled;
+}
+
+bool _isCelestialPracticeGenerator(String version) =>
+    version == kCelestialPracticeGenerator ||
+    version == kSharedPatternCelestialPracticeGenerator ||
+    version == kFinalPatternCelestialPracticeGenerator;
 
 String _practiceDifficultyLabel(
   TournamentCopy copy,
@@ -954,6 +970,7 @@ final class _PracticePlay extends StatelessWidget {
                         ),
                         HudScoreReadout(
                           key: scoreKey,
+                          feedback: celestialFeedback,
                           score: liveHudScore(
                             seriesScore: null,
                             canonical: view.score,

@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:puzzle_duel_mobile/presentation/game/board/game_board_level_frame.dart';
 import 'package:puzzle_duel_mobile/presentation/widgets/arcade_backdrop.dart';
 import 'package:puzzle_duel_mobile/theme/game_tokens.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_copy.dart';
@@ -134,14 +135,14 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('leaderboard')));
     await _pumpFrames(tester);
-    expect(find.text('Provisional'), findsOneWidget);
+    expect(find.byKey(const Key('league-title')), findsOneWidget);
     expect(find.byKey(const Key('home-title')), findsNothing);
     final navigator = tester.state<NavigatorState>(find.byType(Navigator).first);
     expect(navigator.canPop(), isTrue);
-    await tester.tap(find.byKey(const Key('nav-back')));
+    await tester.tap(find.byKey(const Key('league-back')));
     await _pumpFrames(tester);
     expect(find.byKey(const Key('home-daily-card')), findsOneWidget);
-    expect(find.text('Provisional'), findsNothing);
+    expect(find.byKey(const Key('league-title')), findsNothing);
   });
 
   testWidgets('system back pops pushed leaderboard to home', (tester) async {
@@ -207,11 +208,12 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
 
-    final generated = generateChallenge(
-      ChallengeGenerationConfig.profile(DifficultyProfile.easy),
-      1,
-    );
-    final state = (generated as GeneratedChallenge).state;
+    final session = tester
+        .widget<CelestialPlayBoard>(find.byType(CelestialPlayBoard))
+        .session;
+    final state = session.view.canonicalState!;
+    expect(state.boardSize, 7);
+    expect(state.moveLimit, 21);
     final move = _legal(state);
     await tester.tap(find.byKey(ValueKey('offer-slot-${move.offer}')));
     await tester.pump();
@@ -219,7 +221,11 @@ void main() {
       find.byKey(ValueKey('board-ink-${move.tap.row}-${move.tap.column}')),
     );
     await tester.pump();
-    await tester.pump();
+    expect(session.view.canonicalState!.turnsUsed, state.turnsUsed + 1);
+    for (var frame = 0; frame < 80 && session.view.isResolving; frame++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(session.view.acceptsInput, isTrue);
 
     await tester.tap(find.byKey(const Key('nav-back')));
     await tester.pump();
@@ -406,7 +412,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('leaderboard')));
       await _pumpFrames(tester);
-      await tester.tap(find.byKey(const Key('nav-back')));
+      await tester.tap(find.byKey(const Key('league-back')));
       await _pumpFrames(tester);
       expect(find.byKey(const Key('home-daily-card')), findsOneWidget);
       await tester.drag(

@@ -3,6 +3,14 @@ part of '../puzzle_duel_rules.dart';
 const kCelestialPracticeRules = 'core-001.v2.celestial-flow.candidate.v3';
 const kCelestialPracticeGenerator =
     'gen-001.practice.celestial-flow.candidate.v3';
+const kSharedPatternCelestialPracticeRules =
+    'core-001.v2.celestial-flow.geometric.candidate.v1';
+const kSharedPatternCelestialPracticeGenerator =
+    'gen-001.practice.celestial-flow.geometric.candidate.v1';
+const kFinalPatternCelestialPracticeRules =
+    'core-001.v2.celestial-flow.geometric.candidate.v2';
+const kFinalPatternCelestialPracticeGenerator =
+    'gen-001.practice.celestial-flow.geometric.candidate.v2';
 const kCelestialQueueDepth = 4;
 
 /// Legacy profiles identify board geometry, not the candidate display label.
@@ -59,6 +67,7 @@ final class CelestialPracticeState {
     required this.queueSeed,
     required List<List<Piece?>> queue,
     required this.nextRowIndex,
+    this.rulesId = kCelestialPracticeRules,
   }) : queue = _freezeCells(queue);
 
   final GameState board;
@@ -66,10 +75,18 @@ final class CelestialPracticeState {
   final int queueSeed;
   final List<List<Piece?>> queue;
   final int nextRowIndex;
+  final String rulesId;
+  bool get usesFinalPatterns => rulesId == kFinalPatternCelestialPracticeRules;
+  bool get usesSharedPatterns =>
+      rulesId == kSharedPatternCelestialPracticeRules || usesFinalPatterns;
 
   Map<String, Object?> toJson() => {
-    'rules': kCelestialPracticeRules,
-    'generator': kCelestialPracticeGenerator,
+    'rules': rulesId,
+    'generator': usesFinalPatterns
+        ? kFinalPatternCelestialPracticeGenerator
+        : usesSharedPatterns
+        ? kSharedPatternCelestialPracticeGenerator
+        : kCelestialPracticeGenerator,
     'board': board.toJson(),
     'supply': supply.toJson(),
     'queueSeed': queueSeed,
@@ -81,9 +98,34 @@ final class CelestialPracticeState {
 }
 
 /// Start an isolated candidate from an already generated Practice E challenge.
-CelestialPracticeState startCelestialPractice(PracticeDynamicFunChallenge c) {
+CelestialPracticeState startCelestialPractice(PracticeDynamicFunChallenge c) =>
+    _startCelestialPracticeWithGeometry(c, sharedPattern: false);
+
+/// Offline start with explicit candidate identity and geometry-aware supply.
+CelestialPracticeState startSharedPatternCelestialPractice(
+  PracticeDynamicFunChallenge c,
+) => _startCelestialPracticeWithGeometry(c, sharedPattern: true);
+
+CelestialPracticeState startFinalPatternCelestialPractice(
+  PracticeDynamicFunChallenge c,
+) => _startCelestialPracticeWithGeometry(
+  c,
+  sharedPattern: true,
+  finalPattern: true,
+);
+
+CelestialPracticeState _startCelestialPracticeWithGeometry(
+  PracticeDynamicFunChallenge c, {
+  required bool sharedPattern,
+  bool finalPattern = false,
+}) {
+  final expectedGenerator = finalPattern
+      ? kFinalPatternPracticeSupplyGenerator
+      : sharedPattern
+      ? kSharedPatternPracticeSupplyGenerator
+      : kPracticeDynamicFunGeneratorV1;
   if (c.state.rulesVersion != RulesVersion.core001V2 ||
-      c.generatorVersion != kPracticeDynamicFunGeneratorV1 ||
+      c.generatorVersion != expectedGenerator ||
       c.seed != c.supply.sessionSeed) {
     throw ArgumentError('expected a pinned Practice E challenge');
   }
@@ -112,8 +154,17 @@ CelestialPracticeState startCelestialPractice(PracticeDynamicFunChallenge c) {
     status: initial.status,
     terminalReason: null,
   );
-  _requireResolvedFinal(board);
+  _requireResolvedFinal(
+    board,
+    sharedPattern: sharedPattern,
+    finalPattern: finalPattern,
+  );
   return CelestialPracticeState._(
+    rulesId: finalPattern
+        ? kFinalPatternCelestialPracticeRules
+        : sharedPattern
+        ? kSharedPatternCelestialPracticeRules
+        : kCelestialPracticeRules,
     board: board,
     supply: c.supply,
     queueSeed: c.seed,
@@ -136,6 +187,44 @@ CelestialPracticeState startPinnedCelestialPractice({
   required GameState board,
   required PracticeDynamicFunSupply supply,
   required int queueSeed,
+}) => _startPinnedCelestialPractice(
+  board: board,
+  supply: supply,
+  queueSeed: queueSeed,
+  sharedPattern: false,
+);
+
+/// Explicitly pin the real tutorial to the new Practice geometry.
+CelestialPracticeState startSharedPatternPinnedCelestialPractice({
+  required GameState board,
+  required PracticeDynamicFunSupply supply,
+  required int queueSeed,
+}) => _startPinnedCelestialPractice(
+  board: board,
+  supply: supply,
+  queueSeed: queueSeed,
+  sharedPattern: true,
+);
+
+/// Tutorial fixture entry for the final obstacle-free epoch.
+CelestialPracticeState startFinalPatternPinnedCelestialPractice({
+  required GameState board,
+  required PracticeDynamicFunSupply supply,
+  required int queueSeed,
+}) => _startPinnedCelestialPractice(
+  board: board,
+  supply: supply,
+  queueSeed: queueSeed,
+  sharedPattern: true,
+  finalPattern: true,
+);
+
+CelestialPracticeState _startPinnedCelestialPractice({
+  required GameState board,
+  required PracticeDynamicFunSupply supply,
+  required int queueSeed,
+  required bool sharedPattern,
+  bool finalPattern = false,
 }) {
   if (board.rulesVersion != RulesVersion.core001V2 ||
       board.turnsUsed != 0 ||
@@ -143,8 +232,17 @@ CelestialPracticeState startPinnedCelestialPractice({
       supply.sessionSeed != queueSeed) {
     throw ArgumentError('expected a fresh pinned celestial tutorial board');
   }
-  _requireResolvedFinal(board);
+  _requireResolvedFinal(
+    board,
+    sharedPattern: sharedPattern,
+    finalPattern: finalPattern,
+  );
   return CelestialPracticeState._(
+    rulesId: finalPattern
+        ? kFinalPatternCelestialPracticeRules
+        : sharedPattern
+        ? kSharedPatternCelestialPracticeRules
+        : kCelestialPracticeRules,
     board: board,
     supply: supply,
     queueSeed: queueSeed,
@@ -208,7 +306,13 @@ CelestialPracticeMove applyCelestialPracticeMove(
   Move move,
 ) {
   final original = state.board;
-  final base = applyMove(original, move);
+  final sharedPattern = state.usesSharedPatterns;
+  final finalPattern = state.usesFinalPatterns;
+  final base = finalPattern
+      ? applyFinalPatternProbeMove(original, move)
+      : sharedPattern
+      ? applySharedPatternProbeMove(original, move)
+      : applyMove(original, move);
   if (base is! MoveApplied) {
     return CelestialPracticeMove(result: base, state: state);
   }
@@ -285,7 +389,11 @@ CelestialPracticeMove applyCelestialPracticeMove(
       final maxSeamWaves = _occupiedCount(cells) ~/ 3;
       var localWaves = 0;
       while (true) {
-        final match = clearMatches(cells);
+        final match = finalPattern
+            ? clearSharedPatternMatchesV2(cells)
+            : sharedPattern
+            ? clearSharedPatternMatches(cells)
+            : clearMatches(cells);
         if (!match.foundMatch) break;
         if (waves.length >= kCelestialMaxWavesPerTurn ||
             localWaves >= maxSeamWaves ||
@@ -347,13 +455,20 @@ CelestialPracticeMove applyCelestialPracticeMove(
         fillOfferIndex: move.offerIndex,
         supply: supply,
         fp: _platformDfdMath,
+        sharedPattern: sharedPattern,
+        finalPattern: finalPattern,
       );
       offers[move.offerIndex] = OfferLive(selection.piece);
       supply = selection.nextSupply;
     }
     final finalBoard = build(offers);
-    _requireResolvedFinal(finalBoard);
+    _requireResolvedFinal(
+      finalBoard,
+      sharedPattern: sharedPattern,
+      finalPattern: finalPattern,
+    );
     final next = CelestialPracticeState._(
+      rulesId: state.rulesId,
       board: finalBoard,
       supply: supply,
       queueSeed: state.queueSeed,

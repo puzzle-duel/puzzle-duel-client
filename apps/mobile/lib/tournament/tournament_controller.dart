@@ -33,11 +33,11 @@ import 'package:puzzle_duel_mobile/tournament/personal_records_repository.dart';
 import 'package:puzzle_duel_mobile/tournament/practice_store.dart';
 import 'package:puzzle_duel_mobile/tournament/ranked_rules.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_home_snapshot.dart';
-import 'package:puzzle_duel_mobile/league/adaptive_league_config.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_copy.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_nav.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_request_policy.dart';
 import 'package:puzzle_duel_mobile/tournament/uat_api.dart';
+import 'package:puzzle_duel_mobile/tournament/wombo_completion_outbox.dart';
 import 'package:puzzle_duel_mobile/tournament/guest_session_recovery.dart';
 import 'package:puzzle_duel_mobile/tournament/same_device_recovery.dart';
 import 'package:puzzle_duel_mobile/tournament/advance_recovery_store.dart';
@@ -236,6 +236,105 @@ final class TournamentController extends ChangeNotifier {
         sessionAuth: sessionAuth,
         practiceStore: practiceStore,
       );
+
+  late final WomboCompletionOutbox womboCompletions = WomboCompletionOutbox(_kv);
+  final _womboCompletionStates = <String, WomboCompletionState>{};
+  Future<void>? _womboSyncFlight;
+  Timer? _womboRetryTimer;
+  int? _womboSyncEpoch;
+
+  WomboCompletionState? womboCompletionState(String completionId) =>
+      _womboCompletionStates[completionId];
+
+  /// Verified player proof sync is independent of ranked gameplay state.
+  /// The captured access token cannot be replaced by another account's token
+  /// during connection establishment. Offline failures retain the durable proof.
+  Future<void> syncWomboCompletions() async {
+    if (_disposed || !_appForeground || !identity.isAuthenticated) return;
+    final epoch = accountStateEpoch;
+    final scope = identity.activeScope;
+    final auth = sessionAuth;
+    if (scope.kind != PracticeIdentityKind.player || auth == null) return;
+    bool current() => _badgeWorkStillActive(epoch, scope) && _appForeground;
+    if (_womboSyncFlight != null && _womboSyncEpoch == epoch) {
+      await _womboSyncFlight;
+      return;
+    }
+    _womboRetryTimer?.cancel();
+    late final Future<void> operation;
+    operation = () async {
+      var retry = false;
+      try {
+        final records = await womboCompletions.records(scope);
+        if (!current()) return;
+        retry = records.any(
+          (record) => record.state == WomboCompletionState.pending,
+        );
+        if (!retry) return;
+        final access = await auth.authenticate();
+        if (!current() ||
+            !access.isVerified ||
+            PracticeIdentityScope.tryPlayer(access.playerId) != scope) {
+          return;
+        }
+        await womboCompletions.sync(
+          scope: scope,
+          stillCurrent: current,
+          post: (body) async {
+            if (!current()) throw StateError('Wombo account changed');
+            final response = await api.postWomboReplay(
+              body,
+              accessToken: access.accessToken,
+            );
+            return WomboReplayReply(response.status, response.map);
+          },
+          onConfirmed: (receipt) {
+            if (!current()) return;
+            final id = receipt['sourceId'] as String;
+            _womboCompletionStates[id] = WomboCompletionState.confirmed;
+            final snap = ProgressionMath.snapshotForXp(
+              receipt['awardedTotalXP'] as int,
+            );
+            PublicProfileCache.instance.replaceProgression(
+              epoch,
+              PrivateProgression(
+                level: snap.level,
+                frameTier: snap.frameTier,
+                totalXP: snap.totalXp,
+                xpIntoLevel: snap.xpIntoLevel,
+                xpRequiredForNextLevel: snap.levelCost,
+                ruleVersion: receipt['ruleVersion'] as String,
+                revision: receipt['revision'] as int,
+              ),
+            );
+            notifyListeners();
+          },
+          onRejected: (id) {
+            if (!current()) return;
+            _womboCompletionStates[id] = WomboCompletionState.rejected;
+            notifyListeners();
+          },
+        );
+        retry = (await womboCompletions.pendingXp(scope)) > 0;
+      } catch (_) {
+        // Network/unavailable proof storage does not grant or erase XP.
+      } finally {
+        if (identical(_womboSyncFlight, operation)) {
+          _womboSyncFlight = null;
+          _womboSyncEpoch = null;
+        }
+        if (retry && current()) {
+          _womboRetryTimer?.cancel();
+          _womboRetryTimer = Timer(const Duration(seconds: 30), () {
+            unawaited(syncWomboCompletions());
+          });
+        }
+      }
+    }();
+    _womboSyncFlight = operation;
+    _womboSyncEpoch = epoch;
+    await operation;
+  }
 
   late final LocalBadgeLedger localBadgeLedger = LocalBadgeLedger(
     store: _kv,
@@ -496,6 +595,7 @@ final class TournamentController extends ChangeNotifier {
   /// command submission. Automatic replacement checks this after every await.
   int _writerFence = 0;
   int _leaderboardRequest = 0;
+  int _leagueSummitRequest = 0;
 
   /// Test clock for session expiry. Production uses the device clock.
   @visibleForTesting
@@ -668,6 +768,8 @@ final class TournamentController extends ChangeNotifier {
 
   void markAccountStateUpdated() {
     accountStateEpoch++;
+    _womboRetryTimer?.cancel();
+    _womboCompletionStates.clear();
     PublicProfileCache.instance.invalidate(accountStateEpoch);
     OwnPublicSettingsCoordinator.instance.reset();
     _progressionAwardPresentGeneration++;
@@ -846,6 +948,7 @@ final class TournamentController extends ChangeNotifier {
     leaderboard = const {};
     leagueStandings = const {};
     leagueSummit = const {};
+    ++_leagueSummitRequest;
     leagueSummitInFlight = false;
     locallyBlockedPublicIds.clear();
     ProviderPhoto.clearImageCache();
@@ -963,6 +1066,7 @@ final class TournamentController extends ChangeNotifier {
     unawaited(personalRecords.refreshAndSync(expectedGeneration: generation));
     badgeSync.allowResume();
     unawaited(badgeSync.scheduleSyncIfNeeded(force: true));
+    unawaited(syncWomboCompletions());
   }
 
   bool get tournamentReady => tournamentSync == TournamentSyncState.ready;
@@ -999,6 +1103,7 @@ final class TournamentController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _womboRetryTimer?.cancel();
     _sessionRenewalTimer?.cancel();
     _cancelPendingResolutionNav();
     session.removeListener(_onSessionResolution);
@@ -2127,32 +2232,24 @@ final class TournamentController extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> openDaily() {
-    if (adaptiveLeagueFeatureEnabled()) {
-      return openWeekly(fromHome: true);
-    }
-    return _runLeaderboardOpen(() => _openLeaderboard(weekly: false));
-  }
+  // Historical entry names remain for callers, but always open League.
+  Future<void> openDaily() => openWeekly(fromHome: true);
 
-  /// [fromHome] selects WEEKLY / ALL and the server's current week, which is
-  /// the first week in the canonical visible-week list.
   Future<void> openWeekly({String? week, bool fromHome = false}) =>
-      _runLeaderboardOpen(
-        () => _openLeaderboard(weekly: true, week: week, fromHome: fromHome),
-      );
+      _runLeaderboardOpen(_openLeagueStandings);
 
-  Future<void> setCategory(String next) {
-    if (adaptiveLeagueFeatureEnabled()) {
-      return Future<void>.value();
-    }
-    return _runLeaderboardOpen(() async {
-      category = next;
-      await _openLeaderboard(
-        weekly: route.place == TournamentPlace.weekly,
-        preserveReturn: true,
-      );
-    });
-  }
+  Future<void> setCategory(String next) => Future<void>.value();
+
+  /// Historical session-secret/read contract for tests only.
+  /// No product route or switch selects this reader.
+  @visibleForTesting
+  Future<void> readHistoricalRankingForTest({
+    required bool weekly,
+    String? week,
+    bool fromHome = false,
+  }) => _runLeaderboardOpen(
+    () => _readHistoricalRanking(weekly: weekly, week: week, fromHome: fromHome),
+  );
 
   /// Tracks overlapping leaderboard opens for the loading button without
   /// joining the whole read. Concurrent recovery reads must keep their own
@@ -3659,6 +3756,7 @@ final class TournamentController extends ChangeNotifier {
     if (foreground) {
       _rankedCelestial?.leaveBackground();
     } else {
+      _womboRetryTimer?.cancel();
       _rankedCelestial?.enterBackground();
       session.reconcileScorePresentation();
     }
@@ -4128,7 +4226,7 @@ final class TournamentController extends ChangeNotifier {
         throw const FormatException('celestial_board_hash');
       }
     } catch (_) {
-      if (preCelestial != null || raw['contract'] == kCelestialRankedRules) {
+      if (preCelestial != null || (raw['contract'] == kCelestialRankedRules || raw['contract'] == kFinalCelestialRankedRules)) {
         session.returnToMenu();
       }
       noticeCode = 'BOARD_UNREADABLE';
@@ -4426,10 +4524,34 @@ final class TournamentController extends ChangeNotifier {
     return true;
   }
 
-  Future<void> _openLeaderboard({
+  Future<void> _openLeagueStandings() async {
+    final request = ++_leaderboardRequest;
+    final tournamentEpoch = _tournamentEpoch;
+    final accountEpoch = accountStateEpoch;
+    bool stillCurrent() =>
+        request == _leaderboardRequest &&
+        _ownsAccountPresentation(
+          tournamentEpoch: tournamentEpoch,
+          accountEpoch: accountEpoch,
+        );
+    void abandonIfCurrent() {
+      if (request != _leaderboardRequest) return;
+      if (stillCurrent()) return;
+      busy = false;
+      notifyListeners();
+    }
+
+    _cancelPendingResolutionNav();
+    await _openLeagueBoard(
+      preserveReturn: false,
+      stillCurrent: stillCurrent,
+      abandonIfCurrent: abandonIfCurrent,
+    );
+  }
+
+  Future<void> _readHistoricalRanking({
     required bool weekly,
     String? week,
-    bool preserveReturn = false,
     bool fromHome = false,
   }) async {
     final request = ++_leaderboardRequest;
@@ -4450,21 +4572,10 @@ final class TournamentController extends ChangeNotifier {
     }
 
     _cancelPendingResolutionNav();
-    if (adaptiveLeagueFeatureEnabled()) {
-      await _openLeagueBoard(
-        preserveReturn: preserveReturn,
-        stillCurrent: stillCurrent,
-        abandonIfCurrent: abandonIfCurrent,
-      );
-      return;
-    }
     if (fromHome) category = 'ALL';
-    final opened = preserveReturn
-        ? TournamentRoute(
-            place: weekly ? TournamentPlace.weekly : TournamentPlace.daily,
-            leaderboardReturn: route.leaderboardReturn ?? TournamentPlace.home,
-          )
-        : route.open(weekly ? TournamentPlace.weekly : TournamentPlace.daily);
+    final opened = route.open(
+      weekly ? TournamentPlace.weekly : TournamentPlace.daily,
+    );
     // Commit tab/place before any await so the first painted frame matches
     // the requested board (Home → Weekly must not flash Daily).
     final switching = route.place != opened.place;
@@ -4552,6 +4663,7 @@ final class TournamentController extends ChangeNotifier {
     route = opened;
     leagueStandings = const {};
     leagueSummit = const {};
+    ++_leagueSummitRequest;
     leagueSummitInFlight = false;
     busy = true;
     errorCode = null;
@@ -4587,7 +4699,6 @@ final class TournamentController extends ChangeNotifier {
     bool more = false,
     bool refresh = false,
   }) async {
-    if (!adaptiveLeagueFeatureEnabled()) return;
     if (leagueSummitInFlight) return;
     if (!more && !refresh && leagueSummit.isNotEmpty) return;
     final verified = sessionAuth?.cachedAccess?.isVerified == true;
@@ -4600,6 +4711,7 @@ final class TournamentController extends ChangeNotifier {
     if (more && (cursor == null || cursor.isEmpty)) return;
     final tournamentEpoch = _tournamentEpoch;
     final accountEpoch = accountStateEpoch;
+    final request = ++_leagueSummitRequest;
     leagueSummitInFlight = true;
     errorCode = null;
     notifyListeners();
@@ -4607,9 +4719,10 @@ final class TournamentController extends ChangeNotifier {
         ? '/v1/tournament/league/summit'
         : '/v1/tournament/league/summit?cursor=${Uri.encodeQueryComponent(cursor)}';
     final response = await api.get(path);
-    if (tournamentEpoch != _tournamentEpoch ||
+    if (_disposed ||
+        request != _leagueSummitRequest ||
+        tournamentEpoch != _tournamentEpoch ||
         accountEpoch != accountStateEpoch) {
-      leagueSummitInFlight = false;
       return;
     }
     leagueSummitInFlight = false;
@@ -4642,9 +4755,12 @@ final class TournamentController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Appends the next server page. It does not invent rows.
-  Future<void> loadMoreLeaderboard() async {
-    if (adaptiveLeagueFeatureEnabled()) return;
+  // Old UI callers cannot request global pagination.
+  Future<void> loadMoreLeaderboard() => Future<void>.value();
+
+  /// Historical pagination contract exercised only by compatibility tests.
+  @visibleForTesting
+  Future<void> loadMoreHistoricalRankingForTest() async {
     final cursor = nextCursor;
     if (cursor == null || busy) return;
     final request = ++_leaderboardRequest;
@@ -4743,7 +4859,7 @@ final class TournamentController extends ChangeNotifier {
       } catch (_) {}
     }
     if (state is Map &&
-        state['contract'] == kCelestialRankedRules &&
+        (state['contract'] == kCelestialRankedRules || state['contract'] == kFinalCelestialRankedRules) &&
         snapshot == null) {
       _rankedEnvelope = null;
       _rankedPublicBoard = null;

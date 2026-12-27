@@ -76,9 +76,9 @@ void main() {
       expect(script, contains('CFBundleShortVersionString'));
       expect(script, contains('CFBundleVersion'));
       expect(script, contains('Release-staging.xcconfig'));
-      expect(script, contains('pzd_ios_league_distribution_gate.sh'));
-      expect(script, contains('PZD-71 verified staging release note missing'));
-      expect(script, contains('staging league archive defines verified'));
+      expect(script, contains('pzd_ios_staging_distribution_gate.sh'));
+      expect(script, contains('verified staging league release note missing'));
+      expect(script, contains('staging archive defines verified'));
       expect(script.contains('CODE_SIGN_IDENTITY[sdk=iphoneos*]'), isFalse);
     },
   );
@@ -94,8 +94,8 @@ void main() {
     expect(workflow, contains('PZD_IOS_STAGING_ADHOC_PROFILE_BASE64'));
     expect(workflow, contains('PZD_FIREBASE_SERVICE_ACCOUNT_JSON'));
     expect(workflow, contains('owner_approved_distribute'));
-    expect(workflow, contains('adaptive_league_enabled'));
-    expect(workflow, contains('pzd_ios_league_distribution_gate.sh'));
+    expect(workflow, isNot(contains('adaptive_league_enabled')));
+    expect(workflow, contains('pzd_ios_staging_distribution_gate.sh'));
     expect(
       workflow,
       contains(
@@ -157,30 +157,18 @@ void main() {
     expect(script, contains('pzd_pubspec_marketing_version.py'));
     expect(script, contains('--build-name='));
     expect(script, contains('--build-number='));
-    expect(
-      script,
-      contains(
-        'Owner-approved adaptive league is mandatory for staging on both platforms.',
-      ),
-    );
-    expect(
-      script,
-      contains(
-        'Do not permit a caller\'s environment to disable an approved feature.',
-      ),
-    );
-    expect(script, contains('export PZD_ADAPTIVE_LEAGUE_ENABLED=true'));
-    expect(script, contains('--dart-define=PZD_ADAPTIVE_LEAGUE_ENABLED=true'));
-    expect(script, contains('pzd_ios_league_distribution_gate.sh'));
+    // League is permanent: there is no league define to override. Assert
+    // actual staging arguments rather than a historical rollout comment.
+    expect(script, contains('--dart-define=PZD_PUBLIC_PROFILE_ENABLED=true'));
+    expect(script, contains('--dart-define=PZD_PLAYER_PROGRESSION_ENABLED=true'));
+    expect(script, contains('--dart-define=PZD_APP_ENV=staging'));
+    expect(script, contains('--dart-define=PZD_TEST_ADS=true'));
+    expect(script, isNot(contains('PZD_ADAPTIVE_LEAGUE_ENABLED')));
+    expect(script, contains('pzd_ios_staging_distribution_gate.sh'));
     expect(
       script,
       contains('bash scripts/ios_staging_release_build.sh --install'),
     );
-    expect(
-      script.contains('--dart-define=PZD_ADAPTIVE_LEAGUE_ENABLED=false'),
-      isFalse,
-    );
-    expect(script.contains('PZD_ADAPTIVE_LEAGUE_ENABLED default OFF'), isFalse);
     expect(
       script.contains('flutter install --release -d "\$DEVICE_ID"'),
       isFalse,

@@ -138,3 +138,7 @@ Bu tablo görsel öneridir, yeni gameplay mechanic/onay değildir. Dört taşın
 ## 8. Non-goals and change control
 
 No changes to PZD-63/PZD-65 approved frame assets, XP economy, public/guest semantics, badge thresholds, cloud asset, compact row geometry, auth, ads, diagnostics or existing board identity just because PZD-64 changes gameplay. Any intentional breaking visual change requires isolated proposal, comparative real-size evidence and explicit owner approval. Do not resurrect rejected prototypes or alter product logic under a design task. PZD-64 must preserve its own server ruleset/manifest/fixture parity and all approved safety gates.
+
+## PZD-79 presentation compatibility (2026-12-27)
+
+New boards have no fixed obstacles in the generator or motor; do not draw fake obstacle cells. The shared V2 matcher and authorized move/row receipts determine clear groups, wave/combo labels and ghost legal destinations. No visual redesign, score geometry, frame asset, effects, accessibility or movement preview policy change in this documentation refresh. Rendering remains subordinate to authoritative state; historical evidence preserves its original geometry.

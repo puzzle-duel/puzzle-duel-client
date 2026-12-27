@@ -81,3 +81,7 @@ Result: `NOT_RUN`
 
 - Log Gönder (UAT) visible on staging; Crash Test visible with honest Firebase status.
 - Production builds hide test controls.
+
+## PZD-79 final Practice identity boundary
+
+Final Celestial Practice records are local and partitioned by the exact `core-001.v2.celestial-flow.geometric.candidate.v2` / `gen-001.practice.celestial-flow.geometric.candidate.v2` identity; do not silently send them under historical Dynamic Fun record identities or claim a server-authoritative best. The existing account-scoped Practice badge evidence allowlist accepts this exact pair alongside historical pairs and rejects mixed identities. Wombo v4 verified completion is a separate XP proof, not a Practice record. Preserve account/guest isolation and historic records. This is distinct from the older sync contract described above.

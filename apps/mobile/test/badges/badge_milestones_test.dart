@@ -73,6 +73,30 @@ void main() {
       );
     });
 
+    test('shared Practice badge pair never accepts cross-epoch versions', () {
+      expect(
+        BadgeMilestones.isSupportedPracticePair(
+          BadgeMilestones.sharedPracticeRules,
+          BadgeMilestones.sharedPracticeGenerator,
+        ),
+        isTrue,
+      );
+      expect(
+        BadgeMilestones.isSupportedPracticePair(
+          BadgeMilestones.sharedPracticeRules,
+          BadgeMilestones.celestialPracticeGenerator,
+        ),
+        isFalse,
+      );
+      expect(
+        BadgeMilestones.isSupportedPracticePair(
+          BadgeMilestones.celestialPracticeRules,
+          BadgeMilestones.sharedPracticeGenerator,
+        ),
+        isFalse,
+      );
+    });
+
     test('practice master thresholds stay on the approved ladder', () {
       expect(BadgeMilestones.practiceMasterOccurrences(9), 0);
       expect(BadgeMilestones.practiceMasterOccurrences(10), 1);

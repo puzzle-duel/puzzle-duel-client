@@ -1,5 +1,7 @@
 // PZD-56 pure milestone math — must match backend `badge-milestones.mts`.
 
+import 'package:puzzle_duel_rules/puzzle_duel_rules.dart';
+
 final class BadgeSevenDayWindow {
   const BadgeSevenDayWindow({
     required this.startUtcDate,
@@ -26,15 +28,26 @@ final class BadgeMilestones {
   static const celestialPracticeGenerator =
       'gen-001.practice.celestial-flow.candidate.v3';
 
+  static const sharedPracticeRules = kSharedPatternCelestialPracticeRules;
+  static const sharedPracticeGenerator =
+      kSharedPatternCelestialPracticeGenerator;
+
+  static const finalPracticeRules = kFinalPatternCelestialPracticeRules;
+  static const finalPracticeGenerator = kFinalPatternCelestialPracticeGenerator;
+
   static const supportedPracticeRules = {
     'core-001.v1',
     'core-001.v2',
     'core-001.v3',
     celestialPracticeRules,
+    sharedPracticeRules,
+    finalPracticeRules,
   };
   static const supportedPracticeGenerators = {
     legacyPracticeGenerator,
     celestialPracticeGenerator,
+    sharedPracticeGenerator,
+    finalPracticeGenerator,
   };
 
   /// Canonical rules/generator pairs only. Cross-epoch combinations are rejected.
@@ -46,8 +59,12 @@ final class BadgeMilestones {
         generatorVersion == legacyPracticeGenerator) {
       return true;
     }
-    return rulesVersion == celestialPracticeRules &&
-        generatorVersion == celestialPracticeGenerator;
+    return (rulesVersion == celestialPracticeRules &&
+            generatorVersion == celestialPracticeGenerator) ||
+        (rulesVersion == sharedPracticeRules &&
+            generatorVersion == sharedPracticeGenerator) ||
+        (rulesVersion == finalPracticeRules &&
+            generatorVersion == finalPracticeGenerator);
   }
 
   static String assertUtcDate(String value) {

@@ -63,8 +63,8 @@ GameState _board({
 /// Single deterministic start. Three legal celestial moves continue from the
 /// previous engine result: match, BRAVO, then purple-diamond İNANILMAZ.
 final TutorialFixture kTutorialFixture = TutorialFixture(
-  id: 'tutorial-continuous-three-move',
-  queueSeed: 7,
+  id: 'tutorial-continuous-final-pattern-v2',
+  queueSeed: 1669,
   state: _board(
     cells: [
       [
@@ -72,7 +72,7 @@ final TutorialFixture kTutorialFixture = TutorialFixture(
         _p(Shape.diamond, Direction.down),
         _p(Shape.circle, Direction.left),
         _p(Shape.triangle, Direction.up),
-        _p(Shape.circle, Direction.right),
+        _p(Shape.diamond, Direction.left),
       ],
       [
         null,
@@ -112,7 +112,7 @@ final TutorialFixture kTutorialFixture = TutorialFixture(
   moves: [
     TutorialMove(
       offerIndex: 0,
-      tap: Coordinate(row: 4, column: 2),
+      tap: Coordinate(row: 3, column: 2),
       expectedWaves: 1,
       expectedCombo: 1,
       expectedCumulative: [1],
@@ -120,19 +120,19 @@ final TutorialFixture kTutorialFixture = TutorialFixture(
     ),
     TutorialMove(
       offerIndex: 1,
-      tap: Coordinate(row: 3, column: 1),
+      tap: Coordinate(row: 0, column: 0),
       expectedWaves: 2,
       expectedCombo: 2,
       expectedCumulative: [1, 2],
-      expectedScore: 1200,
+      expectedScore: 1300,
     ),
     TutorialMove(
-      offerIndex: 1,
-      tap: Coordinate(row: 0, column: 2),
+      offerIndex: 0,
+      tap: Coordinate(row: 2, column: 0),
       expectedWaves: 5,
       expectedCombo: 5,
       expectedCumulative: [1, 2, 3, 4, 5],
-      expectedScore: 5700,
+      expectedScore: 6300,
     ),
   ],
 );

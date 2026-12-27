@@ -18,13 +18,15 @@ import 'package:puzzle_duel_mobile/tournament/public_profile.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_controller.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_copy.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_page_route.dart';
+import 'package:puzzle_duel_mobile/tutorial/shared_pattern_lesson.dart';
 import 'package:puzzle_duel_mobile/tutorial/tutorial_fixtures.dart';
 import 'package:puzzle_duel_mobile/tutorial/tutorial_store.dart';
 
 void openHowToPlayTutorial(
   BuildContext context,
-  TournamentController controller,
-) {
+  TournamentController controller, {
+  bool popSourceOnStartPractice = true,
+}) {
   Navigator.of(context).push(
     tournamentPageRoute<void>(
       settings: const RouteSettings(name: 'tutorial'),
@@ -34,7 +36,7 @@ void openHowToPlayTutorial(
         onStartPractice: () {
           final nav = Navigator.of(tutorialContext);
           nav.pop();
-          if (nav.canPop()) nav.pop();
+          if (popSourceOnStartPractice && nav.canPop()) nav.pop();
           nav.push(
             tournamentPageRoute<void>(
               settings: const RouteSettings(name: 'practice'),
@@ -134,24 +136,13 @@ final class _TutorialFlowState extends State<TutorialFlow>
   }
 
   ProfileFrameTier _practiceFrameTier() {
-    final epoch = widget.controller.accountStateEpoch;
     final verified =
         widget.controller.sessionAuth?.cachedAccess?.isVerified == true;
-    if (adaptiveLeagueFramesEnabled()) {
-      return presentationFrameTier(
-            leagueEnabled: true,
-            verified: verified,
-            leagueId: PublicProfileCache.instance.own?.leagueId,
-            levelTier: PublicProfileCache.instance.tierForEpoch(epoch),
-          ) ??
-          ProfileFrameTier.neutral;
-    }
-    return resolvePracticeBoardFrame(
-      verified: verified,
-      progressionEnabled: playerProgressionFeatureEnabled(),
-      cacheMatchesAccount: PublicProfileCache.instance.epoch == epoch,
-      tier: PublicProfileCache.instance.tierForEpoch(epoch),
-    );
+    return presentationFrameTier(
+          verified: verified,
+          leagueId: PublicProfileCache.instance.own?.leagueId,
+        ) ??
+        ProfileFrameTier.neutral;
   }
 
   bool _hidePracticeLeagueFrame() {
@@ -393,6 +384,7 @@ final class _TutorialFlowState extends State<TutorialFlow>
                         ),
                         HudScoreReadout(
                           key: _scoreKey,
+                          feedback: _feedback,
                           score: liveHudScore(
                             seriesScore: null,
                             canonical: view.score,
@@ -706,6 +698,8 @@ final class _TutorialReadyOverlay extends StatelessWidget {
                         key: const Key('tutorial-ready-body'),
                         textAlign: TextAlign.center,
                       ),
+                      const SizedBox(height: 16),
+                      SharedPatternLesson(turkish: copy.isTurkish),
                       const SizedBox(height: 20),
                       FilledButton(
                         key: const Key('tutorial-start-practice'),

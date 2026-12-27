@@ -13,6 +13,8 @@ import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 
+import 'src/geometric_match.dart';
+
 part 'src/canonical.dart';
 part 'src/celestial_flow_transport.dart';
 part 'src/celestial_practice.dart';
@@ -22,6 +24,7 @@ part 'src/checked_int.dart';
 part 'src/deterministic_rng.dart';
 part 'src/dfd_math.dart';
 part 'src/failure.dart';
+part 'src/geometric_adapter.dart';
 part 'src/match_shift.dart';
 part 'src/parse.dart';
 part 'src/placement.dart';
@@ -31,3 +34,12 @@ part 'src/practice_dynamic_fun_director.dart';
 part 'src/resolution.dart';
 part 'src/tournament_dynamic_fun.dart';
 part 'src/values.dart';
+part 'src/wombo/wombo_config.dart';
+part 'src/wombo/wombo_match.dart';
+part 'src/wombo/wombo_score.dart';
+part 'src/wombo/wombo_resolution.dart';
+part 'src/wombo/wombo_dispatch.dart';
+part 'src/wombo/wombo_playable_config.dart';
+part 'src/wombo/wombo_generator.dart';
+part 'src/wombo/wombo_session.dart';
+part 'src/wombo/wombo_celestial_flow.dart';

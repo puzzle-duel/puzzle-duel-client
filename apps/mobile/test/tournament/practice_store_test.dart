@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:puzzle_duel_mobile/tournament/local_kv_store.dart';
 import 'package:puzzle_duel_mobile/tournament/practice_identity.dart';
 import 'package:puzzle_duel_mobile/tournament/practice_store.dart';
+import 'package:puzzle_duel_rules/puzzle_duel_rules.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -152,5 +153,34 @@ void main() {
       ),
       20,
     );
+  });
+
+  test('shared geometry personal best cannot overwrite old Celestial best', () async {
+    final practice = store();
+    await practice.append(record(
+      sessionId: 'old-celestial',
+      difficulty: 'easy',
+      score: 1000,
+      rulesVersion: kCelestialPracticeRules,
+      generatorVersion: kCelestialPracticeGenerator,
+    ));
+    await practice.append(record(
+      sessionId: 'shared-celestial',
+      difficulty: 'easy',
+      score: 3000,
+      rulesVersion: kSharedPatternCelestialPracticeRules,
+      generatorVersion: kSharedPatternCelestialPracticeGenerator,
+    ));
+    expect(await store().bestScore(
+      'easy',
+      rulesVersion: kCelestialPracticeRules,
+      generatorVersion: kCelestialPracticeGenerator,
+    ), 1000);
+    expect(await store().bestScore(
+      'easy',
+      rulesVersion: kSharedPatternCelestialPracticeRules,
+      generatorVersion: kSharedPatternCelestialPracticeGenerator,
+    ), 3000);
+    expect(await store().load(), hasLength(2));
   });
 }
