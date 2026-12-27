@@ -14,7 +14,6 @@ const kFinalCelestialRankedBalance =
 const kFinalCelestialRankedPresentation =
     'celestial-flow.presentation.geometric.v2';
 
-
 // Explicit candidate receipt identity. Never accepted by legacy live dispatch.
 const kSharedPatternCelestialRankedRules =
     'core-001.v3.celestial-flow.geometric.candidate.v1';
@@ -144,7 +143,9 @@ CelestialRankedPublicBoard _parseCelestialRankedPublicBoard(
   if (map['contract'] != contract ||
       map['generatorVersion'] != generator ||
       map['balanceVersion'] !=
-          (finalPattern ? kFinalCelestialRankedBalance : kCelestialRankedBalance)) {
+          (finalPattern
+              ? kFinalCelestialRankedBalance
+              : kCelestialRankedBalance)) {
     _rankedWireFail();
   }
   final visible = _rankedWireObject(map['board'], {
