@@ -921,7 +921,7 @@ final class GameSession extends ChangeNotifier {
         recentShapes: const [],
         generatedCount: 0,
       );
-      _celestialPractice = startSharedPatternPinnedCelestialPractice(
+      _celestialPractice = startFinalPatternPinnedCelestialPractice(
         board: board,
         supply: supply,
         queueSeed: queueSeed,
@@ -929,8 +929,8 @@ final class GameSession extends ChangeNotifier {
       _canonical = _celestialPractice!.board;
       _dynamicFunSupply = supply;
       _generationFailure = null;
-      _generatorVersionId = kSharedPatternCelestialPracticeGenerator;
-      _balanceLabel = kSharedPatternCelestialPracticeRules;
+      _generatorVersionId = kFinalPatternCelestialPracticeGenerator;
+      _balanceLabel = kFinalPatternCelestialPracticeRules;
       _phase = GameScreenPhase.playing;
       notifyListeners();
       InteractionPerf.mark('session.startPinnedTutorialRound.ready');

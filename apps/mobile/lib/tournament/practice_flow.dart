@@ -722,8 +722,7 @@ final class _PracticeFlowState extends State<PracticeFlow>
 bool get _historicalPracticeTestOnly {
   var enabled = false;
   assert(() {
-    enabled = PracticeComboFriendlyConfig.debugOverride == false ||
-        PracticeDynamicFunConfig.debugOverride == false;
+    enabled = !PracticeDynamicFunConfig.enabled;
     return true;
   }());
   return enabled;
