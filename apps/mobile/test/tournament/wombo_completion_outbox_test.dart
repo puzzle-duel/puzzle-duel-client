@@ -285,4 +285,74 @@ void main() {
       throwsFormatException,
     );
   });
+  test('v5 extended Wombo proof survives reopening and retains all 8 bonus moves', () async {
+    var state = startFinalPatternWomboCelestialPlay(7, extendedBonus: true);
+    final moves = <Move>[];
+    const taps = [
+      [0, 3, 6],
+      [0, 3, 4],
+      [0, 1, 5],
+      [0, 7, 5],
+      [2, 7, 0],
+      [0, 2, 1],
+      [2, 5, 4],
+      [1, 7, 1],
+      [0, 5, 5],
+      [1, 4, 7],
+      [2, 5, 5],
+      [2, 0, 1],
+      [1, 2, 6],
+      [0, 2, 1],
+      [0, 5, 1],
+      [0, 0, 7],
+      [0, 5, 0],
+      [2, 7, 3],
+      [2, 0, 6],
+      [1, 6, 1],
+      [1, 4, 1],
+      [1, 3, 2],
+      [0, 3, 4],
+      [1, 1, 0],
+      [0, 0, 3],
+      [0, 1, 7],
+
+    ];
+    for (final tap in taps) {
+      final move = Move(
+        offerIndex: tap[0],
+        tap: Coordinate(row: tap[1], column: tap[2]),
+      );
+      final outcome = applyWomboCelestialMove(state, move);
+      expect(outcome.result, isA<WomboPlayMoveApplied>());
+      state = outcome.state;
+      moves.add(move);
+    }
+    expect(state.play.board.status, GameStatus.ended);
+    expect(state.play.board.blocked, isEmpty);
+    expect(state.play.board.score, 30580);
+    expect(state.play.bonusMovesGranted, 8);
+    final proof = WomboCompletionProof.verify(
+      completionId: 'wombo-extended-7',
+      play: state.play,
+      moves: moves,
+    );
+    expect(proof.rulesetId, kWomboExtendedRulesetId);
+    expect(proof.generatorId, kWomboFinalGeneratorId);
+    final kv = MemoryKvStore();
+    await WomboCompletionOutbox(kv).record(scope: account, proof: proof);
+    final reopened = WomboCompletionOutbox(kv);
+    expect(await reopened.pendingXp(account), 20);
+    expect(await reopened.pendingXp(other), 0);
+    expect(
+      (await reopened.records(account)).single.proof.toJson(),
+      proof.toJson(),
+    );
+    expect(
+      () => WomboCompletionProof.parse({
+        ...proof.toJson(),
+        'generatorId': kWomboSharedGeneratorId,
+      }),
+      throwsFormatException,
+    );
+  });
 }
