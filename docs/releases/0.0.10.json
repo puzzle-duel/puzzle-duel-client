@@ -19,6 +19,22 @@
       "backendStagingCommit": "c8377edb87ea86d1a8042addf4f01597e1679393",
       "backendStagingEvidence": "staging CD 51564305446 healthy c8377edb87ea86d1a8042addf4f01597e1679393; version/0.0.10; no migration; healthz 200; unauth badge sync 401; unauth league standings 401",
       "relistReason": ""
+    },
+    {
+      "jiraId": "PZD-79",
+      "titleTr": "Ortak Geometric V2 oyun kuralları, Wombo Combo ve turnuva hamle sürekliliği",
+      "testerCheckTr": "Turnuva, Pratik ve Wombo Combo'da engelsiz tahtaları ve ortak patlama şekillerini kontrol edin. Wombo'da 4x/5x/6x patlamalar için +1/+2/+3 hamle; 6x üzerindeki her ek dalga +1 hamle vermeli. Turnuva oynarken hamle yanıtı gecikirse aynı hamlenin otomatik tekrarı çift puan veya çift hamle oluşturmamalı; bağlantı dönünce devam edilebilmeli. Farklı oyunlar arası geçiş, haftalık lig ve sıralama doğrulansın. Ayarlar > Log Gönder (UAT) ile rapor gönderin. Fiziksel UAT henüz bekleniyor.",
+      "scope": "client+backend",
+      "platforms": [
+        "ios",
+        "android"
+      ],
+      "included": true,
+      "backendStagingReady": true,
+      "commit": "c590c5582ed9a3f15d17ebedbfbf081a50a215e8",
+      "backendStagingCommit": "00ee2a620df11355b06762787eecd83c769010be",
+      "backendStagingEvidence": "Staging CD 53039495478: verify, migration readiness and deploy PASS. Private predeploy backup archive/checksum validated; 0019–0021 checksums and SQL verify PASS. Deploy log job 164235935142: PZD staging deployment healthy: 00ee2a620df11355b06762787eecd83c769010be; version/0.0.10. PG18 regression on PR #133 PASS; physical UAT pending.",
+      "relistReason": ""
     }
   ]
 }
