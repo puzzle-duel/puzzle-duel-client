@@ -80,6 +80,19 @@ void main() {
     }
   });
 
+  test('v5 extends bonus beyond six waves without changing v4', () {
+    final legacy = WomboPlayableCandidate.finalRuleset();
+    final extended = WomboPlayableCandidate.finalRuleset(extendedBonus: true);
+    expect(extended.rulesetId, kWomboExtendedRulesetId);
+    expect(extended.generatorId, legacy.generatorId);
+    for (var waves = 0; waves <= 13; waves++) {
+      final expected = waves < 4 ? 0 : waves - 3;
+      expect(WomboPlayableCandidate.bonusMovesForWaves(waves, extended), expected);
+      expect(WomboPlayableCandidate.bonusMovesForWaves(waves, legacy),
+          expected > 3 ? 3 : expected);
+    }
+  });
+
   test('bonus moves use the candidate thresholds once per player move', () {
     expect(
       WomboPlayableCandidate.bonusMovesForWaves(
