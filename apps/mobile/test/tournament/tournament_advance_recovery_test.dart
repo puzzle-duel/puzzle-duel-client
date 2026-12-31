@@ -221,7 +221,7 @@ void main() {
     },
   );
 
-  test('timeout retries keep the same idempotency key', () async {
+  test('timeout with unchanged board retries once with the same idempotency key', () async {
     final dir = Directory.systemTemp.createTempSync('pzd67-timeout-');
     addTearDown(() => dir.deleteSync(recursive: true));
     final keys = <String>[];
@@ -244,9 +244,9 @@ void main() {
         return UatHttpResult(
           200,
           _board(
-            ordinal: posts == 0 ? 3 : 4,
-            awaitAdvance: posts == 0,
-            state: posts == 0 ? ended : fresh,
+            ordinal: posts < 2 ? 3 : 4,
+            awaitAdvance: posts < 2,
+            state: posts < 2 ? ended : fresh,
           ),
         );
       }
@@ -261,12 +261,13 @@ void main() {
     final controller = await _readyController(dir: dir, api: api);
     addTearDown(controller.dispose);
     await controller.advance();
-    expect(controller.hasPendingCommand, isTrue);
-    await controller.retryUnknown();
+    expect(controller.hasPendingCommand, isFalse);
+    expect(controller.noticeCode, isNull);
+    expect(controller.day?.ordinal, 4);
     expect(keys, ['advance-$_series-3', 'advance-$_series-3']);
   });
 
-  test('lost response after apply retries the same key and does not double advance', () async {
+  test('lost response after apply reads the committed board without a second write', () async {
     final dir = Directory.systemTemp.createTempSync('pzd67-lost-');
     addTearDown(() => dir.deleteSync(recursive: true));
     var applied = false;
@@ -312,9 +313,92 @@ void main() {
     final controller = await _readyController(dir: dir, api: api);
     addTearDown(controller.dispose);
     await controller.advance();
-    await controller.retryUnknown();
-    expect(keys, ['advance-$_series-3', 'advance-$_series-3']);
+    expect(keys, ['advance-$_series-3']);
+    expect(controller.hasPendingCommand, isFalse);
+    expect(controller.noticeCode, isNull);
     expect(controller.day?.ordinal, 4);
+  });
+
+  test('repeated advance timeout stays pending without a third write', () async {
+    final dir = Directory.systemTemp.createTempSync('pzd79-advance-pending-');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final keys = <String>[];
+    final api = ScriptedUatApi((method, path, body) async {
+      if (method == 'POST' && path.endsWith('/session')) {
+        return const UatHttpResult(201, {
+          'playerId': _player,
+          'sessionSecret': 'secret',
+        });
+      }
+      if (path.endsWith('/claims/daily')) {
+        return const UatHttpResult(200, {
+          'seriesId': _series,
+          'status': 'ACTIVE',
+          'original': false,
+        });
+      }
+      if (path.endsWith('/board')) {
+        return UatHttpResult(
+          200,
+          _board(ordinal: 3, awaitAdvance: true, state: ended),
+        );
+      }
+      if (path.endsWith('/commands')) {
+        keys.add((body as Map)['idempotencyKey'] as String);
+        return const UatHttpResult(0, {'error': 'TIMEOUT'});
+      }
+      return const UatHttpResult(404, {'error': 'NOT_FOUND'});
+    });
+    final controller = await _readyController(dir: dir, api: api);
+    addTearDown(controller.dispose);
+    await controller.advance();
+    expect(keys, ['advance-$_series-3', 'advance-$_series-3']);
+    expect(controller.hasPendingCommand, isTrue);
+    expect(controller.noticeCode, 'outcome_unknown');
+    expect(controller.day?.ordinal, 3);
+  });
+
+  test('advance timeout with a lost writer does not replay', () async {
+    final dir = Directory.systemTemp.createTempSync('pzd79-advance-writer-');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    var posts = 0;
+    final api = ScriptedUatApi((method, path, body) async {
+      if (method == 'POST' && path.endsWith('/session')) {
+        return const UatHttpResult(201, {
+          'playerId': _player,
+          'sessionSecret': 'secret',
+        });
+      }
+      if (path.endsWith('/claims/daily')) {
+        return const UatHttpResult(200, {
+          'seriesId': _series,
+          'status': 'ACTIVE',
+          'original': false,
+        });
+      }
+      if (path.endsWith('/board')) {
+        return UatHttpResult(
+          200,
+          _board(
+            ordinal: 3,
+            awaitAdvance: true,
+            state: ended,
+            writerMatches: posts == 0,
+          ),
+        );
+      }
+      if (path.endsWith('/commands')) {
+        posts++;
+        return const UatHttpResult(0, {'error': 'TIMEOUT'});
+      }
+      return const UatHttpResult(404, {'error': 'NOT_FOUND'});
+    });
+    final controller = await _readyController(dir: dir, api: api);
+    addTearDown(controller.dispose);
+    await controller.advance();
+    expect(posts, 1);
+    expect(controller.hasPendingCommand, isTrue);
+    expect(controller.noticeCode, 'outcome_unknown');
   });
 
   test('ten rapid advance taps send a single command', () async {

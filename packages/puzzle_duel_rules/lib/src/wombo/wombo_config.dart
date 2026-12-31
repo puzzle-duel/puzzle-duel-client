@@ -20,6 +20,10 @@ const String kWomboFinalRulesetId = 'core-001.wombo.v4';
 const int kWomboFinalRulesetVersion = 4;
 const String kWomboFinalGeneratorId = 'gen-001.wombo.v4';
 
+/// Same geometry and generator, extended wave-bonus economy.
+const String kWomboExtendedRulesetId = 'core-001.wombo.v5';
+const int kWomboExtendedRulesetVersion = 5;
+
 /// Explicit unresolved marker. Callers must not treat this as a numeric default.
 enum WomboConfigStatus { unresolved, configured }
 
@@ -149,7 +153,8 @@ final class WomboRulesetConfig {
 
   /// Straight horizontal/vertical triples are eligible, not L-shaped triples.
   final bool straightTriples;
-  bool get usesFinalPatterns => rulesetId == kWomboFinalRulesetId;
+  bool get usesFinalPatterns =>
+      rulesetId == kWomboFinalRulesetId || rulesetId == kWomboExtendedRulesetId;
   bool get usesSharedPatterns =>
       rulesetId == kWomboSharedRulesetId || usesFinalPatterns;
   int get minimumClearSize => straightTriples ? 3 : minGroupSize;

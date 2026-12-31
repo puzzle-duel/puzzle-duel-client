@@ -75,12 +75,12 @@ final class _WomboComboFlowState extends State<WomboComboFlow>
     _completionScope = _captureScope();
     try {
       _session.startWomboPresentation(
-        startFinalPatternWomboCelestialPlay(_seed),
+        startFinalPatternWomboCelestialPlay(_seed, extendedBonus: true),
       );
     } on StateError {
       _seed = 42;
       _session.startWomboPresentation(
-        startFinalPatternWomboCelestialPlay(_seed),
+        startFinalPatternWomboCelestialPlay(_seed, extendedBonus: true),
       );
     }
     _completionId = _newCompletionId();
@@ -273,7 +273,7 @@ final class _WomboComboFlowState extends State<WomboComboFlow>
     _xpPending = false;
     _seenFeedback = null;
     _session.startWomboPresentation(
-      startFinalPatternWomboCelestialPlay(_seed),
+      startFinalPatternWomboCelestialPlay(_seed, extendedBonus: true),
     );
   }
 
@@ -572,7 +572,7 @@ final class _WomboBudgetReadoutState extends State<_WomboBudgetReadout> {
       _delta = 0;
     } else if (widget.view.bonusMovePulse != oldWidget.view.bonusMovePulse &&
         widget.view.bonusMoveDelta > 0) {
-      _delta = widget.view.bonusMoveDelta;
+      _delta = widget.view.bonusMoveTotal;
       _pulse++;
     }
   }

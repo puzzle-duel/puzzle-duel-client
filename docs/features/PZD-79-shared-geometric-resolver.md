@@ -1,5 +1,7 @@
 # PZD-79 — Final shared geometric resolver and obstacle-free engine
 
+> **2026-12-31 Wombo UAT addendum:** new Wombo sessions use `core-001.wombo.v5` (rules version 5), with the unchanged `gen-001.wombo.v4`. Each player move awards 0 for 0–3 waves, then one extra move per wave from wave 4 onward (6x = +3, 13x = +10). v4 and older replay retain their capped bonus. Tournament and Practice unchanged. Backend v5 replay and its additive index migration must be verified before distribution.
+
 **Normative scope (owner-approved 2026-12-26/27):** new Practice, Tournament and Wombo games. This is the current integrated source contract, not evidence of staging/production activation. It supersedes the earlier whole-component-only and unrestricted Wombo 4+ proposals. The dated appendix below remains historical.
 
 ## Current shared rules (V2 pattern-first)
@@ -18,7 +20,7 @@
 | --- | --- | --- |
 | Practice | `core-001.v2.celestial-flow.geometric.candidate.v2` / `gen-001.practice.celestial-flow.geometric.candidate.v2` | Easy 7×7 / 21 / 22; Medium 6×6 / 18 / 15; Hard 5×5 / 15 / 10 |
 | Tournament | `core-001.v3.celestial-flow.geometric.v2` / `gen-001.tournament.celestial-flow.geometric.v2` | E1–E3 7×7 / 21 / 22; M1–M2 6×6 / 18 / 15; H1 5×5 / 15 / 10 |
-| Wombo Combo | `core-001.wombo.v4` (version 4) / `gen-001.wombo.v4` | 8×8 / 18 / 42; profile `chain-0-42` |
+| Wombo Combo | `core-001.wombo.v5` (version 5) / `gen-001.wombo.v4` | 8×8 / 18 / 42; profile `chain-0-42` |
 
 Every row of the table has zero obstacle cells. The Practice supply identity is `gen-001.practice.dynamic-fun.geometric.candidate.v2`. The Practice internal legacy board-profile labels are mapped to the display labels by `celestialPracticeBoardProfile`; do not infer display difficulty from the old profile enum. Its Celestial wrapper establishes 21/18/15 budgets; older Dynamic Fun base generation budgets are historical. No scoring/move budget redesign. Wombo starts with three offers/18 moves; existing size bonus 0% for 3–4, +10% for 5, +20% for 6, +30% for 7, +40% for 8+; per group `100 × size × waveNumber × (1+bonus)`, integer arithmetic. Bonus moves per resolved turn: 0 below 4 waves, +1 at 4, +2 at 5, +3 at ≥6; group-size reward and bonus moves are not available in Practice/Tournament.
 

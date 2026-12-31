@@ -10,7 +10,8 @@ final class WomboCelestialState {
   }) : queue = _freezeCells(queue) {
     if ((play.board.config.rulesetId != kWomboHybridRulesetId &&
             play.board.config.rulesetId != kWomboSharedRulesetId &&
-            play.board.config.rulesetId != kWomboFinalRulesetId) ||
+            play.board.config.rulesetId != kWomboFinalRulesetId &&
+            play.board.config.rulesetId != kWomboExtendedRulesetId) ||
         queue.length != kCelestialQueueDepth ||
         queue.any((row) => row.length != play.board.boardSize) ||
         nextRowIndex < queue.length) {
@@ -158,12 +159,14 @@ WomboCelestialState startSharedPatternWomboCelestialPlay(
 }
 
 /// Explicitly pinned final geometry and obstacle-free generator.
-WomboCelestialState startFinalPatternWomboCelestialPlay(int seed) =>
-    _startGeneratedSharedWombo(
-      seed,
-      WomboPlayableCandidate.finalProfile,
-      generateFinalPatternWomboChallenge(seed),
-    );
+WomboCelestialState startFinalPatternWomboCelestialPlay(
+  int seed, {
+  bool extendedBonus = false,
+}) => _startGeneratedSharedWombo(
+  seed,
+  WomboPlayableCandidate.finalProfile,
+  generateFinalPatternWomboChallenge(seed, extendedBonus: extendedBonus),
+);
 
 WomboCelestialState _startGeneratedSharedWombo(
   int seed,

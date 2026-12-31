@@ -313,11 +313,13 @@ final class WomboPlayableCandidate {
     );
   }
 
-  static WomboRulesetConfig finalRuleset() {
+  static WomboRulesetConfig finalRuleset({bool extendedBonus = false}) {
     final base = sharedRulesetFor(finalProfile);
     return WomboRulesetConfig(
-      rulesetId: kWomboFinalRulesetId,
-      rulesetVersion: kWomboFinalRulesetVersion,
+      rulesetId: extendedBonus ? kWomboExtendedRulesetId : kWomboFinalRulesetId,
+      rulesetVersion: extendedBonus
+          ? kWomboExtendedRulesetVersion
+          : kWomboFinalRulesetVersion,
       generatorId: kWomboFinalGeneratorId,
       boardWidth: base.boardWidth,
       boardHeight: base.boardHeight,
@@ -341,7 +343,8 @@ final class WomboPlayableCandidate {
     if (thresholds.isUnresolved || waveCount < 4) return 0;
     if (waveCount == 4) return thresholds.wave4 ?? 0;
     if (waveCount == 5) return thresholds.wave5 ?? 0;
-    return thresholds.wave6Plus ?? 0;
+    return (thresholds.wave6Plus ?? 0) +
+        (config.rulesetId == kWomboExtendedRulesetId ? waveCount - 6 : 0);
   }
 
   static String comboLevel(int waveCount) {

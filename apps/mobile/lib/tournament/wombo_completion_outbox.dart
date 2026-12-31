@@ -71,9 +71,13 @@ final class WomboCompletionProof {
         bonusMoves < 0) {
       return false;
     }
-    final finalEpoch = rulesetId == kWomboFinalRulesetId &&
-        rulesetVersion == kWomboFinalRulesetVersion &&
+    final extendedEpoch = rulesetId == kWomboExtendedRulesetId &&
+        rulesetVersion == kWomboExtendedRulesetVersion &&
         generatorId == kWomboFinalGeneratorId;
+    final finalEpoch = extendedEpoch ||
+        (rulesetId == kWomboFinalRulesetId &&
+            rulesetVersion == kWomboFinalRulesetVersion &&
+            generatorId == kWomboFinalGeneratorId);
     final profile = finalEpoch
         ? (profileId == WomboPlayableCandidate.finalProfile.id
             ? WomboPlayableCandidate.finalProfile
@@ -96,7 +100,7 @@ final class WomboCompletionProof {
               generatorId == kWomboSharedGeneratorId) ||
           finalEpoch) {
         var state = finalEpoch
-            ? startFinalPatternWomboCelestialPlay(seed)
+            ? startFinalPatternWomboCelestialPlay(seed, extendedBonus: extendedEpoch)
             : rulesetId == kWomboSharedRulesetId
             ? startSharedPatternWomboCelestialPlay(seed, profile: profile)
             : startWomboCelestialPlay(seed, profile: profile);
