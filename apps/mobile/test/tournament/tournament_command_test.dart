@@ -187,7 +187,7 @@ void main() {
     expect(session.applyMoveCallCount, 0);
   });
 
-  test('the same command is retried and the local engine does not score it', () async {
+  test('timed-out move automatically retries the identical body and scores once', () async {
     final document = _fixture('V3-02-single-wave.json');
     final directory = Directory.systemTemp.createTempSync('pzd42-command');
     final identity = PracticeIdentityStore(directory);
@@ -250,11 +250,92 @@ void main() {
     controller.session.selectOffer(0);
     expect(controller.session.submitTap(Coordinate(row: 0, column: 2)), isTrue);
     await pumpEventQueue();
+    expect(controller.hasPendingCommand, isFalse);
+    expect(controller.noticeCode, isNull);
+    expect(api.commandBodies, hasLength(2));
+    expect(identical(api.commandBodies[0], api.commandBodies[1]), isTrue);
+    // Local apply is used only to arm AnimationScript; ranked score is server.
+    expect(controller.session.applyMoveCallCount, 1);
+    expect(controller.session.view.phase, GameScreenPhase.resolving);
+    expect(controller.scoreDelta, 300);
+    expect(controller.session.view.score, 300);
+    final script = controller.session.view.activeScript!;
+    controller.session.completeResolution(
+      generation: script.generation,
+      resolutionId: script.resolutionId,
+    );
+    expect(controller.session.view.score, 300);
+  });
+
+  test('two move timeouts keep the same pending body for manual retry', () async {
+    final document = _fixture('V3-02-single-wave.json');
+    final directory = Directory.systemTemp.createTempSync('pzd42-command');
+    final identity = PracticeIdentityStore(directory);
+    await identity.load();
+    var commandPosts = 0;
+    final api = ScriptedUatApi((method, path, body) async {
+      if (method == 'POST' && path.endsWith('/session')) {
+        return const UatHttpResult(201, {
+          'playerId': '11111111-1111-4111-8111-111111111111',
+          'sessionSecret': 'secret',
+        });
+      }
+      if (path.endsWith('/claims/daily')) {
+        return const UatHttpResult(201, {
+          'seriesId': '11111111-1111-4111-8111-111111111111',
+          'status': 'ACTIVE',
+          'original': true,
+        });
+      }
+      if (path.endsWith('/board')) {
+        final state = commandPosts == 0
+            ? document['initialState']
+            : (document['expected']! as Map)['finalState'];
+        return UatHttpResult(200, {
+          'ordinal': 1,
+          'ordinalLabel': 'E1',
+          'seriesScore': commandPosts == 0 ? 0 : 300,
+          'score': commandPosts == 0 ? 0 : 300,
+          'awaitAdvance': false,
+          'resultsPublished': false,
+          'boardRevision': commandPosts == 0 ? 1 : 2,
+          'writerGeneration': 1,
+          'idleDeadlineAtMs': 5000,
+          'serverNowMs': 1000,
+          'state': state,
+        });
+      }
+      if (path.endsWith('/commands')) {
+        commandPosts += 1;
+        if (commandPosts <= 2) {
+          return const UatHttpResult(0, {'error': 'TIMEOUT'});
+        }
+        return const UatHttpResult(200, {'ok': true});
+      }
+      return const UatHttpResult(404, {'error': 'NOT_FOUND'});
+    });
+    final controller = TournamentController(
+      config: const UatConfig(
+        baseUrl: 'http://127.0.0.1',
+        bearer: 'Bearer test',
+        playerLabel: 'command',
+      ),
+      api: api,
+      stateDirectory: directory,
+      identity: identity,
+      haptics: const SilentTournamentHaptics(),
+    );
+    await controller.start();
+    await controller.resume();
+    controller.session.selectOffer(0);
+    expect(controller.session.submitTap(Coordinate(row: 0, column: 2)), isTrue);
+    await pumpEventQueue();
     expect(controller.hasPendingCommand, isTrue);
     final first = controller.pendingCommand;
     await controller.retryUnknown();
-    expect(api.commandBodies, hasLength(2));
+    expect(api.commandBodies, hasLength(3));
     expect(identical(api.commandBodies[0], api.commandBodies[1]), isTrue);
+    expect(identical(api.commandBodies[0], api.commandBodies[2]), isTrue);
     expect(identical(api.commandBodies[0], first), isTrue);
     // Local apply is used only to arm AnimationScript; ranked score is server.
     expect(controller.session.applyMoveCallCount, 1);

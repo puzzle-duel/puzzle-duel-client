@@ -3858,6 +3858,7 @@ final class TournamentController extends ChangeNotifier {
       body,
       key: key,
       fromPlay: true,
+      retryTimedOutMove: true,
       preState: preState,
       preEnvelope: preEnvelope,
       preCelestial: preCelestial,
@@ -4101,6 +4102,7 @@ final class TournamentController extends ChangeNotifier {
     required String key,
     required bool fromPlay,
     bool deferTimeoutNotice = false,
+    bool retryTimedOutMove = false,
     GameState? preState,
     TournamentDynamicFunState? preEnvelope,
     CelestialRankedPublicBoard? preCelestial,
@@ -4113,6 +4115,10 @@ final class TournamentController extends ChangeNotifier {
     if (id == null) return;
     final commandNavEpoch = _resolutionNavEpoch;
     final commandOrdinal = board['ordinal'];
+    final commandRevision = board['boardRevision'];
+    final commandWriter = board['writerGeneration'];
+    final commandSessionId = _verifiedSessionId;
+    final commandSecret = api.sessionSecret;
     final accountEpoch = accountStateEpoch;
     final tournamentEpoch = _tournamentEpoch;
     final scopeKey = identity.activeScope.storageKey;
@@ -4133,14 +4139,40 @@ final class TournamentController extends ChangeNotifier {
     noticeCode = null;
     notifyListeners();
     try {
-      final response =
+      Future<UatHttpResult> send() =>
           moveTraceId == null || !DiagnosticRuntime.policy.captureMemory
-          ? await api.post('/v1/tournament/series/$id/commands', body)
-          : await api.postTraced(
+          ? api.post('/v1/tournament/series/$id/commands', body)
+          : api.postTraced(
               '/v1/tournament/series/$id/commands',
               body,
               traceId: moveTraceId,
             );
+      var response = await send();
+      // A timeout is an unknown outcome, not a rejection. Retry exactly once
+      // with the identical command while the original writer still owns this
+      // board. The durable server journal deduplicates it even if the first
+      // response was lost after commit. Never replay a definitive rejection.
+      if (retryTimedOutMove &&
+          fromPlay &&
+          response.status == 0 &&
+          response.isTimeout &&
+          key.isNotEmpty &&
+          stillOwns() &&
+          _appForeground &&
+          commandNavEpoch == _resolutionNavEpoch &&
+          route.place == TournamentPlace.playing &&
+          board['ordinal'] == commandOrdinal &&
+          board['boardRevision'] == commandRevision &&
+          board['writerGeneration'] == commandWriter &&
+          commandSessionId != null &&
+          commandSessionId == _verifiedSessionId &&
+          commandSecret != null &&
+          commandSecret == api.sessionSecret &&
+          !rankedWriterLocked &&
+          !_renewingWriter &&
+          _sessionReadableNow()) {
+        response = await send();
+      }
       _lastAdvanceAdmission = _parseAdvanceAdmission(response.map);
       if (moveTraceId != null && moveClock != null) {
         _movePhase('move_command_returned', moveTraceId, moveClock);
