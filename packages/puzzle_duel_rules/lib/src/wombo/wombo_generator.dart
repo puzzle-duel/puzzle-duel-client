@@ -85,11 +85,14 @@ WomboGenerationResult generateSharedPatternWomboChallenge(
   WomboPlayableCandidate.sharedRulesetFor(profile),
 );
 
-WomboGenerationResult generateFinalPatternWomboChallenge(int seed) =>
+WomboGenerationResult generateFinalPatternWomboChallenge(
+  int seed, {
+  bool extendedBonus = false,
+}) =>
     _generateWomboWithConfig(
       seed,
       WomboPlayableCandidate.finalProfile,
-      WomboPlayableCandidate.finalRuleset(),
+      WomboPlayableCandidate.finalRuleset(extendedBonus: extendedBonus),
     );
 
 WomboGenerationResult _generateWomboWithConfig(
