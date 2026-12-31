@@ -87,9 +87,14 @@ void main() {
     expect(extended.generatorId, legacy.generatorId);
     for (var waves = 0; waves <= 13; waves++) {
       final expected = waves < 4 ? 0 : waves - 3;
-      expect(WomboPlayableCandidate.bonusMovesForWaves(waves, extended), expected);
-      expect(WomboPlayableCandidate.bonusMovesForWaves(waves, legacy),
-          expected > 3 ? 3 : expected);
+      expect(
+        WomboPlayableCandidate.bonusMovesForWaves(waves, extended),
+        expected,
+      );
+      expect(
+        WomboPlayableCandidate.bonusMovesForWaves(waves, legacy),
+        expected > 3 ? 3 : expected,
+      );
     }
   });
 

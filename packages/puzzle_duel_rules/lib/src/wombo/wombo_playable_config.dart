@@ -317,7 +317,9 @@ final class WomboPlayableCandidate {
     final base = sharedRulesetFor(finalProfile);
     return WomboRulesetConfig(
       rulesetId: extendedBonus ? kWomboExtendedRulesetId : kWomboFinalRulesetId,
-      rulesetVersion: extendedBonus ? kWomboExtendedRulesetVersion : kWomboFinalRulesetVersion,
+      rulesetVersion: extendedBonus
+          ? kWomboExtendedRulesetVersion
+          : kWomboFinalRulesetVersion,
       generatorId: kWomboFinalGeneratorId,
       boardWidth: base.boardWidth,
       boardHeight: base.boardHeight,

@@ -162,12 +162,11 @@ WomboCelestialState startSharedPatternWomboCelestialPlay(
 WomboCelestialState startFinalPatternWomboCelestialPlay(
   int seed, {
   bool extendedBonus = false,
-}) =>
-    _startGeneratedSharedWombo(
-      seed,
-      WomboPlayableCandidate.finalProfile,
-      generateFinalPatternWomboChallenge(seed, extendedBonus: extendedBonus),
-    );
+}) => _startGeneratedSharedWombo(
+  seed,
+  WomboPlayableCandidate.finalProfile,
+  generateFinalPatternWomboChallenge(seed, extendedBonus: extendedBonus),
+);
 
 WomboCelestialState _startGeneratedSharedWombo(
   int seed,
