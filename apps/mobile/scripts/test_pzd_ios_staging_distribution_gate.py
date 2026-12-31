@@ -2,6 +2,8 @@
 """Staging CI signing gate regression; does not build, sign, deploy, or upload."""
 import os
 import pathlib
+import shutil
+import tempfile
 import subprocess
 import unittest
 
@@ -57,6 +59,60 @@ class LeagueGateTest(unittest.TestCase):
         }.items():
             with self.subTest(key=key):
                 self.assertNotEqual(self.run_gate({**APPROVED, key: value}), 0)
+
+class StagingBuildArgsTest(unittest.TestCase):
+    def test_seed_is_optional_under_system_bash_nounset(self):
+        # Run the real build script through its compile boundary with harmless
+        # stand-ins. On the macOS runner /bin/bash is the legacy system Bash.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            scripts = root / "scripts"
+            scripts.mkdir()
+            bin_dir = root / "bin"
+            bin_dir.mkdir()
+            build = GATE.with_name("ios_staging_release_build.sh")
+            shutil.copyfile(build, scripts / build.name)
+            shutil.copyfile(GATE, scripts / GATE.name)
+            for name, source in {
+                "curl": "#!/bin/bash\nprintf 200\n",
+                "python3": "#!/bin/bash\nprintf '%s\\n' '0.0.10'\n",
+                "flutter": (
+                    "#!/bin/bash\n"
+                    'if [ "$1" = build ]; then\n'
+                    '  printf "%s\\n" "$@" > "$PZD_TEST_BUILD_ARGS"\n'
+                    "  exit 77\n"
+                    "fi\n"
+                    "exit 0\n"
+                ),
+            }.items():
+                stub = bin_dir / name
+                stub.write_text(source)
+                stub.chmod(0o755)
+            for ci in (False, True):
+                for seed in ("", "9"):
+                    with self.subTest(ci=ci, seed=seed):
+                        args_file = root / "build-args.txt"
+                        if args_file.exists():
+                            args_file.unlink()
+                        env = {
+                            "PATH": f"{bin_dir}:{os.environ['PATH']}",
+                            "PZD_TEST_BUILD_ARGS": str(args_file),
+                            "PZD_STAGING_MARKETING_VERSION": "0.0.10",
+                            "PZD_STAGING_BUILD_NUMBER": "3",
+                            "PZD_AD_UAT_SEED_COMPLETED_GAMES": seed,
+                            **(APPROVED if ci else {}),
+                        }
+                        result = subprocess.run(
+                            ["/bin/bash", str(scripts / build.name)],
+                            env=env, capture_output=True, text=True,
+                        )
+                        self.assertEqual(result.returncode, 77, result.stderr)
+                        args = args_file.read_text().splitlines()
+                        self.assertEqual(args[:5], ["build", "ios", "--release", "--flavor", "staging"])
+                        self.assertEqual("--no-codesign" in args, ci)
+                        self.assertEqual(args.count("--dart-define=PZD_AD_UAT_SEED_COMPLETED_GAMES=9"), 1 if seed else 0)
+                        self.assertIn("--dart-define=PZD_STAGING_DIAGNOSTICS=true", args)
+                        self.assertIn("--dart-define=PZD_TEST_ADS=true", args)
 
 
 if __name__ == "__main__":

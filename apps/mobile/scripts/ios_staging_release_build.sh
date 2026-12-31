@@ -70,9 +70,10 @@ if [ "${PZD_IOS_CI_SIGNING:-0}" = "1" ]; then
   echo "CI signing mode: compile without Apple Development certificate"
 fi
 # Staging-only interstitial UAT seed. Default OFF. Isolated advertising-uat-seed9 ledger.
-SEED_DEFINE=()
+# Append to the always-nonempty array: macOS Bash 3.2 treats empty array
+# expansion under nounset as an unbound variable.
 if [ "${PZD_AD_UAT_SEED_COMPLETED_GAMES:-}" = "9" ]; then
-  SEED_DEFINE=(--dart-define=PZD_AD_UAT_SEED_COMPLETED_GAMES=9)
+  BUILD_ARGS+=(--dart-define=PZD_AD_UAT_SEED_COMPLETED_GAMES=9)
   echo "staging-only 9-game interstitial UAT seed enabled"
 fi
 flutter build ios "${BUILD_ARGS[@]}" \
@@ -92,8 +93,7 @@ flutter build ios "${BUILD_ARGS[@]}" \
   --dart-define=PZD_TOURNAMENT_CELESTIAL_FLOW_ENABLED=true \
   --dart-define=PZD_GOOGLE_SERVER_CLIENT_ID="$GOOGLE_SERVER_CLIENT_ID" \
   --dart-define=PZD_GOOGLE_IOS_CLIENT_ID="$GOOGLE_IOS_CLIENT_ID" \
-  --dart-define=PZD_TEST_ADS=true \
-  "${SEED_DEFINE[@]}"
+  --dart-define=PZD_TEST_ADS=true
 
 # Prefer the flavor-specific product. build/ios/iphoneos/Runner.app can be a
 # leftover production package from an earlier unflavored or production build.
