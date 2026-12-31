@@ -12,6 +12,7 @@ final class SharedPatternExample {
     this.en,
     this.rows, {
     this.clears = true,
+    this.shape = Shape.circle,
   });
 
   final String id;
@@ -19,13 +20,18 @@ final class SharedPatternExample {
   final String en;
   final List<String> rows;
   final bool clears;
+  // Presentation example only: the same geometry works for any stone shape.
+  final Shape shape;
 
-  List<List<Piece?>> board() => [
+  List<List<Piece?>> board({Shape? shapeOverride}) => [
     for (var y = 0; y < 5; y++)
       [
         for (var x = 0; x < 5; x++)
           if (y < rows.length && x < rows[y].length && rows[y][x] == 'X')
-            Piece(shape: Shape.circle, direction: Direction.values[(x + y) % 4])
+            Piece(
+              shape: shapeOverride ?? shape,
+              direction: Direction.values[(x + y) % 4],
+            )
           else
             null,
       ],
@@ -33,43 +39,130 @@ final class SharedPatternExample {
 }
 
 const sharedPatternExamples = [
-  SharedPatternExample('horizontal', 'Yatay üçlü', 'Horizontal run', ['XXX']),
-  SharedPatternExample('vertical', 'Dikey üçlü', 'Vertical run', ['X', 'X', 'X']),
-  SharedPatternExample('square', 'Kare', 'Square', ['XX', 'XX']),
-  SharedPatternExample('l', 'L şekli (4 × 3)', 'L shape (4 × 3)', [
-    'X..',
-    'X..',
-    'X..',
-    'XXX',
-  ]),
-  SharedPatternExample('t', 'T şekli', 'T shape', ['XXXXX', '..X..', '..X..']),
-  SharedPatternExample('s', 'S şekli', 'S shape', ['.XX', 'XX.']),
-  SharedPatternExample('z', 'Z şekli', 'Z shape', ['XX.', '.XX']),
-  SharedPatternExample('s-scaled', 'Uzun S şekli', 'Extended S shape', [
-    'XXX..',
-    '..X..',
-    '..XXX',
-  ]),
-  SharedPatternExample('plus', 'Artı şekli', 'Plus shape', ['.X.', 'XXX', '.X.']),
-  SharedPatternExample('u', 'U şekli', 'U shape', ['X.X', 'X.X', 'XXX']),
-  SharedPatternExample('diagonal', 'Çapraz üçlü', 'Diagonal triple', [
-    'X..',
-    '.X.',
-    '..X',
-  ], clears: false),
-  SharedPatternExample('corner', 'Köşe üçlüsü', 'Corner triple', [
-    'XX',
-    'X.',
-  ], clears: false),
-  SharedPatternExample('staircase', 'Merdiven', 'Staircase', [
-    '.XX',
-    'XX.',
-    'X..',
-  ]),
-  SharedPatternExample('separate-pairs', 'Ayrık ikililer', 'Separate pairs', [
-    'XX..',
-    '..XX',
-  ], clears: false),
+  SharedPatternExample(
+    'horizontal',
+    'Yatay üçlü',
+    'Horizontal run',
+    ['XXX'],
+    shape: Shape.triangle,
+  ),
+  SharedPatternExample(
+    'vertical',
+    'Dikey üçlü',
+    'Vertical run',
+    ['X', 'X', 'X'],
+    shape: Shape.circle,
+  ),
+  SharedPatternExample(
+    'square',
+    'Kare',
+    'Square',
+    ['XX', 'XX'],
+    shape: Shape.diamond,
+  ),
+  SharedPatternExample(
+    'l',
+    'L şekli (4 × 3)',
+    'L shape (4 × 3)',
+    [
+      'X..',
+      'X..',
+      'X..',
+      'XXX',
+    ],
+    shape: Shape.triangle,
+  ),
+  SharedPatternExample(
+    't',
+    'T şekli',
+    'T shape',
+    ['XXXXX', '..X..', '..X..'],
+    shape: Shape.circle,
+  ),
+  SharedPatternExample(
+    's',
+    'S şekli',
+    'S shape',
+    ['.XX', 'XX.'],
+    shape: Shape.diamond,
+  ),
+  SharedPatternExample(
+    'z',
+    'Z şekli',
+    'Z shape',
+    ['XX.', '.XX'],
+    shape: Shape.triangle,
+  ),
+  SharedPatternExample(
+    's-scaled',
+    'Uzun S şekli',
+    'Extended S shape',
+    [
+      'XXX..',
+      '..X..',
+      '..XXX',
+    ],
+    shape: Shape.diamond,
+  ),
+  SharedPatternExample(
+    'plus',
+    'Artı şekli',
+    'Plus shape',
+    ['.X.', 'XXX', '.X.'],
+    shape: Shape.circle,
+  ),
+  SharedPatternExample(
+    'u',
+    'U şekli',
+    'U shape',
+    ['X.X', 'X.X', 'XXX'],
+    shape: Shape.triangle,
+  ),
+  SharedPatternExample(
+    'diagonal',
+    'Çapraz üçlü',
+    'Diagonal triple',
+    [
+      'X..',
+      '.X.',
+      '..X',
+    ],
+    clears: false,
+    shape: Shape.diamond,
+  ),
+  SharedPatternExample(
+    'corner',
+    'Köşe üçlüsü',
+    'Corner triple',
+    [
+      'XX',
+      'X.',
+    ],
+    clears: false,
+    shape: Shape.circle,
+  ),
+  SharedPatternExample(
+    'staircase',
+    'Merdiven',
+    'Staircase',
+    [
+      '.XX',
+      'XX.',
+      'X..',
+    ],
+    shape: Shape.triangle,
+  ),
+  SharedPatternExample(
+    'separate-pairs',
+    'Ayrık ikililer',
+    'Separate pairs',
+    [
+      'XX..',
+      '..XX',
+    ],
+    clears: false,
+    shape: Shape.diamond,
+  ),
 ];
 
 /// Reference gallery displayed after the existing guided moves. It is also
@@ -95,8 +188,8 @@ final class SharedPatternLesson extends StatelessWidget {
         const SizedBox(height: 4),
         Text(
           turkish
-              ? 'Aynı şekilli taşlar eşleşir. Döndürme, aynalama ve uzatma geçerlidir. Keyfî gruplar patlamaz.'
-              : 'Match stones of the same shape. Rotations, mirrors and extensions count. Arbitrary clusters do not.',
+              ? 'Aynı şekilli taşlar eşleşir. Örnek renkleri kuralları değiştirmez. Döndürme, aynalama ve uzatma geçerlidir. Keyfî gruplar patlamaz.'
+              : 'Match stones of the same shape. Example colors do not change the rules. Rotations, mirrors and extensions count. Arbitrary clusters do not.',
           style: theme.bodySmall,
         ),
         const SizedBox(height: 8),
@@ -163,7 +256,7 @@ final class _PatternTile extends StatelessWidget {
                                   ? PieceGlyph(
                                       size: 22,
                                       piece: Piece(
-                                        shape: Shape.circle,
+                                        shape: example.shape,
                                         direction:
                                             Direction.values[(x + y) % 4],
                                       ),
