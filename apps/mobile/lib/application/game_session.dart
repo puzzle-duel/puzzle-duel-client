@@ -51,6 +51,7 @@ final class GameSessionView {
     this.presentationMoveLimit,
     this.bonusMovePulse = 0,
     this.bonusMoveDelta = 0,
+    this.bonusMoveTotal = 0,
   });
 
   final GameScreenPhase phase;
@@ -81,6 +82,7 @@ final class GameSessionView {
   final int? presentationMoveLimit;
   final int bonusMovePulse;
   final int bonusMoveDelta;
+  final int bonusMoveTotal;
 
   int get presentationMovesRemaining {
     final state = canonicalState;
@@ -156,6 +158,7 @@ final class GameSession extends ChangeNotifier {
   int? _presentationMoveLimit;
   int _bonusMovePulse = 0;
   int _bonusMoveDelta = 0;
+  int _bonusMoveTotal = 0;
   final Map<int, int> _bonusByWave = {};
 
   /// Optional hook for tests: count of applyMove invocations.
@@ -286,6 +289,7 @@ final class GameSession extends ChangeNotifier {
     presentationMoveLimit: _presentationOpen ? _presentationMoveLimit : null,
     bonusMovePulse: _bonusMovePulse,
     bonusMoveDelta: _bonusMoveDelta,
+    bonusMoveTotal: _bonusMoveTotal,
   );
 
   /// The play HUD mounts one flight layer. Without it, score stays canonical.
@@ -361,6 +365,7 @@ final class GameSession extends ChangeNotifier {
       if (bonus > 0 && _presentationMoveLimit != null) {
         _presentationMoveLimit = _presentationMoveLimit! + bonus;
         _bonusMoveDelta = bonus;
+        _bonusMoveTotal += bonus;
         _bonusMovePulse += 1;
       }
     }
@@ -399,6 +404,7 @@ final class GameSession extends ChangeNotifier {
     _presentationMoveLimit = null;
     _bonusByWave.clear();
     _bonusMoveDelta = 0;
+    _bonusMoveTotal = 0;
   }
 
   void _armScorePresentation(AnimationScript script) {
