@@ -2352,18 +2352,60 @@ final class TournamentController extends ChangeNotifier {
         return;
       }
       final key = await _nextAdvanceKey(id, ordinal);
+      if (_disposed ||
+          accountEpoch != accountStateEpoch ||
+          scopeKey != identity.activeScope.storageKey ||
+          seriesId != id ||
+          day?.ordinal != ordinal ||
+          route.place != TournamentPlace.transition ||
+          rankedWriterLocked) {
+        return;
+      }
+      final navEpoch = _resolutionNavEpoch;
+      final tournamentEpoch = _tournamentEpoch;
+      final sessionId = _verifiedSessionId;
+      final sessionSecret = api.sessionSecret;
+      final writerGeneration = board['writerGeneration'];
       _advanceDiag('advance_request_started');
       await _sendCommand(
         {'commandType': 'advance', 'idempotencyKey': key},
         key: key,
         fromPlay: false,
+        deferTimeoutNotice: true,
       );
       if (_disposed ||
           accountEpoch != accountStateEpoch ||
           scopeKey != identity.activeScope.storageKey) {
         return;
       }
+      if (_pendingKey == key && noticeCode == null) {
+        // One bounded recovery for a transport timeout; never mint a new key.
+        recoveredOnce = true;
+        await _recoverTimedOutAdvance(
+          id: id,
+          ordinal: ordinal,
+          key: key,
+          accountEpoch: accountEpoch,
+          scopeKey: scopeKey,
+          tournamentEpoch: tournamentEpoch,
+          navEpoch: navEpoch,
+          sessionId: sessionId,
+          sessionSecret: sessionSecret,
+          writerGeneration: writerGeneration,
+        );
+        if (_disposed ||
+            !_ownsAccountPresentation(
+              tournamentEpoch: tournamentEpoch,
+              accountEpoch: accountEpoch,
+              scopeKey: scopeKey,
+            ) ||
+            seriesId != id) {
+          return;
+        }
+      }
       if (hasPendingCommand) {
+        noticeCode ??= 'outcome_unknown';
+        notifyListeners();
         _advanceDiag('advance_outcome_unknown');
         return;
       }
@@ -2413,6 +2455,85 @@ final class TournamentController extends ChangeNotifier {
     }
   }
 
+  // The server may have committed the Advance after the response deadline.
+  // First read the owned board. Only replay the identical pending command once
+  // if the same writer/session still owns the same awaiting ordinal.
+  Future<void> _recoverTimedOutAdvance({
+    required String id,
+    required int ordinal,
+    required String key,
+    required int accountEpoch,
+    required String scopeKey,
+    required int tournamentEpoch,
+    required int navEpoch,
+    required String? sessionId,
+    required String? sessionSecret,
+    required Object? writerGeneration,
+  }) async {
+    final pending = _pending;
+    bool stillOwns() =>
+        !_disposed &&
+        _ownsAccountPresentation(
+          tournamentEpoch: tournamentEpoch,
+          accountEpoch: accountEpoch,
+          scopeKey: scopeKey,
+        ) &&
+        seriesId == id &&
+        _resolutionNavEpoch == navEpoch &&
+        route.place == TournamentPlace.transition &&
+        _verifiedSessionId == sessionId &&
+        api.sessionSecret == sessionSecret &&
+        sessionSecret != null &&
+        identical(_pending, pending) &&
+        _pendingKey == key;
+    if (pending is! Map || !stillOwns()) return;
+
+    final view = await _tournamentRead(
+      '/v1/tournament/series/$id/board',
+      preserveWriter: true,
+    );
+    if (!stillOwns() || view.status != 200) return;
+    if (view.map['writerSessionMatches'] != true ||
+        writerGeneration == null ||
+        view.map['writerGeneration'] != writerGeneration ||
+        rankedWriterLocked) {
+      // Do not replay when writer ownership is uncertain.
+      return;
+    }
+    final serverOrdinal = view.map['ordinal'];
+    if (serverOrdinal == ordinal + 1 && view.map['awaitAdvance'] == false) {
+      if (view.map['resultsPublished'] == true) return;
+      final rawState = view.map['state'];
+      if (rawState is! Map) return;
+      try {
+        final snapshot = parseRankedBoardState(
+          rawState,
+          allowCelestial: TournamentCelestialConfig.enabled,
+        );
+        if (snapshot.celestial != null &&
+            snapshot.celestial!.stateHash != view.map['stateHash']) {
+          return;
+        }
+      } catch (_) {
+        return;
+      }
+      _applyBoard(view.map, reveal: true);
+      if (noticeCode != null || day?.ordinal != ordinal + 1) return;
+      _clearPendingCommand();
+      session.clearAuthoritativeUnknown();
+      errorCode = null;
+      route = const TournamentRoute(place: TournamentPlace.playing);
+      notifyListeners();
+      _advanceDiag('advance_admission_applied');
+      return;
+    }
+    if (serverOrdinal != ordinal || view.map['awaitAdvance'] != true) return;
+
+    // Readback still awaits Advance, including the case where the first
+    // request is in flight. The durable server journal deduplicates this key.
+    await _sendCommand(pending, key: key, fromPlay: false);
+  }
+
   Future<void> retryUnknown() {
     return _retryFlight.run(
       _retryUnknownBody,
@@ -2422,6 +2543,7 @@ final class TournamentController extends ChangeNotifier {
   }
 
   Future<void> _retryUnknownBody() async {
+    if (advanceInFlight) return;
     if (TournamentPredictionConfig.enabled && !_serverTraceOnly) {
       if (moveInFlight) return;
       final head = _commandQueue.head;
@@ -3978,6 +4100,7 @@ final class TournamentController extends ChangeNotifier {
     Object body, {
     required String key,
     required bool fromPlay,
+    bool deferTimeoutNotice = false,
     GameState? preState,
     TournamentDynamicFunState? preEnvelope,
     CelestialRankedPublicBoard? preCelestial,
@@ -4031,7 +4154,9 @@ final class TournamentController extends ChangeNotifier {
         _pendingPreCelestial = preCelestial;
         _pendingOfferIndex = offerIndex;
         _pendingTap = tap;
-        noticeCode = 'outcome_unknown';
+        if (!deferTimeoutNotice || !response.isTimeout) {
+          noticeCode = 'outcome_unknown';
+        }
         if (fromPlay) session.markAuthoritativeUnknown();
         return;
       }
