@@ -560,6 +560,14 @@ final class TournamentController extends ChangeNotifier {
   /// Tournament-area banner when refresh fails without blocking Practice.
   String? tournamentNoticeCode;
   String? resultsError;
+  TournamentVerificationState? _resultsVerificationState;
+  String? _resultsVerificationSeriesId;
+  TournamentVerificationState? get resultsVerificationState =>
+      _resultsVerificationSeriesId == seriesId ? _resultsVerificationState : null;
+  set resultsVerificationState(TournamentVerificationState? value) {
+    _resultsVerificationState = value;
+    _resultsVerificationSeriesId = value == null ? null : seriesId;
+  }
   int? scoreDelta;
   int? deadlineMs;
   int? serverNowMs;
@@ -966,6 +974,7 @@ final class TournamentController extends ChangeNotifier {
     weeklyOverviewLoading = false;
     weeklyOverviewFailed = false;
     resultsError = null;
+    resultsVerificationState = null;
     errorCode = null;
     noticeCode = null;
     tournamentNoticeCode = null;
@@ -1701,7 +1710,12 @@ final class TournamentController extends ChangeNotifier {
         (selected.status == WeeklyDayStatus.completed ||
             selected.seriesId != null)) {
       if (selected.seriesId != null && selected.seriesId!.isNotEmpty) {
+        if (seriesId != selected.seriesId) {
+          results = const {};
+          resultsError = null;
+        }
         seriesId = selected.seriesId;
+        resultsVerificationState = selected.verificationState;
       }
       unawaited(
         DiagnosticRuntime.logger.log(
@@ -2181,8 +2195,15 @@ final class TournamentController extends ChangeNotifier {
   Future<void> _openResultsBody() async {
     _cancelPendingResolutionNav();
     final epoch = _resolutionNavEpoch;
-    await _loadResults(stillCurrent: () => epoch == _resolutionNavEpoch);
-    if (epoch != _resolutionNavEpoch) return;
+    final accountEpoch = accountStateEpoch;
+    final id = seriesId;
+    bool owns() =>
+        !_disposed &&
+        epoch == _resolutionNavEpoch &&
+        accountEpoch == accountStateEpoch &&
+        id == seriesId;
+    await _loadResults(stillCurrent: owns);
+    if (!owns()) return;
     route = const TournamentRoute(place: TournamentPlace.results);
     errorCode = null;
     notifyListeners();
@@ -2311,6 +2332,7 @@ final class TournamentController extends ChangeNotifier {
         rankedWriterLocked ||
         moveInFlight ||
         hasPendingCommand ||
+        day?.verificationState != null ||
         _renewingWriter ||
         (TournamentPredictionConfig.enabled && !_commandQueue.isEmpty)) {
       return;
@@ -4479,7 +4501,13 @@ final class TournamentController extends ChangeNotifier {
     }
 
     final phase = day?.phase ?? DayPhase.unknown;
-    if (phase == DayPhase.completed) {
+    if (day?.verificationState != null) {
+      results = const {};
+      resultsError = null;
+      resultsVerificationState = day!.verificationState;
+      _armPendingResolutionNav(TournamentPlace.results);
+      unawaited(_persistHomeSnapshot());
+    } else if (phase == DayPhase.completed) {
       await _loadResults(
         stillCurrent: () =>
             epoch == _resolutionNavEpoch &&
@@ -4655,7 +4683,14 @@ final class TournamentController extends ChangeNotifier {
     }
     _applyBoard(view.map, reveal: reveal);
     final phase = day?.phase ?? DayPhase.unknown;
-    if (phase == DayPhase.completed) {
+    if (day?.verificationState != null) {
+      results = const {};
+      resultsError = null;
+      resultsVerificationState = day!.verificationState;
+      if (followGameplay) {
+        route = const TournamentRoute(place: TournamentPlace.results);
+      }
+    } else if (phase == DayPhase.completed) {
       if (followGameplay) {
         await _loadResults();
         route = const TournamentRoute(place: TournamentPlace.results);
@@ -4985,12 +5020,25 @@ final class TournamentController extends ChangeNotifier {
     )) {
       return;
     }
+    if (id != seriesId) return;
+    final verification = response.map['seriesId'] == id
+        ? parseTournamentVerificationState(response.map['verificationState'])
+        : null;
     if (response.status == 200) {
       results = response.map;
       resultsError = null;
+      resultsVerificationState = null;
+    } else if ((response.status == 202 &&
+            verification == TournamentVerificationState.pending) ||
+        (response.status == 409 &&
+            (verification == TournamentVerificationState.delayed ||
+                verification == TournamentVerificationState.rejected))) {
+      results = const {};
+      resultsError = null;
+      resultsVerificationState = verification;
     } else {
       results = const {};
-      resultsError = response.status == 0 ? response.error : response.error;
+      resultsError = response.error;
     }
   }
 

@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:puzzle_duel_mobile/tournament/local_kv_store.dart';
 import 'package:puzzle_duel_mobile/tournament/practice_identity.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_copy.dart';
+import 'package:puzzle_duel_mobile/tournament/tournament_nav.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_uat_app.dart';
 
 Map<String, Object?> loadAwardFixture() {
@@ -95,4 +96,42 @@ void main() {
       expect(controller.appFeedback, isNull);
     },
   );
+  testWidgets('durable pending result has no confirmed score or XP banner', (
+    tester,
+  ) async {
+    controller.seriesId = 'pending-series';
+    controller.resultsVerificationState = TournamentVerificationState.pending;
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('en'),
+        home: TournamentLocale(
+          locale: const Locale('en'),
+          child: AnimatedBuilder(
+            animation: controller,
+            builder: (context, _) => progressionResultsScreenForTest(
+              controller: controller,
+              progressionEnabled: true,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.byKey(const Key('results-verification-status')), findsOneWidget);
+    expect(find.byKey(const Key('results-verification-refresh')), findsOneWidget);
+    expect(find.byKey(const Key('results-score')), findsNothing);
+    expect(controller.appFeedback, isNull);
+
+    controller.results = {
+      'seriesId': 'pending-series',
+      'all': 100,
+      'onTimeAwarded': false,
+    };
+    controller.resultsVerificationState = null;
+    controller.notifyListeners();
+    await tester.pump();
+    expect(find.byKey(const Key('results-verification-status')), findsNothing);
+    expect(find.byKey(const Key('results-score')), findsOneWidget);
+  });
+
 }

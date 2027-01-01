@@ -1,6 +1,8 @@
 /// PZD-55 weekly tournament overview contract (GET /v1/tournament/calendar).
 library;
 
+import 'tournament_nav.dart';
+
 enum WeeklyDayStatus {
   availableToday,
   availablePast,
@@ -28,6 +30,7 @@ final class WeeklyTournamentDay {
     this.manifestDigest,
     this.verifiedScore,
     this.completionTiming,
+    this.verificationState,
   });
 
   final String date;
@@ -42,6 +45,7 @@ final class WeeklyTournamentDay {
   final int totalBoardCount;
   final int? verifiedScore;
   final CompletionTiming? completionTiming;
+  final TournamentVerificationState? verificationState;
 
   static WeeklyDayStatus parseStatus(Object? raw) {
     return switch (raw?.toString()) {
@@ -73,12 +77,16 @@ final class WeeklyTournamentDay {
     final completed = raw['completedBoardCount'];
     final total = raw['totalBoardCount'];
     final score = raw['verifiedScore'];
+    final state = parseStatus(raw['status']);
+    final verification = state == WeeklyDayStatus.inProgress
+        ? parseTournamentVerificationState(raw['verificationState'])
+        : null;
     return WeeklyTournamentDay(
       date: date,
-      status: parseStatus(raw['status']),
+      status: state,
       isToday: raw['isToday'] == true,
-      canStart: raw['canStart'] == true,
-      canResume: raw['canResume'] == true,
+      canStart: verification == null && raw['canStart'] == true,
+      canResume: verification == null && raw['canResume'] == true,
       canViewResults: raw['canViewResults'] == true,
       seriesId: raw['seriesId']?.toString(),
       manifestDigest: raw['manifestDigest']?.toString(),
@@ -88,10 +96,15 @@ final class WeeklyTournamentDay {
       totalBoardCount: total is int
           ? total
           : int.tryParse(total?.toString() ?? '') ?? 6,
-      verifiedScore: score is int
+      verifiedScore: verification != null
+          ? null
+          : score is int
           ? score
           : int.tryParse(score?.toString() ?? ''),
-      completionTiming: parseTiming(raw['completionTiming']),
+      completionTiming: verification == null
+          ? parseTiming(raw['completionTiming'])
+          : null,
+      verificationState: verification,
     );
   }
 }

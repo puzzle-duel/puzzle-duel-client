@@ -12,6 +12,19 @@ enum TournamentPlace {
 
 enum DayPhase { unknown, ready, inProgress, betweenGames, completed }
 
+/// Server-only durable verification state. It is never a confirmed score,
+/// award or permission to resume/advance the final board.
+enum TournamentVerificationState { pending, delayed, rejected }
+
+TournamentVerificationState? parseTournamentVerificationState(Object? raw) =>
+    switch (raw) {
+      'pending' => TournamentVerificationState.pending,
+      'delayed' => TournamentVerificationState.delayed,
+      'rejected' => TournamentVerificationState.rejected,
+      _ => null,
+    };
+
+
 const Map<int, String> tournamentOrdinalLabels = {
   1: 'E1',
   2: 'E2',
@@ -100,6 +113,7 @@ final class TournamentDay {
     this.gameScore,
     this.awaitAdvance = false,
     this.resultsPublished = false,
+    this.verificationState,
     this.terminalReason,
     this.turnsUsed,
     this.moveLimit,
@@ -115,6 +129,7 @@ final class TournamentDay {
   final int? gameScore;
   final bool awaitAdvance;
   final bool resultsPublished;
+  final TournamentVerificationState? verificationState;
   final String? terminalReason;
   final int? turnsUsed;
   final int? moveLimit;
@@ -160,6 +175,12 @@ TournamentDay dayFromPayload({
     gameScore: tournamentInt(board?['score']),
     awaitAdvance: board?['awaitAdvance'] == true,
     resultsPublished: board?['resultsPublished'] == true,
+    verificationState: claim['status'] != 'COMPLETED' &&
+            ordinal == 6 &&
+            board?['awaitAdvance'] == true &&
+            board?['resultsPublished'] != true
+        ? parseTournamentVerificationState(board?['verificationState'])
+        : null,
     terminalReason: board?['terminalReason']?.toString(),
     turnsUsed: tournamentInt(state?['turnsUsed']),
     moveLimit: tournamentInt(state?['moveLimit']),
