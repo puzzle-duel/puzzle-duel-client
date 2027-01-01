@@ -584,7 +584,7 @@ void main() {
               'rows': [
                 {'playerId': 'acct-a', 'score': 10200},
               ],
-              'nextCursor': 'cursor-a',
+              'nextCursor': null,
               'state': 'OPEN',
             });
           }
@@ -599,7 +599,7 @@ void main() {
         await controller.openWeekly();
         await controller.loadLeagueSummit();
         expect((controller.leagueSummit['rows'] as List?)?.length, 1);
-        expect(controller.leagueSummit['nextCursor'], 'cursor-a');
+        expect(controller.leagueSummit['nextCursor'], isNull);
         final pending = controller.loadLeagueSummit(more: true);
         await Future<void>.delayed(Duration.zero);
         controller.applyGuestSessionAfterLogout(rankedAuthRequired: true);
