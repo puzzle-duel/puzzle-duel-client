@@ -218,3 +218,5 @@ Only new, unpinned UTC days ≥ the cutover get the Dynamic Fun manifest; pinned
 - Safe diagnostic code `PRACTICE_RECORD_REJECTED` (backend `SAFE_ERROR_CODES`,
   Inspector `allowed_codes`, client report allowlist).
 - Spec: `docs/engine/PZD-64-PHASE-1C-PRACTICE-RECORD-SYNC.md`.
+
+**PZD-79 owner update (2027-01-01, paired candidate only):** The Summit list contains only the top 20 verified active players in the highest populated active tier, including across groups. No outsider pin, lower-tier fill or pagination. The earlier PZD-73 pinned self behavior remains for League standings only. The owner-approved Wombo v6 durable proof flow and ranked verification queue return privacy-safe capacity codes; existing correlation/report transport and account fences remain mandatory. No staging endpoint, env, package or deployment change is authorized by this source update. Real CI and physical staging UAT are separate gates.

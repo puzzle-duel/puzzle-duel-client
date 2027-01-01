@@ -270,22 +270,22 @@ void main() {
     expect(controller.leagueSummit['rows'], [{'nickname': 'New'}]);
   });
 
-  test('logout fences in-flight summit pagination', () async {
+  test('Top 20 has no pagination; logout fences in-flight Summit refresh', () async {
     final dir = await Directory.systemTemp.createTemp('pzd79-summit-logout');
     addTearDown(() => dir.delete(recursive: true));
     final next = Completer<UatHttpResult>();
+    var summitGets = 0;
     final api = ScriptedUatApi((method, path, body) async {
       if (path == '/v1/tournament/league/standings') {
         return const UatHttpResult(200, {'rows': []});
       }
       if (path == '/v1/tournament/league/summit') {
-        return const UatHttpResult(200, {
-          'rows': [{'nickname': 'First'}],
-          'nextCursor': 'page-2',
+        if (++summitGets > 1) return next.future;
+        return UatHttpResult(200, {
+          'rows': [for (var i = 1; i <= 21; i++) {'rank': i, 'nickname': 'P$i'}],
+          'self': {'rank': 21, 'nickname': 'Outside'},
+          'nextCursor': 'old-page',
         });
-      }
-      if (path == '/v1/tournament/league/summit?cursor=page-2') {
-        return next.future;
       }
       return const UatHttpResult(404, {});
     });
@@ -293,8 +293,12 @@ void main() {
     addTearDown(controller.dispose);
     await controller.openWeekly(fromHome: true);
     await controller.loadLeagueSummit();
-    expect(controller.leagueSummit['nextCursor'], 'page-2');
-    final pending = controller.loadLeagueSummit(more: true);
+    expect(controller.leagueSummit['nextCursor'], isNull);
+    expect(controller.leagueSummit['self'], isNull);
+    expect((controller.leagueSummit['rows'] as List).length, 20);
+    await controller.loadLeagueSummit(more: true);
+    expect(summitGets, 1);
+    final pending = controller.loadLeagueSummit(refresh: true);
     expect(controller.leagueSummitInFlight, isTrue);
     controller.applyGuestSessionAfterLogout(rankedAuthRequired: true);
     next.complete(const UatHttpResult(200, {'rows': [{'nickname': 'Private'}]}));

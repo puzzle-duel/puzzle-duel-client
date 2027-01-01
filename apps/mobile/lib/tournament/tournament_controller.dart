@@ -4913,31 +4913,26 @@ final class TournamentController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Lazy Zirve read. Does not accept a league/tier selector.
+  /// Fixed highest-tier Top 20. Never request or append a second page.
   Future<void> loadLeagueSummit({
     bool more = false,
     bool refresh = false,
   }) async {
-    if (leagueSummitInFlight) return;
-    if (!more && !refresh && leagueSummit.isNotEmpty) return;
+    if (more || leagueSummitInFlight) return;
+    if (!refresh && leagueSummit.isNotEmpty) return;
     final verified = sessionAuth?.cachedAccess?.isVerified == true;
     if (!verified) {
       errorCode = 'RANKED_AUTH_REQUIRED';
       notifyListeners();
       return;
     }
-    final cursor = more ? leagueSummit['nextCursor']?.toString() : null;
-    if (more && (cursor == null || cursor.isEmpty)) return;
     final tournamentEpoch = _tournamentEpoch;
     final accountEpoch = accountStateEpoch;
     final request = ++_leagueSummitRequest;
     leagueSummitInFlight = true;
     errorCode = null;
     notifyListeners();
-    final path = cursor == null || cursor.isEmpty
-        ? '/v1/tournament/league/summit'
-        : '/v1/tournament/league/summit?cursor=${Uri.encodeQueryComponent(cursor)}';
-    final response = await api.get(path);
+    final response = await api.get('/v1/tournament/league/summit');
     if (_disposed ||
         request != _leagueSummitRequest ||
         tournamentEpoch != _tournamentEpoch ||
@@ -4949,28 +4944,18 @@ final class TournamentController extends ChangeNotifier {
       notifyListeners();
       return;
     }
-    if (more) {
-      final previous = [
-        for (final row
-            in leagueSummit['rows'] is List
-                ? leagueSummit['rows'] as List
-                : const [])
-          if (row is Map) row,
-      ];
-      final incoming = [
-        for (final row
-            in response.map['rows'] is List
-                ? response.map['rows'] as List
-                : const [])
-          if (row is Map) row,
-      ];
-      leagueSummit = {
-        ...response.map,
-        'rows': [...previous, ...incoming],
-      };
-    } else {
-      leagueSummit = response.map;
-    }
+    final raw = response.map['rows'];
+    final rows = [
+      for (final row in raw is List ? raw : const [])
+        if (row is Map) row,
+    ];
+    // Even a stale older server cannot append a page or pin an outside
+    // player. Only the first 20 real rows are eligible for presentation.
+    leagueSummit = {
+      ...response.map,
+      'rows': rows.take(20).toList(),
+      'nextCursor': null,
+    }..remove('self');
     notifyListeners();
   }
 

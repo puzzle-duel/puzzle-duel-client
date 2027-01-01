@@ -70,27 +70,6 @@ final class _LeagueLeaderboardViewState extends State<LeagueLeaderboardView> {
     return rows.any((row) => row['self'] == true);
   }
 
-  /// Summit pin uses only the summit payload. A league-only self row is not
-  /// copied onto Zirve, and this path issues no extra request.
-  Map<dynamic, dynamic>? _summitSelfRow(
-    Map<String, Object?> payload,
-    List<Map<dynamic, dynamic>> rows,
-  ) {
-    final self = _selfRow(payload, rows);
-    if (self == null || _selfOnPage(rows)) return self;
-    final summit = payload['summit'];
-    final summitLeague = summit is Map ? summit['leagueId']?.toString() : null;
-    final selfLeague = self['leagueId']?.toString();
-    if (summitLeague != null &&
-        summitLeague.isNotEmpty &&
-        selfLeague != null &&
-        selfLeague.isNotEmpty &&
-        selfLeague != summitLeague) {
-      return null;
-    }
-    return self;
-  }
-
   Future<void> _openPlayer(Map<dynamic, dynamic> row) async {
     if (_previewOpen || _openingPublicId != null) return;
     final copy = TournamentCopy.of(context);
@@ -158,12 +137,11 @@ final class _LeagueLeaderboardViewState extends State<LeagueLeaderboardView> {
                 'division': membershipDivision,
             },
         ];
-        final summitRows = _rows(summit['rows']);
+        final summitRows = _rows(summit['rows']).take(20).toList();
         final loading = controller.leaderboardActionInFlight || controller.busy;
         final summitLoading = controller.leagueSummitInFlight;
         final summitMeta = summit['summit'];
         final standingsSelf = _selfRow(standings, rows);
-        final summitSelf = _summitSelfRow(summit, summitRows);
         return Scaffold(
           backgroundColor: GameTokens.bgDeep,
           body: ArcadeBackdrop(
@@ -311,10 +289,9 @@ final class _LeagueLeaderboardViewState extends State<LeagueLeaderboardView> {
                               ? summit['weekStart'].toString()
                               : '',
                           periodKey: const Key('league-summit-week'),
-                          self: summitSelf,
-                          pinSelfCard: !_selfOnPage(summitRows),
+                          self: null,
+                          pinSelfCard: false,
                           selfKey: const Key('league-summit-self-card'),
-                          selfFallback: copy.summitRankUnavailable,
                           copy: copy,
                           error: controller.errorCode != null,
                           retryKey: const Key('league-summit-retry'),
@@ -334,18 +311,6 @@ final class _LeagueLeaderboardViewState extends State<LeagueLeaderboardView> {
                           selfRowKey: const Key('league-summit-self-row'),
                           showZone: false,
                           onOpen: _openPlayer,
-                          footer: summit['nextCursor'] != null
-                              ? PzdLoadingButton(
-                                  key: const Key('league-summit-more'),
-                                  loading: summitLoading,
-                                  onPressed: summitLoading
-                                      ? null
-                                      : () => controller.loadLeagueSummit(
-                                          more: true,
-                                        ),
-                                  child: Text(copy.leagueLoadMore),
-                                )
-                              : null,
                         ),
                       ],
                     ),
@@ -386,7 +351,6 @@ final class _SegmentBody extends StatelessWidget {
     required this.selfRowKey,
     required this.showZone,
     required this.onOpen,
-    this.selfFallback,
     this.footer,
   });
 
@@ -401,7 +365,6 @@ final class _SegmentBody extends StatelessWidget {
   final Map<dynamic, dynamic>? self;
   final bool pinSelfCard;
   final Key selfKey;
-  final String? selfFallback;
   final TournamentCopy copy;
   final bool error;
   final Key retryKey;
@@ -474,7 +437,7 @@ final class _SegmentBody extends StatelessWidget {
             child: Align(
               alignment: Alignment.centerLeft,
               child: Text(
-                selfFallback ?? copy.currentPlayerRank,
+                copy.currentPlayerRank,
                 style: const TextStyle(color: GameTokens.textSecondary),
               ),
             ),

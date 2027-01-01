@@ -148,6 +148,38 @@ void main() {
       WomboCompletionState.confirmed);
   });
 
+  test('expired partial upload resumes from root without rejection or XP loss', () async {
+    final proof = naturalProof('natural-terminal-vector', 'wombo-v6-expiry');
+    final kv = MemoryKvStore();
+    final first = WomboCompletionOutbox(kv);
+    await first.record(scope: account, proof: proof);
+    final inbox = Inbox(proof);
+    Future<void> sync(WomboCompletionOutbox outbox, WomboReplayPost post, void Function(Map<String, Object?>) onConfirmed) =>
+        outbox.sync(scope: account, stillCurrent: () => true, post: post, onConfirmed: onConfirmed);
+    await sync(first, (body) async {
+      if (body['sequence'] == 1) return const WomboReplayReply(503, {});
+      return inbox.post(body);
+    }, (_) => fail('Partial proof confirmed'));
+    expect(inbox.cursor.sequence, 1);
+    final restarted = WomboCompletionOutbox(kv);
+    await sync(restarted, (body) async {
+      if (body['kind'] == 'wombo_status_v1') return const WomboReplayReply(404, {});
+      expect(body['sequence'], 1);
+      return const WomboReplayReply(409, {'error': 'IDEMPOTENCY_PAYLOAD_CONFLICT'});
+    }, (_) => fail('Expired proof confirmed'));
+    expect(await restarted.hasPending(account), true);
+    await sync(restarted, (body) async {
+      expect(body['sequence'], 0);
+      return const WomboReplayReply(429, {'error': 'WOMBO_QUEUE_BUSY'});
+    }, (_) => fail('Backpressure confirmed'));
+    final freshInbox = Inbox(proof)..verified = true;
+    var confirmed = 0;
+    await sync(WomboCompletionOutbox(kv), freshInbox.post, (_) => confirmed++);
+    expect(freshInbox.chunks.first['sequence'], 0);
+    expect(confirmed, 1);
+    expect(await restarted.hasPending(account), false);
+  });
+
   test('account switch on delayed chunk acknowledgment cannot update another account', () async {
     final proof = naturalProof('natural-terminal-vector', 'wombo-v6-fence');
     final kv = MemoryKvStore();

@@ -1123,6 +1123,10 @@ final class TournamentCopy {
       'REFRESH_UNAVAILABLE' ||
       'AUTH_NETWORK_UNAVAILABLE' => sessionRecoveryTransient,
       'WRITER_NOT_AUTHORIZED' => writerBlocked,
+      'VERIFICATION_QUEUE_BUSY' => pick(
+        'The server is verifying other games. Try again shortly; your attempt is preserved.',
+        'Sunucu diğer oyunları doğruluyor. Biraz sonra yeniden dene; oyun hakkın korunuyor.',
+      ),
       'RATE_LIMITED' => pick(
         'Too many tournament requests. Please try again shortly.',
         'Çok fazla turnuva isteği gönderildi. Biraz sonra yeniden dene.',
@@ -1168,6 +1172,10 @@ final class TournamentCopy {
       'WRITER_NOT_AUTHORIZED' => writerBlocked,
       'STATE_CONFLICT' => staleBoard,
       'MALFORMED_REQUEST' => couldNotRead,
+      'VERIFICATION_QUEUE_BUSY' => pick(
+        'The server is verifying other games. Try again shortly; your attempt is preserved.',
+        'Sunucu diğer oyunları doğruluyor. Biraz sonra yeniden dene; oyun hakkın korunuyor.',
+      ),
       'RATE_LIMITED' => rateLimited,
       'CLAIM_WINDOW_CLOSED' => windowClosed,
       'CLIENT_UPGRADE_REQUIRED' => clientUpgradeRequired,

@@ -540,7 +540,7 @@ void main() {
     },
   );
 
-  testWidgets('summit pagination pins self only while off the visible page', (
+  testWidgets('Summit ignores outside self and stale pagination metadata', (
     tester,
   ) async {
     final dir = Directory.systemTemp.createTempSync('pzd73-league-page');
@@ -612,34 +612,16 @@ void main() {
     await tester.pump();
     await tester.tap(find.byKey(const Key('league-tab-summit')));
     await tester.pump();
-    expect(find.byKey(const Key('league-summit-self-card')), findsOneWidget);
+    expect(find.byKey(const Key('league-summit-self-card')), findsNothing);
     expect(find.byKey(const Key('league-summit-self-row')), findsNothing);
-    expect(find.text('Ada'), findsOneWidget);
-    expect(find.text('Sen'), findsNothing);
+    expect(find.byKey(const Key('league-summit-more')), findsNothing);
+    expect(find.text('Ada'), findsNothing);
     expect(find.text('P1'), findsOneWidget);
     expect(find.text('P3'), findsOneWidget);
-
-    await tester.tap(find.byKey(const Key('league-summit-more')));
+    await controller.loadLeagueSummit(more: true);
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 50));
-    expect(
-      requested.where((path) => path.contains('/v1/tournament/league/summit')),
-      isNotEmpty,
-    );
-    expect(
-      requested.where(
-        (path) =>
-            path.contains('/v1/players/') ||
-            path.contains('/v1/tournament/leaderboards/') ||
-            path.contains('/v1/tournament/league/today'),
-      ),
-      isEmpty,
-    );
-    expect(find.byKey(const Key('league-summit-self-card')), findsNothing);
-    expect(find.byKey(const Key('league-summit-self-row')), findsOneWidget);
-    expect(find.text('Ada'), findsOneWidget);
-    expect(find.text('#4'), findsOneWidget);
-    expect(find.text('P1'), findsOneWidget);
+    expect(requested, isEmpty);
+    expect(find.byType(LeaguePlayerRow), findsNWidgets(3));
   });
 
   testWidgets(
@@ -692,9 +674,9 @@ void main() {
       expect(find.text('Cem'), findsOneWidget);
       expect(find.text('Ada'), findsNothing);
       expect(find.text('Sen'), findsNothing);
-      expect(find.byKey(const Key('league-summit-self-card')), findsOneWidget);
+      expect(find.byKey(const Key('league-summit-self-card')), findsNothing);
       expect(find.byKey(const Key('league-summit-self-row')), findsNothing);
-      expect(find.text('Bu Zirve sayfasında sıran yok.'), findsOneWidget);
+      expect(find.text('Bu Zirve sayfasında sıran yok.'), findsNothing);
       expect(find.byType(LeaguePlayerRow), findsNWidgets(2));
       expect(
         requested.where(

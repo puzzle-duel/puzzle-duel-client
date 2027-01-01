@@ -24,6 +24,22 @@ void main() {
     expect(UatApi.diagnosticErrorCode('AVATAR_INVALID'), 'AVATAR_INVALID');
   });
 
+  test('capacity errors retain only the exact privacy-safe codes', () {
+    for (final code in ['VERIFICATION_QUEUE_BUSY', 'WOMBO_QUEUE_BUSY']) {
+      expect(UatApi.diagnosticErrorCode(code), code);
+      expect(UatApi.diagnosticErrorCode('$code: private'), isNull);
+      final event = LogEvent(
+        level: LogLevel.warning,
+        code: LogCode.httpFailed,
+        operation: 'tournament_http',
+        errorCode: code,
+        requestId: '00112233445566778899aabbccddeeff',
+        httpStatus: 429,
+      );
+      expect(UatApi.diagnosticReportEvents([event]).single['errorCode'], code);
+    }
+  });
+
   test('arbitrary HTTP response strings are never exposed', () {
     expect(UatApi.diagnosticErrorCode(null), isNull);
     expect(UatApi.diagnosticErrorCode('Bearer secret'), isNull);
