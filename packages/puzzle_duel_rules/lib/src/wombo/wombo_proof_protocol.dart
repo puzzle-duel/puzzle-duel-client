@@ -18,7 +18,8 @@ final class WomboProofCursor {
         turn > _womboProofMaxSafe ||
         !RegExp(r'^[a-f0-9]{64}$').hasMatch(digest) ||
         turn > sequence * kWomboProofChunkMoves ||
-        turn < (sequence == 0 ? 0 : (sequence - 1) * kWomboProofChunkMoves + 1)) {
+        turn <
+            (sequence == 0 ? 0 : (sequence - 1) * kWomboProofChunkMoves + 1)) {
       throw const FormatException('Invalid Wombo proof cursor');
     }
   }
@@ -30,9 +31,13 @@ final class WomboProofCursor {
     return WomboProofCursor(
       sequence: 0,
       turn: 0,
-      digest: sha256.convert(utf8.encode(
-        'pzd.wombo.verify.v1:$kWomboRefillRulesetId:$kWomboRefillGeneratorId:$seed',
-      )).toString(),
+      digest: sha256
+          .convert(
+            utf8.encode(
+              'pzd.wombo.verify.v1:$kWomboRefillRulesetId:$kWomboRefillGeneratorId:$seed',
+            ),
+          )
+          .toString(),
     );
   }
 
@@ -86,22 +91,34 @@ final class WomboProofChunk {
             cursor.digest != WomboProofCursor.start(seed).digest)) {
       throw const FormatException('Invalid Wombo terminal proof');
     }
-    final end = (cursor.turn + kWomboProofChunkMoves).clamp(0, moves.length).toInt();
+    final end = (cursor.turn + kWomboProofChunkMoves)
+        .clamp(0, moves.length)
+        .toInt();
     final isFinal = end == moves.length;
     final bytes = <int>[];
     final wireMoves = <Map<String, Object?>>[];
     for (var i = cursor.turn; i < end; i++) {
       final move = moves[i];
-      if (move.offerIndex < 0 || move.offerIndex > 2 ||
-          move.tap.row < 0 || move.tap.row > 7 ||
-          move.tap.column < 0 || move.tap.column > 7) {
+      if (move.offerIndex < 0 ||
+          move.offerIndex > 2 ||
+          move.tap.row < 0 ||
+          move.tap.row > 7 ||
+          move.tap.column < 0 ||
+          move.tap.column > 7) {
         throw const FormatException('Invalid Wombo proof move');
       }
       bytes.addAll([move.offerIndex, move.tap.row, move.tap.column]);
-      wireMoves.add({'offerIndex': move.offerIndex, 'tap': [move.tap.row, move.tap.column]});
+      wireMoves.add({
+        'offerIndex': move.offerIndex,
+        'tap': [move.tap.row, move.tap.column],
+      });
     }
-    final domain = 'pzd.wombo.chunk.v1:${cursor.digest}:${cursor.sequence}:${cursor.turn}:${isFinal ? 1 : 0}:';
-    final digest = sha256.convert([...utf8.encode(domain), ...bytes]).toString();
+    final domain =
+        'pzd.wombo.chunk.v1:${cursor.digest}:${cursor.sequence}:${cursor.turn}:${isFinal ? 1 : 0}:';
+    final digest = sha256.convert([
+      ...utf8.encode(domain),
+      ...bytes,
+    ]).toString();
     return WomboProofChunk._(
       Map.unmodifiable({
         'kind': 'wombo_chunk_v1',
@@ -119,7 +136,11 @@ final class WomboProofChunk {
         if (isFinal) 'claimedScore': score,
         if (isFinal) 'claimedBonusMoves': bonusMoves,
       }),
-      WomboProofCursor(sequence: cursor.sequence + 1, turn: end, digest: digest),
+      WomboProofCursor(
+        sequence: cursor.sequence + 1,
+        turn: end,
+        digest: digest,
+      ),
     );
   }
 }

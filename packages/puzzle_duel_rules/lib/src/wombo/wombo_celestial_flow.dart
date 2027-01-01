@@ -171,7 +171,10 @@ WomboCelestialState startFinalPatternWomboCelestialPlay(
 
 /// New Wombo epoch: keep the exact v5 start, switch only offer refilling.
 WomboCelestialState startRefillWomboCelestialPlay(int seed) {
-  final previous = startFinalPatternWomboCelestialPlay(seed, extendedBonus: true);
+  final previous = startFinalPatternWomboCelestialPlay(
+    seed,
+    extendedBonus: true,
+  );
   final board = previous.play.board;
   return WomboCelestialState(
     play: WomboPlayState(
@@ -203,7 +206,9 @@ WomboCoreState _refillWomboBeforeMove(WomboCelestialState state) {
   }
   if (board.turnsUsed < 0 ||
       board.turnsUsed > 9007199254740991 ||
-      board.offers.any((slot) => !slot.isSelectable || slot.pieceOrNull == null)) {
+      board.offers.any(
+        (slot) => !slot.isSelectable || slot.pieceOrNull == null,
+      )) {
     throw StateError('invalid_wombo_refill_state');
   }
   const count = WomboPlayableCandidate.futurePieceCount;
@@ -511,4 +516,3 @@ WaveResult _womboFlowReward(WomboWaveEvent wave) => WaveResult(
   moved: wave.movedPieces,
   matchGroupCount: wave.matchedGroups.length,
 );
-

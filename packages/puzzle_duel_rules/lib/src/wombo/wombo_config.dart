@@ -182,4 +182,3 @@ final class WomboRulesetConfig {
 
   int get boardSize => boardWidth;
 }
-

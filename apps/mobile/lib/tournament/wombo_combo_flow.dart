@@ -19,7 +19,6 @@ import 'package:puzzle_duel_mobile/presentation/audio/game_sfx.dart';
 import 'package:puzzle_duel_mobile/presentation/audio/game_sfx_scope.dart';
 import 'package:puzzle_duel_mobile/presentation/game/offer_tray.dart';
 import 'package:puzzle_duel_mobile/presentation/widgets/arcade_backdrop.dart';
-import 'package:puzzle_duel_mobile/theme/game_tokens.dart';
 import 'package:puzzle_duel_mobile/tournament/local_kv_store.dart';
 import 'package:puzzle_duel_mobile/tournament/practice_identity.dart';
 import 'package:puzzle_duel_mobile/tournament/wombo_completion_outbox.dart';
@@ -243,7 +242,9 @@ final class _WomboComboFlowState extends State<WomboComboFlow>
           turkish: TournamentCopy.of(context).isTurkish,
         );
         if (!abandon || !mounted || _session.view.generation != generation ||
-            _session.view.isResolving || _finishing || _finished) return;
+            _session.view.isResolving || _finishing || _finished) {
+          return;
+        }
         // Active game only: no finalize, no proof or natural completion count.
         Navigator.of(context).pop();
         return;

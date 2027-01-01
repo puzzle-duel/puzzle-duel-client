@@ -223,17 +223,23 @@ bool _validWomboReceipt(Object? raw, WomboCompletionProof proof) {
         raw['score'] != proof.score || raw['bonusMoves'] != proof.bonusMoves ||
         raw['bestWave'] != proof.bestWave ||
         raw['xpDelta'] != proof.estimatedXp ||
-        raw['xpGranted'] != (proof.estimatedXp > 0)) return false;
+        raw['xpGranted'] != (proof.estimatedXp > 0)) {
+      return false;
+    }
     final profile = raw['confirmedProfile'];
     if (profile is! Map) return false;
     final total = profile['totalXP'];
     final revision = profile['revision'];
     if (total is! int || total < proof.estimatedXp || total > 9007199254740991 ||
         revision is! int || revision < 0 || revision > 9007199254740991 ||
-        (revision == 0 && total != 0)) return false;
+        (revision == 0 && total != 0)) {
+      return false;
+    }
     final snapshot = ProgressionMath.snapshotForXp(total);
     if (profile['level'] != snapshot.level ||
-        profile['frameTier'] != snapshot.frameTier.wire) return false;
+        profile['frameTier'] != snapshot.frameTier.wire) {
+      return false;
+    }
     final award = raw['progressionAward'];
     if (proof.estimatedXp == 0) return award == null;
     return award is Map && award['granted'] == true &&
@@ -607,7 +613,9 @@ final class WomboCompletionOutbox {
       if (reply.status != 200) return;
       final remote = WomboProofCursor.parse(reply.body);
       if (remote.sequence != cursor.sequence || remote.turn != cursor.turn ||
-          remote.digest != cursor.digest) return;
+          remote.digest != cursor.digest) {
+        return;
+      }
       final state = reply.body['state'];
       if (state == 'rejected' || state == 'quarantined') {
         await reject(state == 'rejected' ? 'WOMBO_REPLAY_REJECTED' : 'WOMBO_VERIFICATION_QUARANTINED');
