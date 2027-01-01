@@ -60,7 +60,7 @@ void main() {
       expect(find.byKey(const Key('offer-slot-0')), findsOneWidget);
       expect(find.byKey(const Key('offer-slot-2')), findsOneWidget);
 
-      final celestial = startFinalPatternWomboCelestialPlay(42, extendedBonus: true);
+      final celestial = startRefillWomboCelestialPlay(42);
       final play = celestial.play;
       int? row;
       int? column;
@@ -117,7 +117,7 @@ void main() {
     WomboPlayMoveApplied? selectedResult;
     outer:
     for (var seed = 0; seed < 20; seed++) {
-      final celestial = startFinalPatternWomboCelestialPlay(seed, extendedBonus: true);
+      final celestial = startRefillWomboCelestialPlay(seed);
       for (var offer = 0; offer < 3; offer++) {
         for (var row = 0; row < 8; row++) {
           for (var column = 0; column < 8; column++) {
@@ -164,8 +164,8 @@ void main() {
       find.byType(AccessibleBoard),
     ).session;
     expect(session.isWombo, isTrue);
-    expect(session.generatorVersionId, kWomboFinalGeneratorId);
-    expect(session.womboPlay!.board.config.rulesetId, kWomboExtendedRulesetId);
+    expect(session.generatorVersionId, kWomboRefillGeneratorId);
+    expect(session.womboPlay!.board.config.rulesetId, kWomboRefillRulesetId);
     expect(session.womboPlay!.board.blocked, isEmpty);
     expect(session.applyMoveCallCount, 0);
     expect(session.womboMoves, [move]);

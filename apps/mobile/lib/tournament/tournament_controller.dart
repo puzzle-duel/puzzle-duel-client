@@ -239,12 +239,37 @@ final class TournamentController extends ChangeNotifier {
 
   late final WomboCompletionOutbox womboCompletions = WomboCompletionOutbox(_kv);
   final _womboCompletionStates = <String, WomboCompletionState>{};
+  final _womboConfirmations = <String, WomboConfirmation>{};
   Future<void>? _womboSyncFlight;
   Timer? _womboRetryTimer;
   int? _womboSyncEpoch;
+  int? _womboSyncRequestedEpoch;
 
   WomboCompletionState? womboCompletionState(String completionId) =>
       _womboCompletionStates[completionId];
+
+  WomboConfirmation? womboConfirmation(String completionId) =>
+      _womboConfirmations[completionId];
+
+  void _applyWomboReceipt(int epoch, Map<String, Object?> receipt) {
+    if (_disposed || epoch != accountStateEpoch) return;
+    final confirmed = WomboConfirmation.fromValidatedReceipt(receipt);
+    _womboCompletionStates[confirmed.completionId] = WomboCompletionState.confirmed;
+    _womboConfirmations[confirmed.completionId] = confirmed;
+    final snap = ProgressionMath.snapshotForXp(confirmed.totalXP);
+    PublicProfileCache.instance.replaceProgression(
+      epoch,
+      PrivateProgression(
+        level: snap.level,
+        frameTier: snap.frameTier,
+        totalXP: snap.totalXp,
+        xpIntoLevel: snap.xpIntoLevel,
+        xpRequiredForNextLevel: snap.levelCost,
+        ruleVersion: confirmed.ruleVersion,
+        revision: confirmed.revision,
+      ),
+    );
+  }
 
   /// Verified player proof sync is independent of ranked gameplay state.
   /// The captured access token cannot be replaced by another account's token
@@ -257,6 +282,7 @@ final class TournamentController extends ChangeNotifier {
     if (scope.kind != PracticeIdentityKind.player || auth == null) return;
     bool current() => _badgeWorkStillActive(epoch, scope) && _appForeground;
     if (_womboSyncFlight != null && _womboSyncEpoch == epoch) {
+      _womboSyncRequestedEpoch = epoch;
       await _womboSyncFlight;
       return;
     }
@@ -266,6 +292,19 @@ final class TournamentController extends ChangeNotifier {
       var retry = false;
       try {
         final records = await womboCompletions.records(scope);
+        if (!current()) return;
+        // Rehydrate the per-game durable receipt, but not confirmed profile
+        // totals from local disk. Profile GET/live receipt owns that cache.
+        for (final record in records) {
+          if (!current()) return;
+          _womboCompletionStates[record.proof.completionId] = record.state;
+          final receipt = record.receipt;
+          if (record.state == WomboCompletionState.confirmed && receipt != null) {
+            _womboConfirmations[record.proof.completionId] =
+                WomboConfirmation.fromValidatedReceipt(receipt);
+          }
+        }
+        notifyListeners();
         if (!current()) return;
         retry = records.any(
           (record) => record.state == WomboCompletionState.pending,
@@ -290,23 +329,7 @@ final class TournamentController extends ChangeNotifier {
           },
           onConfirmed: (receipt) {
             if (!current()) return;
-            final id = receipt['sourceId'] as String;
-            _womboCompletionStates[id] = WomboCompletionState.confirmed;
-            final snap = ProgressionMath.snapshotForXp(
-              receipt['awardedTotalXP'] as int,
-            );
-            PublicProfileCache.instance.replaceProgression(
-              epoch,
-              PrivateProgression(
-                level: snap.level,
-                frameTier: snap.frameTier,
-                totalXP: snap.totalXp,
-                xpIntoLevel: snap.xpIntoLevel,
-                xpRequiredForNextLevel: snap.levelCost,
-                ruleVersion: receipt['ruleVersion'] as String,
-                revision: receipt['revision'] as int,
-              ),
-            );
+            _applyWomboReceipt(epoch, receipt);
             notifyListeners();
           },
           onRejected: (id) {
@@ -315,7 +338,7 @@ final class TournamentController extends ChangeNotifier {
             notifyListeners();
           },
         );
-        retry = (await womboCompletions.pendingXp(scope)) > 0;
+        retry = await womboCompletions.hasPending(scope);
       } catch (_) {
         // Network/unavailable proof storage does not grant or erase XP.
       } finally {
@@ -323,7 +346,9 @@ final class TournamentController extends ChangeNotifier {
           _womboSyncFlight = null;
           _womboSyncEpoch = null;
         }
-        if (retry && current()) {
+        final requestedAgain = _womboSyncRequestedEpoch == epoch;
+        if (requestedAgain) _womboSyncRequestedEpoch = null;
+        if ((retry || requestedAgain) && current()) {
           _womboRetryTimer?.cancel();
           _womboRetryTimer = Timer(const Duration(seconds: 30), () {
             unawaited(syncWomboCompletions());
@@ -560,6 +585,14 @@ final class TournamentController extends ChangeNotifier {
   /// Tournament-area banner when refresh fails without blocking Practice.
   String? tournamentNoticeCode;
   String? resultsError;
+  TournamentVerificationState? _resultsVerificationState;
+  String? _resultsVerificationSeriesId;
+  TournamentVerificationState? get resultsVerificationState =>
+      _resultsVerificationSeriesId == seriesId ? _resultsVerificationState : null;
+  set resultsVerificationState(TournamentVerificationState? value) {
+    _resultsVerificationState = value;
+    _resultsVerificationSeriesId = value == null ? null : seriesId;
+  }
   int? scoreDelta;
   int? deadlineMs;
   int? serverNowMs;
@@ -770,6 +803,8 @@ final class TournamentController extends ChangeNotifier {
     accountStateEpoch++;
     _womboRetryTimer?.cancel();
     _womboCompletionStates.clear();
+    _womboConfirmations.clear();
+    _womboSyncRequestedEpoch = null;
     PublicProfileCache.instance.invalidate(accountStateEpoch);
     OwnPublicSettingsCoordinator.instance.reset();
     _progressionAwardPresentGeneration++;
@@ -966,6 +1001,7 @@ final class TournamentController extends ChangeNotifier {
     weeklyOverviewLoading = false;
     weeklyOverviewFailed = false;
     resultsError = null;
+    resultsVerificationState = null;
     errorCode = null;
     noticeCode = null;
     tournamentNoticeCode = null;
@@ -1701,7 +1737,12 @@ final class TournamentController extends ChangeNotifier {
         (selected.status == WeeklyDayStatus.completed ||
             selected.seriesId != null)) {
       if (selected.seriesId != null && selected.seriesId!.isNotEmpty) {
+        if (seriesId != selected.seriesId) {
+          results = const {};
+          resultsError = null;
+        }
         seriesId = selected.seriesId;
+        resultsVerificationState = selected.verificationState;
       }
       unawaited(
         DiagnosticRuntime.logger.log(
@@ -2181,8 +2222,15 @@ final class TournamentController extends ChangeNotifier {
   Future<void> _openResultsBody() async {
     _cancelPendingResolutionNav();
     final epoch = _resolutionNavEpoch;
-    await _loadResults(stillCurrent: () => epoch == _resolutionNavEpoch);
-    if (epoch != _resolutionNavEpoch) return;
+    final accountEpoch = accountStateEpoch;
+    final id = seriesId;
+    bool owns() =>
+        !_disposed &&
+        epoch == _resolutionNavEpoch &&
+        accountEpoch == accountStateEpoch &&
+        id == seriesId;
+    await _loadResults(stillCurrent: owns);
+    if (!owns()) return;
     route = const TournamentRoute(place: TournamentPlace.results);
     errorCode = null;
     notifyListeners();
@@ -2311,6 +2359,7 @@ final class TournamentController extends ChangeNotifier {
         rankedWriterLocked ||
         moveInFlight ||
         hasPendingCommand ||
+        day?.verificationState != null ||
         _renewingWriter ||
         (TournamentPredictionConfig.enabled && !_commandQueue.isEmpty)) {
       return;
@@ -4479,7 +4528,13 @@ final class TournamentController extends ChangeNotifier {
     }
 
     final phase = day?.phase ?? DayPhase.unknown;
-    if (phase == DayPhase.completed) {
+    if (day?.verificationState != null) {
+      results = const {};
+      resultsError = null;
+      resultsVerificationState = day!.verificationState;
+      _armPendingResolutionNav(TournamentPlace.results);
+      unawaited(_persistHomeSnapshot());
+    } else if (phase == DayPhase.completed) {
       await _loadResults(
         stillCurrent: () =>
             epoch == _resolutionNavEpoch &&
@@ -4655,7 +4710,14 @@ final class TournamentController extends ChangeNotifier {
     }
     _applyBoard(view.map, reveal: reveal);
     final phase = day?.phase ?? DayPhase.unknown;
-    if (phase == DayPhase.completed) {
+    if (day?.verificationState != null) {
+      results = const {};
+      resultsError = null;
+      resultsVerificationState = day!.verificationState;
+      if (followGameplay) {
+        route = const TournamentRoute(place: TournamentPlace.results);
+      }
+    } else if (phase == DayPhase.completed) {
       if (followGameplay) {
         await _loadResults();
         route = const TournamentRoute(place: TournamentPlace.results);
@@ -4851,31 +4913,26 @@ final class TournamentController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Lazy Zirve read. Does not accept a league/tier selector.
+  /// Fixed highest-tier Top 20. Never request or append a second page.
   Future<void> loadLeagueSummit({
     bool more = false,
     bool refresh = false,
   }) async {
-    if (leagueSummitInFlight) return;
-    if (!more && !refresh && leagueSummit.isNotEmpty) return;
+    if (more || leagueSummitInFlight) return;
+    if (!refresh && leagueSummit.isNotEmpty) return;
     final verified = sessionAuth?.cachedAccess?.isVerified == true;
     if (!verified) {
       errorCode = 'RANKED_AUTH_REQUIRED';
       notifyListeners();
       return;
     }
-    final cursor = more ? leagueSummit['nextCursor']?.toString() : null;
-    if (more && (cursor == null || cursor.isEmpty)) return;
     final tournamentEpoch = _tournamentEpoch;
     final accountEpoch = accountStateEpoch;
     final request = ++_leagueSummitRequest;
     leagueSummitInFlight = true;
     errorCode = null;
     notifyListeners();
-    final path = cursor == null || cursor.isEmpty
-        ? '/v1/tournament/league/summit'
-        : '/v1/tournament/league/summit?cursor=${Uri.encodeQueryComponent(cursor)}';
-    final response = await api.get(path);
+    final response = await api.get('/v1/tournament/league/summit');
     if (_disposed ||
         request != _leagueSummitRequest ||
         tournamentEpoch != _tournamentEpoch ||
@@ -4887,28 +4944,18 @@ final class TournamentController extends ChangeNotifier {
       notifyListeners();
       return;
     }
-    if (more) {
-      final previous = [
-        for (final row
-            in leagueSummit['rows'] is List
-                ? leagueSummit['rows'] as List
-                : const [])
-          if (row is Map) row,
-      ];
-      final incoming = [
-        for (final row
-            in response.map['rows'] is List
-                ? response.map['rows'] as List
-                : const [])
-          if (row is Map) row,
-      ];
-      leagueSummit = {
-        ...response.map,
-        'rows': [...previous, ...incoming],
-      };
-    } else {
-      leagueSummit = response.map;
-    }
+    final raw = response.map['rows'];
+    final rows = [
+      for (final row in raw is List ? raw : const [])
+        if (row is Map) row,
+    ];
+    // Even a stale older server cannot append a page or pin an outside
+    // player. Only the first 20 real rows are eligible for presentation.
+    leagueSummit = {
+      ...response.map,
+      'rows': rows.take(20).toList(),
+      'nextCursor': null,
+    }..remove('self');
     notifyListeners();
   }
 
@@ -4985,12 +5032,25 @@ final class TournamentController extends ChangeNotifier {
     )) {
       return;
     }
+    if (id != seriesId) return;
+    final verification = response.map['seriesId'] == id
+        ? parseTournamentVerificationState(response.map['verificationState'])
+        : null;
     if (response.status == 200) {
       results = response.map;
       resultsError = null;
+      resultsVerificationState = null;
+    } else if ((response.status == 202 &&
+            verification == TournamentVerificationState.pending) ||
+        (response.status == 409 &&
+            (verification == TournamentVerificationState.delayed ||
+                verification == TournamentVerificationState.rejected))) {
+      results = const {};
+      resultsError = null;
+      resultsVerificationState = verification;
     } else {
       results = const {};
-      resultsError = response.status == 0 ? response.error : response.error;
+      resultsError = response.error;
     }
   }
 

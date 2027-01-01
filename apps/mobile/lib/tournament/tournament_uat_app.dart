@@ -1129,9 +1129,10 @@ final class _HomeScreen extends StatelessWidget {
     final speculativeLocalCompletion =
         activeMatchesSelected &&
         selected?.status != WeeklyDayStatus.completed &&
-        day?.phase == DayPhase.completed;
+        (day?.phase == DayPhase.completed || day?.verificationState != null);
     final score =
-        hidePersonalTournament || overviewUnavailable || overviewPending
+        hidePersonalTournament || overviewUnavailable || overviewPending ||
+            selected?.verificationState != null
         ? null
         : selected?.verifiedScore ??
               (activeMatchesSelected && !speculativeLocalCompletion
@@ -1188,6 +1189,8 @@ final class _HomeScreen extends StatelessWidget {
         ? copy.completedHeadline
         : selected.status == WeeklyDayStatus.completed
         ? copy.pastChallengeHeadline
+        : selected.verificationState != null
+        ? copy.pick('Verification', 'Doğrulama')
         : selected.status == WeeklyDayStatus.inProgress
         ? copy.progressHeadline
         : selected.status == WeeklyDayStatus.availablePast
@@ -1197,6 +1200,9 @@ final class _HomeScreen extends StatelessWidget {
         ? copy.guestTournamentBody
         : overviewUnavailable
         ? null
+        : selected?.verificationState != null
+        ? copy.pick('Your game is saved. Check the result when verification is complete.',
+            'Oyunun kaydedildi. Doğrulama tamamlandığında sonucu kontrol et.')
         : (!hidePersonalTournament &&
               selected?.status == WeeklyDayStatus.availablePast)
         ? copy.latePlayExplanation
@@ -2537,6 +2543,44 @@ final class _ResultsScreenState extends State<_ResultsScreen> {
     final total = tournamentInt(results['all']);
     final games = results['games'];
     final published = total != null;
+    final verification = controller.resultsVerificationState;
+    if (!published && verification != null) {
+      final message = switch (verification) {
+        TournamentVerificationState.pending => copy.pick(
+            'Your game is saved. Score, XP and records are being verified.',
+            'Oyunun kaydedildi. Skor, XP ve rekorların doğrulanıyor.'),
+        TournamentVerificationState.delayed => copy.pick(
+            'Verification is delayed. You can return home safely.',
+            'Doğrulama gecikiyor. Güvenle ana sayfaya dönebilirsin.'),
+        TournamentVerificationState.rejected => copy.pick(
+            'This result could not be verified.',
+            'Bu sonuç doğrulanamadı.'),
+      };
+      return _Page(
+        title: copy.resultsTitle,
+        onBack: () => unawaited(
+          _continueTournamentResult(context, controller, controller.showHome),
+        ),
+        backLoading: controller.homeActionInFlight,
+        child: ListView(
+          padding: const EdgeInsets.all(20),
+          children: [
+            const Icon(Icons.schedule, size: 36, color: GameTokens.scoreGlow),
+            const SizedBox(height: 12),
+            Text(message, key: const Key('results-verification-status')),
+            if (controller.resultsError != null)
+              Text(copy.forError(controller.resultsError)),
+            const SizedBox(height: 16),
+            PzdLoadingButton(
+              key: const Key('results-verification-refresh'),
+              loading: controller.resultsActionInFlight,
+              onPressed: () => unawaited(controller.openResults()),
+              child: Text(copy.pick('Check result', 'Sonucu kontrol et')),
+            ),
+          ],
+        ),
+      );
+    }
     final onTime = results['onTimeAwarded'] == true;
     final share =
         controller.resultsError == null &&

@@ -50,6 +50,16 @@ void main() {
     );
   });
 
+  test('new claim capacity error is localized and actionable', () {
+    final en = TournamentCopy(const Locale('en'));
+    final tr = TournamentCopy(const Locale('tr'));
+    for (final copy in [en, tr]) {
+      expect(copy.forError('VERIFICATION_QUEUE_BUSY'), isNot(copy.genericFailure));
+      expect(copy.forTournamentRefreshError('VERIFICATION_QUEUE_BUSY'), isNot(copy.genericFailure));
+    }
+    expect(tr.forError('VERIFICATION_QUEUE_BUSY'), isNot(en.forError('VERIFICATION_QUEUE_BUSY')));
+  });
+
   test('IDLE_EXPIRED and HARD_CUTOFF_EXPIRED TR/EN preserve progress', () {
     final en = TournamentCopy(const Locale('en'));
     final tr = TournamentCopy(const Locale('tr'));

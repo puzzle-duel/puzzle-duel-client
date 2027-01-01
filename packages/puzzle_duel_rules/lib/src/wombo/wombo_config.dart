@@ -24,6 +24,11 @@ const String kWomboFinalGeneratorId = 'gen-001.wombo.v4';
 const String kWomboExtendedRulesetId = 'core-001.wombo.v5';
 const int kWomboExtendedRulesetVersion = 5;
 
+// PZD-79: preserve v5 replay and introduce the non-exhausting Wombo offer source.
+const String kWomboRefillRulesetId = 'core-001.wombo.v6';
+const int kWomboRefillRulesetVersion = 6;
+const String kWomboRefillGeneratorId = 'gen-001.wombo.v5';
+
 /// Explicit unresolved marker. Callers must not treat this as a numeric default.
 enum WomboConfigStatus { unresolved, configured }
 
@@ -154,7 +159,13 @@ final class WomboRulesetConfig {
   /// Straight horizontal/vertical triples are eligible, not L-shaped triples.
   final bool straightTriples;
   bool get usesFinalPatterns =>
-      rulesetId == kWomboFinalRulesetId || rulesetId == kWomboExtendedRulesetId;
+      rulesetId == kWomboFinalRulesetId ||
+      rulesetId == kWomboExtendedRulesetId ||
+      rulesetId == kWomboRefillRulesetId;
+  bool get usesRefillOffers =>
+      rulesetId == kWomboRefillRulesetId &&
+      rulesetVersion == kWomboRefillRulesetVersion &&
+      generatorId == kWomboRefillGeneratorId;
   bool get usesSharedPatterns =>
       rulesetId == kWomboSharedRulesetId || usesFinalPatterns;
   int get minimumClearSize => straightTriples ? 3 : minGroupSize;

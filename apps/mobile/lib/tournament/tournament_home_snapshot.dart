@@ -20,6 +20,7 @@ final class TournamentHomeSnapshot {
     required this.resultsPublished,
     required this.claimStatus,
     required this.original,
+    this.verificationState,
     this.terminalReason,
     this.turnsUsed,
     this.moveLimit,
@@ -39,6 +40,7 @@ final class TournamentHomeSnapshot {
   final int? seriesScore;
   final bool awaitAdvance;
   final bool resultsPublished;
+  final TournamentVerificationState? verificationState;
   final String? claimStatus;
   final bool original;
   final String? terminalReason;
@@ -58,6 +60,7 @@ final class TournamentHomeSnapshot {
     gameScore: null,
     awaitAdvance: awaitAdvance,
     resultsPublished: resultsPublished,
+    verificationState: verificationState,
     terminalReason: terminalReason,
     turnsUsed: turnsUsed,
     moveLimit: moveLimit,
@@ -75,6 +78,7 @@ final class TournamentHomeSnapshot {
     'seriesScore': ?seriesScore,
     'awaitAdvance': awaitAdvance,
     'resultsPublished': resultsPublished,
+    'verificationState': ?verificationState?.name,
     'claimStatus': ?claimStatus,
     'original': original,
     'terminalReason': ?terminalReason,
@@ -108,6 +112,11 @@ final class TournamentHomeSnapshot {
           : null,
       awaitAdvance: raw['awaitAdvance'] == true,
       resultsPublished: raw['resultsPublished'] == true,
+      verificationState: raw['ordinal'] == 6 &&
+              raw['awaitAdvance'] == true &&
+              raw['resultsPublished'] != true
+          ? parseTournamentVerificationState(raw['verificationState'])
+          : null,
       claimStatus: raw['claimStatus']?.toString(),
       original: raw['original'] != false,
       terminalReason: raw['terminalReason']?.toString(),
@@ -145,19 +154,22 @@ final class TournamentHomeSnapshot {
       seriesId: seriesId,
       ordinal: day.ordinal,
       ordinalLabel: day.ordinalLabel,
-      seriesScore: day.seriesScore,
+      seriesScore: day.verificationState == null ? day.seriesScore : null,
       awaitAdvance: day.awaitAdvance,
       resultsPublished: day.resultsPublished,
+      verificationState: day.verificationState,
       claimStatus: day.claimStatus,
       original: day.original,
       terminalReason: day.terminalReason,
       turnsUsed: day.turnsUsed,
       moveLimit: day.moveLimit,
       boardSize: day.boardSize,
-      verifiedAll: results['all'] is num
+      verifiedAll: day.verificationState == null && results['all'] is num
           ? (results['all'] as num).toInt()
           : null,
-      onTimeAwarded: results['onTimeAwarded'] == true
+      onTimeAwarded: day.verificationState != null
+          ? null
+          : results['onTimeAwarded'] == true
           ? true
           : results['onTimeAwarded'] == false
           ? false

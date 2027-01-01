@@ -213,12 +213,20 @@ final class PublicProfileCache extends ChangeNotifier {
   int epoch = -1;
   OwnPublicSettings? own;
 
+  // A verified receipt can arrive before the own-settings GET. Retain the
+  // entire account-bound progression snapshot, not only its frame tier.
+  PrivateProgression? _confirmedProgression;
+
+  PrivateProgression? progressionForEpoch(int epoch) =>
+      this.epoch == epoch ? _confirmedProgression ?? own?.progression : null;
+
   /// Tier learned from an authoritative award before a profile snapshot exists.
   ProfileFrameTier? awardTier;
 
   void invalidate(int epoch) {
     this.epoch = epoch;
     own = null;
+    _confirmedProgression = null;
     awardTier = null;
     notifyListeners();
   }
@@ -227,8 +235,15 @@ final class PublicProfileCache extends ChangeNotifier {
   void publish(int epoch, OwnPublicSettings settings) {
     if (this.epoch != -1 && this.epoch != epoch) return;
     this.epoch = epoch;
-    own = settings;
-    awardTier = settings.progression?.frameTier ?? awardTier;
+    final incoming = settings.progression;
+    final current = _confirmedProgression ?? own?.progression;
+    final selected = current != null &&
+            (incoming == null || current.revision >= incoming.revision)
+        ? current
+        : incoming;
+    _confirmedProgression = selected;
+    own = selected == incoming ? settings : settings.withProgression(selected);
+    awardTier = selected?.frameTier ?? awardTier;
     notifyListeners();
   }
 
@@ -238,9 +253,10 @@ final class PublicProfileCache extends ChangeNotifier {
   /// newer snapshot. The gameplay session is not involved.
   void replaceProgression(int epoch, PrivateProgression progression) {
     if (this.epoch != -1 && this.epoch != epoch) return;
-    final current = own?.progression;
-    if (current != null && current.revision > progression.revision) return;
+    final current = _confirmedProgression ?? own?.progression;
+    if (current != null && current.revision >= progression.revision) return;
     this.epoch = epoch;
+    _confirmedProgression = progression;
     awardTier = progression.frameTier;
     final settings = own;
     if (settings != null) {
@@ -686,3 +702,4 @@ final class PublicProfileApi {
   Future<UatHttpResult> unblock(String publicId) =>
       api.delete('/v1/players/$publicId/block');
 }
+
