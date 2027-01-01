@@ -3,11 +3,12 @@ import 'dart:convert';
 
 import 'package:puzzle_duel_mobile/progression/domain/progression_math.dart';
 import 'package:puzzle_duel_mobile/progression/domain/progression_rule.dart';
+import 'package:puzzle_duel_mobile/progression/domain/wombo_xp.dart';
 import 'package:puzzle_duel_mobile/tournament/local_kv_store.dart';
 import 'package:puzzle_duel_mobile/tournament/practice_identity.dart';
 import 'package:puzzle_duel_rules/puzzle_duel_rules.dart';
 
-/// Current server award policy, not an authority to mint confirmed XP.
+/// Historical proof epochs only. v6 uses score-based verified XP.
 const int kWomboCompletionXp = 20;
 
 enum WomboCompletionState { pending, confirmed, rejected }
@@ -24,6 +25,7 @@ final class WomboCompletionProof {
     required List<Move> moves,
     required this.score,
     required this.bonusMoves,
+    this.bestWave,
   }) : moves = List.unmodifiable(moves);
 
   static final _idPattern = RegExp(r'^[A-Za-z0-9_-]{8,128}$');
@@ -37,6 +39,12 @@ final class WomboCompletionProof {
   final List<Move> moves;
   final int score;
   final int bonusMoves;
+  final int? bestWave;
+
+  bool get refillEpoch => rulesetId == kWomboRefillRulesetId &&
+      rulesetVersion == kWomboRefillRulesetVersion &&
+      generatorId == kWomboRefillGeneratorId;
+  int get estimatedXp => refillEpoch ? womboXpForScore(score) : kWomboCompletionXp;
 
   /// Prove that the pinned engine accepts every move, reaches terminal state,
   /// and agrees with the claimed totals. Never trust just a local score.
@@ -55,8 +63,10 @@ final class WomboCompletionProof {
       moves: moves,
       score: play.board.score,
       bonusMoves: play.bonusMovesGranted,
+      bestWave: play.board.config.rulesetId == kWomboRefillRulesetId ? play.bestWaveCount : null,
     );
-    if (play.board.status != GameStatus.ended || !proof._valid()) {
+    if (play.board.status != GameStatus.ended ||
+        (proof.refillEpoch && play.board.turnsUsed != moves.length) || !proof._valid()) {
       throw StateError('Wombo completion is not locally verified');
     }
     return proof;
@@ -70,6 +80,18 @@ final class WomboCompletionProof {
         score < 0 ||
         bonusMoves < 0) {
       return false;
+    }
+    // v6 gameplay already used the pinned local engine for every tap. A
+    // persisted transcript is an untrusted claim, not replayed on reads;
+    // the CPU-bounded server worker alone verifies it and grants XP.
+    if (refillEpoch) {
+      return profileId == WomboPlayableCandidate.finalProfile.id &&
+          score <= 9007199254740991 && bonusMoves <= 9007199254740991 &&
+          bestWave != null && bestWave! >= 0 &&
+          bestWave! <= 9007199254740991 &&
+          moves.every((move) => move.offerIndex >= 0 && move.offerIndex <= 2 &&
+              move.tap.row >= 0 && move.tap.row < 8 &&
+              move.tap.column >= 0 && move.tap.column < 8);
     }
     final extendedEpoch = rulesetId == kWomboExtendedRulesetId &&
         rulesetVersion == kWomboExtendedRulesetVersion &&
@@ -132,6 +154,7 @@ final class WomboCompletionProof {
     'moves': [for (final move in moves) move.toJson()],
     'claimedScore': score,
     'claimedBonusMoves': bonusMoves,
+    if (refillEpoch) 'bestWave': bestWave,
   };
 
   /// Validate persisted proof again before accepting or sending it.
@@ -163,6 +186,7 @@ final class WomboCompletionProof {
       moves: moves,
       score: raw['claimedScore'] as int,
       bonusMoves: raw['claimedBonusMoves'] as int,
+      bestWave: raw['bestWave'] as int?,
     );
     if (!proof._valid()) throw const FormatException('Wombo proof mismatch');
     return proof;
@@ -193,6 +217,37 @@ final class WomboCompletionRecord {
 }
 
 bool _validWomboReceipt(Object? raw, WomboCompletionProof proof) {
+  if (proof.refillEpoch) {
+    if (raw is! Map || raw['verified'] != true ||
+        raw['completionId'] != proof.completionId ||
+        raw['score'] != proof.score || raw['bonusMoves'] != proof.bonusMoves ||
+        raw['bestWave'] != proof.bestWave ||
+        raw['xpDelta'] != proof.estimatedXp ||
+        raw['xpGranted'] != (proof.estimatedXp > 0)) return false;
+    final profile = raw['confirmedProfile'];
+    if (profile is! Map) return false;
+    final total = profile['totalXP'];
+    final revision = profile['revision'];
+    if (total is! int || total < proof.estimatedXp || total > 9007199254740991 ||
+        revision is! int || revision < 0 || revision > 9007199254740991 ||
+        (revision == 0 && total != 0)) return false;
+    final snapshot = ProgressionMath.snapshotForXp(total);
+    if (profile['level'] != snapshot.level ||
+        profile['frameTier'] != snapshot.frameTier.wire) return false;
+    final award = raw['progressionAward'];
+    if (proof.estimatedXp == 0) return award == null;
+    return award is Map && award['granted'] == true &&
+        award['sourceType'] == 'wombo_completion' &&
+        award['sourceId'] == proof.completionId &&
+        award['ruleVersion'] == ProgressionRule.version &&
+        award['xpDelta'] == proof.estimatedXp &&
+        award['awardedTotalXP'] == total && award['revision'] == revision &&
+        revision > 0 &&
+        award['previousLevel'] == ProgressionMath.levelForXp(total - proof.estimatedXp) &&
+        award['awardedLevel'] == snapshot.level &&
+        award['levelsGained'] == snapshot.level - ProgressionMath.levelForXp(total - proof.estimatedXp) &&
+        award['frameTier'] == snapshot.frameTier.wire;
+  }
   if (raw is! Map ||
       raw['granted'] != true ||
       raw['sourceType'] != 'wombo_completion' ||
@@ -218,6 +273,48 @@ bool _validWomboReceipt(Object? raw, WomboCompletionProof proof) {
       raw['frameTier'] == next.frameTier.wire;
 }
 
+/// Immutable validated terminal receipt, including an optional zero-XP
+/// completion which has no progression ledger award.
+final class WomboConfirmation {
+  const WomboConfirmation({
+    required this.completionId,
+    required this.xpDelta,
+    required this.totalXP,
+    required this.revision,
+    required this.ruleVersion,
+    required this.levelsGained,
+  });
+  final String completionId;
+  final int xpDelta;
+  final int totalXP;
+  final int revision;
+  final String ruleVersion;
+  final int levelsGained;
+
+  factory WomboConfirmation.fromValidatedReceipt(Map<String, Object?> receipt) {
+    if (receipt['verified'] == true) {
+      final profile = receipt['confirmedProfile'] as Map;
+      final award = receipt['progressionAward'] as Map?;
+      return WomboConfirmation(
+        completionId: receipt['completionId'] as String,
+        xpDelta: receipt['xpDelta'] as int,
+        totalXP: profile['totalXP'] as int,
+        revision: profile['revision'] as int,
+        ruleVersion: ProgressionRule.version,
+        levelsGained: (award?['levelsGained'] as int?) ?? 0,
+      );
+    }
+    return WomboConfirmation(
+      completionId: receipt['sourceId'] as String,
+      xpDelta: receipt['xpDelta'] as int,
+      totalXP: receipt['awardedTotalXP'] as int,
+      revision: receipt['revision'] as int,
+      ruleVersion: receipt['ruleVersion'] as String,
+      levelsGained: receipt['levelsGained'] as int,
+    );
+  }
+}
+
 final class WomboReplayReply {
   const WomboReplayReply(this.status, this.body);
   final int status;
@@ -239,6 +336,36 @@ final class WomboCompletionOutbox {
       'wombo-completion.${scope.storageKey}.';
   String _file(PracticeIdentityScope scope, String id) =>
       '${_prefix(scope)}$id.json';
+
+  // Cursor lives in a separate small atomic file. Never rewrite a long
+  // immutable transcript just to acknowledge another 16 moves.
+  String _cursorFile(PracticeIdentityScope scope, String id) => 
+      '${_prefix(scope)}$id.cursor';
+
+  Future<WomboProofCursor> _readCursor(PracticeIdentityScope scope, WomboCompletionProof proof) async {
+    final file = _cursorFile(scope, proof.completionId);
+    if (!await _kv.exists(file)) return WomboProofCursor.start(proof.seed);
+    final raw = jsonDecode((await _kv.read(file)) ?? 'null');
+    if (raw is! Map || raw['scope'] != scope.storageKey ||
+        raw['completionId'] != proof.completionId || raw['seed'] != proof.seed) {
+      throw const FormatException('Invalid Wombo upload cursor owner');
+    }
+    final cursor = WomboProofCursor.parse(raw);
+    if (cursor.turn > proof.moves.length ||
+        (cursor.turn < proof.moves.length && cursor.turn != cursor.sequence * kWomboProofChunkMoves) ||
+        (cursor.sequence == 0 && cursor.digest != WomboProofCursor.start(proof.seed).digest)) {
+      throw const FormatException('Invalid Wombo upload cursor');
+    }
+    return cursor;
+  }
+
+  Future<void> _saveCursor(PracticeIdentityScope scope, WomboCompletionProof proof, WomboProofCursor cursor) =>
+      _kv.writeAtomic(_cursorFile(scope, proof.completionId), jsonEncode({
+        'scope': scope.storageKey,
+        'completionId': proof.completionId,
+        'seed': proof.seed,
+        ...cursor.toJson(),
+      }));
 
   Future<T> _locked<T>(String key, Future<T> Function() work) async {
     final previous = _locks[key] ?? Future<void>.value();
@@ -320,9 +447,13 @@ final class WomboCompletionOutbox {
 
   /// Pending XP is a local private projection only; never server-confirmed.
   Future<int> pendingXp(PracticeIdentityScope scope) async =>
-      (await records(scope))
-          .where((record) => record.state == WomboCompletionState.pending)
-          .length * kWomboCompletionXp;
+      (await records(scope)).where((record) => record.state == WomboCompletionState.pending)
+          .fold<int>(0, (total, record) => total + record.proof.estimatedXp);
+
+  /// Pending is a state, not an XP sum. A naturally ended zero-XP game also
+  /// requires a server terminal receipt.
+  Future<bool> hasPending(PracticeIdentityScope scope) async =>
+      (await records(scope)).any((record) => record.state == WomboCompletionState.pending);
 
   /// Call on network recovery, startup, resume, or a fresh completion.
   /// Caller supplies account/epoch fence and authenticated transport.
@@ -334,7 +465,16 @@ final class WomboCompletionOutbox {
     void Function(String completionId)? onRejected,
   }) async {
     if (scope.kind != PracticeIdentityKind.player || !stillCurrent()) return;
+    // At most 16 network requests per flight, shared across all games.
+    // The controller backs off pending jobs and resumes on lifecycle events.
+    var budget = 16;
+    Future<WomboReplayReply> boundedPost(Map<String, Object?> body) async {
+      if (budget <= 0 || !stillCurrent()) throw StateError('Wombo sync yielded');
+      budget--;
+      return post(body);
+    }
     for (final record in await records(scope)) {
+      if (budget <= 0) return;
       if (!stillCurrent()) return;
       if (record.state != WomboCompletionState.pending) continue;
       final file = _file(scope, record.proof.completionId);
@@ -342,9 +482,15 @@ final class WomboCompletionOutbox {
         if (!stillCurrent()) return;
         final fresh = await _read(scope, file);
         if (fresh == null || fresh.state != WomboCompletionState.pending) return;
+        if (fresh.proof.refillEpoch) {
+          await _syncRefill(scope: scope, proof: fresh.proof,
+            stillCurrent: stillCurrent, post: boundedPost,
+            onConfirmed: onConfirmed, onRejected: onRejected);
+          return;
+        }
         WomboReplayReply reply;
         try {
-          reply = await post(fresh.proof.toJson());
+          reply = await boundedPost(fresh.proof.toJson());
         } catch (_) {
           return; // Durable pending record survives offline/transient failure.
         }
@@ -370,13 +516,14 @@ final class WomboCompletionOutbox {
         }
         // A missing progression receipt, unavailable v2 deployment or retryable
         // response cannot discard the proof or pretend to have granted XP.
-        if (reply.status == 409 &&
+        if ((reply.status == 400 && body['error'] == 'WOMBO_REQUEST_INVALID') ||
+            (reply.status == 409 &&
             const {
               'WOMBO_REPLAY_REJECTED',
               'WOMBO_GAME_INCOMPLETE',
               'WOMBO_SCORE_MISMATCH',
               'IDEMPOTENCY_PAYLOAD_CONFLICT',
-            }.contains(body['error'])) {
+            }.contains(body['error']))) {
           await _save(scope, WomboCompletionRecord(
             proof: fresh.proof,
             state: WomboCompletionState.rejected,
@@ -387,4 +534,94 @@ final class WomboCompletionOutbox {
       });
     }
   }
+
+  Future<void> _syncRefill({
+    required PracticeIdentityScope scope,
+    required WomboCompletionProof proof,
+    required bool Function() stillCurrent,
+    required WomboReplayPost post,
+    required void Function(Map<String, Object?> receipt) onConfirmed,
+    void Function(String completionId)? onRejected,
+  }) async {
+    var cursor = await _readCursor(scope, proof);
+    Future<WomboReplayReply> readStatus() => post({
+      'kind': 'wombo_status_v1', 'completionId': proof.completionId,
+    });
+    Future<void> reject(String reason) async {
+      if (!stillCurrent()) return;
+      await _save(scope, WomboCompletionRecord(
+        proof: proof, state: WomboCompletionState.rejected, rejection: reason,
+      ));
+      if (stillCurrent()) onRejected?.call(proof.completionId);
+    }
+    // This is not a busy poll: upload only bounded immutable chunks, then at
+    // most one status read per scheduled flight. Offline leaves the cursor.
+    try {
+      while (stillCurrent() && cursor.turn < proof.moves.length) {
+        final chunk = WomboProofChunk.fromTerminal(
+          completionId: proof.completionId, seed: proof.seed,
+          moves: proof.moves, score: proof.score, bonusMoves: proof.bonusMoves,
+          cursor: cursor,
+        );
+        final reply = await post(chunk.body);
+        if (!stillCurrent()) return;
+        if (reply.status == 409) {
+          // A partial upload may have expired. Reset only if the owner-scoped
+          // status says it is absent; never replace a conflicting proof.
+          final status = await readStatus();
+          if (!stillCurrent()) return;
+          if (status.status == 404 && cursor.sequence > 0) {
+            await _saveCursor(scope, proof, WomboProofCursor.start(proof.seed));
+          } else if (status.status == 200 && status.body['state'] == 'rejected') {
+            await reject('WOMBO_REPLAY_REJECTED');
+          } else if (status.status == 200 || status.status == 404) {
+            await reject('IDEMPOTENCY_PAYLOAD_CONFLICT');
+          }
+          return;
+        }
+        if (reply.status != 200 && reply.status != 202) return;
+        final remote = WomboProofCursor.parse(reply.body);
+        if (remote.sequence < chunk.next.sequence || remote.turn < chunk.next.turn ||
+            remote.turn > proof.moves.length ||
+            (remote.sequence == chunk.next.sequence &&
+                (remote.turn != chunk.next.turn || remote.digest != chunk.next.digest))) {
+          return;
+        }
+        // Duplicate ACK may report an ahead server cursor. The server matched
+        // this exact immutable chunk; advance only one local chunk, not to an
+        // unknown remote digest. Subsequent duplicate ACKs reconcile safely.
+        cursor = chunk.next;
+        await _saveCursor(scope, proof, cursor);
+        if (!stillCurrent()) return;
+        if (reply.body['state'] == 'rejected' || reply.body['state'] == 'quarantined') {
+          await reject(reply.body['state'] == 'rejected'
+              ? 'WOMBO_REPLAY_REJECTED' : 'WOMBO_VERIFICATION_QUARANTINED');
+          return;
+        }
+      }
+      if (!stillCurrent() || cursor.turn != proof.moves.length) return;
+      final reply = await readStatus();
+      if (!stillCurrent()) return;
+      // A sealed upload should never expire. An absent server record leaves
+      // the local result pending for recovery, not optimistically confirmed.
+      if (reply.status != 200) return;
+      final remote = WomboProofCursor.parse(reply.body);
+      if (remote.sequence != cursor.sequence || remote.turn != cursor.turn ||
+          remote.digest != cursor.digest) return;
+      final state = reply.body['state'];
+      if (state == 'rejected' || state == 'quarantined') {
+        await reject(state == 'rejected' ? 'WOMBO_REPLAY_REJECTED' : 'WOMBO_VERIFICATION_QUARANTINED');
+      } else if (state == 'verified' && _validWomboReceipt(reply.body['receipt'], proof)) {
+        final receipt = Map<String, Object?>.from(reply.body['receipt'] as Map);
+        await _save(scope, WomboCompletionRecord(
+          proof: proof, state: WomboCompletionState.confirmed, receipt: receipt,
+        ));
+        if (stillCurrent()) onConfirmed(receipt);
+      }
+    } catch (_) {
+      // Durable proof and last acknowledged cursor survive transient errors,
+      // termination, or account change. No XP is minted locally.
+    }
+  }
+
 }

@@ -313,14 +313,25 @@ final class WomboPlayableCandidate {
     );
   }
 
-  static WomboRulesetConfig finalRuleset({bool extendedBonus = false}) {
+  static WomboRulesetConfig finalRuleset({
+    bool extendedBonus = false,
+    bool refillOffers = false,
+  }) {
     final base = sharedRulesetFor(finalProfile);
     return WomboRulesetConfig(
-      rulesetId: extendedBonus ? kWomboExtendedRulesetId : kWomboFinalRulesetId,
-      rulesetVersion: extendedBonus
+      rulesetId: refillOffers
+          ? kWomboRefillRulesetId
+          : extendedBonus
+          ? kWomboExtendedRulesetId
+          : kWomboFinalRulesetId,
+      rulesetVersion: refillOffers
+          ? kWomboRefillRulesetVersion
+          : extendedBonus
           ? kWomboExtendedRulesetVersion
           : kWomboFinalRulesetVersion,
-      generatorId: kWomboFinalGeneratorId,
+      generatorId: refillOffers
+          ? kWomboRefillGeneratorId
+          : kWomboFinalGeneratorId,
       boardWidth: base.boardWidth,
       boardHeight: base.boardHeight,
       minGroupSize: base.minGroupSize,
@@ -344,7 +355,9 @@ final class WomboPlayableCandidate {
     if (waveCount == 4) return thresholds.wave4 ?? 0;
     if (waveCount == 5) return thresholds.wave5 ?? 0;
     return (thresholds.wave6Plus ?? 0) +
-        (config.rulesetId == kWomboExtendedRulesetId ? waveCount - 6 : 0);
+        (config.rulesetId == kWomboExtendedRulesetId || config.usesRefillOffers
+            ? waveCount - 6
+            : 0);
   }
 
   static String comboLevel(int waveCount) {
@@ -354,3 +367,4 @@ final class WomboPlayableCandidate {
     return 'Normal';
   }
 }
+

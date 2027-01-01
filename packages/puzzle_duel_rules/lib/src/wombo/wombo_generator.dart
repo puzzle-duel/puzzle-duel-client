@@ -857,3 +857,22 @@ int _opportunityScore(List<List<Piece?>> cells) {
   }
   return score;
 }
+
+
+
+/// Independent refill batch, matching the TypeScript domain and big-endian
+/// seed derivation. The initial 99 pieces remain the historical prefix.
+List<Piece> womboRefillBatch(int seed, int batchIndex) {
+  if (seed < 0 || seed > 0xffffffff ||
+      batchIndex < 1 || batchIndex > 9007199254740991) {
+    throw ArgumentError('invalid_wombo_refill_index');
+  }
+  final digest = sha256.convert(
+    utf8.encode('pzd.wombo.offer.refill.v1:$seed:$batchIndex'),
+  ).bytes;
+  final batchSeed =
+      ByteData.sublistView(Uint8List.fromList(digest)).getUint32(0, Endian.big);
+  return List<Piece>.unmodifiable(
+    womboOfferStream(batchSeed, count: WomboPlayableCandidate.futurePieceCount),
+  );
+}

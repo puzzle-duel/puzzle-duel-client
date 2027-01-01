@@ -11,7 +11,8 @@ final class WomboCelestialState {
     if ((play.board.config.rulesetId != kWomboHybridRulesetId &&
             play.board.config.rulesetId != kWomboSharedRulesetId &&
             play.board.config.rulesetId != kWomboFinalRulesetId &&
-            play.board.config.rulesetId != kWomboExtendedRulesetId) ||
+            play.board.config.rulesetId != kWomboExtendedRulesetId &&
+            !play.board.config.usesRefillOffers) ||
         queue.length != kCelestialQueueDepth ||
         queue.any((row) => row.length != play.board.boardSize) ||
         nextRowIndex < queue.length) {
@@ -168,6 +169,67 @@ WomboCelestialState startFinalPatternWomboCelestialPlay(
   generateFinalPatternWomboChallenge(seed, extendedBonus: extendedBonus),
 );
 
+/// New Wombo epoch: keep the exact v5 start, switch only offer refilling.
+WomboCelestialState startRefillWomboCelestialPlay(int seed) {
+  final previous = startFinalPatternWomboCelestialPlay(seed, extendedBonus: true);
+  final board = previous.play.board;
+  return WomboCelestialState(
+    play: WomboPlayState(
+      seed: seed,
+      profile: previous.play.profile,
+      board: WomboCoreState(
+        cells: board.cells,
+        blocked: board.blocked,
+        offers: board.offers,
+        futurePieces: board.futurePieces,
+        turnsUsed: board.turnsUsed,
+        score: board.score,
+        status: board.status,
+        moveLimit: board.moveLimit,
+        config: WomboPlayableCandidate.finalRuleset(refillOffers: true),
+      ),
+      bonusMovesGranted: previous.play.bonusMovesGranted,
+      bestWaveCount: previous.play.bestWaveCount,
+    ),
+    queue: previous.queue,
+    nextRowIndex: previous.nextRowIndex,
+  );
+}
+
+WomboCoreState _refillWomboBeforeMove(WomboCelestialState state) {
+  final board = state.play.board;
+  if (!board.config.usesRefillOffers || board.status == GameStatus.ended) {
+    return board;
+  }
+  if (board.turnsUsed < 0 ||
+      board.turnsUsed > 9007199254740991 ||
+      board.offers.any((slot) => !slot.isSelectable || slot.pieceOrNull == null)) {
+    throw StateError('invalid_wombo_refill_state');
+  }
+  const count = WomboPlayableCandidate.futurePieceCount;
+  final remainder = board.turnsUsed % count;
+  final expected = board.turnsUsed == 0
+      ? count
+      : remainder == 0
+      ? 0
+      : count - remainder;
+  if (board.futurePieces.length != expected) {
+    throw StateError('invalid_wombo_refill_cursor');
+  }
+  if (expected != 0) return board;
+  return WomboCoreState(
+    cells: board.cells,
+    blocked: board.blocked,
+    offers: board.offers,
+    futurePieces: womboRefillBatch(state.play.seed, board.turnsUsed ~/ count),
+    turnsUsed: board.turnsUsed,
+    score: board.score,
+    status: board.status,
+    moveLimit: board.moveLimit,
+    config: board.config,
+  );
+}
+
 WomboCelestialState _startGeneratedSharedWombo(
   int seed,
   WomboGeneratorProfile profile,
@@ -210,7 +272,21 @@ WomboCelestialMove applyWomboCelestialMove(
 ) {
   final original = state.play.board;
   final config = original.config;
-  final base = applyWomboCoreMove(original, move);
+  WomboCelestialMove unsafe(WomboMoveSafety reason) => WomboCelestialMove(
+    result: WomboPlayMoveUnsafe(
+      WomboMoveUnsafe(reason: reason, state: original),
+    ),
+    state: state,
+  );
+  final WomboCoreState prepared;
+  try {
+    prepared = _refillWomboBeforeMove(state);
+  } on StateError {
+    return unsafe(WomboMoveSafety.resolutionCorrupt);
+  } on ArgumentError {
+    return unsafe(WomboMoveSafety.resolutionCorrupt);
+  }
+  final base = applyWomboCoreMove(prepared, move);
   final WomboMoveApplied applied;
   switch (base) {
     case WomboMoveRejected():
@@ -226,13 +302,6 @@ WomboCelestialMove applyWomboCelestialMove(
     case final WomboMoveApplied result:
       applied = result;
   }
-  WomboCelestialMove unsafe(WomboMoveSafety reason) => WomboCelestialMove(
-    result: WomboPlayMoveUnsafe(
-      WomboMoveUnsafe(reason: reason, state: original),
-    ),
-    state: state,
-  );
-
   try {
     final after = applied.finalState;
     final size = after.boardSize;
@@ -442,3 +511,4 @@ WaveResult _womboFlowReward(WomboWaveEvent wave) => WaveResult(
   moved: wave.movedPieces,
   matchGroupCount: wave.matchedGroups.length,
 );
+

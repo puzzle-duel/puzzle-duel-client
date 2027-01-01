@@ -23,6 +23,8 @@ import 'package:puzzle_duel_mobile/theme/game_tokens.dart';
 import 'package:puzzle_duel_mobile/tournament/local_kv_store.dart';
 import 'package:puzzle_duel_mobile/tournament/practice_identity.dart';
 import 'package:puzzle_duel_mobile/tournament/wombo_completion_outbox.dart';
+import 'package:puzzle_duel_mobile/tournament/wombo_exit_confirmation.dart';
+import 'package:puzzle_duel_mobile/tournament/wombo_result_screen.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_controller.dart';
 import 'package:puzzle_duel_mobile/tournament/tournament_copy.dart';
 import 'package:puzzle_duel_mobile/tutorial/shared_pattern_lesson.dart';
@@ -57,6 +59,7 @@ final class _WomboComboFlowState extends State<WomboComboFlow>
   bool _xpPending = false;
   bool _finishing = false;
   bool _finished = false;
+  bool _leaveInFlight = false;
   int? _adBoundary;
   Timer? _resultHold;
   MoveFeedbackKind? _seenFeedback;
@@ -75,12 +78,12 @@ final class _WomboComboFlowState extends State<WomboComboFlow>
     _completionScope = _captureScope();
     try {
       _session.startWomboPresentation(
-        startFinalPatternWomboCelestialPlay(_seed, extendedBonus: true),
+        startRefillWomboCelestialPlay(_seed),
       );
     } on StateError {
       _seed = 42;
       _session.startWomboPresentation(
-        startFinalPatternWomboCelestialPlay(_seed, extendedBonus: true),
+        startRefillWomboCelestialPlay(_seed),
       );
     }
     _completionId = _newCompletionId();
@@ -161,7 +164,7 @@ final class _WomboComboFlowState extends State<WomboComboFlow>
   }
 
   void _onWomboSync() {
-    if (mounted && _finished && _xpPending) setState(() {});
+    if (mounted && _finished) setState(() {});
   }
 
   bool get _currentAccount =>
@@ -195,7 +198,7 @@ final class _WomboComboFlowState extends State<WomboComboFlow>
     final scope = _completionScope;
     var recorded = false;
     // Persist locally before attempting any account-bound network sync.
-    if (_currentAccount && scope != null) {
+    if (_currentAccount && scope?.kind == PracticeIdentityKind.player) {
       try {
         final proof = WomboCompletionProof.verify(
           completionId: completionId,
@@ -203,7 +206,7 @@ final class _WomboComboFlowState extends State<WomboComboFlow>
           moves: moves,
         );
         await widget.controller.womboCompletions.record(
-          scope: scope,
+          scope: scope!,
           proof: proof,
         );
         recorded = true;
@@ -229,26 +232,45 @@ final class _WomboComboFlowState extends State<WomboComboFlow>
   }
 
   Future<void> _leave() async {
-    if (_session.view.isResolving || _finishing) return;
-    final manager = widget.controller.ads;
-    if (!_finished || manager == null) {
-      if (mounted) Navigator.of(context).pop();
-      return;
-    }
-    await manager.continueAfterWomboResult(
-      ledger: WomboAdLedger(DirectoryKvStore(widget.controller.stateDirectory)),
-      boundary: _adBoundary,
-      stillCurrent: () => mounted && _currentAccount,
-      action: () {
+    if (_leaveInFlight || _session.view.isResolving || _finishing) return;
+    _leaveInFlight = true;
+    final generation = _session.view.generation;
+    try {
+      if (!_finished) {
+        final abandon = await confirmWomboExit(
+          context,
+          score: _play.board.score,
+          turkish: TournamentCopy.of(context).isTurkish,
+        );
+        if (!abandon || !mounted || _session.view.generation != generation ||
+            _session.view.isResolving || _finishing || _finished) return;
+        // Active game only: no finalize, no proof or natural completion count.
+        Navigator.of(context).pop();
+        return;
+      }
+      final manager = widget.controller.ads;
+      if (manager == null || !_currentAccount) {
         if (mounted) Navigator.of(context).pop();
-      },
-    );
+        return;
+      }
+      await manager.continueAfterWomboResult(
+        ledger: WomboAdLedger(DirectoryKvStore(widget.controller.stateDirectory)),
+        boundary: _adBoundary,
+        stillCurrent: () => mounted && _currentAccount &&
+            _session.view.generation == generation,
+        action: () {
+          if (mounted) Navigator.of(context).pop();
+        },
+      );
+    } finally {
+      _leaveInFlight = false;
+    }
   }
 
   Future<void> _restart() async {
     if (!_finished || _finishing) return;
     final manager = widget.controller.ads;
-    if (manager == null) {
+    if (manager == null || !_currentAccount) {
       _startAgain();
       return;
     }
@@ -273,7 +295,7 @@ final class _WomboComboFlowState extends State<WomboComboFlow>
     _xpPending = false;
     _seenFeedback = null;
     _session.startWomboPresentation(
-      startFinalPatternWomboCelestialPlay(_seed, extendedBonus: true),
+      startRefillWomboCelestialPlay(_seed),
     );
   }
 
@@ -290,6 +312,49 @@ final class _WomboComboFlowState extends State<WomboComboFlow>
   @override
   Widget build(BuildContext context) {
     final copy = TournamentCopy.of(context);
+    if (_finished) {
+      final isPlayer = _completionScope?.kind == PracticeIdentityKind.player;
+      final confirmation = _currentAccount
+          ? widget.controller.womboConfirmation(_completionId)
+          : null;
+      final state = _currentAccount
+          ? widget.controller.womboCompletionState(_completionId)
+          : null;
+      final xpStatus = !_currentAccount
+          ? WomboResultXpStatus.unavailable
+          : !isPlayer
+          ? WomboResultXpStatus.guest
+          : state == WomboCompletionState.confirmed && confirmation != null
+          ? WomboResultXpStatus.confirmed
+          : state == WomboCompletionState.rejected
+          ? WomboResultXpStatus.rejected
+          : _xpPending
+          ? WomboResultXpStatus.pending
+          : WomboResultXpStatus.unavailable;
+      return PopScope(
+        canPop: false,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop) unawaited(_leave());
+        },
+        child: Scaffold(
+          backgroundColor: Colors.transparent,
+          body: WomboResultScreen(
+            turkish: copy.isTurkish,
+            score: _play.board.score,
+            bestWave: _play.bestWaveCount,
+            bonusMoves: _play.bonusMovesGranted,
+            xpStatus: xpStatus,
+            confirmedXp: confirmation?.xpDelta,
+            levelsGained: confirmation?.levelsGained,
+            profile: _currentAccount && isPlayer
+                ? PublicProfileCache.instance.progressionForEpoch(_accountEpoch)
+                : null,
+            onAgain: _restart,
+            onHome: _leave,
+          ),
+        ),
+      );
+    }
     final view = _session.view;
     final state = view.canonicalState!;
     final verified =
@@ -298,7 +363,12 @@ final class _WomboComboFlowState extends State<WomboComboFlow>
         PublicProfileCache.instance.hidesLeagueOrnamentForEpoch(
           widget.controller.accountStateEpoch,
         );
-    return AnnotatedRegion<SystemUiOverlayStyle>(
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) unawaited(_leave());
+      },
+      child: AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.light.copyWith(
         statusBarColor: const Color(0x00000000),
         systemNavigationBarColor: const Color(0xFF070B14),
@@ -335,7 +405,7 @@ final class _WomboComboFlowState extends State<WomboComboFlow>
                       children: [
                         IconButton(
                           key: const Key('nav-back'),
-                          tooltip: copy.back,
+                          tooltip: copy.pick('End game', 'Oyunu bitir'),
                           onPressed: view.isResolving || _finishing
                               ? null
                               : _leave,
@@ -381,12 +451,26 @@ final class _WomboComboFlowState extends State<WomboComboFlow>
                   child: Column(
                     children: [
                       SizedBox(
-                        height: 28,
-                        child: _WomboBudgetReadout(
-                          view: view,
-                          copy: copy,
-                          boardSize: state.boardSize,
-                          moveLimit: view.presentationMoveLimit ?? state.moveLimit,
+                        height: 48,
+                        child: Row(
+                          children: [
+                            const SizedBox(width: 12),
+                            Expanded(child: _WomboBudgetReadout(
+                              view: view,
+                              copy: copy,
+                              boardSize: state.boardSize,
+                              moveLimit: view.presentationMoveLimit ?? state.moveLimit,
+                            )),
+                            TextButton(
+                              key: const Key('wombo-end-game'),
+                              onPressed: view.isResolving || _finishing ? null : _leave,
+                              style: TextButton.styleFrom(
+                                padding: const EdgeInsets.symmetric(horizontal: 10),
+                                minimumSize: const Size(0, 48),
+                              ),
+                              child: Text(copy.pick('End game', 'Oyunu bitir')),
+                            ),
+                          ],
                         ),
                       ),
                       Expanded(
@@ -402,20 +486,6 @@ final class _WomboComboFlowState extends State<WomboComboFlow>
                           ),
                         ),
                       ),
-                      if (_finished)
-                        _ResultBar(
-                          copy: copy,
-                          score: _play.board.score,
-                          bonus: _play.bonusMovesGranted,
-                          bestWave: _play.bestWaveCount,
-                          xpState: _xpPending && _currentAccount
-                              ? widget.controller.womboCompletionState(_completionId) ??
-                                    WomboCompletionState.pending
-                              : null,
-                          onAgain: _restart,
-                          onHome: _leave,
-                        )
-                      else
                         SizedBox(
                           key: const Key('offer-tray-frame'),
                           height: 152,
@@ -456,93 +526,6 @@ final class _WomboComboFlowState extends State<WomboComboFlow>
           ),
         ),
       ),
-    );
-  }
-}
-
-final class _ResultBar extends StatelessWidget {
-  const _ResultBar({
-    required this.copy,
-    required this.score,
-    required this.bonus,
-    required this.bestWave,
-    required this.xpState,
-    required this.onAgain,
-    required this.onHome,
-  });
-
-  final TournamentCopy copy;
-  final int score;
-  final int bonus;
-  final int bestWave;
-  final WomboCompletionState? xpState;
-  final VoidCallback onAgain;
-  final VoidCallback onHome;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-      child: Column(
-        children: [
-          Text(
-            copy.pick('Wombo complete', 'Wombo tamamlandı'),
-            key: const Key('wombo-result'),
-            style: const TextStyle(
-              color: GameTokens.textPrimary,
-              fontSize: 20,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          Text(
-            copy.pick(
-              'Score $score · Best wave $bestWave · Bonus moves $bonus',
-              'Skor $score · En iyi dalga $bestWave · Bonus hamle $bonus',
-            ),
-            style: const TextStyle(color: GameTokens.textSecondary),
-          ),
-          if (xpState == WomboCompletionState.confirmed)
-            Text(
-              copy.pick('+20 XP · Earned', '+20 XP · Kazanıldı'),
-              key: const Key('wombo-confirmed-xp'),
-              style: const TextStyle(color: GameTokens.textPrimary),
-            )
-          else if (xpState == WomboCompletionState.rejected)
-            Text(
-              copy.pick('XP could not be verified', 'XP doğrulanamadı'),
-              key: const Key('wombo-rejected-xp'),
-              style: const TextStyle(color: GameTokens.textSecondary),
-            )
-          else if (xpState == WomboCompletionState.pending)
-            Text(
-              copy.pick(
-                '+20 XP · Pending server confirmation',
-                '+20 XP · Sunucu onayı bekleniyor',
-              ),
-              key: const Key('wombo-pending-xp'),
-              style: const TextStyle(color: GameTokens.textSecondary),
-            ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: FilledButton(
-                  key: const Key('wombo-again'),
-                  onPressed: onAgain,
-                  child: Text(copy.pick('Play again', 'Yeniden oyna')),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: OutlinedButton(
-                  key: const Key('wombo-home'),
-                  onPressed: onHome,
-                  child: Text(copy.pick('Home', 'Ana sayfa')),
-                ),
-              ),
-            ],
-          ),
-        ],
       ),
     );
   }
@@ -605,3 +588,4 @@ final class _WomboBudgetReadoutState extends State<_WomboBudgetReadout> {
     ],
   );
 }
+

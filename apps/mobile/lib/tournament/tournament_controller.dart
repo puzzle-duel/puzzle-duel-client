@@ -239,12 +239,37 @@ final class TournamentController extends ChangeNotifier {
 
   late final WomboCompletionOutbox womboCompletions = WomboCompletionOutbox(_kv);
   final _womboCompletionStates = <String, WomboCompletionState>{};
+  final _womboConfirmations = <String, WomboConfirmation>{};
   Future<void>? _womboSyncFlight;
   Timer? _womboRetryTimer;
   int? _womboSyncEpoch;
+  int? _womboSyncRequestedEpoch;
 
   WomboCompletionState? womboCompletionState(String completionId) =>
       _womboCompletionStates[completionId];
+
+  WomboConfirmation? womboConfirmation(String completionId) =>
+      _womboConfirmations[completionId];
+
+  void _applyWomboReceipt(int epoch, Map<String, Object?> receipt) {
+    if (_disposed || epoch != accountStateEpoch) return;
+    final confirmed = WomboConfirmation.fromValidatedReceipt(receipt);
+    _womboCompletionStates[confirmed.completionId] = WomboCompletionState.confirmed;
+    _womboConfirmations[confirmed.completionId] = confirmed;
+    final snap = ProgressionMath.snapshotForXp(confirmed.totalXP);
+    PublicProfileCache.instance.replaceProgression(
+      epoch,
+      PrivateProgression(
+        level: snap.level,
+        frameTier: snap.frameTier,
+        totalXP: snap.totalXp,
+        xpIntoLevel: snap.xpIntoLevel,
+        xpRequiredForNextLevel: snap.levelCost,
+        ruleVersion: confirmed.ruleVersion,
+        revision: confirmed.revision,
+      ),
+    );
+  }
 
   /// Verified player proof sync is independent of ranked gameplay state.
   /// The captured access token cannot be replaced by another account's token
@@ -257,6 +282,7 @@ final class TournamentController extends ChangeNotifier {
     if (scope.kind != PracticeIdentityKind.player || auth == null) return;
     bool current() => _badgeWorkStillActive(epoch, scope) && _appForeground;
     if (_womboSyncFlight != null && _womboSyncEpoch == epoch) {
+      _womboSyncRequestedEpoch = epoch;
       await _womboSyncFlight;
       return;
     }
@@ -266,6 +292,19 @@ final class TournamentController extends ChangeNotifier {
       var retry = false;
       try {
         final records = await womboCompletions.records(scope);
+        if (!current()) return;
+        // Rehydrate the per-game durable receipt, but not confirmed profile
+        // totals from local disk. Profile GET/live receipt owns that cache.
+        for (final record in records) {
+          if (!current()) return;
+          _womboCompletionStates[record.proof.completionId] = record.state;
+          final receipt = record.receipt;
+          if (record.state == WomboCompletionState.confirmed && receipt != null) {
+            _womboConfirmations[record.proof.completionId] =
+                WomboConfirmation.fromValidatedReceipt(receipt);
+          }
+        }
+        notifyListeners();
         if (!current()) return;
         retry = records.any(
           (record) => record.state == WomboCompletionState.pending,
@@ -290,23 +329,7 @@ final class TournamentController extends ChangeNotifier {
           },
           onConfirmed: (receipt) {
             if (!current()) return;
-            final id = receipt['sourceId'] as String;
-            _womboCompletionStates[id] = WomboCompletionState.confirmed;
-            final snap = ProgressionMath.snapshotForXp(
-              receipt['awardedTotalXP'] as int,
-            );
-            PublicProfileCache.instance.replaceProgression(
-              epoch,
-              PrivateProgression(
-                level: snap.level,
-                frameTier: snap.frameTier,
-                totalXP: snap.totalXp,
-                xpIntoLevel: snap.xpIntoLevel,
-                xpRequiredForNextLevel: snap.levelCost,
-                ruleVersion: receipt['ruleVersion'] as String,
-                revision: receipt['revision'] as int,
-              ),
-            );
+            _applyWomboReceipt(epoch, receipt);
             notifyListeners();
           },
           onRejected: (id) {
@@ -315,7 +338,7 @@ final class TournamentController extends ChangeNotifier {
             notifyListeners();
           },
         );
-        retry = (await womboCompletions.pendingXp(scope)) > 0;
+        retry = await womboCompletions.hasPending(scope);
       } catch (_) {
         // Network/unavailable proof storage does not grant or erase XP.
       } finally {
@@ -323,7 +346,9 @@ final class TournamentController extends ChangeNotifier {
           _womboSyncFlight = null;
           _womboSyncEpoch = null;
         }
-        if (retry && current()) {
+        final requestedAgain = _womboSyncRequestedEpoch == epoch;
+        if (requestedAgain) _womboSyncRequestedEpoch = null;
+        if ((retry || requestedAgain) && current()) {
           _womboRetryTimer?.cancel();
           _womboRetryTimer = Timer(const Duration(seconds: 30), () {
             unawaited(syncWomboCompletions());
@@ -778,6 +803,8 @@ final class TournamentController extends ChangeNotifier {
     accountStateEpoch++;
     _womboRetryTimer?.cancel();
     _womboCompletionStates.clear();
+    _womboConfirmations.clear();
+    _womboSyncRequestedEpoch = null;
     PublicProfileCache.instance.invalidate(accountStateEpoch);
     OwnPublicSettingsCoordinator.instance.reset();
     _progressionAwardPresentGeneration++;
